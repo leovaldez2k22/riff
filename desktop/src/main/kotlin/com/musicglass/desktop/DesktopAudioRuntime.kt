@@ -170,7 +170,7 @@ internal class DesktopAudioRuntime(
                         }
                         target.path
                     }
-                    details=buildJsonObject{put("durationMs",decoder.durationMs);put("codec",decoder.codecName);decoder.trackNumber?.let{put("trackNumber",it)};put("title",decoder.tags.getOrNull(0));put("artist",decoder.tags.getOrNull(1));put("album",decoder.tags.getOrNull(2));put("artworkFile",art)}.toString()
+                    details=buildJsonObject{put("durationMs",decoder.durationMs);put("codec",decoder.codecName);decoder.trackNumber?.let{put("trackNumber",it)};decoder.discNumber?.let{put("discNumber",it)};put("title",decoder.tags.getOrNull(0));put("artist",decoder.tags.getOrNull(1));put("album",decoder.tags.getOrNull(2));put("artworkFile",art)}.toString()
                 }
             }
             is AudioCommand.Shutdown -> {

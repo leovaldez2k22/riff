@@ -118,6 +118,8 @@ internal interface PcmDecoder : AutoCloseable {
     /** The whole representation's byte length when it is known. */
     fun byteLength():Long?=null
     val trackNumber:Int? get()=null
+    /** 0 when the file names no disc; null when the reader cannot tell. */
+    val discNumber:Int? get()=null
     val sourceChannelCount:Int get()=2
     /** The source's own sample rate before decoding to 48 kHz, or 0 when unknown (the player's format line). */
     val sourceSampleRate:Int get()=0
@@ -140,6 +142,10 @@ internal interface PcmOutput : AutoCloseable {
     fun acquireProducerScheduling():AutoCloseable=AutoCloseable{}
     val producerSchedulingActive:Boolean get()=false
 }
+
+/** The fifth tag ("2" or "2/3"). A riff_audio.dll from before 23 December 2026 gives four, which says nothing about discs. */
+internal fun discNumber(tags:List<String?>):Int? =
+    if(tags.size<5)null else tags[4]?.substringBefore('/')?.trim()?.toIntOrNull()?.takeIf{it in 1..com.musicglass.data.MOST_DISCS}?:0
 
 internal class FfmpegPcmDecoder(source: String?, private val byteSource: CachedByteSource? = null) : PcmDecoder {
     constructor(source: CachedByteSource) : this(null, source)
@@ -175,6 +181,7 @@ internal class FfmpegPcmDecoder(source: String?, private val byteSource: CachedB
     val sourceChannels get()=NativeAudio.decoderSourceChannels(handle)
     override val tags = NativeAudio.decoderTags(handle).toList()
     override val trackNumber=tags.getOrNull(3)?.substringBefore('/')?.trim()?.toIntOrNull()?.takeIf{it in 1..1000000}
+    override val discNumber=discNumber(tags)
     override val durationMs = NativeAudio.decoderDuration(handle).takeIf { it > 0 } ?: byteSource?.durationMs ?: 0
     @Synchronized override fun read(target: FloatArray, frames: Int): Int {
         check(handle != 0L) { "Decoder closed" }

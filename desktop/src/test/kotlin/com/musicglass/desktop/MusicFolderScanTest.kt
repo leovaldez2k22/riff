@@ -46,4 +46,39 @@ class MusicFolderScanTest {
             }
         } finally { base.deleteRecursively() }
     }
+    /** N3 (23 December 2026): songs saved before Riff read disc numbers. */
+    @Test fun onlySongsThatNeedADiscNumberAreReadAgainAndOnlyOnce() {
+        val base = kotlin.io.path.createTempDirectory("riff-discs").toFile()
+        val music = File(base, "Music").apply { mkdirs() }
+        // name: album, disc, track
+        val tags = mapOf("d1t1" to Triple("Double", 0, 1), "d1t2" to Triple("Double", 0, 2), "d2t1" to Triple("Double", 2, 1), "d2t2" to Triple("Double", 2, 2),
+            "d2t3" to Triple("Double", 2, 3), "one" to Triple("Single", 0, 1), "two" to Triple("Single", 0, 2))
+        tags.keys.forEach { File(music, "$it.mp3").writeText(it) }
+        try {
+            SqliteLibraryRepository(File(base, "library")).use { store ->
+                val root = LocalRoot("root", music.path); store.registerRoot(root)
+                val read = java.util.Collections.synchronizedList(ArrayList<String>()); var knowsDiscs = false
+                val scanner = LibraryScanner(store, { file ->
+                    val name = file.nameWithoutExtension; val (album, disc, track) = tags.getValue(name); read += name
+                    TrackRecord(Scopes.LOCAL, file.path, name, "Artist", album, durationMs = 1000, sourcePath = file.path, trackNumber = track, discNumber = if (knowsDiscs) disc else null)
+                })
+                fun scan() = read.apply { clear(); assertNull(runBlocking { scanner.scan(root).toList() }.last().error) }.sorted()
+                fun album() = store.tracks(Scopes.LOCAL).first { it.album == "Double" }.albumId!!.let { id -> store.collection(Scopes.LOCAL, "album", id).map { it.title } }
+                assertEquals(tags.keys.sorted(), scan())
+                val ids = store.tracks(Scopes.LOCAL).associate { it.title to it.id }
+                knowsDiscs = true
+                val double = listOf("d1t1", "d1t2", "d2t1", "d2t2", "d2t3")
+                assertEquals(double, scan(), "only the album in which track numbers repeat")
+                assertEquals(double, album())
+                assertEquals(emptyList(), scan(), "nothing is read a third time")
+                assertEquals(ids, store.tracks(Scopes.LOCAL).associate { it.title to it.id }, "the songs keep their place in playlists")
+            }
+        } finally { base.deleteRecursively() }
+    }
+
+    @Test fun aDiscNumberIsReadFromTheFifthTag() {
+        fun tags(disc: String?) = listOf("Title", "Artist", "Album", "1/10", disc)
+        assertEquals(listOf(2, 2, 0, 0, 0), listOf("2", " 2/3", null, "side B", "0").map { discNumber(tags(it)) })
+        assertNull(discNumber(tags("2").take(4)), "an older riff_audio.dll says nothing about discs")
+    }
 }

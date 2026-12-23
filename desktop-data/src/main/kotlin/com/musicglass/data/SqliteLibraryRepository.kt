@@ -87,6 +87,10 @@ class SqliteLibraryRepository(
         connection=DriverManager.getConnection(url)
         connection.createStatement().use{statement->
             statement.execute("PRAGMA journal_mode=WAL");statement.execute("PRAGMA synchronous=NORMAL");statement.execute("PRAGMA foreign_keys=ON");statement.execute("PRAGMA busy_timeout=5000")
+            // N3 (23 December 2026): the disc number is added beside the versioned schema, as the tables below are, because
+            // raising the version would keep the released 0.50.0 from opening the library again.
+            if(statement.executeQuery("SELECT count(*) FROM pragma_table_info('track') WHERE name='disc_number'").use{it.next();it.getInt(1)==0})
+                statement.execute("ALTER TABLE track ADD COLUMN disc_number INTEGER CHECK(disc_number IS NULL OR disc_number BETWEEN 0 AND $MOST_DISCS)")
             val ftsSql=statement.executeQuery("SELECT sql FROM sqlite_master WHERE name='track_fts'").use{if(it.next())it.getString(1).orEmpty() else ""}
             val trigramReady=ftsSql.contains("trigram",ignoreCase=true)&&ftsSql.contains("searchable",ignoreCase=true)
             val complete=trigramReady&&statement.executeQuery("SELECT count(*) FROM sqlite_master WHERE name IN('track_fts','track_ai','track_ad','track_au')").use{it.next();it.getInt(1)==4}
@@ -220,13 +224,13 @@ class SqliteLibraryRepository(
     @Synchronized internal fun forEachRow(sql:String,vararg args:Any?,read:(ResultSet)->Unit){
         statement(sql,args).executeQuery().use{rows->while(rows.next())read(rows)}
     }
-    private val upsertTrackSql="""INSERT INTO track(scope,id,title,artist,album,duration_ms,source_kind,source_path,file_identity,artist_id,album_id,artwork_key,artwork_url,available,codec,added_ms,is_episode,is_live,is_video,track_number,searchable)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET title=excluded.title,artist=excluded.artist,album=excluded.album,duration_ms=excluded.duration_ms,
+    private val upsertTrackSql="""INSERT INTO track(scope,id,title,artist,album,duration_ms,source_kind,source_path,file_identity,artist_id,album_id,artwork_key,artwork_url,available,codec,added_ms,is_episode,is_live,is_video,track_number,disc_number,searchable)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET title=excluded.title,artist=excluded.artist,album=excluded.album,duration_ms=excluded.duration_ms,
         source_path=excluded.source_path,file_identity=excluded.file_identity,artist_id=excluded.artist_id,album_id=excluded.album_id,
-        artwork_key=COALESCE(excluded.artwork_key,track.artwork_key),artwork_url=COALESCE(excluded.artwork_url,track.artwork_url),available=excluded.available,codec=excluded.codec,is_episode=MAX(track.is_episode,excluded.is_episode),is_live=MAX(track.is_live,excluded.is_live),is_video=MAX(track.is_video,excluded.is_video),track_number=COALESCE(excluded.track_number,track.track_number),searchable=excluded.searchable
+        artwork_key=COALESCE(excluded.artwork_key,track.artwork_key),artwork_url=COALESCE(excluded.artwork_url,track.artwork_url),available=excluded.available,codec=excluded.codec,is_episode=MAX(track.is_episode,excluded.is_episode),is_live=MAX(track.is_live,excluded.is_live),is_video=MAX(track.is_video,excluded.is_video),track_number=COALESCE(excluded.track_number,track.track_number),disc_number=COALESCE(excluded.disc_number,track.disc_number),searchable=excluded.searchable
         RETURNING *"""
     private fun validate(track:TrackRecord){
-        Scopes.validate(track.scope);require(track.id.length in 1..32768 && track.title.length<=16384 && track.durationMs>=0 && (track.trackNumber==null||track.trackNumber in 1..1000000))
+        Scopes.validate(track.scope);require(track.id.length in 1..32768 && track.title.length<=16384 && track.durationMs>=0 && (track.trackNumber==null||track.trackNumber in 1..1000000)&&(track.discNumber==null||track.discNumber in 0..MOST_DISCS))
         require(track.sourceKind in setOf("local","youtube"))
     }
     /** DATA-03: one canonical row comes straight back from SQLite; a second [get] decode is never needed. */
@@ -241,7 +245,7 @@ class SqliteLibraryRepository(
             if(filed)execute("INSERT INTO album(scope,id,title,artist,artist_id,artwork_url) VALUES(?,?,?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET artwork_url=COALESCE(album.artwork_url,excluded.artwork_url)",track.scope,albumId,track.album,track.artist,artistId,track.artworkUrl)
             else execute("INSERT INTO album(scope,id,title,artist,artist_id,artwork_url) VALUES(?,?,?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET title=excluded.title,artist=excluded.artist,artist_id=excluded.artist_id,artwork_url=COALESCE(excluded.artwork_url,album.artwork_url)",track.scope,albumId,track.album,track.artist,artistId,track.artworkUrl)
         val searchable=foldSearchText("${track.title} ${track.artist} ${track.album}")
-        val canonical=statement(upsertTrackSql,arrayOf<Any?>(track.scope,track.id,track.title,track.artist,track.album,track.durationMs,track.sourceKind,track.sourcePath,track.fileIdentity,artistId,albumId,track.artworkKey,track.artworkUrl,track.available,track.codec,track.addedMs,track.isEpisode,track.isLive,track.isVideo,track.trackNumber,searchable)).executeQuery().use{rows->
+        val canonical=statement(upsertTrackSql,arrayOf<Any?>(track.scope,track.id,track.title,track.artist,track.album,track.durationMs,track.sourceKind,track.sourcePath,track.fileIdentity,artistId,albumId,track.artworkKey,track.artworkUrl,track.available,track.codec,track.addedMs,track.isEpisode,track.isLive,track.isVideo,track.trackNumber,track.discNumber,searchable)).executeQuery().use{rows->
             check(rows.next()){"Track upsert returned no canonical row"};SqliteLibraryRepository.track(rows)
         }
         markWrites(WriteClass.METADATA or WriteClass.HISTORY or if(track.scope==Scopes.LOCAL)WriteClass.LOCAL_TRACK else 0)
@@ -370,8 +374,9 @@ class SqliteLibraryRepository(
     fun observe(scope:String,text:String="",limit:Int=500):Flow<List<TrackRecord>> = revisions.mapLatest{withContext(Dispatchers.IO){if(text.isBlank())tracks(scope,limit)else search(scope,text,limit)}}.distinctUntilChanged()
     fun collection(scope:String,kind:String,id:String,limit:Int=500,offset:Long=0):List<TrackRecord>{
         require(kind in setOf("album","artist"));require(limit in 1..5000&&offset>=0)
-        // N3: an album goes by its track numbers. Local songs without one follow by title; others keep the order they came in.
-        val order=if(kind=="album")"track_number IS NULL,track_number,CASE WHEN source_kind='local' THEN title END COLLATE NOCASE,added_ms,id" else "added_ms,id"
+        // N3: an album goes by disc, then by track number; a song that names no disc is on the first. Local songs without
+        // either number follow by title; others keep the order they came in.
+        val order=if(kind=="album")"track_number IS NULL AND COALESCE(disc_number,0)=0,MAX(COALESCE(disc_number,1),1),track_number IS NULL,track_number,CASE WHEN source_kind='local' THEN title END COLLATE NOCASE,added_ms,id" else "added_ms,id"
         return query("SELECT * FROM track WHERE scope=? AND ${kind}_id=? ORDER BY $order LIMIT ? OFFSET ?",Scopes.validate(scope),id,limit,offset,map=::track)
     }
     fun collectionCount(scope:String,kind:String,id:String):Long {
@@ -403,25 +408,32 @@ class SqliteLibraryRepository(
     }
     /** J9 (23 December 2026): what the last scan knew about each file under [root]: when it changed, and its size. */
     fun locationStamps(root:String):Map<String,Pair<Long,Long>> = query("SELECT f.path,f.modified_ms,f.size_bytes FROM file_location f JOIN track t ON t.scope='local' AND t.id=f.track_id AND t.available=1 WHERE f.root_id=? AND f.available=1",root){it.getString(1) to (it.getLong(2) to it.getLong(3))}.toMap()
+    /**
+     * N3 (23 December 2026): songs saved before Riff read disc numbers. Only the files that need one are read again: every
+     * song of an album in which two have the same track number (the longer disc's last tracks clash with none).
+     */
+    fun filesWithoutDisc(root:String):Set<String> = query("""SELECT f.path FROM file_location f JOIN track t ON t.scope='local' AND t.id=f.track_id
+        WHERE f.root_id=? AND f.available=1 AND t.available=1 AND t.disc_number IS NULL
+        AND t.album COLLATE NOCASE IN(SELECT album FROM track WHERE scope='local' AND available=1 AND album!='' AND track_number IS NOT NULL GROUP BY album COLLATE NOCASE,track_number HAVING count(*)>1)""",root){it.getString(1)}.toSet()
     /** Files that have not changed since the last scan: seen again, and nothing else is written. */
     fun touchLocations(root:String,generation:Long,paths:List<String>)=transaction{addBatch("UPDATE file_location SET generation=? WHERE path=? AND root_id=?",paths){row,path->row.setLong(1,generation);row.setString(2,path);row.setString(3,root)}}
     /**
      * N12 (23 December 2026): songs of one album name in one folder belong together, also when a guest is named on some of
      * them. They move to the album with the most songs when they share its first artist, or when every song has a track
-     * number and none is used twice, as in a compilation. Returns how many songs moved.
+     * number and none is used twice on one disc, as in a compilation. Returns how many songs moved.
      */
     fun joinSplitAlbums():Int=transaction{
-        class Song(val id:String,val artist:String,val albumId:String,val number:Int?)
+        class Song(val id:String,val artist:String,val albumId:String,val disc:Int,val number:Int?)
         val folders=HashMap<Pair<String,String>,MutableList<Song>>()
-        forEachRow("SELECT id,artist,album,album_id,track_number,source_path FROM track WHERE scope='local' AND album!='' AND album_id LIKE 'local-album:%' AND source_path IS NOT NULL AND available=1 ORDER BY id"){row->
+        forEachRow("SELECT id,artist,album,album_id,track_number,source_path,disc_number FROM track WHERE scope='local' AND album!='' AND album_id LIKE 'local-album:%' AND source_path IS NOT NULL AND available=1 ORDER BY id"){row->
             val folder=row.getString(6).substringBeforeLast('\\').substringBeforeLast('/')
-            folders.getOrPut(folder to row.getString(3).trim().lowercase()){ArrayList()}+=Song(row.getString(1),row.getString(2),row.getString(4),(row.getObject(5) as? Number)?.toInt())
+            folders.getOrPut(folder to row.getString(3).trim().lowercase()){ArrayList()}+=Song(row.getString(1),row.getString(2),row.getString(4),row.getInt(7).coerceAtLeast(1),(row.getObject(5) as? Number)?.toInt())
         }
         var moved=0
         for(songs in folders.values){
             val albums=songs.groupBy{it.albumId};if(albums.size<2)continue
             val main=albums.entries.maxWith(compareBy<Map.Entry<String,List<Song>>>{it.value.size}.thenByDescending{it.key})
-            val numbered=songs.all{it.number!=null}&&songs.distinctBy{it.number}.size==songs.size
+            val numbered=songs.all{it.number!=null}&&songs.distinctBy{it.disc to it.number}.size==songs.size
             val lead=firstArtist(main.value.first().artist)
             for((id,others) in albums){
                 if(id==main.key||!(numbered||others.all{firstArtist(it.artist)==lead}))continue
@@ -531,7 +543,7 @@ class SqliteLibraryRepository(
             val bytes=MessageDigest.getInstance("SHA-256").digest(text.toByteArray());val hex="0123456789abcdef"
             return buildString(bytes.size*2){for(value in bytes){val n=value.toInt() and 255;append(hex[n ushr 4]);append(hex[n and 15])}}
         }
-        internal fun track(row:ResultSet)=TrackRecord(row.getString("scope"),row.getString("id"),row.getString("title"),row.getString("artist"),row.getString("album"),row.getLong("duration_ms"),row.getString("source_kind"),row.getString("source_path"),row.getString("file_identity"),row.getString("artist_id"),row.getString("album_id"),row.getString("artwork_key"),row.getString("artwork_url"),row.getBoolean("available"),row.getString("codec"),row.getLong("added_ms"),row.getBoolean("is_episode"),row.getBoolean("is_live"),row.getBoolean("is_video"),row.getObject("track_number")?.let{(it as Number).toInt()})
+        internal fun track(row:ResultSet)=TrackRecord(row.getString("scope"),row.getString("id"),row.getString("title"),row.getString("artist"),row.getString("album"),row.getLong("duration_ms"),row.getString("source_kind"),row.getString("source_path"),row.getString("file_identity"),row.getString("artist_id"),row.getString("album_id"),row.getString("artwork_key"),row.getString("artwork_url"),row.getBoolean("available"),row.getString("codec"),row.getLong("added_ms"),row.getBoolean("is_episode"),row.getBoolean("is_live"),row.getBoolean("is_video"),row.getObject("track_number")?.let{(it as Number).toInt()},row.getObject("disc_number")?.let{(it as Number).toInt()})
     }
 }
 

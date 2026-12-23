@@ -26,7 +26,9 @@ internal class DesktopMediaProbe(private val bridge:DesktopAudioBridge) {
         val attrs=Files.readAttributes(file.toPath(),BasicFileAttributes::class.java,NOFOLLOW_LINKS)
         val identity=WindowsFileIdentity.of(file)
         return TrackRecord(Scopes.LOCAL,path,text("title")?:file.nameWithoutExtension,text("artist")?:"Unknown artist",text("album").orEmpty(),data["durationMs"]?.jsonPrimitive?.long?:0,
-            sourcePath=path,fileIdentity=identity,codec=text("codec"),artworkUrl=text("artworkFile")?.let{"incoming:$it"},trackNumber=data["trackNumber"]?.jsonPrimitive?.intOrNull?.takeIf{it in 1..1000000})
+            sourcePath=path,fileIdentity=identity,codec=text("codec"),artworkUrl=text("artworkFile")?.let{"incoming:$it"},trackNumber=data["trackNumber"]?.jsonPrimitive?.intOrNull?.takeIf{it in 1..1000000},
+            // 0: the file was read and names no disc, so it is not read again for it.
+            discNumber=data["discNumber"]?.jsonPrimitive?.intOrNull?.takeIf{it in 0..MOST_DISCS})
     }
 }
 
@@ -60,7 +62,7 @@ internal class LibraryScanner(private val store:SqliteLibraryRepository,private 
         require(Files.isDirectory(directory,NOFOLLOW_LINKS))
         store.registerRoot(root);val generation=store.nextScan(root.id)
         val discovered=AtomicLong();val imported=AtomicLong();val rejected=AtomicLong()
-        val known=store.locationStamps(root.id);val same=ArrayList<String>()
+        val discless=store.filesWithoutDisc(root.id);val known=store.locationStamps(root.id)-discless;val same=ArrayList<String>()
         val candidates=Channel<File>(64)
         val consumers=List(2){launch(Dispatchers.IO){
             for(file in candidates) {
@@ -70,7 +72,7 @@ internal class LibraryScanner(private val store:SqliteLibraryRepository,private 
                     val identity=WindowsFileIdentity.of(file)
                     val prior=store.location(path)
                     val existing=store.byIdentity(identity)
-                    val record=if(prior!=null&&existing!=null&&prior.second==attrs.lastModifiedTime().toMillis()&&prior.third==attrs.size())existing.copy(sourcePath=path,available=true)
+                    val record=if(prior!=null&&existing!=null&&path !in discless&&prior.second==attrs.lastModifiedTime().toMillis()&&prior.third==attrs.size())existing.copy(sourcePath=path,available=true)
                         else decorate(runInterruptible(Dispatchers.IO){probe(file)}).copy(id=existing?.id ?: store.get(Scopes.LOCAL,path)?.takeIf{it.fileIdentity==null}?.id ?: if(store.get(Scopes.LOCAL,path)==null)path else "local:${java.util.UUID.randomUUID()}",sourcePath=path,fileIdentity=identity)
                     store.transaction {val definitive=record.copy(id=byIdentity(identity)?.id?:record.id);upsert(definitive);recordLocation(path,root.id,definitive.id,identity,attrs.lastModifiedTime().toMillis(),attrs.size(),generation)}
                     imported.incrementAndGet()

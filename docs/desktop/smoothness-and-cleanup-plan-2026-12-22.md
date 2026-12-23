@@ -12,7 +12,7 @@ First batch, 22 December, on branch `fix/desktop-list-1`. Not released.
 |---|---|---|
 | N1 | A skip that arrives while another is running only updates the target. Skipping never turns "should be playing" off. | Same test as before: queue reloads went from 6–11 to 0, and the music came back within 0.3 s every time |
 | N2, N9 | A folder that cannot be read is skipped, named in the list of problems, and its songs are kept. Watched folders are looked up directly. | New test with a locked folder. Watching 4,000 folders: 0.6 s instead of about 3 s at first, 0.3 s instead of 2.7 s after that. Scanning is as fast as before |
-| N3 | Local albums are sorted by track number, then title. **Disc numbers are still not read.** | New test, and a 10-track album after a real scan |
+| N3 | Local albums are sorted by track number, then title. Disc numbers followed on 23 December, see below. | New test, and a 10-track album after a real scan |
 | N4, M9 | Lyrics and playlist files are read as UTF-8, UTF-16 or the Windows format, whichever they are. | New test |
 | N5 | A clip gets the type its sound really has. A name already taken becomes "name (2)", so nothing is replaced. This was simpler than asking, and works for every export. | New test |
 | N6 | The CSV carries the UTF-8 mark, exports use "name (2)" too, and a failed save is shown. USB sticks in FAT32 or exFAT were not tried. | Existing test for the mark; the message was only compiled |
@@ -109,7 +109,34 @@ The first column was measured while the laptop was busier, so the real gain is s
 
 **Tests:** 2,244 passed in one run of the whole desktop suite, among them two new ones and the 100,000-song benchmark. Three failed. `PlayingBarsTest` and the 150 ms sync limit passed when rerun alone. `WifiSyncUiTest.refreshNetworkBinding…` cannot pass in the off-network runner.
 
-Still open: disc numbers on local albums (left over from N3), E4, E7 and F.
+### Albums with more than one disc (N3), 23 December
+
+- **Order:** a local album now goes disc by disc, then by track number. A song that names no disc counts as disc 1. Songs with neither number come last, by title.
+- **Songs already in the library:** the next scan reads again only albums in which two songs have the same track number, and only once. Likes, playlists and the date added stay.
+- **Compilations:** a two-disc compilation is now joined into one album (N12). Before, its repeated track numbers kept it in pieces.
+- **Library file:** the disc number is an extra column and the version number stays 19, so the released 0.50.0 can still open the library.
+- **Needs a new `riff_audio.dll`:** the audio library now also passes on the disc tag. Its build tools (`.toolchain/desktop-native`) are not on this laptop, so that one changed function has not been compiled or run. With the old library Riff works as before, without disc numbers. FFmpeg gives the tag the same name in MP3, FLAC, M4A, OGG and Opus; that was checked with test files.
+
+**Tests:** the whole desktop suite ran with five new tests: 2,249 passed, 3 failed. `RouteHostTest.accountSwitch…` passes alone. The 150 ms sync limit was missed alone too (177 ms at best), as on earlier busy runs. `WifiSyncUiTest.refreshNetworkBinding…` cannot pass in the off-network runner. The app was not opened.
+
+### Switching between the main pages, 23 December (open)
+
+The owner reports lag between Home, Radio, Podcasts and the like. Switching among the five prepared pages was timed off screen, with drawing done by the processor. Building the page is no longer the slow part; about 86% of the time is drawing. Two causes, tried on a scratch copy and not in the code yet:
+
+- **The background fade** (`ui/kit/RedesignPageGround.kt`, from A7) paints a full-window layer on every frame. Radio's and Podcasts' backgrounds can be faded without it and look the same.
+- **Radio's red tower lamp** (`ui/screens/RadioStage.kt:508`) pulses for ever, so the whole window is redrawn all the time Radio is open.
+
+| Slowest frame, last two rounds | Now | Trial copy |
+|---|---|---|
+| Radio to Podcasts | 38 to 52 ms | 29 to 30 ms |
+| Podcasts to Radio | 42 to 43 ms | 27 ms |
+| Podcasts to Home | 27 to 31 ms | 21 to 26 ms |
+| Home to Radio | 24 to 38 ms | 19 to 29 ms |
+| Home to Podcasts | 23 to 25 ms | 17 to 28 ms |
+
+A smooth frame takes 16 ms. The laptop was in use, so small differences mean nothing. How the running app behaves, where the graphics chip draws, is not measured.
+
+Still open: the page switching above, E4, E7 and F, and building `riff_audio.dll` with the disc tag.
 
 ## The short version
 
