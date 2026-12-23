@@ -168,7 +168,7 @@ internal fun chooserHalf(at: Offset, w: Float, h: Float): AppSide { val x = at.x
     line?.let { now -> Column(Modifier.fillMaxSize()) { Spacer(Modifier.weight(now.rise))
         Column(Modifier.weight(1 - now.rise).fillMaxWidth().graphicsLayer { val came = now.came(motion.intro); val went = now.went(motion.intro); alpha = came * (1 - went); translationY = (1 - came) * WatchLook.introRise.toPx(); scaleX = 1 + .12f * went; scaleY = scaleX; transformOrigin = TransformOrigin(.5f, 0f) }
             .padding(horizontal = WatchLook.introEdge).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.testTag("intro_line"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-            Text(string(now.title), color = Color.White, style = WatchLook.intro, textAlign = TextAlign.Center); now.more?.let { Text(string(it), color = Color.White, style = WatchLook.introMore, textAlign = TextAlign.Center) } } } }
+            Text(string(now.title), color = Color.White, style = WatchLook.intro, textAlign = TextAlign.Center); Text(string(now.more), color = Color.White, style = WatchLook.introMore, textAlign = TextAlign.Center) } } }
     if (skips) Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(WatchLook.edge).graphicsLayer { alpha = 1 - MeteorShow.seg(motion.intro, Intro.TO_BOTH, Intro.TO_BOTH + .4f) }.clip(CircleShape).background(WatchLook.badge).clickable(role = Role.Button, onClick = onSkip)
         .heightIn(min = WatchLook.touch).padding(horizontal = WatchLook.card).testTag("intro_skip"), contentAlignment = Alignment.Center) { Text(string(R.string.intro_skip), color = Color.White, style = WatchLook.name) }
 }

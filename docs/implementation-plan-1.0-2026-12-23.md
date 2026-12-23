@@ -16,7 +16,7 @@ One release holding everything below. It is not split (owner). Version name `1.0
 6. Riff becomes **Riff Lite**; Riff+ becomes **Riff**.
 7. Smart playlists, and Sing's model as a download.
 
-**Jellyfin ships in 1.0 (owner, 23 December).** Music goes in Listen's Library, films and TV in Watch (owner, 23 December). The remaining picks are with the owner; its phase is written once they are answered.
+**Jellyfin ships in 1.0 (owner, 23 December).** Music goes in Listen's Library, films and TV in Watch (owner, 23 December). All its picks are answered: see phase J.
 
 **The Riff island** works inside Riff and over other apps (owner, 23 December). It waits for the owner's demo videos of how it should behave; nothing is designed or built before those arrive.
 
@@ -134,6 +134,34 @@ Slanted chooser with Light trails; 3D meteor shower, 1.6 s, longer only while th
 3. Sing's model (78.6 of the APK's 137 MB) downloads on first use, checked by SHA-256, and can be deleted in Settings.
 4. Smart playlists: ready-made ones and simple own rules.
 
+### Phase J: Jellyfin
+
+Decided by the owner on 23 December. Only in the full Riff, not in Riff Lite or Riff for Windows. Servers from 10.10 on.
+
+**What it does**
+
+1. **Connecting:** a server is found on the Wi-Fi or its address is typed; Quick Connect code or name and password. The password is used once and never stored; the token is sealed with Android Keystore (`KeystoreTokenSeal`, its own alias). Several servers saved, one active. One place in Settings.
+2. **Where it is:** music in Listen's Library, beside Downloads and On device; films, TV and live TV in Watch. Without a server nothing of it shows but the row in Settings.
+3. **Search:** its own search, plus one "From your Jellyfin" row in the normal search.
+4. **One queue:** Jellyfin and YouTube Music songs can share a queue; a setting turns that off, on by default.
+5. **Playing:** the players Riff has. Lyrics from the server; a skip button where the server marks an intro (Media Segments); the next episode starts by itself.
+6. **Quality:** the original file; the server converts only what the phone cannot play.
+7. **Downloads:** music, films and TV, when the server lets the user download.
+8. **History:** apart from YouTube's history and suggestions. Progress goes to the server; music counts in Encore.
+9. **Live TV:** channels, the guide and playing. **Managing the server**, for its administrators only: who is playing, libraries and their scan, scheduled tasks, users, activity, restart and shut down; everything that cannot be undone asks first. **Watching together:** SyncPlay groups, make, join and leave.
+10. **Photos and books** are shown greyed out, with a line saying Riff cannot open them yet (Claude's reading of the owner's "can sit as dormant").
+
+**How it is built**
+
+- `app/src/plus/.../jellyfin/`; shared code gets neutral seams only. Nothing is added to Lite.
+- Requests carry the `Authorization: MediaBrowser ...` header and nothing else: Jellyfin 12 switched the older ways off for good, and an address never carries the token.
+- Many home servers speak plain HTTP, which the app refuses today (`usesCleartextTraffic="false"`). The full Riff gets a network security configuration that allows it, with YouTube's, Google's and Riff's own services still limited to HTTPS. Lite stays as it is. The sign-in page says when an address is not encrypted.
+- Song ids from a server are marked (`jf:<server>:<item>`), so nothing meant for YouTube (history, likes, lyrics search, Automix's look-ups) ever receives one.
+
+**Order**, each with its tests: J1 connecting and signing in; J2 music in Library, playing, the shared queue; J3 films and TV in Watch; J4 search; J5 progress, lyrics, skipping, next episode; J6 downloads; J7 live TV; J8 managing the server; J9 watching together; J10 photos and books greyed out.
+
+**Tested against** Jellyfin's public demo (12.4: 5 songs, 11 films, 1 series; no TV channels, no administrator) and a server of our own on this laptop, reachable from this computer only, for live TV, managing and watching together.
+
 ### Phase 11: finish
 
 Full PR lane, emulator lanes on API 30, 31, 33 and 36, upgrade test from 0.50.1, privacy page, licences, release notes. Then the owner's phone, volunteers with 4 GB phones, and the owner's decision to release.
@@ -207,7 +235,7 @@ The PR lane has not been run on any of this. An accident: `gradlew --stop` at 01
 
 **Seen last on the emulator (API 31, signed out):** a video and a song play. Right after the emulator starts, the first video can fail because fetching its token times out; pressing play again works. On a phone this has not been looked at.
 
-**Intro, mockup made.** `artifacts/prototypes/intro` (not in git): silent, 15 seconds, Listen, meteor shower, Watch, and it ends as the chooser itself. My call: drawn live with the shaders the app already has, instead of a video file. A second one, telling a story, was made at the owner's request. **Final (owner, 23 December): this first one**, with a livelier planet scene (`v3-live-planet.html`, approved the same day) and "Riff 1.0" without a line under it.
+**Intro, mockup made.** `artifacts/prototypes/intro` (not in git): silent, 15 seconds, Listen, meteor shower, Watch, and it ends as the chooser itself. My call: drawn live with the shaders the app already has, instead of a video file. A second one, telling a story, was made at the owner's request. **Final (owner, 23 December): this first one**, with a livelier planet scene (`v3-live-planet.html`, approved the same day) and "Now with YouTube" under "Riff 1.0" (the owner's words).
 
 **Phase 1, last group (23 December).** Compose 2026.12.00 (Material 1.5), Backdrop 2.0.2 and Coil 3.7.0, compiled against Android platform 37.2. Material's slider changed, so `ThinSlider` and `CapsuleSlider` hold a `SliderState`. All unit tests: 2,468 Riff Lite and 2,732 Riff, none failed. Seen on the Android 12 emulator: Home, glass, a playing song, seek and volume bars tapped and dragged. The Windows app keeps its own versions.
 

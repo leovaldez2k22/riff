@@ -19,9 +19,9 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** What the intro says, and when, in seconds. [rise]: how far down the screen it stands. */
-internal enum class IntroLine(val title: Int, val more: Int?, val from: Float, val to: Float, val rise: Float) {
+internal enum class IntroLine(val title: Int, val more: Int, val from: Float, val to: Float, val rise: Float) {
     Music(R.string.intro_music, R.string.intro_music_more, 1.5f, Intro.TO_SKY - .35f, .69f),
-    Name(R.string.intro_name, null, Intro.TO_SKY + .75f, Intro.TO_WATCH - .6f, .16f),
+    Name(R.string.intro_name, R.string.intro_name_more, Intro.TO_SKY + .75f, Intro.TO_WATCH - .6f, .16f),
     Watch(R.string.intro_watch, R.string.intro_watch_more, Intro.TO_WATCH + 1f, Intro.TO_BOTH - .1f, .69f);
 
     /** From 0 to 1 as it comes, and as it goes. */
