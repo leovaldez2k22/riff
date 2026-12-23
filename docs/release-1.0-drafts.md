@@ -54,9 +54,9 @@ Both editions are free and share one package, version and signing key, so instal
 
 ### Watch
 
-- **Home** follows your account, or subjects you pick when you are signed out. It can hide Shorts, words and channels.
+- **Home** follows your account, or subjects you pick when you are signed out. It can hide Shorts, live streams, endless mixes and channels.
 - **A video's page** has the description, comments with their replies, chapters, live chat and what comes next. Pull the video down and it plays on in a bar.
 - **Full screen** has its comments beside the video. Slide on the left for brightness, on the right for volume, and sideways to move through the video.
 - **Lists.** Playlists play in order or shuffled, and the list stays at hand under the video. Autoplay, off at first, names the next video eight seconds before it starts.
-- **History** stands by day, can be searched, and can be kept only on the phone.
+- **History** stands by day, can be searched, and can be paused.
 - **Private mode** keeps nothing.
