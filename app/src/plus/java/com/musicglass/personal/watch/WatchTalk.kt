@@ -72,7 +72,7 @@ private val TIMES = Regex("(?<![\\d:])(?:\\d{1,2}:)?\\d{1,2}:\\d{2}(?![\\d:])")
 internal fun timesIn(text: String): List<Pair<IntRange, Int>> = TIMES.findAll(text).map { it.range to clockSeconds(it.value) }.toList()
 
 /** The comments, over the page while the video plays on. A time in one is blue and moves the video there. */
-@Composable internal fun WatchTalk(token: String, model: WatchModel, nav: WatchNav, onClose: () -> Unit) {
+@Composable internal fun WatchTalk(token: String, model: WatchModel, nav: WatchNav, pulls: Modifier, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var from by remember(token) { mutableStateOf(token) }; var all by remember(from) { mutableStateOf<WatchComments?>(null) }; var sorts by remember(token) { mutableStateOf(emptyList<WatchTopic>()) }
     var failed by remember(from) { mutableStateOf<Throwable?>(null) }; var asking by remember(from) { mutableStateOf(false) }
@@ -89,8 +89,8 @@ internal fun timesIn(text: String): List<Pair<IntRange, Int>> = TIMES.findAll(te
     var sought by remember(token) { mutableStateOf<String?>(null) }; var pages by remember(from, sought) { mutableIntStateOf(0) }; var far by remember(from, sought) { mutableIntStateOf(LOOKS) }
     val fits = remember(all, sought) { all?.list.orEmpty().filter { it.says(sought.orEmpty()) } }; val rests = !sought.isNullOrBlank() && pages >= far
     LaunchedEffect(list, from, sought, far) { snapshotFlow { list.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 4 } to all?.next }.collect { (near, next) -> if (near && next != null && !asking && failed == null && (sought.isNullOrBlank() || pages < far)) { pages++; ask(next) } } }
-    Column(Modifier.fillMaxSize().background(WatchLook.ground).blockTouchesBelow().testTag("watch_talk")) {
-        Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().then(pulls).padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) {
             val words = sought; if (words == null) Text(string(R.string.watch_comments), color = White, style = WatchLook.heading, modifier = Modifier.weight(1f).semantics { heading() })
             else { val name = string(R.string.watch_find_comments); val focus = remember { FocusRequester() }; LaunchedEffect(Unit) { focus.requestFocus() }
                 BasicTextField(words, { sought = it }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = name }.testTag("watch_talk_field"), textStyle = WatchLook.name.copy(color = White), cursorBrush = SolidColor(WatchLook.accent), singleLine = true) { field -> if (words.isEmpty()) Text(name, color = WatchLook.dim, style = WatchLook.name, maxLines = 1); field() } }

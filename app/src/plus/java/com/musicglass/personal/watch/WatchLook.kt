@@ -1,6 +1,7 @@
 package com.musicglass.personal.watch
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -14,9 +15,15 @@ internal object WatchLook {
     /** The dot that records a programme. */
     val record = Color(0xFFFF5D6C)
     val ground = Color(0xFF04070B)
+    /** The top of a page without a picture of its own. */
+    val lit = Color(0xFF0E1B2C)
     val chosen = Color(0xFFFBFBFF)
     val onChosen = Color(0xFF0A0C12)
     val soft = Color.White.copy(alpha = .1f)
+    /** Over the glass of a sheet: long text is read on it, so less shines through than in a menu. */
+    val sheet = Color(0xFF1B1E25).copy(alpha = .84f)
+    /** Behind a button that stands on a picture. */
+    val shade = Color.Black.copy(alpha = .3f)
     /** Second lines. */
     val dim = Color.White.copy(alpha = .68f)
     val badge = Color.Black.copy(alpha = .78f)
@@ -76,8 +83,10 @@ internal object WatchLook {
     val navRise = 10.dp
     val navIcon = 23.dp
     val mini = 60.dp
-    val miniCorner = 20.dp
+    val miniCorner = 30.dp
     val miniPicture = 80.dp
+    /** In one row with the folded tabs. */
+    val miniPictureFolded = 66.dp
     val miniPictureCorner = 12.dp
     val bigPlay = 64.dp
     val bigPlayIcon = 40.dp
@@ -111,5 +120,7 @@ internal object WatchLook {
     val body = TextStyle(fontFamily = InterFamily, fontSize = 13.5.sp, lineHeight = 20.sp)
     val button = TextStyle(fontFamily = InterFamily, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
     val tab = TextStyle(fontFamily = InterFamily, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
+    /** Small words straight on a moving picture, bright or dark. */
+    val onPicture = tab.copy(shadow = Shadow(Color.Black.copy(alpha = .7f), blurRadius = 8f))
     val length = TextStyle(fontFamily = InterFamily, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
 }

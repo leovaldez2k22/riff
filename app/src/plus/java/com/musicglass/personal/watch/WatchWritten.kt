@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.SongActionDivider
+import com.musicglass.personal.RiffMenu
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -25,7 +27,6 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
-import com.musicglass.personal.GlassSheet
 import com.musicglass.personal.R
 import com.musicglass.personal.White
 import com.musicglass.personal.string
@@ -70,9 +71,8 @@ internal fun translateWritten(context: Context, text: String) {
 private const val MOST_WORDS = 1_500
 
 /** What can be done with a comment or a message. */
-@Composable internal fun WrittenMenu(author: String, text: String, onChannel: (() -> Unit)?, onClose: () -> Unit) { val context = LocalContext.current; val app = string(R.string.watch_comments); GlassSheet(onClose) {
-    Text(author, color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.padding(horizontal = WatchLook.card)); Text(text, color = White, style = WatchLook.body, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
+@Composable internal fun WrittenMenu(author: String, text: String, onChannel: (() -> Unit)?, onGone: () -> Unit) { val context = LocalContext.current; val app = string(R.string.watch_comments); WatchFloatingMenu(string(R.string.watch_options), onGone) { onClose ->
+    Text(author, color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.padding(horizontal = RiffMenu.edge).padding(top = WatchLook.headingTop)); Text(text, color = White, style = WatchLook.body, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = RiffMenu.edge).padding(bottom = WatchLook.headingTop)); SongActionDivider()
     WatchMenuRow(Icons.Rounded.ContentCopy, string(R.string.copy), "watch_written_copy") { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(app, text)); onClose() }
     WatchMenuRow(Icons.Rounded.Translate, string(R.string.watch_translate), "watch_written_translate") { translateWritten(context, text); onClose() }
-    if (onChannel != null) WatchMenuRow(Icons.Rounded.Subscriptions, string(R.string.watch_open_channel), "watch_written_channel") { onClose(); onChannel() }
-    Box(Modifier.height(WatchLook.gap)) } }
+    if (onChannel != null) WatchMenuRow(Icons.Rounded.Subscriptions, string(R.string.watch_open_channel), "watch_written_channel") { onClose(); onChannel() } } }

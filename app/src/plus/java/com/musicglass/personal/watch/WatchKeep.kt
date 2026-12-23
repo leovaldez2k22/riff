@@ -51,10 +51,9 @@ internal fun WatchVideo.toKeep(high: Int) = Kept(mediaIdOf(id), film = true, tit
 internal fun Kept.asKeptVideo() = if (ownServer(id)) asFilm().asVideo() else WatchVideo(id.removePrefix("yt:"), title, by, source, seconds = seconds)
 
 /** The download button of a video: at the quality chosen in the settings, or after asking for one. */
-@Composable internal fun WatchKeepAction(video: WatchVideo, model: WatchModel, draw: @Composable (ImageVector, String, String, () -> Unit) -> Unit) {
-    val context = LocalContext.current; var asks by remember { mutableStateOf(false) }; val id = mediaIdOf(video.id); val here = kept(id); val sum = KeepSum.of(listOf(id), listOfNotNull(here).associateBy { it.id })
-    KeepAction(video.title, listOf(id), sum, { val high = model.choices.pick(WatchPick.KeepQuality); if (high < 0) asks = true else keepVideo(context, video, high, model) }, R.string.keep_remove_video_help, draw)
-    if (asks) WatchKeepSheet(video, model) { asks = false }
+@Composable internal fun WatchKeepAction(video: WatchVideo, model: WatchModel, onAdd: () -> Unit = {}, draw: @Composable (ImageVector, String, String, () -> Unit) -> Unit) {
+    val context = LocalContext.current; val id = mediaIdOf(video.id); val here = kept(id); val sum = KeepSum.of(listOf(id), listOfNotNull(here).associateBy { it.id })
+    KeepAction(video.title, listOf(id), sum, { val high = model.choices.pick(WatchPick.KeepQuality); onAdd(); if (high < 0) model.keeping = video else keepVideo(context, video, high, model) }, R.string.keep_remove_video_help, draw)
 }
 internal fun keepVideo(context: Context, video: WatchVideo, high: Int, model: WatchModel) { val playing = model.playback.state.takeIf { it.mediaId == mediaIdOf(video.id) }?.durationMs ?: 0L
     Keeping.add(context, listOf(video.copy(seconds = maxOf(video.seconds, (playing / 1000).toInt())).toKeep(high))); model.notice(string(R.string.keep_began)) }

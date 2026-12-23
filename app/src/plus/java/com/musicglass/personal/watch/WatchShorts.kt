@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.LocalPageBackdrop
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.runtime.rememberUpdatedState
@@ -69,16 +72,16 @@ import com.musicglass.personal.uiHaptic
 import kotlinx.coroutines.delay
 
 /** Shorts one under another, each filling the screen and playing round. Swipe up for the next; a tap pauses. */
-@Composable internal fun WatchShortsScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
+@Composable internal fun WatchShortsScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit, first: WatchShort? = null) {
     val feed = remember(model) { model.feed("shorts") { token -> model.catalog.shorts(token) } }; LaunchedEffect(feed) { feed.start() }
-    val hidden = model.kept(emptySet()) { hidden(model.owner) }; val shorts = remember(feed.page, hidden) { feed.page?.without(hidden)?.items.orEmpty().filterIsInstance<WatchShort>() }
-    val pager = rememberPagerState { shorts.size }; val playback = model.playback; var talk by remember { mutableStateOf<String?>(null) }; var away by remember { mutableStateOf(false) }
+    val hidden = model.kept(emptySet()) { hidden(model.owner) }; val shorts = remember(feed.page, hidden, first) { listOfNotNull(first) + feed.page?.without(hidden)?.items.orEmpty().filterIsInstance<WatchShort>().filter { it.id != first?.id } }
+    val pager = rememberPagerState { shorts.size }; val playback = model.playback; var away by remember { mutableStateOf(false) }
     LaunchedEffect(pager.currentPage, shorts.size) { if (shorts.isNotEmpty() && pager.currentPage >= shorts.size - 4) feed.more() }
     // Only the Short the finger has settled on is asked for, so flicking through many costs nothing.
     val at = shorts.getOrNull(pager.settledPage)
     LaunchedEffect(at?.id) { if (at != null) { delay(SETTLE_MS); model.playShort(at) } }
-    LaunchedEffect(pager.settledPage) { talk = null }
-    DisposableEffect(model) { onDispose { model.leaveShorts() } }
+    LaunchedEffect(pager.settledPage) { model.shortTalk = null }
+    DisposableEffect(model) { onDispose { model.shortTalk = null; model.leaveShorts() } }
     LaunchedEffect(at?.id, shorts.size) { snapshotFlow { at != null && playback.state.mediaId == "yt:${at.id}" && playback.state.playback.status == PlaybackStatus.Ended }.collect { ended ->
         if (ended && PlaybackModes.seen && model.choices.on(WatchSwitch.ShortsGoOn) && pager.settledPage < shorts.lastIndex) pager.animateScrollToPage(pager.settledPage + 1) } }
     // With the screen off pages do not move; the next one plays all the same, and the page follows when it is looked at again.
@@ -88,9 +91,8 @@ import kotlinx.coroutines.delay
     val playing by remember(playback) { derivedStateOf { playback.state.watch && playback.state.playing } }; KeepScreenOn(playing)
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("watch_shorts")) {
         if (shorts.isEmpty()) Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = WatchLook.edge), contentAlignment = Alignment.Center) { if (feed.failure != null) ContentProblem(feed.failure?.message, feed::retry) else CircularProgressIndicator(color = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) }
-        else VerticalPager(pager, Modifier.fillMaxSize(), key = { shorts[it].id }) { page -> Short(shorts[page], page == pager.settledPage, model, nav, padding, onMenu) { talk = it } }
-        model.tuned?.let { OptionsSheet(model, it) { model.tuned = null } }
-        talk?.let { token -> Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxSize(.68f).padding(bottom = padding.calculateBottomPadding()).consumeWindowInsets(PaddingValues(bottom = padding.calculateBottomPadding()))) { WatchTalk(token, model, nav) { talk = null } } }
+        else VerticalPager(pager, Modifier.fillMaxSize(), key = { shorts[it].id }) { page -> Short(shorts[page], page == pager.settledPage, model, nav, padding, onMenu) { model.shortTalk = it } }
+        if (first != null) CompositionLocalProvider(LocalPageBackdrop provides null) { WatchRound(Icons.AutoMirrored.Rounded.ArrowBack, string(R.string.back), "watch_back", Modifier.padding(top = padding.calculateTopPadding() + WatchLook.gap, start = WatchLook.gap), onClick = nav::back) }
     }
 }
 private const val SETTLE_MS = 150L
@@ -104,7 +106,8 @@ private const val SETTLE_MS = 150L
     fun rate(to: Rating) { val known = details; if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else if (known != null) model.mine.rate(known, to) }
     if (here) FastWhile(fast, playback, choices.pick(WatchPick.Fast) / 100f)
     Box(Modifier.fillMaxSize().pointerInput(short.id, doubles, details != null) { detectTapGestures(onDoubleTap = if (!doubles) null else { at -> uiHaptic(HapticCue.Confirm); if (model.signedIn && details != null) burst = at; if (model.mine.rating(details) != Rating.Up) rate(Rating.Up) }, onLongPress = { if (playback.state.playing) { fast = true; uiHaptic(HapticCue.Threshold) } }, onPress = { tryAwaitRelease(); fast = false }, onTap = { uiHaptic(if (playback.state.wantsPlayback) HapticCue.Pause else HapticCue.Play); playback.toggle() }) }.testTag("watch_short_page:${short.id}")) {
-        if (here && mine) NativeSongVideo(playback, Modifier.fillMaxSize(), fill = true)
+        // The tabs' glass lies over it, so it is drawn into the window with everything else.
+        if (here && mine) NativeSongVideo(playback, Modifier.fillMaxSize(), fill = true, blends = true)
         if (!came) AsyncImage(if (upright) short.picture else watchPicture(short.id), null, Modifier.fillMaxSize().background(Color.Black), contentScale = ContentScale.Crop, onError = { upright = false })
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .35f), .18f to Color.Transparent, .6f to Color.Transparent, 1f to Color.Black.copy(alpha = .8f))))
         if (here && mine && !wants) Icon(Icons.Rounded.PlayArrow, null, tint = Color.White.copy(alpha = .9f), modifier = Modifier.align(Alignment.Center).size(WatchLook.channelFace))
@@ -128,4 +131,4 @@ private const val SETTLE_MS = 150L
     }
 }
 @Composable private fun Side(icon: ImageVector, label: String, spoken: String, tag: String, on: Boolean = false, onClick: (() -> Unit)?) = Column(Modifier.size(WatchLook.nav).clip(CircleShape).then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button) { uiHaptic(); onClick() }).semantics(mergeDescendants = true) { contentDescription = spoken }.testTag(tag), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-    Icon(icon, null, tint = if (on) WatchLook.accent else Color.White, modifier = Modifier.size(WatchLook.menuIcon)); if (label.isNotEmpty()) Text(label, color = Color.White, style = WatchLook.tab, maxLines = 1) }
+    Box(Modifier.size(WatchLook.avatar).clip(CircleShape).background(WatchLook.shade), contentAlignment = Alignment.Center) { Icon(icon, null, tint = if (on) WatchLook.accent else Color.White, modifier = Modifier.size(WatchLook.roundIcon)) }; if (label.isNotEmpty()) Text(label, color = Color.White, style = WatchLook.onPicture, maxLines = 1) }

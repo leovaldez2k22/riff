@@ -20,6 +20,8 @@ internal data class WatchPlace(val video: WatchVideo, val placeMs: Long, val len
 private const val FINISHED_MS = 10_000L
 /** A wrong tap leaves nothing behind. */
 internal const val WATCH_BEGUN_MS = 10_000L
+/** A Short is over before that; seen this long it counts, and YouTube learns from it what to show next. */
+internal const val SHORT_BEGUN_MS = 2_000L
 
 /**
  * What Watch keeps on the phone, apart for each account ([scope], the same key Listen uses): videos watched, channels

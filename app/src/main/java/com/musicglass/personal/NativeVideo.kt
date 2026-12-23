@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.first
  * [zoom]: the full-screen pinch zoom. The surface keeps its fit size and takes the zoom (or song play/pause [scale]) as
  * its own view scale and translation (a SurfaceView does not follow a Compose graphicsLayer), so scaling never resizes
  * the video's buffers.
+ *
+ * [blends]: the picture is drawn into the window like everything else, so glass can bend it and it fades with its page.
+ * A surface of its own costs less power and shows more colours, so this is only for where glass lies over the picture.
  */
 @Composable internal fun NativeSongVideo(
     playback: PlaybackGateway,
@@ -26,9 +29,11 @@ import kotlinx.coroutines.flow.first
     zoom: VideoZoom? = null,
     scale: Float = 1f,
     words: Boolean = true,
+    blends: Boolean = false,
 ) {
     val context = LocalContext.current
     val frosted = LocalFrostedBackdrop.current
+    val texture = remember(context, blends) { if (blends) android.view.TextureView(context).apply { isOpaque = false } else null }
     val surface = remember(context) {
         SurfaceView(context).apply {
             layoutParams = android.view.ViewGroup.LayoutParams(
@@ -37,13 +42,14 @@ import kotlinx.coroutines.flow.first
             )
         }
     }
-    DisposableEffect(frosted) {
-        frosted?.let { it.surfaceViews++ }
-        onDispose { frosted?.let { it.surfaceViews-- } }
+    DisposableEffect(frosted, blends) {
+        val hides = frosted?.takeIf { !blends }
+        hides?.let { it.surfaceViews++ }
+        onDispose { hides?.let { it.surfaceViews-- } }
     }
-    DisposableEffect(playback, surface) {
-        playback.attachVideo(surface)
-        onDispose { playback.detachVideo(surface) }
+    DisposableEffect(playback, surface, texture) {
+        if (texture != null) playback.attachVideo(texture) else playback.attachVideo(surface)
+        onDispose { if (texture != null) playback.detachVideo(texture) else playback.detachVideo(surface) }
     }
     if (zoom != null) LaunchedEffect(zoom, surface) {
         snapshotFlow { zoom.scale to zoom.shownOffset }.collect { (zoomScale, offset) ->
@@ -60,9 +66,9 @@ import kotlinx.coroutines.flow.first
             SideEffect { with(density) { zoom.picture = Size(width.toPx(), (width / ratio).toPx()) } }
         }
         AndroidView(
-            factory = { surface },
+            factory = { texture ?: surface },
             modifier = Modifier.requiredSize(width, width / ratio),
-            update = { view ->
+            update = { view: android.view.View ->
                 if (zoom == null) {
                     view.scaleX = scale
                     view.scaleY = scale

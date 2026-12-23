@@ -396,28 +396,33 @@ internal fun NavItem(name: String, selected: Boolean, showLabel: Boolean,
 /** [tinted] off: every tab in the plain colours, for Kyant's bar, where the pill's pink copy shows which is chosen. */
 @Composable
 internal fun NavItem(name: String, selected: Boolean, showLabel: Boolean,
-    modifier: Modifier, tinted: Boolean, onClick: () -> Unit) {
+    modifier: Modifier, tinted: Boolean, onClick: () -> Unit) =
+    NavItem(remember(name) { LiquidTab(name, NavIcons.forTab(name), "tab_${name.lowercase()}") { keyLabel(name) } }, selected, showLabel, modifier, tinted, onClick = onClick)
+
+@Composable
+internal fun NavItem(tab: LiquidTab, selected: Boolean, showLabel: Boolean,
+    modifier: Modifier, tinted: Boolean, accent: Color = Pink, onClick: () -> Unit) {
     Column(modifier.fillMaxSize().onKeyEvent {event ->
         // The key-down is used too (5.6.5), so Space on a focused tab does not also reach the shell's play/pause.
         if(event.key in listOf(Key.Enter,Key.NumPadEnter,Key.Spacebar)) {if(event.type==KeyEventType.KeyUp) onClick();true} else false
-    }.focusable().testTag("tab_${name.lowercase()}")
+    }.focusable().testTag(tab.tag)
         .semantics {
-            contentDescription = string(if (selected) R.string.x_tab_selected else R.string.x_tab, keyLabel(name))
+            contentDescription = string(if (selected) R.string.x_tab_selected else R.string.x_tab, tab.label())
             this.selected = selected
             role = Role.Tab
             onClick { onClick(); true }
         },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        NavFace(name, if (selected && tinted) Pink else null, showLabel)
+        NavFace(tab, if (selected && tinted) accent else null, showLabel)
     }
 }
 
+@Composable internal fun NavFace(name: String, tint: Color?, showLabel: Boolean) = NavFace(remember(name) { LiquidTab(name, NavIcons.forTab(name), "") { keyLabel(name) } }, tint, showLabel)
 /** A tab's icon and label; [tint] colours both (the pill's copy, or the selected tab), null the plain colours. */
-@Composable internal fun NavFace(name: String, tint: Color?, showLabel: Boolean) {
-    val icon = NavIcons.forTab(name)
+@Composable internal fun NavFace(tab: LiquidTab, tint: Color?, showLabel: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(icon, contentDescription = null, tint = tint ?: White, modifier = Modifier.size(23.dp))
-        if (showLabel) Text(keyLabel(name), color = tint ?: if(LocalAccessibilitySettings.current.solidControls) White else Muted, fontSize = 10.sp, maxLines = 1)
+        Icon(tab.icon, contentDescription = null, tint = tint ?: White, modifier = Modifier.size(23.dp))
+        if (showLabel) Text(tab.label(), color = tint ?: if(LocalAccessibilitySettings.current.solidControls) White else Muted, fontSize = 10.sp, maxLines = 1)
     }
 }
 

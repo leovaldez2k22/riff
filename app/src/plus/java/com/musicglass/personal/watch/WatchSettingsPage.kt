@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.GlassRole
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -214,14 +215,14 @@ private const val MOST_BYTES = 1 shl 20
 @Composable private fun ColumnScope.HiddenWords(choices: WatchChoices) { var typed by remember { mutableStateOf("") }; val name = string(R.string.watch_set_hide_words_add)
     fun add() { if (typed.isNotBlank()) { uiHaptic(); choices.hideWord(typed.trim(), true); typed = "" } }
     if (choices.hiddenWords.isNotEmpty()) FlowRow(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(top = WatchLook.badgeEdge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-        choices.hiddenWords.forEach { word -> Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).background(WatchLook.soft).clickable(onClickLabel = string(R.string.remove), role = Role.Button) { uiHaptic(); choices.hideWord(word, false) }.padding(horizontal = WatchLook.chipEdge).testTag("watch_hidden_word:$word"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+        choices.hiddenWords.forEach { word -> Row(Modifier.heightIn(min = WatchLook.touch).watchGlass().clickable(onClickLabel = string(R.string.remove), role = Role.Button) { uiHaptic(); choices.hideWord(word, false) }.padding(horizontal = WatchLook.chipEdge).testTag("watch_hidden_word:$word"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
             Text(word, color = White, style = WatchLook.button); Icon(Icons.Rounded.Close, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.chipEdge)) } } }
     Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.setRow).padding(start = WatchLook.edge, end = WatchLook.gap), verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(typed, { typed = it.take(40) }, Modifier.weight(1f).semantics { contentDescription = name }.testTag("watch_hide_word"), textStyle = WatchLook.name.copy(color = White), cursorBrush = SolidColor(WatchLook.accent), singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { add() }) { field -> if (typed.isEmpty()) Text(name, color = WatchLook.dim, style = WatchLook.name); field() }
         Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(typed.isNotBlank(), role = Role.Button) { add() }.testTag("watch_hide_word_add"), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, name, tint = if (typed.isBlank()) WatchLook.dim else WatchLook.accent) } } }
 
-@Composable private fun Card(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge).clip(RoundedCornerShape(WatchLook.cardCorner)).background(WatchLook.soft), content = content)
+@Composable private fun Card(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge).watchGlass(WatchLook.cardCorner, GlassRole.Card), content = content)
 @Composable private fun Name(label: String, dot: Color?) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Text(label, color = White, style = WatchLook.name, modifier = Modifier.weight(1f, fill = false)); if (dot != null) Dot(dot) }
 @Composable private fun Turn(label: String, help: String?, on: Boolean, usable: Boolean, tag: String, modifier: Modifier = Modifier, dot: Color? = null, onChange: (Boolean) -> Unit) = Row(modifier.fillMaxWidth().heightIn(min = WatchLook.setRow).alpha(if (usable) 1f else .38f)
     .toggleable(on, enabled = usable, role = Role.Switch) { uiHaptic(if (it) HapticCue.ToggleOn else HapticCue.ToggleOff); onChange(it) }.semantics(mergeDescendants = true) {}.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeRise).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {

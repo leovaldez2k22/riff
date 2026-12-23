@@ -80,11 +80,11 @@ import kotlinx.coroutines.coroutineScope
 private fun LazyListScope.shelf(at: Int, shelf: WatchShelf, model: WatchModel, nav: WatchNav, onMenu: (WatchVideo) -> Unit) {
     val shorts = shelf.items.filterIsInstance<WatchShort>()
     if (shorts.size == shelf.items.size && shelf.title.isNotEmpty()) { item("shelf:$at") { WatchHeading(shelf.title, "watch_shelf")
-        LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it) { s -> model.play(s.asVideo()) } } } }; return }
+        LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it, onOpen = nav::openShort) } } }; return }
     if (shelf.title.isNotEmpty() && shelf.items.all { it is WatchVideo } && shelf.items.size > 1) { item("shelf:$at") { WatchHeading(shelf.title, "watch_shelf")
         LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shelf.items.filterIsInstance<WatchVideo>(), { it.key }) { WatchContinueCard(it, model::play, onMenu) } } }; return }
     if (shelf.title.isNotEmpty()) item("shelf:$at") { WatchHeading(shelf.title, "watch_shelf") }
-    items(shelf.items, { it.key }, { it::class }) { WatchAny(it, model, nav, onMenu) }
+    items(shelf.items, { it.key }, { it::class }) { Box(arrives()) { WatchAny(it, model, nav, onMenu) } }
 }
 
 /** A channel: who it is, then its own tabs. */
@@ -128,7 +128,7 @@ private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private co
         if (if (here) own == null else watchFirst(feed, small = true)) return@LazyColumn
         if (videos.isEmpty()) { item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
         item("play") { Box(Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap)) { PillAction(Icons.Rounded.PlayArrow, string(R.string.play), "watch_playlist_play", light = true) { model.playLine(videos, videos.first()) } } }
-        items(videos, { it.key }) { WatchRow(it, { chosen -> model.playLine(videos, chosen) }, onMenu) }; watchTail(feed)
+        items(videos, { it.key }) { Box(arrives()) { WatchRow(it, { chosen -> model.playLine(videos, chosen) }, onMenu) } }; watchTail(feed)
     } }
 }
 
@@ -139,7 +139,7 @@ private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private co
         item("top") { WatchTop(string(R.string.history), "watch_history_title", nav::back) { if (!places.isNullOrEmpty()) WatchRound(Icons.Rounded.DeleteSweep, string(R.string.watch_clear_history), "watch_history_clear") { asking = true } } }
         if (places == null) return@LazyColumn
         if (places.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_history_empty), Modifier.padding(horizontal = WatchLook.edge)) }
-        items(places, { it.video.key }) { WatchRow(it.video, model::play, onMenu) }
+        items(places, { it.video.key }) { Box(arrives()) { WatchRow(it.video, model::play, onMenu) } }
     } }
     if (asking) GlassSheet({ asking = false }) { Text(string(R.string.watch_clear_history_ask), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap))
         WatchMenuRow(Icons.Rounded.DeleteSweep, string(R.string.watch_clear_history), "watch_history_clear_yes") { asking = false; model.change { clear(model.owner) } }; Box(Modifier.padding(WatchLook.gap)) }
@@ -171,13 +171,13 @@ private enum class SubsOnly(val label: Int) { All(R.string.all), Today(R.string.
         if (watchFirst(feed)) return@LazyColumn
         val shown = feed.page?.without(hidden)?.sifted(model.choices.sieve(WatchIn.Subs)); val shorts = shown?.items.orEmpty().filterIsInstance<WatchShort>()
         if (shorts.isNotEmpty() && only == SubsOnly.All) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_subs_shorts")
-            LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it) { s -> model.play(s.asVideo()) } } } }
+            LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it, onOpen = nav::openShort) } } }
         val kept = shown?.videos.orEmpty().filter { when (only) { SubsOnly.All -> true; SubsOnly.Today -> dayOf(it) == WatchDay.Today; SubsOnly.Unseen -> (seen[it.id] ?: it.watched) == 0; SubsOnly.Live -> it.live } }
         if (kept.isEmpty() && only != SubsOnly.All) item("none") { ContentEmpty(string(R.string.watch_subs_none), Modifier.padding(horizontal = WatchLook.edge)) }
         // YouTube's own order stays; a heading stands where a new day begins.
         var last: WatchDay? = null; kept.forEach { video -> val day = dayOf(video)
             if (last == null || day > last!!) { last = day; item("day:${day.name}") { WatchHeading(string(day.label), "watch_day:${day.name}") } }
-            item(video.key, "card") { WatchCard(video, model::play, onMenu, { v -> v.openChannel(nav) }) } }
+            item(video.key, "card") { Box(arrives()) { WatchCard(video, { nav.show(it, model) }, onMenu, { v -> v.openChannel(nav) }) } } }
         watchTail(feed)
     } }
 }

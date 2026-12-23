@@ -53,12 +53,6 @@ import androidx.media3.session.SessionResult
     val playback: PlaybackState = PlaybackState(),
 )
 
-@androidx.compose.runtime.Immutable internal data class QueueEntry(val mediaId: String, val title: String, val artist: String, val artworkUrl: String? = null,val queueId:String="",
-    /** Its length when known; null for a song YouTube Music listed without one (13 Nov, the queue's time left). */
-    val durationMs: Long? = null,
-    /** Autoplay added it; the user did not choose it. */
-    val automatic: Boolean = false)
-
 internal interface PlaybackGateway {
     val state: PlaybackUiState
     val positionMs: Long
@@ -118,6 +112,9 @@ internal interface PlaybackGateway {
     fun replaceProvider(track:ProviderTrack,stream:ProviderStream,position:Long)
     fun attachVideo(surface:android.view.SurfaceView?)
     fun detachVideo(surface:android.view.SurfaceView)
+    /** The same for a picture drawn into the window itself, where glass lies over it. */
+    fun attachVideo(texture:android.view.TextureView) {}
+    fun detachVideo(texture:android.view.TextureView) {}
     fun removeQueueItem(index: Int)
     /** Feature 26: puts a removed song back at [index]; songs from YouTube Music only (a file on the phone is not re-added). */
     fun restoreQueueEntry(entry: QueueEntry, index: Int) {}
@@ -145,7 +142,7 @@ internal class MusicPlaybackGateway(context: Context,
     fun bindEmbedded(control:((Boolean)->Unit)?) {embeddedControl=control;if(control==null) embeddedPlaying=false;refresh(false)}
     fun reportEmbedded(playing:Boolean) {embeddedPlaying=playing;refresh(false)}
     private var controller: MediaController? = null
-    private var videoSurface:android.view.SurfaceView?=null
+    private var videoSurface:android.view.View?=null
     private var commandError: PlaybackFailure? = null
         set(value) { if (field != value) stale = true; field = value }
     /**
@@ -259,7 +256,7 @@ internal class MusicPlaybackGateway(context: Context,
                 controller = connected
                 commandError = null
                 connected.addListener(listener)
-                videoSurface?.let(connected::setVideoSurfaceView)
+                when(val shown=videoSurface) {is android.view.SurfaceView->connected.setVideoSurfaceView(shown);is android.view.TextureView->connected.setVideoTextureView(shown)}
                 refresh()
                 while (pending.isNotEmpty() && connected.isConnected) pending.removeFirst().invoke(connected)
                 handler.removeCallbacks(ticker)
@@ -491,6 +488,11 @@ internal class MusicPlaybackGateway(context: Context,
         // During a video crossfade the retiring view must not detach the new view.
         if(videoSurface===surface) {videoSurface=null;it.clearVideoSurface()}
     }
+    override fun attachVideo(texture:android.view.TextureView) {
+        if(videoSurface===texture && controller?.isConnected==true) return
+        withPlayer {if(videoSurface!==texture) {videoSurface=texture;it.setVideoTextureView(texture)}}
+    }
+    override fun detachVideo(texture:android.view.TextureView)=withPlayer {if(videoSurface===texture) {videoSurface=null;it.clearVideoSurface()}}
     override fun stageLive(track:ProviderTrack) {embeddedId="yt:${track.videoId}";embeddedPlaying=false;refresh();sendCatalogQueue(listOf(track),0,false);onLivePlay?.invoke(track)}
     override fun playAlbum(tracks: List<ProviderTrack>, index: Int) {
         if (wifiSyncLink?.playSelectionOnLaptop(tracks, index) == true) return

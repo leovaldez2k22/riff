@@ -17,7 +17,7 @@ internal data class WatchSieve(val live: Boolean = false, val members: Boolean =
         is WatchShort -> !shorts && !named(item.title)
         is WatchChannel -> made?.has(item.id) != true
         is WatchPlaylist -> !(mixes && item.mix) && !named(item.title)
-        is WatchVideo -> !(live && item.live) && !(members && item.members) && (item.seconds <= 0 || (item.seconds >= shorter && (longer == 0 || item.seconds <= longer))) &&
+        is WatchVideo -> !(shorts && item.short) && !(live && item.live) && !(members && item.members) && (item.seconds <= 0 || (item.seconds >= shorter && (longer == 0 || item.seconds <= longer))) &&
             (fewer == 0 || (countOf(item.views) ?: Long.MAX_VALUE) >= fewer) && (made == null || item.channelId?.let(made::has) != true) && !named(item.title, item.channel)
         else -> true
     }

@@ -35,6 +35,26 @@ class WatchCatalogTest {
         assertEquals(page.next, more.continuation); assertEquals("The token already says what was searched", null, more.field("query"))
     }
 
+    private val begun = """{"replacementEndpoint":{"reelWatchEndpoint":{"videoId":"aqz-KE-bpKQ"}},"sequenceContinuation":"ROW"}"""
+    private fun ProviderWorld.reels() = calls.filter { "reel_" in it.endpoint }
+    private fun ProviderWorld.Call.says(name: String) = headers.firstOrNull { it.first.equals(name, ignoreCase = true) }?.second
+
+    @Test fun shortsAreThoseOfWhoeverIsSignedIn() = runBlocking {
+        val (catalog, w) = watch(signedIn = true) { call -> ProviderWorld.Reply(if ("reel_item_watch" in call.endpoint) begun else fixture("reel")) }
+        val page = catalog.shorts().getOrThrow(); val (first, row) = w.reels()
+        assertEquals("YouTube's first one leads", listOf("aqz-KE-bpKQ", "ToPuVvVi6Sg"), page.items.map { (it as WatchShort).id })
+        assertEquals("REEL_WATCH_INPUT_TYPE_SEEDLESS", first.field("inputType")); assertEquals("ROW", row.field("sequenceParams"))
+        listOf(first, row).forEach { assertTrue("Each says who asks", it.says("Authorization").orEmpty().startsWith("SAPISIDHASH ")); assertTrue(!it.says("Cookie").isNullOrBlank()) }
+        catalog.shorts(page.next).getOrThrow(); val more = w.reels().last()
+        assertEquals(page.next, more.field("continuation")); assertTrue(more.says("Authorization").orEmpty().startsWith("SAPISIDHASH "))
+    }
+
+    @Test fun shortsComeWithoutAnAccountAndWhenTheirBeginningIsRefused() = runBlocking {
+        val (catalog, w) = watch { call -> if ("reel_item_watch" in call.endpoint) ProviderWorld.Reply("{}", 400) else ProviderWorld.Reply(fixture("reel")) }
+        assertEquals(1, catalog.shorts().getOrThrow().items.size); assertEquals("CA8%3D", w.reels().last().field("sequenceParams"))
+        w.reels().forEach { assertEquals(null, it.says("Authorization")); assertEquals(null, it.says("Cookie")) }
+    }
+
     @Test fun aRefusalIsAFailureAndNotAnEmptyPage() = runBlocking {
         val (catalog, _) = watch { ProviderWorld.Reply("{}", 429) }
         val failed = catalog.list(WatchList.Home).exceptionOrNull()

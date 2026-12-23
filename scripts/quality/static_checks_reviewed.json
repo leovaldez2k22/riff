@@ -23,9 +23,10 @@
   "position": [
     {"file": "WatchFull.kt", "contains": "fromMs = playback.positionMs", "reason": "Read once, when a finger begins to slide sideways."},
     {"file": "WatchSkip.kt", "contains": "skipper.at(playback.positionMs", "reason": "Read four times a second in an effect, never while composing."},
-    {"file": "WatchShell.kt", "contains": "size.width * (playback.positionMs.toFloat() / length)", "reason": "Watch's bar: the line under the shrunk video is read and drawn in drawBehind, so a tick only draws it again."},
+    {"file": "WatchShell.kt", "contains": "val part = (playback.positionMs.toFloat() / length)", "reason": "Watch's bar: the line under the shrunk video is read and drawn in drawBehind, so a tick only draws it again."},
     {"file": "WatchShorts.kt", "contains": "size.width * (playback.positionMs.toFloat() / length)", "reason": "A Short's own line is read and drawn in drawBehind, so a tick only draws it again."},
-    {"file": "WatchVideoPage.kt", "contains": "playback.seekTo((playback.positionMs + by)", "reason": "Read once, when the user skips."},
+    {"file": "WatchStage.kt", "contains": "playback.seekTo((playback.positionMs + by)", "reason": "Read once, when the user skips."},
+    {"file": "WatchStage.kt", "contains": "val at: Float get() = moves.morph.position.value", "reason": "How far the video has grown: read only in graphicsLayer, layout, snapshotFlow, derivedStateOf and gestures, never while composing."},
     {"file": "WatchVideoPage.kt", "contains": "derivedStateOf { ((scrub() ?: playback.positionMs) / 1000).toInt() }", "reason": "Inside derivedStateOf: the clock changes once a second, not on every tick."},
     {"file": "WatchVideoPage.kt", "contains": "derivedStateOf { playback.positionMs / 1000 }", "reason": "Inside derivedStateOf: what a screen reader is told changes once a second."},
     {"file": "WatchVideoPage.kt", "contains": "val at = (scrub() ?: playback.positionMs).toFloat() / length", "reason": "The seek line is read and drawn in drawBehind, so a tick only draws it again."},

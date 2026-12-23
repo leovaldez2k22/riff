@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.riffBackdropSource
+import com.musicglass.personal.rememberRiffBackdrop
+import com.musicglass.personal.LocalPageBackdrop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,9 +66,11 @@ import kotlinx.coroutines.withContext
 
 /** The page behind a list: the colour of its first picture at the top, fading into Watch's near-black. */
 @Composable internal fun WatchGround(picture: String?, content: @Composable () -> Unit) {
-    val tone = rememberPageTone(picture)
-    Box(Modifier.fillMaxSize().background(WatchLook.ground)) {
-        Box(Modifier.fillMaxWidth().height(WatchLook.glow).background(Brush.verticalGradient(listOf(if (picture == null) Color.Transparent else tone.value, WatchLook.ground)))); content() }
+    // The page's own glass reads its ground: what lies in a page cannot read the page it is part of.
+    val tone = rememberPageTone(picture); val ground = rememberRiffBackdrop()
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().riffBackdropSource(ground).background(WatchLook.ground)) { Box(Modifier.fillMaxWidth().height(WatchLook.glow).background(Brush.verticalGradient(listOf(if (picture == null) WatchLook.lit else tone.value, WatchLook.ground)))) }
+        CompositionLocalProvider(LocalPageBackdrop provides ground, content = content) }
 }
 
 /** Asks for the next page a few cards before the end is reached. */
@@ -121,14 +126,14 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
                 if (topics.isNotEmpty()) item("chips") { val all = string(R.string.all); WatchChips(listOf(all) + topics.filter { it != all }, topic ?: all, "watch_topic", { it }) { topic = it.takeIf { it != all } } }
                 if (watchFirst(feed)) { if (feed.failure != null && here.isNotEmpty()) { item("kept") { WatchHeading(string(R.string.watch_downloads), "watch_home_kept") { nav.open(WatchRoute.Server("kept")) } }; items(here, { "kept:${it.id}" }) { WatchRow(it, model::play, onMenu) } }; return@LazyColumn }
                 if (videos.isEmpty() && shorts.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
-                @Composable fun card(video: WatchVideo) = WatchCard(video, model::play, onMenu, { it.openChannel(nav) })
-                videos.take(1).forEach { item(it.key, "card") { card(it) } }
+                @Composable fun card(video: WatchVideo) = WatchCard(video, { nav.show(it, model) }, onMenu, { it.openChannel(nav) })
+                videos.take(1).forEach { item(it.key, "card") { Box(arrives()) { card(it) } } }
                 fun shortsRow() { if (shorts.isNotEmpty()) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_home_shorts")
-                    LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it) { short -> model.play(short.asVideo()) } } } } }
+                    LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it, onOpen = nav::openShort) } } } }
                 fun continueRow() { if (topic == null && goesOn) item("continue") { WatchHeading(string(R.string.watch_continue), "watch_home_continue") { nav.open(WatchRoute.History) }
                     LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.under)) { items(begun, { it.key }) { WatchContinueCard(it, model::play, onMenu) } } } }
                 if (goesFirst) { continueRow(); shortsRow() } else { shortsRow(); continueRow() }
-                items(videos.drop(1), { it.key }, { "card" }) { card(it) }
+                items(videos.drop(1), { it.key }, { "card" }) { Box(arrives()) { card(it) } }
                 watchTail(feed)
             }
         }

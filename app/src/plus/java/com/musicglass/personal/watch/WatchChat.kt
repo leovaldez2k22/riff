@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.GlassRole
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -133,16 +134,13 @@ private const val CHAT_KEPT = 300
 }
 
 /** Live chat over the page while the video plays on. It follows the newest message, and waits while the user reads further up. */
-@Composable internal fun WatchChat(feed: ChatFeed, model: WatchModel, nav: WatchNav, onClose: () -> Unit) {
+@Composable internal fun WatchChat(feed: ChatFeed, model: WatchModel, nav: WatchNav, pulls: Modifier, onClose: () -> Unit) {
     val scope = rememberCoroutineScope(); val writes = watchActs && !feed.over && (feed.write != null || !model.signedIn)
     val list = rememberLazyListState(); val atEnd by remember(list) { derivedStateOf { list.firstVisibleItemIndex <= 1 } }; val newest = feed.lines.lastOrNull()?.id
     // The list stands on its head: the newest is its first, so new lines never push away what is being read.
     LaunchedEffect(newest) { if (atEnd && !list.isScrollInProgress) list.scrollToItem(0) }
-    Column(Modifier.fillMaxSize().background(WatchLook.ground).blockTouchesBelow().testTag("watch_chat")) {
-        Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) {
-            Text(string(R.string.watch_live_chat), color = White, style = WatchLook.heading, modifier = Modifier.weight(1f).semantics { heading() })
-            Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.close), "watch_chat_close", onClose), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = White) }
-        }
+    Column(Modifier.fillMaxSize()) {
+        SheetHeading(string(R.string.watch_live_chat), "watch_chat_close", pulls, onClose)
         if (feed.sorts.size > 1) { val chosen = feed.sorts.firstOrNull { it.token == feed.from } ?: feed.sorts.firstOrNull { it.selected } ?: feed.sorts.first(); WatchChips(feed.sorts, chosen, "watch_chat_sort", { it.title }) { feed.choose(it) } }
         feed.pinned?.let { Box(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.gap).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.soft).testTag("watch_chat_pinned")) { Line(it, model, nav) } }
         Box(Modifier.weight(1f)) {
@@ -170,7 +168,7 @@ private const val CHAT_KEPT = 300
 
 /** The newest message as it comes, and the way to the rest. */
 @Composable internal fun ChatPreview(feed: ChatFeed, onOpen: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).clip(RoundedCornerShape(WatchLook.card)).background(WatchLook.soft).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(vertical = WatchLook.chipEdge).testTag("watch_chat_preview")) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).watchGlass(WatchLook.card, GlassRole.Card).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(vertical = WatchLook.chipEdge).testTag("watch_chat_preview")) {
         Text(string(R.string.watch_live_chat), color = White, style = WatchLook.button, modifier = Modifier.padding(horizontal = WatchLook.chipEdge))
         val last = feed.lines.lastOrNull(); if (last != null) Text(last.author + "  " + last.words, color = Color.White.copy(alpha = .8f), style = WatchLook.small, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = WatchLook.chipEdge).padding(top = WatchLook.gap))
     }

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.geometry.Offset
@@ -99,6 +100,38 @@ class WatchScreenTest {
         compose.waitUntil(5_000) { count("watch_talk") == 0 }; compose.onNodeWithTag("watch_picture").performClick(); waitFor("watch_shrink"); compose.onNodeWithTag("watch_shrink").performClick()
         compose.waitUntil(5_000) { count("watch_video") == 0 }; compose.onNodeWithTag("watch_mini").assertIsDisplayed(); compose.onNodeWithTag("watch_mini_close").performClick()
         compose.waitUntil(5_000) { count("watch_mini") == 0 }; compose.runOnIdle { assertEquals("", player.state.mediaId) }
+    }
+
+    @Test fun theDescriptionComesUpAsASheetAndIsPulledDownByItsHeading() {
+        show(); waitFor("watch_card:*"); compose.onAllNodes(some("watch_card:*")).onFirst().performClick(); waitFor("watch_comments")
+        compose.onNodeWithTag("watch_about").performClick(); waitFor("watch_description_text"); compose.onNodeWithTag("watch_picture").assertIsDisplayed()
+        compose.waitForIdle(); compose.onNodeWithTag("watch_description").performTouchInput { swipeDown(startY = 20f, endY = height * .8f) }; compose.waitUntil(5_000) { count("watch_description") == 0 }
+        compose.onNodeWithTag("watch_about").performClick(); waitFor("watch_description"); back(); compose.waitUntil(5_000) { count("watch_description") == 0 }; compose.onNodeWithTag("watch_video").assertIsDisplayed()
+    }
+
+    @Test fun aTapPutsTheControlsOfAStoppedVideoAwayAndBringsThemBack() {
+        show(); waitFor("watch_card:*"); compose.onAllNodes(some("watch_card:*")).onFirst().performClick(); waitFor("watch_picture"); compose.waitUntil(5_000) { player.played != null }
+        compose.runOnIdle { player.state = player.state.copy(wantsPlayback = false) }; waitFor("watch_shrink"); compose.waitForIdle()
+        compose.onNodeWithTag("watch_picture").performTouchInput { click(Offset(width * .5f, height * .15f)) }; compose.waitUntil(5_000) { count("watch_shrink") == 0 }
+        compose.onNodeWithTag("watch_picture").performTouchInput { click(Offset(width * .5f, height * .15f)) }; waitFor("watch_shrink")
+    }
+
+    @Test fun aShortOpensAmongShortsAndBackLeadsToWhereItWas() {
+        show(); waitFor("watch_tab:Search"); compose.onNodeWithTag("watch_tab:Search").performClick(); waitFor("watch_field"); compose.onNodeWithTag("watch_field").performTextInput("sailing storm"); compose.onNodeWithTag("watch_field").performImeAction()
+        compose.waitUntil(20_000) { runCatching { compose.onNodeWithTag("watch_search").performScrollToNode(SemanticsMatcher("a Short") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("watch_short:") == true }) }.isSuccess }
+        compose.onAllNodes(some("watch_short:*")).onFirst().performClick(); waitFor("watch_short_page:*"); assertEquals("Not as a video on its own page", 0, count("watch_video")); compose.onNodeWithTag("watch_back").assertIsDisplayed()
+        back(); compose.waitUntil(5_000) { count("watch_shorts") == 0 }; waitFor("watch_field")
+    }
+
+    @Test fun aClearedSearchLeavesNothingOfTheOldOne() {
+        show(); waitFor("watch_tab:Search"); compose.onNodeWithTag("watch_tab:Search").performClick(); waitFor("watch_field"); compose.onNodeWithTag("watch_field").performTextInput("sailing storm"); compose.onNodeWithTag("watch_field").performImeAction()
+        waitFor("watch_filter:*"); compose.onNodeWithTag("watch_field_clear").performClick(); waitFor("watch_recent"); assertEquals(0, count("watch_filter:*"))
+        compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_you"); compose.onNodeWithTag("watch_tab:Search").performClick(); waitFor("watch_recent"); assertEquals("The old results do not come back", 0, count("watch_filter:*"))
+    }
+
+    @Test fun theThreeDotsUnfoldAFloatingMenu() {
+        show(); waitFor("watch_dots:*"); compose.onAllNodes(some("watch_dots:*")).onFirst().performClick(); waitFor("player_action_menu"); compose.onNodeWithTag("watch_menu_share").assertIsDisplayed()
+        compose.onNodeWithTag("watch_menu_hide").performClick(); compose.waitUntil(5_000) { count("player_action_menu") == 0 }
     }
 
     @Test fun everyTabOpensAndSearchFinds() {

@@ -102,6 +102,11 @@ class WatchReaderTest {
         val page = readShorts(answer("reel")); val short = page.items.single() as WatchShort
         assertEquals("ToPuVvVi6Sg", short.id); assertTrue(!page.next.isNullOrBlank())
     }
+    @Test fun aShortAmongTheVideosIsKnownAsOne() {
+        fun listed(more: String) = readPage(kotlinx.serialization.json.Json.parseToJsonElement("""{"contents":[{"videoRenderer":{"videoId":"ToPuVvVi6Sg","title":{"simpleText":"Waves"}$more}}]}""")).items.single() as WatchVideo
+        assertTrue(listed(""","thumbnailOverlays":[{"thumbnailOverlayTimeStatusRenderer":{"style":"SHORTS","text":{"simpleText":"SHORTS"}}}]""").short)
+        assertTrue(listed(""","navigationEndpoint":{"reelWatchEndpoint":{"videoId":"ToPuVvVi6Sg"}}""").short); assertTrue(!listed("").short)
+    }
     @Test fun suggestionsAreReadOutOfTheScriptTheyComeIn() {
         val script = """window.google.ac.h(["sail",[["sailing",0,[512]],["sailing storm",0],["sailing",0]],{"k":1}])"""
         assertEquals(listOf("sailing", "sailing storm"), readSuggestions(kotlinx.serialization.json.Json, script)); assertTrue(readSuggestions(kotlinx.serialization.json.Json, "<html>").isEmpty())

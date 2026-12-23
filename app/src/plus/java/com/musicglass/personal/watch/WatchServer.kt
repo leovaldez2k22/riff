@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.GlassRole
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -173,7 +174,7 @@ private suspend fun playFrom(film: JellyfinFilm, videos: JellyfinVideos, model: 
         item("later") { Row(Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge).alpha(.45f), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) { Later(Icons.Rounded.PhotoLibrary, R.string.jf_photos, "server_photos"); Later(Icons.AutoMirrored.Rounded.MenuBook, R.string.jf_books, "server_books") } }
     } }
 }
-@Composable private fun RowScope.Later(icon: ImageVector, name: Int, tag: String) = Row(Modifier.weight(1f).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.soft).padding(WatchLook.badgeEdge).semantics(mergeDescendants = true) { disabled() }.testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
+@Composable private fun RowScope.Later(icon: ImageVector, name: Int, tag: String) = Row(Modifier.weight(1f).watchGlass(WatchLook.rowCorner, GlassRole.Card).padding(WatchLook.badgeEdge).semantics(mergeDescendants = true) { disabled() }.testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
     Icon(icon, null, tint = White, modifier = Modifier.size(WatchLook.menuIcon)); Column { Text(string(name), color = White, style = WatchLook.name); Text(string(R.string.jf_later), color = White, style = WatchLook.small) } }
 private const val SHELF = 20; private const val FIND_MS = 250L
 
@@ -227,7 +228,7 @@ private fun LazyListScope.end(list: JellyfinParts<*>, none: Int = R.string.jf_no
         Text(film.overview, color = White.copy(alpha = .86f), style = WatchLook.body, maxLines = if (whole) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable { whole = !whole }.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap)) }
 }
 @Composable private fun Press(icon: ImageVector, words: String, strong: Boolean, tag: String, onClick: () -> Unit) { val ink = if (strong) WatchLook.onChosen else White
-    Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).background(if (strong) WatchLook.chosen else WatchLook.soft).clickable(role = Role.Button, onClick = hapticClick(onClick)).padding(horizontal = WatchLook.edge).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+    Row(Modifier.heightIn(min = WatchLook.touch).then(if (strong) Modifier.clip(CircleShape).background(WatchLook.chosen) else Modifier.watchGlass()).clickable(role = Role.Button, onClick = hapticClick(onClick)).padding(horizontal = WatchLook.edge).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
         Icon(icon, null, tint = ink, modifier = Modifier.size(WatchLook.menuIcon)); Text(words, color = ink, style = WatchLook.name, maxLines = 1) } }
 @Composable internal fun ServerPress(words: String, onClick: () -> Unit) = Press(Icons.Rounded.PlayArrow, words, true, "server_play", onClick)
 @Composable private fun PlayRow(film: JellyfinFilm, onPlay: () -> Unit, onAgain: () -> Unit) = Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {

@@ -29,6 +29,8 @@ internal data class WatchVideo(
     val marks: List<String> = emptyList(),
     /** Tells YouTube that it is not wanted; only on the lists of someone signed in. */
     val refuse: String? = null,
+    /** A Short that YouTube lists among ordinary videos. */
+    val short: Boolean = false,
 ) : WatchItem {
     override val key get() = "v:$id"
     val picture get() = watchPicture(id)

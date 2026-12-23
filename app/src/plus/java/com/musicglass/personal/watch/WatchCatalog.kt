@@ -17,6 +17,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.content.TextContent
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
@@ -77,14 +78,25 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
     /** Comments, their other order, more of them, or the replies to one: each is a token of the page before. */
     suspend fun comments(token: String): Result<WatchComments> = ask({ session.innerTube.next(client, videoId = null, continuation = token) }, ::readComments)
 
-    /** Shorts one after another, from YouTube's own endless row; [token] asks for what follows. It does not know who asks. */
-    suspend fun shorts(token: String? = null): Result<WatchPage> = ask({
-        val body = buildJsonObject {
-            put("context", session.json.encodeToJsonElement(client.toContext(session.innerTube.locale, session.innerTube.visitorData, null)))
-            if (token == null) put("sequenceParams", FIRST_SHORTS) else put("continuation", token)
+    /**
+     * Shorts one after another, as YouTube picks them for the account that is signed in; [token] asks for what follows.
+     * The first is asked for without naming any, as its own site begins, and says where the row goes on.
+     */
+    suspend fun shorts(token: String? = null): Result<WatchPage> = session.providerResult {
+        val revision = session.authRevision; val account = if (signedIn) session.innerTube.sessionSnapshot().takeIf { !it.cookie.isNullOrBlank() && !it.sapisid.isNullOrBlank() } else null
+        suspend fun reel(what: String, fill: JsonObjectBuilder.() -> Unit): JsonElement {
+            val body = buildJsonObject { put("context", session.json.encodeToJsonElement(client.toContext(session.innerTube.locale, account?.visitorData ?: session.innerTube.visitorData, account?.dataSyncId))); fill() }
+            val response = session.http.post("https://www.youtube.com/youtubei/v1/reel/$what?prettyPrint=false") { if (account != null) signed(account, client); setBody(TextContent(body.toString(), ContentType.Application.Json)) }
+            if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
+            val root = session.json.parseToJsonElement(response.bodyAsText()); providerEnvelopeError(root)?.let { throw it }
+            check(revision == session.authRevision) { string(R.string.account_changed_while_loading) }; return root
         }
-        session.http.post("https://www.youtube.com/youtubei/v1/reel/reel_watch_sequence?prettyPrint=false") { setBody(TextContent(body.toString(), ContentType.Application.Json)) }
-    }, ::readShorts)
+        if (token != null) return@providerResult readShorts(reel("reel_watch_sequence") { put("continuation", token) })
+        val first = try { readFirstShort(reel("reel_item_watch") { put("disablePlayerResponse", true); put("inputType", "REEL_WATCH_INPUT_TYPE_SEEDLESS"); put("params", FIRST_SHORTS) }) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+        val rest = readShorts(reel("reel_watch_sequence") { put("sequenceParams", first?.next ?: FIRST_SHORTS) })
+        WatchPage(listOf(WatchShelf("", (first?.items.orEmpty() + rest.items).distinctBy { it.key })).filter { it.items.isNotEmpty() }, rest.next)
+    }.onWatch()
 
     /** The captions of a video. The site itself hides them from others; the client for headsets is still told. It does not know who asks. */
     suspend fun words(videoId: String): Result<List<WordTrack>> = ask({ val headset = YouTubeClient.ANDROID_VR_1_65_10

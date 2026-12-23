@@ -16,6 +16,7 @@ class WatchSieveTest {
 
     @Test fun eachKindAndLengthIsHiddenByItsOwnSetting() {
         val mix = WatchPlaylist("RDabc", "Mix"); val own = WatchPlaylist("PLabc", "Mine"); val short = WatchShort("short000001", "S")
+        assertEquals("A Short listed as a video", listOf(false, true), listOf(video(1).copy(short = true), video(2)).map(WatchSieve(shorts = true)::keeps))
         assertEquals(listOf(false, true), listOf(video(1, live = true), video(2)).map(WatchSieve(live = true)::keeps))
         assertEquals(listOf(false, true), listOf(video(1, members = true), video(2)).map(WatchSieve(members = true)::keeps))
         assertEquals(listOf(false, true, true), listOf(mix, own, short).map(WatchSieve(mixes = true)::keeps)); assertEquals(false, WatchSieve(shorts = true).keeps(short))

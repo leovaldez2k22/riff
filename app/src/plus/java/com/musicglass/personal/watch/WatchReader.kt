@@ -70,7 +70,8 @@ private fun renderedVideo(node: JsonElement): WatchVideo? {
         seconds = if (live) 0 else clockSeconds(words(node["lengthText"] ?: status["text"])), live = live, upcoming = node["upcomingEventData"] != null,
         watched = overlays.firstNotNullOfOrNull { it.at("thumbnailOverlayResumePlaybackRenderer", "percentDurationWatched").string?.toIntOrNull() } ?: 0,
         members = badges.any { it["style"].string == "BADGE_STYLE_TYPE_MEMBERS_ONLY" },
-        marks = badges.filter { it.at("icon", "iconType").string != "LIVE" }.map { words(it["label"]) }.filter { it.isNotBlank() }, refuse = refusal(node))
+        marks = badges.filter { it.at("icon", "iconType").string != "LIVE" }.map { words(it["label"]) }.filter { it.isNotBlank() }, refuse = refusal(node),
+        short = status["style"].string == "SHORTS" || node["navigationEndpoint"].first("reelWatchEndpoint") != null)
 }
 
 /** "Not interested" in the menu of a card, in the older and the newer of YouTube's two shapes. */
@@ -270,6 +271,11 @@ internal fun readComments(root: JsonElement?): WatchComments {
 internal fun readShorts(root: JsonElement?): WatchPage {
     val shorts = root["entries"].list.mapNotNull { entry -> entry.first("reelWatchEndpoint")["videoId"].string?.takeIf(::isVideoId)?.let { WatchShort(it, "") } }.distinctBy { it.id }
     return WatchPage(listOf(WatchShelf("", shorts)).filter { it.items.isNotEmpty() }, continuationIn(root) ?: root.at("continuationEndpoint", "continuationCommand", "token").string)
+}
+/** The Short that YouTube begins with, and the token of the row after it. */
+internal fun readFirstShort(root: JsonElement?): WatchPage {
+    val id = root.at("replacementEndpoint", "reelWatchEndpoint", "videoId").string?.takeIf(::isVideoId)
+    return WatchPage(listOfNotNull(id?.let { WatchShelf("", listOf(WatchShort(it, ""))) }), root["sequenceContinuation"].string?.takeIf { it.isNotBlank() })
 }
 /** The answer is a script: a call with one list in it, whose second part holds the lines. */
 internal fun readSuggestions(json: kotlinx.serialization.json.Json, script: String): List<String> {

@@ -38,6 +38,15 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
+/** Says who asks, as YouTube's own site does. Only ever for YouTube itself. */
+internal fun HttpRequestBuilder.signed(account: InnerTube.SessionSnapshot, client: YouTubeClient) {
+    val at = System.currentTimeMillis() / 1000; val site = "https://www.youtube.com"
+    val hash = MessageDigest.getInstance("SHA-1").digest("$at ${account.sapisid} $site".toByteArray()).joinToString("") { "%02x".format(it) }
+    header("User-Agent", client.userAgent); header("X-YouTube-Client-Name", client.clientId); header("X-YouTube-Client-Version", client.clientVersion)
+    header("Origin", site); header("X-Origin", site); header("Referer", "$site/"); header("X-Goog-AuthUser", account.authUser)
+    account.visitorData?.let { header("X-Goog-Visitor-Id", it) }; header("Cookie", account.cookie); header("Authorization", "SAPISIDHASH ${at}_$hash")
+}
+
 /** Whether Watch may change anything at YouTube. Off in a release until the owner has tried it with an account of their own. */
 internal val watchActs: Boolean get() = BuildConfig.DEBUG || BuildConfig.WATCH_ACTS
 
@@ -61,18 +70,11 @@ internal class WatchActs(private val session: ProviderSessionManager) {
         check(watchActs && session.signedIn) { string(R.string.watch_sign_in_first) }
         return session.innerTube.sessionSnapshot().also { check(!it.cookie.isNullOrBlank() && !it.sapisid.isNullOrBlank()) { string(R.string.sign_in_again) } }
     }
-    private fun HttpRequestBuilder.signed(account: InnerTube.SessionSnapshot) {
-        val at = System.currentTimeMillis() / 1000
-        val hash = MessageDigest.getInstance("SHA-1").digest("$at ${account.sapisid} $SITE".toByteArray()).joinToString("") { "%02x".format(it) }
-        header("User-Agent", client.userAgent); header("X-YouTube-Client-Name", client.clientId); header("X-YouTube-Client-Version", client.clientVersion)
-        header("Origin", SITE); header("X-Origin", SITE); header("Referer", "$SITE/"); header("X-Goog-AuthUser", account.authUser)
-        account.visitorData?.let { header("X-Goog-Visitor-Id", it) }; header("Cookie", account.cookie); header("Authorization", "SAPISIDHASH ${at}_$hash")
-    }
     /** [changes] when something is different at YouTube afterwards: then no answer is not the same as no. */
     private suspend fun <T> send(path: String, changes: Boolean, fill: JsonObjectBuilder.() -> Unit, read: (JsonElement) -> T): Result<T> = session.providerResult {
         val account = account(); val revision = session.authRevision
         val body = buildJsonObject { put("context", session.json.encodeToJsonElement(client.toContext(account.locale, account.visitorData, account.dataSyncId))); fill() }
-        val response = try { session.http.post("$SITE/youtubei/v1/$path?prettyPrint=false") { signed(account); setBody(TextContent(body.toString(), ContentType.Application.Json)) } }
+        val response = try { session.http.post("$SITE/youtubei/v1/$path?prettyPrint=false") { signed(account, client); setBody(TextContent(body.toString(), ContentType.Application.Json)) } }
             catch (e: IOException) { throw if (changes) MutationUnconfirmed(string(R.string.watch_not_confirmed)) else e }
         if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
         val root = session.json.parseToJsonElement(response.bodyAsText())
@@ -119,7 +121,7 @@ internal class WatchActs(private val session: ProviderSessionManager) {
         // It carries the account: nowhere but YouTube.
         check(url != null && url.isHttps && (url.host == "youtube.com" || url.host.endsWith(".youtube.com"))) { "history address" }
         val full = url.newBuilder().setQueryParameter("ver", "2").setQueryParameter("cpn", mark).setQueryParameter("cmt", "$at").setQueryParameter("el", "detailpage").apply { if (length != null) { setQueryParameter("st", "0"); setQueryParameter("et", "$at"); setQueryParameter("len", "$length") } }.build()
-        val response = session.http.get(full.toString()) { signed(account) }
+        val response = session.http.get(full.toString()) { signed(account, client) }
         if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
     }
 

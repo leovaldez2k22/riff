@@ -59,12 +59,14 @@ internal sealed interface WatchRoute {
     /** The settings, or one page of them; [found] is the setting a search came for. */
     data class Settings(val group: WatchGroup? = null, val found: String = "") : WatchRoute
     data object Playlists : WatchRoute
+    /** Shorts, beginning with the one that was tapped. */
+    data class Short(val id: String, val title: String) : WatchRoute
     /** The films and series of the user's own server, or one of them; [kind] is empty for the first page. */
     data class Server(val kind: String = "", val id: String = "", val title: String = "") : WatchRoute
 }
 private const val PART = "\u0001"
-private fun WatchRoute.saved() = when (this) { is WatchRoute.Channel -> "c$PART$id$PART$name"; is WatchRoute.Playlist -> "p$PART$id$PART$title"; WatchRoute.History -> "h"; is WatchRoute.Settings -> "s$PART${group?.name.orEmpty()}"; WatchRoute.Playlists -> "l"; is WatchRoute.Server -> "o$PART$kind$PART$id$PART$title" }
-private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> when { p[0] == "h" -> WatchRoute.History; p[0] == "s" -> WatchRoute.Settings(WatchGroup.entries.firstOrNull { it.name == p.getOrNull(1) }); p[0] == "l" -> WatchRoute.Playlists; p.size < 3 -> null; p[0] == "c" -> WatchRoute.Channel(p[1], p[2]); p[0] == "p" -> WatchRoute.Playlist(p[1], p[2]); p[0] == "o" && p.size > 3 -> WatchRoute.Server(p[1], p[2], p[3]); else -> null } }
+private fun WatchRoute.saved() = when (this) { is WatchRoute.Channel -> "c$PART$id$PART$name"; is WatchRoute.Playlist -> "p$PART$id$PART$title"; WatchRoute.History -> "h"; is WatchRoute.Settings -> "s$PART${group?.name.orEmpty()}"; WatchRoute.Playlists -> "l"; is WatchRoute.Short -> "v$PART$id$PART$title"; is WatchRoute.Server -> "o$PART$kind$PART$id$PART$title" }
+private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> when { p[0] == "h" -> WatchRoute.History; p[0] == "s" -> WatchRoute.Settings(WatchGroup.entries.firstOrNull { it.name == p.getOrNull(1) }); p[0] == "l" -> WatchRoute.Playlists; p[0] == "v" && p.size > 2 -> WatchRoute.Short(p[1], p[2]); p.size < 3 -> null; p[0] == "c" -> WatchRoute.Channel(p[1], p[2]); p[0] == "p" -> WatchRoute.Playlist(p[1], p[2]); p[0] == "o" && p.size > 3 -> WatchRoute.Server(p[1], p[2], p[3]); else -> null } }
 
 /** Where the user is in Watch: the tab, and the pages opened over each tab. */
 @Stable internal class WatchNav(root: WatchRoot = WatchRoot.Home, stacks: Map<WatchRoot, List<WatchRoute>> = emptyMap()) {
@@ -72,6 +74,8 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     private var stacks by mutableStateOf(stacks)
     val stack: List<WatchRoute> get() = stacks[root].orEmpty()
     val route: WatchRoute? get() = stack.lastOrNull()
+    val onShorts: Boolean get() = route is WatchRoute.Short || route == null && root == WatchRoot.Shorts
+    fun openShort(short: WatchShort) = open(WatchRoute.Short(short.id, short.title))
     /** Rises when the tab that is open is tapped again at its root: its list goes to the top, and from there it loads anew. */
     var again by mutableStateOf(0); private set
     fun choose(to: WatchRoot) { if (to != root) root = to else if (stack.isNotEmpty()) stacks = stacks - to else again++ }
@@ -94,6 +98,8 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     val signedIn = provider.signedIn
     /** The video being put in a list. */
     var saving by mutableStateOf<WatchVideo?>(null)
+    /** The video whose quality is asked for before it is downloaded. */
+    var keeping by mutableStateOf<WatchVideo?>(null)
     /** The Short whose quality and speed are being chosen. */
     var tuned by mutableStateOf<WatchVideo?>(null)
     val owner: String = provider.storageScopeKey()
@@ -106,6 +112,10 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     var video by mutableStateOf<WatchVideo?>(null); private set
     var open by mutableStateOf(false)
     var full by mutableStateOf(false)
+    /** What YouTube says about the video, once its page has asked. */
+    var known by mutableStateOf<WatchDetails?>(null)
+    /** The comments of the Short that shows, while they are read. */
+    var shortTalk by mutableStateOf<String?>(null)
     var starting by mutableStateOf(false); private set
     /** Why the video did not start; the play button tries again. */
     var failed by mutableStateOf(false); private set
@@ -256,7 +266,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     /** Adds what is watched to the account's own history, after ten seconds of it and again with how far it went. */
     suspend fun tellHistory() { if (!signedIn || !watchActs) return
         snapshotFlow { playback.state.mediaId.takeIf { playback.state.watch && !playback.state.live } }.distinctUntilChanged().collectLatest { media -> val id = media?.removePrefix("yt:")?.takeIf(::isVideoId) ?: return@collectLatest
-            var played = 0; while (played < WATCH_BEGUN_MS / 1000) { delay(1_000); if (playback.state.playing) played++ }
+            val begun = if (id == shortId) SHORT_BEGUN_MS else WATCH_BEGUN_MS; var played = 0; while (played < begun / 1000) { delay(1_000); if (playback.state.playing) played++ }
             if (!historyEnabled(context) || !keepsHistory(context) || !choices.on(WatchSwitch.KeepCounts) && withContext(Dispatchers.IO) { KeepStore.get(context).media(media) != null }) return@collectLatest
             val ticket = acts.began(id).getOrNull() ?: return@collectLatest; var at = 0L; var length = 0L
             try { while (true) { if (playback.state.mediaId == media) { at = playback.positionMs; length = playback.state.durationMs }; delay(1_000) } } finally { if (at > 0 && length > 0) apart.launch { acts.left(ticket, (at / 1000).toInt(), (length / 1000).toInt()) } } } }

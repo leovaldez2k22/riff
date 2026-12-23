@@ -59,7 +59,8 @@ import com.musicglass.personal.CatalogArtwork
 import com.musicglass.personal.ChoiceChip
 import com.musicglass.personal.ContentEmpty
 import com.musicglass.personal.ContentProblem
-import com.musicglass.personal.GlassSheet
+import com.musicglass.personal.PlayerActionMenu
+import com.musicglass.personal.watch.watchMenuPosition
 import com.musicglass.personal.HapticCue
 import com.musicglass.personal.ListSkeleton
 import com.musicglass.personal.MusicPlaybackGateway
@@ -219,12 +220,12 @@ private fun LazyListScope.songs(songs: List<ProviderTrack>, playback: PlaybackGa
             Text(song.artist, color = Muted, fontSize = RiffType.detail, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         val context = LocalContext.current; val here = kept(song.videoId); var menu by remember { mutableStateOf(false) }
         if (here?.state == KeepState.Done) Icon(Icons.Rounded.DownloadDone, string(R.string.keep_done), tint = Muted, modifier = Modifier.size(JellyfinLook.mark))
-        IconButton(onClick = hapticClick { menu = true }, modifier = Modifier.testTag("jf_menu")) { Icon(Icons.Rounded.MoreVert, string(R.string.jf_options, song.title), tint = Muted) }
-        if (menu) GlassSheet({ menu = false }) {
+        Box { IconButton(onClick = hapticClick { menu = true }, modifier = Modifier.testTag("jf_menu")) { Icon(Icons.Rounded.MoreVert, string(R.string.jf_options, song.title), tint = Muted) }
+            PlayerActionMenu(menu, { menu = false }, null, ::watchMenuPosition, string(R.string.jf_options, song.title)) {
             WatchMenuRow(Icons.AutoMirrored.Rounded.PlaylistPlay, string(R.string.jf_next), "jf_queue") { menu = false; val player = playback as? MusicPlaybackGateway; if (player?.enqueueSong(song) == true) onNotice(string(R.string.jf_queued, song.title)) else onNotice(string(R.string.queue_kept_apart)) }
             if (here == null || here.state == KeepState.Failed) WatchMenuRow(Icons.Rounded.Download, string(R.string.keep_add), "keep_add") { menu = false; Keeping.add(context, listOf(song.toKeep(0))) }
             else WatchMenuRow(Icons.Rounded.Close, string(if (here.state == KeepState.Done) R.string.keep_remove else R.string.keep_stop), "keep_remove") { menu = false; KeepStore.get(context).remove(listOf(song.videoId)) }
-        }
+        } }
     }
 }
 

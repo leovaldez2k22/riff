@@ -208,3 +208,10 @@ internal fun removalPlan(count: Int, current: Int, removed: Set<Int>): RemovalPl
     current !in removed || (current + 1 until count).any { it !in removed } -> RemovalPlan.Proceed
     else -> (current - 1 downTo 0).firstOrNull { it !in removed }?.let { RemovalPlan.SelectBefore(it) } ?: RemovalPlan.Proceed
 }
+
+/** A song in the queue. */
+@androidx.compose.runtime.Immutable internal data class QueueEntry(val mediaId: String, val title: String, val artist: String, val artworkUrl: String? = null,val queueId:String="",
+    /** Its length when known; null for a song YouTube Music listed without one (13 Nov, the queue's time left). */
+    val durationMs: Long? = null,
+    /** Autoplay added it; the user did not choose it. */
+    val automatic: Boolean = false)

@@ -170,7 +170,7 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
  * it, and a dark tint in the same shape so it stays readable over a bright cover (phone checks 29 Oct, bug 10).
  * [backdrop] is the immediate layer underneath the notice (the active player, lyrics, or shell scene).
  */
-@Composable internal fun GlassNotice(data:SnackbarData,backdrop:RiffBackdrop?=LocalRiffBackdrop.current) {
+@Composable internal fun GlassNotice(data:SnackbarData,backdrop:RiffBackdrop?=LocalRiffBackdrop.current,accent:Color=Pink) {
     val shape=RoundedCornerShape(RiffRadius.card)
     // Drawn after the overlay backdrop closes, so it bends whatever screen or player sits directly beneath it.
     Row(Modifier.padding(horizontal=RiffSpace.block).fillMaxWidth().riffGlass(GlassRole.Menu,RiffRadius.card,backdrop=backdrop,kyant=true)
@@ -178,7 +178,7 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
         verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
         Text(data.visuals.message,color=White,style=RiffText.body,modifier=Modifier.weight(1f).padding(vertical=RiffSpace.rowGap))
         data.visuals.actionLabel?.let {label->
-            TextButton({data.performAction()}) {Text(label,color=Pink,style=RiffText.body)}
+            TextButton({data.performAction()}) {Text(label,color=accent,style=RiffText.body)}
         } ?: Spacer(Modifier.width(RiffSpace.rowGap))
     }
 }
