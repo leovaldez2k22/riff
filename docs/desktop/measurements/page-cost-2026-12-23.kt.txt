@@ -1,0 +1,77 @@
+// What it costs to draw each main page, and one frame of a background fade. Off screen, no window, sound or internet.
+// Not part of the build: copy it to desktop/src/test/kotlin/com/musicglass/desktop/ZzPageCost.kt to use it, and do not commit
+// it there. It takes about 30 s, prints its table to standard output, and writes desktop/build/page-<name>.png.
+// Drawing is done by the processor here; the running app uses the graphics chip. Compare "min" and "quarter" on a busy laptop.
+package com.musicglass.desktop
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.musicglass.data.PageState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.yield
+import org.junit.Rule
+import org.junit.Test
+import java.lang.management.ManagementFactory
+
+@OptIn(InternalComposeUiApi::class)
+class ZzPageCost {
+    @get:Rule internal val hosts = DesktopHostTestFixture()
+    private val bean = ManagementFactory.getThreadMXBean()
+    private fun feed() = PageState.Ready((1..8).map { s -> ProviderHomeSection("Shelf $s", (1..14).map { c -> ProviderHomeCard("Card $s.$c", "Artist $c", null, videoId = "v$s-$c") }) })
+    private inline fun timed(act: () -> Unit): Double { val t = System.nanoTime(); act(); return (System.nanoTime() - t) / 1e6 }
+    private fun List<Double>.say() = sorted().let { "min %5.1f  quarter %5.1f  median %5.1f ms (n=%d)".format(it.first(), it[it.size / 4], it[it.size / 2], it.size) }
+
+    @Test fun measure() = withOffscreenUi { ui ->
+        val out = StringBuilder()
+        run {
+            val a = PageGroundSpec.PodcastGround(Color(0xFF8040C0), Color(0xFF402060)); val b = PageGroundSpec.FixedTone(Color(0xFF206040))
+            val spec = mutableStateOf<PageGroundSpec>(a); var clock = 0L
+            val scene = ImageComposeScene(1440, 900, Density(1f), Dispatchers.Unconfined) { CompositionLocalProvider(LocalMotionPolicy provides MotionPolicy(false, 1f)) { PageGround(spec.value, Modifier.fillMaxSize()) } }
+            fun frame(): Double { Snapshot.sendApplyNotifications(); val v = timed { scene.render(clock).close() }; clock += 16_000_000L; return v }
+            repeat(60) { frame() }
+            val fade = ArrayList<Double>(); val still = ArrayList<Double>()
+            repeat(14) { i -> spec.value = if (i % 2 == 0) b else a; repeat(3) { frame() }; repeat(18) { fade += frame() }; repeat(30) { frame() }; repeat(10) { still += frame() } }
+            out.appendLine("background fading   ${fade.say()}"); out.appendLine("background still    ${still.say()}"); scene.close()
+        }
+        val host = hosts.create(); val entry = host.snapshot.currentEntryId
+        host.writeForMeasurement(host.snapshot.copy(homeFeed = feed(), podcastFeed = feed(), radioFeed = feed(), isPlaying = false, playWhenReady = false))
+        val constraints = WorkspaceLayoutCalculator.calculate(1440.dp, 900.dp, host.snapshot.inspectorTab)
+        val clock = MutableStateFlow(PlaybackClock(epoch = 1, entryId = entry, positionMs = 0, anchorNanos = 0, playing = false))
+        val scene = ImageComposeScene(1440, 900, Density(1f), ui) {
+            CompositionLocalProvider(LocalDesktopHost provides host, LocalArtworkRepository provides host.artworkRepository, LocalDesktopCatalog provides host.catalog.collectAsState().value) {
+                val snapshot = remember(host) { host.state.distinctUntilChanged { a, b -> a === b || a.copy(encore = b.encore) == b } }.collectAsState(host.snapshot)
+                Column(Modifier.fillMaxSize()) { DesktopWorkspace(host, snapshot, rememberPlaybackPosition(clock), constraints, remember { FocusRequester() }, 0) }
+            }
+        }
+        try {
+            var frame = 0L
+            suspend fun live(ms: Long): Int { var asked = 0; val end = System.nanoTime() + ms * 1_000_000; while (System.nanoTime() < end) { val f = System.nanoTime(); Snapshot.sendApplyNotifications(); if (scene.hasInvalidations()) { asked++; scene.render(frame * 16_000_000L).close() }; frame++; yield(); val left = 16 - (System.nanoTime() - f) / 1_000_000; if (left > 0) Thread.sleep(left) }; return asked }
+            live(7000)
+            for (round in 2..2) for (route in listOf(WorkspaceRoute.Home, WorkspaceRoute.Radio, WorkspaceRoute.Podcasts, WorkspaceRoute.Library)) {
+                host.dispatch(DesktopCommand.SetRoute(route)); live(1500); val asked = live(1000)
+                val cost = ArrayList<Double>(); repeat(40) { cost += timed { scene.render(frame * 16_000_000L).close() } }
+                out.appendLine("%d %-9s asked for %2d frames in 1 s at rest; one full drawing %s".format(round, route, asked, cost.say()))
+                if (round == 2) java.io.File("build/page-$route.png").writeBytes(scene.render(frame * 16_000_000L).encodeToData()!!.bytes)
+            }
+        } finally { scene.close() }
+        println(out)
+    }
+}
+@Suppress("UNCHECKED_CAST")
+private fun DesktopHost.writeForMeasurement(value: HostSnapshot) {
+    (DesktopHost::class.java.getDeclaredField("mutableState").apply { isAccessible = true }.get(this) as MutableStateFlow<HostSnapshot>).value = value
+}
