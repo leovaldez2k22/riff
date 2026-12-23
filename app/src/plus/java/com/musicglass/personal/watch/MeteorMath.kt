@@ -24,13 +24,16 @@ internal const val METEOR_SHORT_MS = 900f
 /** The sky waits no longer than this in all; the page then comes as it is. */
 internal const val METEOR_MOST_MS = 2_400f
 
-/** [readyMs]: when the new page's picture was there, null while it is not. */
-internal fun meteorMoment(elapsedMs: Float, readyMs: Float?, lengthMs: Float = METEOR_MS): MeteorMoment {
-    val holdAt = METEOR_HOLD * lengthMs; val most = METEOR_MOST_MS - lengthMs * (1 - METEOR_HOLD)
-    val until = min(readyMs ?: Float.MAX_VALUE, most).coerceAtLeast(holdAt)
+/** [releasedMs]: when the sky could open onto the new page, null while it cannot. It never opens before the hold. */
+internal fun meteorMoment(elapsedMs: Float, releasedMs: Float?, lengthMs: Float = METEOR_MS): MeteorMoment {
+    val holdAt = METEOR_HOLD * lengthMs; val until = (releasedMs ?: Float.MAX_VALUE).coerceAtLeast(holdAt)
     return if (elapsedMs < until) MeteorMoment(min(elapsedMs, holdAt) / lengthMs, max(0f, elapsedMs - holdAt) / lengthMs)
     else (until - holdAt).let { waited -> MeteorMoment(((elapsedMs - waited) / lengthMs).coerceIn(0f, 1f), waited / lengthMs) }
 }
+/** The page is there, or it is [built] but slow to fill and the sky has waited long enough. While the old page still stands under it, only [METEOR_LAST_MS] ends the wait. */
+internal fun meteorReleased(elapsedMs: Float, ready: Boolean, built: Boolean, lengthMs: Float = METEOR_MS): Boolean =
+    ready || elapsedMs >= (if (built) METEOR_MOST_MS else METEOR_LAST_MS) - lengthMs * (1 - METEOR_HOLD)
+internal const val METEOR_LAST_MS = 8_000f
 
 /** The light of one frame: triangles of [STRIDE] numbers a corner, in units of a 360 wide screen until they are placed. */
 internal class MeteorLights {

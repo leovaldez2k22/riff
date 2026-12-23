@@ -171,7 +171,7 @@ Open: silent previews, SponsorBlock, dislikes, the approved full-screen gestures
 
 **Phase 1, upgrades, first group.** Media3 1.11.2, Ktor 3.6.3, Coil 3.6.3, CameraX 1.7.0, mediarouter 1.9.1, ZXing 3.5.4, activity 1.13.1, Robolectric 4.18.1; Android and Windows compile. All unit tests: 2,464 Riff and 2,688 Riff+. `ExitDiagnosticsTest` (both editions) and one `ArtistPageTest` (Riff+) failed while another build used the laptop; in Riff+ both passed when run alone, the Riff failure was not rerun. Compose 2026.12, Backdrop 2.0.2 and Coil 3.7 need Android platform 37.1 or 37.2, which is not installed. Gradle 9.9.4 could not be downloaded (connection timed out), so Gradle, AGP, Kotlin, ONNX Runtime, innertubex and benchmark are still at the old versions. Kotlin 2.5 also needs the "Return in function with expression body" warnings fixed.
 
-**Phases 4 to 6, second part: UNFINISHED.** Written: full-screen slides (`WatchSlides`, `WatchFull`), more videos in full screen, sponsor skipping and dislikes (`WatchSkip`), a first settings page (`WatchSettings`), the status bar that slides away (`FullWindow`). Compiles in both editions. 57 of 58 focused tests pass. Not yet seen on a screen. To do before calling it done:
+**Phases 4 to 6, second part (finished in the next entry).** Written: full-screen slides (`WatchSlides`, `WatchFull`), more videos in full screen, sponsor skipping and dislikes (`WatchSkip`), a first settings page (`WatchSettings`), the status bar that slides away (`FullWindow`). Compiles in both editions. 57 of 58 focused tests pass. Not yet seen on a screen. To do before calling it done:
 
 1. `WatchScreenTest.inFullScreenAFingerSetsBrightnessLoudnessAndPlace` stops at `waitFor("watch_louder")`: the hint after the first volume slide is not found. The slides after it are therefore untested on a screen; their rules pass in `WatchSlidesTest`.
 2. Three findings of `static_checks.py`: position reads in `WatchFull.kt:99` and `WatchSkip.kt:137`, `OkHttpClient` in `WatchSkip.kt:91`.
@@ -179,3 +179,18 @@ Open: silent previews, SponsorBlock, dislikes, the approved full-screen gestures
 4. Skipping runs only while the app is on screen, and skips are not counted at SponsorBlock.
 
 The PR lane has not been run on any of this. An accident: `gradlew --stop` at 01:22 also stopped a build of the Windows session; that session was told.
+
+**23 December, morning. Watch, third part.** The four open points above are settled: the full-screen test starts at a known volume, the findings are fixed, and every Watch page has been looked at on the emulator (API 31, signed out).
+
+- **Long jumps.** A jump far ahead stalled for about 78 s, because everything before it was fetched again from the first byte. `SabrJumps` remembers each stream's index and `SabrAcquisition` starts a second download at the time jumped to. A link to 8:35 now starts there. This is shared code, so songs get it too.
+- **Settings.** Skipping, Playback, Gestures, Home, Hide, Shorts, Comments, Likes, Privacy, and Listen and Watch. My call: limits on length and views apply only to Home, Subs and Up next.
+- **Links.** YouTube links open Watch on the video (at its time), playlist or channel. Links to YouTube Music still belong to Listen.
+- Autoplay and playlists that go on, day headings and filters in Subs, private mode, a menu on Shorts, a second Short by itself.
+- **All playlists** use Listen's `DriftField`, with Watch later and Liked in it. A screen test with a made-up account's playlists passes; not seen on a phone, because it needs an account.
+- **Live chat** reads YouTube without an account (`WatchExtras.chat`; the library has no request for it). Writing in it waits with the other account changes.
+
+**Phase 9, meteor shower and chooser.** `MeteorView` draws the approved mockup's own shaders on a thread of its own, from pictures of the two pages. `SideChooser` is the approved Light trails chooser. A tap on the switch opens it, holding crosses at once. It also stands before the app on the first start, with "Open the last one next time" checked. Settings: meteor shower on or off, shorter after the first each day, and what to start with. A phone that cannot draw it, one held sideways, or one with reduced motion gets a plain fade. The intro video still needs its mockup.
+
+**Phase 10, names.** Riff is now "Riff Lite" and Riff+ is "Riff". My call: the APK files keep their old names (`riff-…`, `riff-plus-…`), because an installed 0.50 looks for its update under them. Lite's one-time message belongs in its What's New card, written with the release.
+
+**Phase 9, corrections.** On the emulator the old page flashed after a choice, and the meteors stood still while the other side was being built. The chooser now stays until the meteors cover it, and the meteors draw on a surface of their own. Recorded in both directions afterwards (API 31): no flash, the meteors keep moving, the pieces land. On this emulator they need 0.7 to 1.1 s to begin after a choice; a phone has not been measured.

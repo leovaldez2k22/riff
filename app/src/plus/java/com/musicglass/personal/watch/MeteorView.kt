@@ -2,8 +2,12 @@ package com.musicglass.personal.watch
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.SurfaceTexture
+import android.graphics.PixelFormat
 import android.opengl.GLES20
+import android.util.Log
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.max
@@ -15,16 +19,37 @@ import kotlinx.coroutines.CompletableDeferred
  */
 internal class MeteorCrossing(val old: Bitmap?, val back: Boolean, val lengthMs: Float, val light: Boolean) {
     @Volatile var new: Bitmap? = null; private set
-    @Volatile var readyAt = 0L; private set
+    @Volatile var ready = false; private set
     /** The first picture stands on the screen; false when this phone could not draw it. */
     val begun = CompletableDeferred<Boolean>()
     val over = CompletableDeferred<Unit>()
-    fun land(page: Bitmap?) { new = page; readyAt = System.nanoTime() }
+    /** The new side stands under the sky, filled or not. */
+    @Volatile var built = false
+    fun land(page: Bitmap?) { new = page; ready = true }
 }
 
-internal fun meteorView(context: Context, crossing: MeteorCrossing) = LightView(context, if (crossing.light) LIGHTS_FEW else LIGHTS_FULL, { crossing.begun.complete(true) }, { crossing.begun.complete(false); crossing.over.complete(Unit) }) { surface, w, h -> MeteorPainter(surface, w, h, crossing) }
+/** On a surface of its own over the window: the pictures reach the screen even while the app is busy building the other side. */
+internal class MeteorView(context: Context, private val crossing: MeteorCrossing) : SurfaceView(context), SurfaceHolder.Callback {
+    private var painter: MeteorPainter? = null
+    init { setZOrderOnTop(true); holder.setFormat(PixelFormat.TRANSLUCENT); holder.addCallback(this) }
+    override fun surfaceCreated(holder: SurfaceHolder) = Unit
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        if (painter != null) return
+        // The sky is soft and the pages are moving: fewer dots than the screen has cost nothing to see.
+        val wide = if (crossing.light) LIGHTS_FEW else LIGHTS_FULL
+        if (width > wide && !sized) { sized = true; holder.setFixedSize(wide, height * wide / width); return }
+        painter = MeteorPainter(holder.surface, width, height, crossing).also { it.start() }
+    }
+    private var sized = false
+    /** The surface goes with this call, so the thread must have let go of it first. */
+    override fun surfaceDestroyed(holder: SurfaceHolder) { painter?.run { stopped = true; join(LETS_GO_MS) }; crossing.begun.complete(false); crossing.over.complete(Unit) }
+    private companion object { const val LETS_GO_MS = 500L }
+}
 
-private class MeteorPainter(surface: SurfaceTexture, width: Int, height: Int, private val crossing: MeteorCrossing) : LightThread("riff-meteors", surface, width, height) {
+/** How long the shower takes to cover the chooser. */
+internal const val METEOR_COMES_MS = 380f
+
+private class MeteorPainter(surface: Surface, width: Int, height: Int, private val crossing: MeteorCrossing) : LightThread("riff-meteors", surface, width, height) {
     private val high = 360f * height / width; private val show = MeteorShow(crossing.back, high, crossing.light)
     private val old = show.pieces(); private val new = show.pieces(); private val lights = MeteorLights().also { it.high = high }
     private val planet = FloatArray(3)
@@ -35,16 +60,19 @@ private class MeteorPainter(surface: SurfaceTexture, width: Int, height: Int, pr
 
     override fun ended() { crossing.begun.complete(false); crossing.over.complete(Unit) }
 
+    private val born = System.nanoTime()
     override fun paint() {
         val soft = program(MeteorShaders.PLAIN_VERTEX, MeteorShaders.SOFT, "a"); val sharp = program(MeteorShaders.PLAIN_VERTEX, MeteorShaders.SHARP, "a"); val fade = program(MeteorShaders.PLAIN_VERTEX, MeteorShaders.FADE, "a")
         val piece = program(MeteorShaders.PIECE_VERTEX, MeteorShaders.PIECE, "a", "u", "l"); val light = program(MeteorShaders.LIGHT_VERTEX, MeteorShaders.LIGHT, "a", "u", "c", "d")
-        val before = crossing.old?.let(::picture) ?: 0; var after = 0; val comet = texture(); GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, COMET_WIDE, COMET_HIGH, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, ByteBuffer.wrap(MeteorShow.comet(COMET_WIDE, COMET_HIGH)).let { made -> ByteBuffer.allocateDirect(made.capacity()).put(made).also { it.position(0) } })
+        var released: Float? = null; val before = crossing.old?.let(::picture) ?: 0; var after = 0; val comet = texture(); GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, COMET_WIDE, COMET_HIGH, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, ByteBuffer.wrap(MeteorShow.comet(COMET_WIDE, COMET_HIGH)).let { made -> ByteBuffer.allocateDirect(made.capacity()).put(made).also { it.position(0) } })
         val sky = texture(); val frame = IntArray(1); GLES20.glGenFramebuffers(1, frame, 0); var skyWide = 0; var skyHigh = 0
         val started = System.nanoTime(); var last = started; var slow = 0
         while (!stopped) {
             val now = System.nanoTime(); if (now - last > SLOW_NS && ++slow == 6) fine = .18f; last = now
             if (after == 0) crossing.new?.let { after = picture(it) }
-            val ready = crossing.readyAt; val from = if (before == 0) (METEOR_HOLD - .05f) * crossing.lengthMs else 0f; val moment = meteorMoment((now - started) / 1e6f + from, if (ready == 0L) null else (ready - started) / 1e6f + from, crossing.lengthMs); val t = moment.t
+            val from = if (before == 0) (METEOR_HOLD - .05f) * crossing.lengthMs else 0f; val passed = (now - started) / 1e6f
+            if (released == null && meteorReleased(passed + from, crossing.ready, crossing.built, crossing.lengthMs)) released = passed + from
+            val moment = meteorMoment(passed + from, released, crossing.lengthMs); val t = moment.t
             if (t >= 1f) break
             // The sky, its soft light small and then everything sharp over it.
             val wide = (width * fine).toInt().coerceAtLeast(1); val tall = (height * fine).toInt().coerceAtLeast(1)
@@ -59,9 +87,10 @@ private class MeteorPainter(surface: SurfaceTexture, width: Int, height: Int, pr
             else if (before != 0 && t < .8f) pieces(piece, before, old.filter { show.leave(it, t) }.sortedBy { it.depth })
             lights.clear(); show.lights(lights, moment, if (before != 0) old else emptyList(), if (after != 0) new else emptyList()); glow(light, comet)
             // At the end the page itself shows through. Where its picture never came, the sky opens sooner.
-            val left = 1 - if (after != 0) MeteorShow.seg(t, .92f, 1f) else MeteorShow.seg(t, .62f, .95f)
+            // Over the chooser it comes in softly.
+            val come = if (before == 0) MeteorShow.seg(passed, 0f, METEOR_COMES_MS) else 1f; val left = come * (1 - if (after != 0) MeteorShow.seg(t, .92f, 1f) else MeteorShow.seg(t, .62f, .95f))
             if (left < 1f) { GLES20.glBlendFunc(GLES20.GL_ZERO, GLES20.GL_SRC_ALPHA); full(fade, width, height) { GLES20.glUniform1f(GLES20.glGetUniformLocation(it, "o"), left) } }
-            if (!swap()) break
+            if (!swap()) break; if (crossing.begun.complete(true)) Log.i("RiffLights", "meteors began after ${(System.nanoTime() - born) / 1_000_000} ms")
         }
     }
 

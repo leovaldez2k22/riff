@@ -48,7 +48,6 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -155,7 +154,7 @@ private const val CHAT_KEPT = 300
     Column(Modifier.weight(1f)) {
         if (line.paid.isNotBlank()) Text(line.paid, color = WatchLook.ground, style = WatchLook.button, modifier = Modifier.clip(RoundedCornerShape(WatchLook.badgeCorner)).background(WatchLook.chatOwner).padding(horizontal = WatchLook.badgePadH))
         Text(buildAnnotatedString { withStyle(SpanStyle(color = color)) { append(line.author) }; append("  "); line.pieces.forEach { if (it.picture == null) append(it.text) else appendInlineContent(it.picture, it.text) } }, color = White, style = WatchLook.body,
-            inlineContent = line.pieces.mapNotNull { it.picture }.distinct().associateWith { url -> InlineTextContent(Placeholder(20.sp, 20.sp, PlaceholderVerticalAlign.Center)) { name -> AsyncImage(url, name, Modifier.fillMaxSize()) } })
+            inlineContent = line.pieces.mapNotNull { it.picture }.distinct().associateWith { url -> InlineTextContent(Placeholder(WatchLook.body.lineHeight, WatchLook.body.lineHeight, PlaceholderVerticalAlign.Center)) { name -> AsyncImage(url, name, Modifier.fillMaxSize()) } })
     }
 }
 

@@ -68,6 +68,7 @@ class WatchScreenTest {
         w.route = { call -> when {
             call.endpoint == "search" -> ProviderWorld.Reply(fixture("search"))
             call.endpoint == "next" -> ProviderWorld.Reply(fixture(if (call.continuation == null) "next" else "comments"))
+            call.endpoint == "browse" && call.field("browseId") == "FEplaylist_aggregation" -> ProviderWorld.Reply(fixture("playlists"))
             call.endpoint == "browse" && call.field("params") != null -> ProviderWorld.Reply(fixture("channel_videos"))
             call.endpoint == "browse" -> ProviderWorld.Reply(fixture("channel"))
             call.endpoint.startsWith("reel") -> ProviderWorld.Reply(fixture("reel"))
@@ -106,6 +107,12 @@ class WatchScreenTest {
         compose.onNodeWithTag("watch_tab:Search").performClick(); waitFor("watch_field"); compose.onNodeWithTag("watch_field").performTextInput("sailing storm"); compose.onNodeWithTag("watch_field").performImeAction()
         waitFor("watch_filter:Videos"); compose.waitUntil(20_000) { count("watch_card:*") + count("watch_channel:*") > 0 }; assertEquals(listOf("sailing storm"), recentWords(context))
         compose.onNodeWithTag("watch_tab:Shorts").performClick(); waitFor("watch_short_page:ToPuVvVi6Sg")
+    }
+
+    @Test fun allPlaylistsStandOnTheFieldAndTheMiddleOneOpens() {
+        show(signedIn = true); waitFor("watch_tab:You"); compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_you")
+        compose.waitUntil(20_000) { runCatching { compose.onNodeWithTag("watch_you").performScrollToNode(hasTestTag("watch_you_playlists:all")) }.isSuccess }; compose.onNodeWithTag("watch_you_playlists:all").performClick()
+        waitFor("drift_field"); compose.onNodeWithTag("watch_wall_name").assertIsDisplayed(); compose.onNodeWithTag("watch_wall_open").performClick(); waitFor("watch_playlist_page")
     }
 
     @Test fun inFullScreenAFingerSetsBrightnessLoudnessAndPlace() {

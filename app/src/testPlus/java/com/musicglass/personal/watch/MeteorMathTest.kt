@@ -17,7 +17,8 @@ class MeteorMathTest {
     @Test fun theSkyWaitsForASlowPageButNotForever() {
         assertEquals(.4f, meteorMoment(1_000f, null).t, .001f); assertTrue(meteorMoment(1_000f, null).held > .2f)
         val late = meteorMoment(1_000f, 900f); assertEquals((640 + 100) / 1600f, late.t, .001f)
-        assertEquals(1f, meteorMoment(METEOR_MOST_MS, null).t, .001f)
+        assertFalse(meteorReleased(1_000f, false, true)); assertTrue(meteorReleased(1_440f, false, true)); assertTrue(meteorReleased(0f, true, true))
+        assertFalse("the old page still stands there", meteorReleased(5_000f, false, false)); assertTrue(meteorReleased(METEOR_LAST_MS, false, false)); assertEquals(1f, meteorMoment(METEOR_MOST_MS, 1_440f).t, .001f)
         var last = -1f; for (ms in 0..2_400 step 10) { val now = meteorMoment(ms.toFloat(), 1_200f).t; assertTrue(now >= last); last = now }
     }
     @Test fun thePageStandsWholeBeforeItIsHitAndIsGoneAfter() = listOf(false, true).forEach { back ->

@@ -115,7 +115,7 @@ internal fun shareVideo(context: Context, id: String, title: String) =
 @Composable internal fun WatchHeading(title: String, tag: String, onAll: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).padding(start = WatchLook.edge, end = WatchLook.gap), verticalAlignment = Alignment.CenterVertically) {
         Text(title, color = White, style = WatchLook.heading, modifier = Modifier.weight(1f).semantics { heading() }.testTag(tag))
-        if (onAll != null) Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button, onClick = hapticClick(onAll)).padding(horizontal = WatchLook.gap), contentAlignment = Alignment.Center) {
+        if (onAll != null) Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button, onClick = hapticClick(onAll)).testTag("$tag:all").padding(horizontal = WatchLook.gap), contentAlignment = Alignment.Center) {
             Text(string(R.string.see_all), color = WatchLook.accent, style = WatchLook.button) }
     }
 }

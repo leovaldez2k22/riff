@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import com.musicglass.personal.OtherSide
@@ -81,6 +84,8 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     var shown by remember { mutableStateOf(side) }
     var window by remember { mutableStateOf(IntSize.Zero) }; val seen = remember { Animatable(1f) }; val kept = rememberSaveableStateHolder()
     val page = rememberGraphicsLayer(); var taking by remember { mutableStateOf(false) }; var crossing by remember { mutableStateOf<MeteorCrossing?>(null) }
+    /** What became of the chosen side: true under the meteors, false when it simply stands there. */
+    var covered by remember { mutableStateOf<Boolean?>(null) }
     var asking by remember { mutableStateOf<SideQuestion?>(null) }; var asked by rememberSaveable { mutableStateOf(false) }; var last by rememberSaveable { mutableStateOf(true) }
     remember { if (!asked && asksFirst(context, choices)) asking = SideQuestion(null, !context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).getBoolean("side_asked", false)); asked = true }
     fun go(to: AppSide) { side = to; saveSide(context, to) }
@@ -96,11 +101,12 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
         val shower = if (!showers || (old == null && !chosen)) null else MeteorCrossing(old, back = side == AppSide.Listen, meteorLength(context, choices), settings.lightEffects)
         crossing = shower
         try {
-            if (shower == null || withTimeoutOrNull(BEGINS_MS) { shower.begun.await() } != true) {
-                crossing = null; if (chosen) { shown = side; return@LaunchedEffect }; if (!policy.reduced) seen.animateTo(0f, GlassMotion.timed(GlassMotion.selectionMs, policy)); shown = side
+            if (shower == null || withTimeoutOrNull(if (chosen) BEGINS_COVERED_MS else BEGINS_MS) { shower.begun.await() } != true) {
+                crossing = null; if (chosen) { shown = side; repeat(2) { withFrameNanos {} }; covered = false; return@LaunchedEffect }; if (!policy.reduced) seen.animateTo(0f, GlassMotion.timed(GlassMotion.selectionMs, policy)); shown = side
                 seen.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, policy)); return@LaunchedEffect
             }
-            shown = side; delay(SETTLES_MS); shower.land(picture()); shower.over.await()
+            if (chosen) { delay(METEOR_COMES_MS.toLong()); covered = true }
+            shown = side; repeat(2) { withFrameNanos {} }; shower.built = true; delay(SETTLES_MS); shower.land(picture()); shower.over.await()
         } finally { crossing = null }
     }
     // A YouTube Music link, an app shortcut or a pairing code belongs to Listen, whichever side is open.
@@ -114,12 +120,16 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
                 if (shown == AppSide.Listen) CompositionLocalProvider(LocalOtherSide provides OtherSide(ask) { go(AppSide.Watch) }) { listen() } else CompositionLocalProvider(LocalOtherSide provides OtherSide(ask) { go(AppSide.Listen) }) { watch { go(AppSide.Listen) } }
             }
         }
-        crossing?.let { now -> key(now) { AndroidView({ meteorView(it, now) }, Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.clearAndSetSemantics {}.testTag("meteors")) } }
+        crossing?.let { now -> key(now) { AndroidView({ MeteorView(it, now) }, Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.clearAndSetSemantics {}.testTag("meteors")) } }
         asking?.let { question -> key(question) { SideChooser(side.takeIf { question.cross != null }, policy.reduced, settings.lightEffects, question.motion, last = last.takeIf { question.first }, onLast = { last = it },
-            onChosen = { to -> saveAsked(context, choices, last); if (to != side) question.cross?.invoke() ?: go(to) }) { asking = null } } }
+            onChosen = { to -> saveAsked(context, choices, last); covered = null; if (to == side) false else { question.cross?.invoke() ?: go(to); withTimeoutOrNull(CROSSES_MS) { snapshotFlow { covered }.filterNotNull().first() } == true } }) { asking = null } } }
     }
 }
+/** Leaving Watch brings Listen's queue back first. */
+private const val CROSSES_MS = 4_000L
 /** A phone that has not begun by then gets the plain fade. */
 private const val BEGINS_MS = 700L
+/** Under the chooser nothing seems to stand still, and the two share the graphics chip. */
+private const val BEGINS_COVERED_MS = 2_500L
 /** What the new page gets to put itself together before its picture is taken; the sky covers it meanwhile. */
 private const val SETTLES_MS = 320L

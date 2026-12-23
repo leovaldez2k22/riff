@@ -17,8 +17,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 
-/** Draws on the graphics chip from a thread of its own, which owns [surface] from its start and lets it go when it is done. */
-internal abstract class LightThread(name: String, private val surface: SurfaceTexture, protected val width: Int, protected val height: Int) : Thread(name) {
+/** Draws on the graphics chip from a thread of its own, on [window], and says [ended] when it is done. */
+internal abstract class LightThread(name: String, private val window: Surface, protected val width: Int, protected val height: Int) : Thread(name) {
     @Volatile var stopped = false
     private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY; private var context: EGLContext = EGL14.EGL_NO_CONTEXT; private var target: EGLSurface = EGL14.EGL_NO_SURFACE
     private val whole = floats(6).also { it.put(floatArrayOf(-1f, -1f, 3f, -1f, -1f, 3f)).position(0) }
@@ -29,9 +29,8 @@ internal abstract class LightThread(name: String, private val surface: SurfaceTe
     protected open fun ended() = Unit
 
     final override fun run() {
-        val window = Surface(surface)
         try { begin(window); paint() } catch (error: RuntimeException) { Log.w("RiffLights", "$name not drawn: ${error.message}") }
-        finally { ended(); end(); window.release(); if (stopped) surface.release() }
+        finally { end(); ended() }
     }
     protected fun swap(): Boolean = EGL14.eglSwapBuffers(display, target)
     protected fun floats(count: Int): FloatBuffer = ByteBuffer.allocateDirect(count * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -68,16 +67,16 @@ internal abstract class LightThread(name: String, private val surface: SurfaceTe
 }
 
 /** Shows what [thread] draws, at most [wide] dots across: moving light needs no more. [first] says that a picture stands on the screen. */
-internal class LightView(context: Context, private val wide: Int, private val first: () -> Unit = {}, private val gone: () -> Unit = {}, private val thread: (SurfaceTexture, Int, Int) -> LightThread) : TextureView(context), TextureView.SurfaceTextureListener {
+internal class LightView(context: Context, private val wide: Int, private val first: () -> Unit = {}, private val thread: (Surface, () -> Unit, Int, Int) -> LightThread) : TextureView(context), TextureView.SurfaceTextureListener {
     private var painter: LightThread? = null
     init { isOpaque = false; surfaceTextureListener = this }
     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
         val share = (wide.toFloat() / minOf(width, height)).coerceAtMost(1f); val w = (width * share).toInt().coerceAtLeast(1); val h = (height * share).toInt().coerceAtLeast(1)
-        surface.setDefaultBufferSize(w, h); painter = thread(surface, w, h).also { it.start() }
+        surface.setDefaultBufferSize(w, h); val window = Surface(surface); painter = thread(window, { window.release(); if (painter?.stopped == true) surface.release() }, w, h).also { it.start() }
     }
     override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = Unit
     /** A thread that still draws lets the surface go itself. */
-    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean { gone(); val now = painter?.takeIf { it.isAlive } ?: return true; now.stopped = true; return false }
+    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean { val now = painter?.takeIf { it.isAlive } ?: return true; now.stopped = true; return false }
     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = first()
 }
 internal const val LIGHTS_FULL = 900

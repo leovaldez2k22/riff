@@ -1,7 +1,7 @@
 package com.musicglass.personal.watch
 
-import android.graphics.SurfaceTexture
 import android.opengl.GLES20
+import android.view.Surface
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,7 +64,9 @@ import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Where the two halves stand, in halves of the screen's width from its middle, y upward: each icon as x, y and size, and how far the divide is pushed. */
 internal class ChooserPlaces(val nx: Float, val ny: Float, val listen: FloatArray, val watch: FloatArray, val shift: Float) { fun of(side: AppSide) = if (side == AppSide.Listen) listen else watch }
@@ -89,6 +92,8 @@ internal fun chooserHalf(at: Offset, w: Float, h: Float): AppSide { val x = at.x
     @Volatile var time = 3f; @Volatile var flash = 0f; 
     /** The drawing thread's first picture is up. */
     var fresh by mutableStateOf(false)
+    /** It has stopped, or never could. */
+    var dark by mutableStateOf(false)
     var open by mutableFloatStateOf(0f); var fill by mutableFloatStateOf(0f); var left by mutableFloatStateOf(1f); var heatListen by mutableFloatStateOf(0f); var heatWatch by mutableFloatStateOf(0f)
     var won by mutableStateOf<AppSide?>(null); var hot by mutableStateOf<AppSide?>(null); var busy by mutableStateOf(true)
     /** The screen: height by width, and half its width in dots. */
@@ -98,17 +103,17 @@ internal fun chooserHalf(at: Offset, w: Float, h: Float): AppSide { val x = at.x
 
 /**
  * "Listen or Watch?": two halves that fill the screen, each with an icon of light over a moving ground. The one that is
- * chosen swallows the screen, and [onChosen] is told at that moment; it stays above for a little and then lets go ([onGone]).
+ * chosen swallows the screen, and [onChosen] then brings that side: true when it has covered the chooser, false when this is to fade out ([onGone]).
  * [last]: on the first start there is a box for opening the last side from then on.
  */
-@Composable internal fun SideChooser(here: AppSide?, still: Boolean, light: Boolean, motion: ChooserMotion, onChosen: (AppSide) -> Unit, last: Boolean? = null, onLast: (Boolean) -> Unit = {}, onGone: () -> Unit) {
+@Composable internal fun SideChooser(here: AppSide?, still: Boolean, light: Boolean, motion: ChooserMotion, onChosen: suspend (AppSide) -> Boolean, last: Boolean? = null, onLast: (Boolean) -> Unit = {}, onGone: () -> Unit) {
     val scope = rememberCoroutineScope()
     suspend fun run(ms: Int, by: Easing = LinearEasing, to: (Float) -> Unit) { if (still) to(1f) else animate(0f, 1f, animationSpec = tween(ms, easing = by)) { v, _ -> to(v) } }
     fun choose(side: AppSide) { if (motion.busy) return; motion.busy = true; motion.hot = side; motion.won = side; uiHaptic(HapticCue.Selection)
         scope.launch { run(FILLS_MS) { p -> motion.fill = if (p < .5f) 4 * p * p * p else 1 - (2 - 2 * p).pow(3) / 2; motion.flash = .55f * sin(Math.PI.toFloat() * MeteorShow.seg(p, .45f, 1f)) }
-            onChosen(side); run(FADES_MS) { p -> motion.left = 1 - p; motion.fill = 1 + p * .6f }; onGone() } }
+            if (!onChosen(side)) run(FADES_MS) { p -> motion.left = 1 - p; motion.fill = 1 + p * .6f }; onGone() } }
     fun close() { if (motion.busy || last != null) return; motion.busy = true; motion.hot = null; scope.launch { run(CLOSES_MS) { p -> motion.open = 1 - p * p * (3 - 2 * p) }; onGone() } }
-    LaunchedEffect(motion) { if (last != null) motion.open = 1f else run(OPENS_MS) { p -> motion.open = 1 - (1 - p).pow(3.2f) }; motion.busy = false; if (!still) run(FLASHES_MS) { p -> motion.flash = (1 - p) * (1 - p) } }
+    LaunchedEffect(motion) { withTimeoutOrNull(DRAWS_MS) { snapshotFlow { motion.fresh || motion.dark }.first { it } } ?: run { motion.dark = true }; if (last != null) motion.open = 1f else run(OPENS_MS) { p -> motion.open = 1 - (1 - p).pow(3.2f) }; motion.busy = false; if (!still) run(FLASHES_MS) { p -> motion.flash = (1 - p) * (1 - p) } }
     LaunchedEffect(motion) { var before = withFrameNanos { it }
         while (true) withFrameNanos { now -> val dt = ((now - before) / 1e9f).coerceAtMost(.06f); before = now; if (!still) motion.time += dt; val k = if (still) 1f else 1 - exp(-dt / .09f)
             motion.heatListen += ((if (motion.hot == AppSide.Listen) 1f else 0f) - motion.heatListen) * k; motion.heatWatch += ((if (motion.hot == AppSide.Watch) 1f else 0f) - motion.heatWatch) * k } }
@@ -123,8 +128,8 @@ internal fun chooserHalf(at: Offset, w: Float, h: Float): AppSide { val x = at.x
             if (!motion.busy) motion.hot = under(change.position) }
     } }) {
         // Under the light, and all there is on a phone that cannot draw it.
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (motion.fresh) 0f else motion.open }.drawBehind { drawRect(Brush.linearGradient(.5f to WatchLook.chooseListen, .5f to WatchLook.chooseWatch, start = Offset(size.width * .67f, 0f), end = Offset(size.width * .33f, size.height))) })
-        AndroidView({ LightView(it, if (light) LIGHTS_FEW else LIGHTS_CHOOSER, first = { motion.fresh = true }) { surface, w, h -> ChooserPainter(surface, w, h, motion) } }, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (motion.dark && !motion.fresh) motion.open else 0f }.drawBehind { drawRect(Brush.linearGradient(.5f to WatchLook.chooseListen, .5f to WatchLook.chooseWatch, start = Offset(size.width * .67f, 0f), end = Offset(size.width * .33f, size.height))) })
+        AndroidView({ LightView(it, if (light) LIGHTS_FEW else LIGHTS_CHOOSER, first = { motion.fresh = true }) { window, release, w, h -> ChooserPainter(window, release, w, h, motion) } }, Modifier.fillMaxSize())
         for (side in AppSide.entries) Column(Modifier.align(Alignment.Center).graphicsLayer { val at = motion.places(motion.tall).of(side); val half = motion.half
             translationX = at[0] * half; translationY = -(at[1] - at[2] * .93f) * half + size.height / 2; val grown = 1 + .08f * if (side == AppSide.Listen) motion.heatListen else motion.heatWatch; scaleX = grown; scaleY = grown
             alpha = (motion.open * 2 - 1).coerceIn(0f, 1f) * if (motion.won == null) 1f else 1 - MeteorShow.seg(motion.fill, 0f, .45f) }
@@ -136,11 +141,14 @@ internal fun chooserHalf(at: Offset, w: Float, h: Float): AppSide { val x = at.x
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Icon(if (last) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, null, tint = Color.White); Text(string(R.string.watch_choose_last), color = Color.White, style = WatchLook.button) }
     }
 }
+/** Until its first picture, at most. */
+private const val DRAWS_MS = 700L
 private const val OPENS_MS = 620; private const val CLOSES_MS = 420; private const val FILLS_MS = 520; private const val FADES_MS = 380; private const val FLASHES_MS = 520
 /** Every dot of the chooser is worked out many times over, so it is drawn a little coarser than the meteors. */
 private const val LIGHTS_CHOOSER = 720
 
-private class ChooserPainter(surface: SurfaceTexture, width: Int, height: Int, private val motion: ChooserMotion) : LightThread("riff-chooser", surface, width, height) {
+private class ChooserPainter(window: Surface, private val release: () -> Unit, width: Int, height: Int, private val motion: ChooserMotion) : LightThread("riff-chooser", window, width, height) {
+    override fun ended() { motion.dark = true; release() }
     override fun paint() {
         val halves = program(MeteorShaders.PLAIN_VERTEX, CHOOSER_SHADER, "a"); val copy = program(MeteorShaders.PLAIN_VERTEX, COPY, "a")
         val spots = listOf("R", "N", "H", "T", "O", "sh", "F", "A", "B").associateWith { GLES20.glGetUniformLocation(halves, it) }; val tall = height.toFloat() / width; val page = texture(); val frame = IntArray(1); GLES20.glGenFramebuffers(1, frame, 0)
