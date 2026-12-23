@@ -1,5 +1,27 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import com.musicglass.personal.OtherSide
+import java.time.LocalDate
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import com.musicglass.personal.rememberMotionPolicy
+import com.musicglass.personal.AccessibilitySettings
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.key
+import android.graphics.Bitmap
 import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
@@ -29,28 +51,75 @@ private const val SIDE_PREFS = "watch"
 internal fun savedSide(context: Context): AppSide = context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).getString("side", null).let { name -> AppSide.entries.firstOrNull { it.name == name } ?: AppSide.Listen }
 internal fun saveSide(context: Context, side: AppSide) = context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).edit().putString("side", side.name).apply()
 
+/** The side an opened Riff begins with: where it was left, unless the user chose one. */
+internal fun firstSide(context: Context): AppSide = when (WatchChoices(context).pick(WatchPick.Start)) { 1 -> AppSide.Listen; 2 -> AppSide.Watch; else -> savedSide(context) }
+
+/** The chooser stands before the app when it opens: always when the user wants to be asked, and once on the first start with two sides. A link or a shortcut knows its side. */
+internal fun asksFirst(context: Context, choices: WatchChoices): Boolean = (choices.pick(WatchPick.Start) == 3 || !context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).getBoolean("side_asked", false)) &&
+    WatchInbox.value == null && SharedLinkInbox.pending.value == null && SharedLinkInbox.shortcut.value == null && SharedLinkInbox.syncPair.value == null
+/** What the first start was told: [last], to open the side that was left from then on; otherwise it asks again. */
+internal fun saveAsked(context: Context, choices: WatchChoices, last: Boolean) { val prefs = context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE)
+    if (!prefs.getBoolean("side_asked", false)) { prefs.edit().putBoolean("side_asked", true).apply(); if (!last) choices.set(WatchPick.Start, 3) } }
+/** One showing of the chooser. [cross]: leaves the side that shows; null before the app has begun. */
+private class SideQuestion(val cross: (() -> Unit)?, val first: Boolean) { val motion = ChooserMotion() }
+
+/** Notes a crossing and says how long its meteor shower is: in full, or short after the first of the day when that was asked for. */
+internal fun meteorLength(context: Context, choices: WatchChoices, today: Long = LocalDate.now().toEpochDay()): Float {
+    val prefs = context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE); val again = prefs.getLong("meteor_day", -1) == today; prefs.edit().putLong("meteor_day", today).apply()
+    return if (again && choices.on(WatchSwitch.MeteorsBrief)) METEOR_SHORT_MS else METEOR_MS
+}
+
 /**
  * The two sides of the app. Only the one that shows is composed, so neither costs the other anything; where each was is
- * saved while it is away. A plain fade stands where the meteor shower comes (plan, phase 9).
+ * saved while it is away. Between them the old page is swept away by a meteor shower and the new one lands out of it.
  */
 @Composable internal fun WatchSides(listen: @Composable () -> Unit, watch: @Composable (toListen: () -> Unit) -> Unit = { WatchApp(it) }) {
-    val context = LocalContext.current; val motion = LocalMotionPolicy.current
-    var side by remember { mutableStateOf(savedSide(context)) }
+    val context = LocalContext.current; val choices = remember(context) { WatchChoices(context) }
+    var side by rememberSaveable { mutableStateOf(firstSide(context)) }
+    // This stands above both sides, so it asks for their motion settings itself, anew at every crossing.
+    val settings = remember(side) { AccessibilitySettings(context) }; val policy = rememberMotionPolicy(settings.reduceMotion, settings.motionPace)
     var shown by remember { mutableStateOf(side) }
-    val seen = remember { Animatable(1f) }; val kept = rememberSaveableStateHolder()
+    var window by remember { mutableStateOf(IntSize.Zero) }; val seen = remember { Animatable(1f) }; val kept = rememberSaveableStateHolder()
+    val page = rememberGraphicsLayer(); var taking by remember { mutableStateOf(false) }; var crossing by remember { mutableStateOf<MeteorCrossing?>(null) }
+    var asking by remember { mutableStateOf<SideQuestion?>(null) }; var asked by rememberSaveable { mutableStateOf(false) }; var last by rememberSaveable { mutableStateOf(true) }
+    remember { if (!asked && asksFirst(context, choices)) asking = SideQuestion(null, !context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).getBoolean("side_asked", false)); asked = true }
     fun go(to: AppSide) { side = to; saveSide(context, to) }
+    val ask: (() -> Unit) -> Unit = { cross -> if (asking == null && crossing == null) asking = SideQuestion(cross, false) }
+    /** The page as it stands on the screen. Null when this phone will not say. */
+    suspend fun picture(): Bitmap? { taking = true; repeat(2) { withFrameNanos {} }
+        return try { runCatching { page.toImageBitmap().asAndroidBitmap() }.getOrNull()?.let { withContext(Dispatchers.Default) { it.copy(Bitmap.Config.ARGB_8888, false) } } } finally { taking = false } }
     LaunchedEffect(side) {
-        if (shown != side) { if (!motion.reduced) seen.animateTo(0f, GlassMotion.timed(GlassMotion.selectionMs, motion)); shown = side }
-        seen.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, motion))
+        if (shown == side) { if (seen.value < 1f) seen.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, policy)); return@LaunchedEffect }
+        // The shower is made for a screen held upright, and leaves out who asked for less motion.
+        val chosen = asking?.motion?.won != null; val showers = !policy.reduced && choices.on(WatchSwitch.Meteors) && window.height > window.width
+        val old = if (chosen || !showers) null else picture()
+        val shower = if (!showers || (old == null && !chosen)) null else MeteorCrossing(old, back = side == AppSide.Listen, meteorLength(context, choices), settings.lightEffects)
+        crossing = shower
+        try {
+            if (shower == null || withTimeoutOrNull(BEGINS_MS) { shower.begun.await() } != true) {
+                crossing = null; if (chosen) { shown = side; return@LaunchedEffect }; if (!policy.reduced) seen.animateTo(0f, GlassMotion.timed(GlassMotion.selectionMs, policy)); shown = side
+                seen.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, policy)); return@LaunchedEffect
+            }
+            shown = side; delay(SETTLES_MS); shower.land(picture()); shower.over.await()
+        } finally { crossing = null }
     }
     // A YouTube Music link, an app shortcut or a pairing code belongs to Listen, whichever side is open.
     LaunchedEffect(Unit) {
         combine(SharedLinkInbox.pending, SharedLinkInbox.shortcut, SharedLinkInbox.syncPair) { a, b, c -> a != null || b != null || c != null }.collect { if (it && side == AppSide.Watch) go(AppSide.Listen) }
     }
     LaunchedEffect(Unit) { WatchInbox.collect { if (it != null && side == AppSide.Listen) go(AppSide.Watch) } }
-    Box(Modifier.fillMaxSize().background(Ink).graphicsLayer { alpha = seen.value }) {
-        kept.SaveableStateProvider(shown.name) {
-            if (shown == AppSide.Listen) CompositionLocalProvider(LocalOtherSide provides { go(AppSide.Watch) }) { listen() } else watch { go(AppSide.Listen) }
+    Box(Modifier.fillMaxSize().background(Ink).onSizeChanged { window = it }) {
+        Box(Modifier.fillMaxSize().graphicsLayer { val behind = asking?.motion?.takeIf { it.won == null }?.open ?: 0f; alpha = seen.value * (1 - .55f * behind); scaleX = 1 - .16f * behind; scaleY = scaleX }.drawWithContent { if (taking) { page.record { this@drawWithContent.drawContent() }; drawLayer(page) } else drawContent() }) {
+            kept.SaveableStateProvider(shown.name) {
+                if (shown == AppSide.Listen) CompositionLocalProvider(LocalOtherSide provides OtherSide(ask) { go(AppSide.Watch) }) { listen() } else CompositionLocalProvider(LocalOtherSide provides OtherSide(ask) { go(AppSide.Listen) }) { watch { go(AppSide.Listen) } }
+            }
         }
+        crossing?.let { now -> key(now) { AndroidView({ meteorView(it, now) }, Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.clearAndSetSemantics {}.testTag("meteors")) } }
+        asking?.let { question -> key(question) { SideChooser(side.takeIf { question.cross != null }, policy.reduced, settings.lightEffects, question.motion, last = last.takeIf { question.first }, onLast = { last = it },
+            onChosen = { to -> saveAsked(context, choices, last); if (to != side) question.cross?.invoke() ?: go(to) }) { asking = null } } }
     }
 }
+/** A phone that has not begun by then gets the plain fade. */
+private const val BEGINS_MS = 700L
+/** What the new page gets to put itself together before its picture is taken; the sky covers it meanwhile. */
+private const val SETTLES_MS = 320L

@@ -105,7 +105,7 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
     WatchGround(videos.firstOrNull()?.let { watchPicture(it.id, large = false) }.takeIf { !choosing }) {
         PullToRefreshBox(feed.loading && feed.page != null && feed.page?.next == null, { feed.start(again = true) }, Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize().testTag("watch_home"), state = list, contentPadding = padding) {
-                item("top") { WatchTop(string(R.string.home), "watch_home_title") { WatchRound(Icons.Rounded.SwapHoriz, string(R.string.watch_go_to_listen), "watch_listen", onClick = onListen); WatchYouFace(model) { nav.choose(WatchRoot.You) } } }
+                item("top") { WatchTop(string(R.string.home), "watch_home_title") { WatchToListen("watch_listen", onListen); WatchYouFace(model) { nav.choose(WatchRoot.You) } } }
                 if (choosing) { item("topics") { TopicPicker(model) }; return@LazyColumn }
                 if (topics.isNotEmpty()) item("chips") { val all = string(R.string.all); WatchChips(listOf(all) + topics.filter { it != all }, topic ?: all, "watch_topic", { it }) { topic = it.takeIf { it != all } } }
                 if (watchFirst(feed)) return@LazyColumn

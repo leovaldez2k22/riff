@@ -119,7 +119,14 @@ internal interface EditionFeatures {
 }
 
 /** The other side of the app, Listen's or Watch's; null where the edition has one side only. */
-internal val LocalOtherSide = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
+internal val LocalOtherSide = androidx.compose.runtime.staticCompositionLocalOf<OtherSide?> { null }
+/** [choose] asks which side first, [straight] goes there at once. */
+internal class OtherSide(private val open: (cross: () -> Unit) -> Unit, private val cross: () -> Unit) {
+    fun choose(cross: () -> Unit = this.cross) = open(cross)
+    fun straight() = cross()
+    /** The same way, with something to do before leaving. */
+    fun after(first: () -> Unit) = OtherSide(open) { first(); cross() }
+}
 
 /** The 16 startup animation variants matching Riff's 16 launcher icon designs. */
 internal enum class StartupStyle(val key: String) {

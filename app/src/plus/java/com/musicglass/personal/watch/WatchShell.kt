@@ -172,6 +172,7 @@ import kotlinx.coroutines.launch
                 is WatchRoute.Playlist -> WatchPlaylistScreen(route, model, nav, padding, onMenu)
                 WatchRoute.History -> WatchHistoryScreen(model, nav, padding, onMenu)
                 WatchRoute.Settings -> WatchSettingsScreen(model, nav, padding)
+                WatchRoute.Playlists -> WatchPlaylistWall(model, nav, padding)
                 null -> when (root) {
                     WatchRoot.Home -> WatchHomeScreen(model, nav, padding, onListen, onMenu)
                     WatchRoot.Shorts -> WatchShortsScreen(model, nav, padding, onMenu)

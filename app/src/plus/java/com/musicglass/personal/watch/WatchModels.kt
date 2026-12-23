@@ -81,6 +81,8 @@ internal data class WatchPage(
     /** Asks for more of the main list; null at its end. */
     val next: String? = null,
     val topics: List<WatchTopic> = emptyList(),
+    /** What a playlist calls itself. */
+    val name: String = "",
 ) {
     val items get() = shelves.flatMap { it.items }
     val videos get() = items.filterIsInstance<WatchVideo>()

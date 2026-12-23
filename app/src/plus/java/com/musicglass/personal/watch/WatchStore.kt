@@ -42,9 +42,10 @@ internal class WatchStore(context: Context, name: String? = "watch.db") : SQLite
 
     fun watched(scope: String, track: ProviderTrack, placeMs: Long, lengthMs: Long, now: Long) {
         if (scope.isBlank() || track.isLive || placeMs < WATCH_BEGUN_MS || !isVideoId(track.videoId)) return
-        val known = if (track.title.isBlank() || track.artist.isBlank()) synchronized(names) { names[track.videoId] } else null
+        // What its page said is better than what it was started with: a link names no title.
+        val known = synchronized(names) { names[track.videoId] }
         writableDatabase.insertWithOnConflict("watched", null, ContentValues().apply {
-            put("scope", scope); put("id", track.videoId); put("title", track.title.ifBlank { known?.title.orEmpty() }.take(200)); put("channel", track.artist.ifBlank { known?.channel.orEmpty() }.take(120)); put("channel_id", track.artistId ?: known?.channelId)
+            put("scope", scope); put("id", track.videoId); put("title", (known?.title ?: track.title).take(200)); put("channel", known?.channel.orEmpty().ifBlank { track.artist }.take(120)); put("channel_id", track.artistId ?: known?.channelId)
             put("place", placeMs); put("length", lengthMs); put("at", now) }, SQLiteDatabase.CONFLICT_REPLACE)
         writableDatabase.execSQL("DELETE FROM watched WHERE scope=? AND id NOT IN (SELECT id FROM watched WHERE scope=? ORDER BY at DESC LIMIT $KEPT)", arrayOf(scope, scope))
         revision++

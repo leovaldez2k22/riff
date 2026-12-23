@@ -1,0 +1,36 @@
+package com.musicglass.personal.watch
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The meteor shower's timing and where its pieces are: both ends must be the pages themselves. */
+class MeteorMathTest {
+    private fun rest(p: MeteorPiece, high: Float) { val c = p.corners; for (n in 0 until 4) { assertEquals(1f, c[n * 4 + 3], .001f)
+        assertEquals((p.left + p.width * (n % 2)) / 180f - 1, c[n * 4], .003f); assertEquals(1 - (p.top + p.height * (n / 2)) / high * 2, c[n * 4 + 1], .003f) } }
+
+    @Test fun aReadyPageMeansNoWaitingAndItTakesItsLength() {
+        assertEquals(MeteorMoment(.5f, 0f), meteorMoment(800f, 100f)); assertEquals(1f, meteorMoment(1_600f, 100f).t, 0f)
+        assertEquals(MeteorMoment(1f, 0f), meteorMoment(5_000f, 640f))
+    }
+    @Test fun theSkyWaitsForASlowPageButNotForever() {
+        assertEquals(.4f, meteorMoment(1_000f, null).t, .001f); assertTrue(meteorMoment(1_000f, null).held > .2f)
+        val late = meteorMoment(1_000f, 900f); assertEquals((640 + 100) / 1600f, late.t, .001f)
+        assertEquals(1f, meteorMoment(METEOR_MOST_MS, null).t, .001f)
+        var last = -1f; for (ms in 0..2_400 step 10) { val now = meteorMoment(ms.toFloat(), 1_200f).t; assertTrue(now >= last); last = now }
+    }
+    @Test fun thePageStandsWholeBeforeItIsHitAndIsGoneAfter() = listOf(false, true).forEach { back ->
+        val high = 780f; val show = MeteorShow(back, high); val old = show.pieces()
+        assertEquals(360f * high, old.sumOf { (it.width * it.height).toDouble() }.toFloat(), 1f)
+        old.forEach { assertTrue(show.leave(it, 0f)); rest(it, high); assertEquals(0f, it.round, 0f); assertFalse(show.leave(it, .8f)) }
+    }
+    @Test fun theNewPageLandsExactlyInItsPlace() = listOf(false, true).forEach { back ->
+        val show = MeteorShow(back, 800f); show.pieces().forEach { assertFalse(show.land(it, .34f)); assertTrue(show.land(it, .98f)); rest(it, 800f); assertEquals(1f, it.alpha, 0f) }
+    }
+    @Test fun theLightsNeverOutgrowTheirRoom() {
+        val lights = MeteorLights(); val show = MeteorShow(false, 800f); val pieces = show.pieces(); var most = 0
+        for (i in 0..100) { lights.clear(); show.lights(lights, MeteorMoment(i / 100f, if (i > 40) .2f else 0f), pieces, pieces); most = maxOf(most, lights.count) }
+        assertTrue("$most", most in 200 until MeteorLights.MOST); lights.clear(); assertEquals(0, lights.count)
+    }
+}

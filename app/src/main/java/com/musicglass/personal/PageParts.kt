@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -20,8 +21,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 
 /** A round button on a page in a cover's colour. */
-@Composable internal fun RoundAction(icon: ImageVector, label: String, tag: String, light: Boolean = false, enabled: Boolean = true, size: Dp = RiffArtist.action, onClick: () -> Unit) {
-    Box(Modifier.size(size).clip(CircleShape).background(if (light) White else White.copy(alpha = .17f)).clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) {
+@Composable internal fun RoundAction(icon: ImageVector, label: String, tag: String, light: Boolean = false, enabled: Boolean = true, size: Dp = RiffArtist.action, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
+    Box(Modifier.size(size).clip(CircleShape).background(if (light) White else White.copy(alpha = .17f)).combinedClickable(enabled = enabled, role = Role.Button, onLongClick = onHold, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) {
         Icon(icon, label, tint = (if (light) Color.Black else White).copy(alpha = if (enabled) 1f else .5f))
     }
 }

@@ -98,6 +98,8 @@ import kotlinx.coroutines.delay
     var options by remember { mutableStateOf(false) }; var talk by remember(video.id) { mutableStateOf<String?>(null) }
     var details by remember(video.id) { mutableStateOf<WatchDetails?>(null) }; var failed by remember(video.id) { mutableStateOf<Throwable?>(null) }; var tries by remember(video.id) { mutableIntStateOf(0) }
     LaunchedEffect(video.id, tries) { failed = null; model.catalog.details(video.id).onSuccess { details = it; model.learned(it) }.onFailure { failed = it } }
+    val chat = details?.chat?.takeIf { video.live }?.let { rememberChat(it, model) }; var chatting by remember(video.id) { mutableStateOf(false) }
+    LaunchedEffect(video.id, chat != null) { if (chat != null && model.choices.on(WatchSwitch.ChatAuto)) chatting = true }
     val playing by remember(playback) { derivedStateOf { playback.state.watch && playback.state.playing } }
     KeepScreenOn(playing && PlaybackModes.watch)
     val feed = remember(video.id, details) { details?.related?.let { first -> model.feed("next:${video.id}") { token -> if (token == null) Result.success(first) else model.catalog.moreRelated(token) } } }
@@ -114,6 +116,7 @@ import kotlinx.coroutines.delay
                 item("about") { About(video, details) { playback.seekTo(it * 1000L) } }
                 item("channel") { ChannelLine(video, details, model, nav) }
                 item("actions") { Actions(video, details, model) { options = true } }
+                if (chat != null) item("chat") { ChatPreview(chat) { chatting = true } }
                 details?.comments?.takeIf { model.choices.on(WatchSwitch.Comments) }?.let { token -> item("comments") { TalkPreview(token, model, model.choices.on(WatchSwitch.CommentsBrief)) { talk = token } } }
                 val next = feed?.page?.without(hidden)?.sifted(sieve)?.items.orEmpty().filter { it !is WatchShort }
                 if (failed != null && details == null) item("failed") { ContentProblem(failed?.message, { tries++ }, Modifier.padding(horizontal = WatchLook.edge)) }
@@ -124,6 +127,7 @@ import kotlinx.coroutines.delay
             val motion = LocalMotionPolicy.current
             androidx.compose.animation.AnimatedVisibility(talk != null, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
                 var kept by remember { mutableStateOf("") }; talk?.let { kept = it }; if (kept.isNotEmpty()) WatchTalk(kept, model, nav) { talk = null } }
+            androidx.compose.animation.AnimatedVisibility(chatting && chat != null, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) { chat?.let { WatchChat(it, model, nav) { chatting = false } } }
         }
     }
     if (options) OptionsSheet(model, video) { options = false }

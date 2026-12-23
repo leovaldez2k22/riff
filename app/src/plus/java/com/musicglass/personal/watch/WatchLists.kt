@@ -1,5 +1,13 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.CatalogKind
+import com.musicglass.personal.DriftField
+import com.musicglass.personal.DriftLayout
+import com.musicglass.personal.ProviderHomeCard
+import com.musicglass.personal.RiffPosters
+import com.musicglass.personal.rememberDriftState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -109,7 +117,7 @@ private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private co
     LaunchedEffect(feed) { feed.start() }
     val list = rememberLazyListState(); LoadsMore(list, feed); val videos = feed.page?.videos.orEmpty()
     WatchGround(videos.firstOrNull()?.let { watchPicture(it.id, large = false) }) { LazyColumn(Modifier.fillMaxSize().testTag("watch_playlist_page"), list, padding) {
-        item("top") { WatchTop(route.title, "watch_playlist_title", nav::back) }
+        item("top") { WatchTop(feed.page?.name.orEmpty().ifBlank { route.title }, "watch_playlist_title", nav::back) }
         if (watchFirst(feed, small = true)) return@LazyColumn
         if (videos.isEmpty()) { item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
         item("play") { Box(Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap)) { PillAction(Icons.Rounded.PlayArrow, string(R.string.play), "watch_playlist_play", light = true) { model.playLine(videos, videos.first()) } } }
@@ -183,10 +191,10 @@ internal fun ageOf(text: String): Long = AGE.find(text.lowercase())?.destructure
 /** The user's own corner of Watch. Watch later, Liked and playlists belong to the account, so they show signed in. */
 @Composable internal fun WatchYouScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onListen: () -> Unit, onMenu: (WatchVideo) -> Unit) {
     val places = model.kept(emptyList()) { places(model.owner, RECENT) }; val profile = model.provider.accountProfile.takeIf { model.signedIn }
-    val own = remember(model) { model.feed("playlists") { token -> model.catalog.list(WatchList.Playlists, token) } }; if (model.signedIn) LaunchedEffect(own) { own.start() }
+    val own = ownPlaylists(model); if (model.signedIn) LaunchedEffect(own) { own.start() }
     var topics by remember { mutableStateOf(false) }
     WatchGround(profile?.artworkUrl) { LazyColumn(Modifier.fillMaxSize().testTag("watch_you"), contentPadding = padding) {
-        item("top") { WatchTop(string(R.string.watch_you), "watch_you_title") { WatchRound(Icons.Rounded.SwapHoriz, string(R.string.watch_go_to_listen), "watch_you_listen", onClick = onListen) } }
+        item("top") { WatchTop(string(R.string.watch_you), "watch_you_title") { WatchToListen("watch_you_listen", onListen) } }
         item("who") { Row(Modifier.fillMaxWidth().padding(WatchLook.edge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.chipEdge)) { WatchFace(profile?.artworkUrl, profile?.name ?: "R", WatchLook.channelFace)
             Column(Modifier.weight(1f)) { Text(profile?.name ?: string(R.string.watch_signed_out), color = White, style = WatchLook.heading); if (profile == null) Text(string(R.string.watch_signed_out_body), color = WatchLook.dim, style = WatchLook.small)
             if (model.choices.on(WatchSwitch.Private)) Text(string(R.string.watch_private_on), color = WatchLook.accent, style = WatchLook.small, modifier = Modifier.testTag("watch_private_on")) } } }
@@ -195,13 +203,39 @@ internal fun ageOf(text: String): Long = AGE.find(text.lowercase())?.destructure
         item("history") { Way(Icons.Rounded.History, string(R.string.history), "watch_open_history") { nav.open(WatchRoute.History) } }
         if (model.signedIn) { item("later") { Way(Icons.Rounded.WatchLater, string(R.string.watch_later), "watch_open_later") { nav.open(WatchRoute.Playlist("WL", string(R.string.watch_later))) } }
             item("liked") { Way(Icons.Rounded.ThumbUp, string(R.string.watch_liked), "watch_open_liked") { nav.open(WatchRoute.Playlist("LL", string(R.string.watch_liked))) } }
-            val lists = own.page?.items.orEmpty().filterIsInstance<WatchPlaylist>().filter { it.id !in setOf("WL", "LL") }
-            if (lists.isNotEmpty()) { item("lists") { WatchHeading(string(R.string.playlists), "watch_you_playlists") }; items(lists, { it.key }) { WatchPlaylistRow(it) { p -> nav.open(WatchRoute.Playlist(p.id, p.title)) } } }
+            val lists = own.lists()
+            if (lists.isNotEmpty()) { item("lists") { WatchHeading(string(R.string.playlists), "watch_you_playlists") { nav.open(WatchRoute.Playlists) } }; items(lists.take(ON_YOU), { it.key }) { WatchPlaylistRow(it) { p -> nav.open(WatchRoute.Playlist(p.id, p.title)) } } }
         } else item("topics") { Way(Icons.Rounded.Tune, string(R.string.watch_change_topics), "watch_open_topics") { topics = true } }
         item("settings") { Way(Icons.Rounded.Settings, string(R.string.settings), "watch_open_settings") { nav.open(WatchRoute.Settings) } }
     } }
     if (topics) GlassSheet({ topics = false }) { TopicChoice(model) { topics = false } }
 }
 private const val RECENT = 12
+/** The rest is behind "See all". */
+private const val ON_YOU = 6
+@Composable private fun ownPlaylists(model: WatchModel) = remember(model) { model.feed("playlists") { token -> model.catalog.list(WatchList.Playlists, token) } }
+/** Watch later and Liked have ways of their own. */
+private fun WatchFeed.lists() = page?.items.orEmpty().filterIsInstance<WatchPlaylist>().filter { it.id !in setOf("WL", "LL") }
+
+/** Every playlist of the user on the field Listen has for covers: dragged any way, the middle one named below. */
+@Composable internal fun WatchPlaylistWall(model: WatchModel, nav: WatchNav, padding: PaddingValues) {
+    val own = ownPlaylists(model); LaunchedEffect(own) { own.start() }; val later = string(R.string.watch_later); val liked = string(R.string.watch_liked)
+    val found = own.page?.items.orEmpty().filterIsInstance<WatchPlaylist>(); val lists = remember(found) { if (found.isEmpty()) emptyList() else listOf("WL" to later, "LL" to liked).map { (id, name) -> found.firstOrNull { it.id == id } ?: WatchPlaylist(id, name) } + found.filter { it.id !in setOf("WL", "LL") } }
+    val cards = remember(lists) { lists.map { ProviderHomeCard(it.title, it.count, it.picture, browseId = it.id, kind = CatalogKind.Playlist) } }
+    val drift = rememberDriftState(own); val near by remember(drift, own) { derivedStateOf { cards.isNotEmpty() && DriftLayout.nearEdge(drift.places, drift.at) } }
+    LaunchedEffect(near, own.page) { if (near) own.more() }
+    val bottom = padding.calculateBottomPadding(); val top = padding.calculateTopPadding() + WatchLook.title.lineHeight.value.dp * 2
+    fun open(i: Int) { lists.getOrNull(i)?.let { nav.open(WatchRoute.Playlist(it.id, it.title)) } }
+    WatchGround(lists.getOrNull(drift.middle)?.picture) { Box(Modifier.fillMaxSize().testTag("watch_playlist_wall")) {
+        if (cards.isNotEmpty()) DriftField(drift, cards, Modifier.fillMaxSize(), top = top, bottom = bottom + RiffPosters.caption, describe = { i -> lists.getOrNull(i)?.let { listOf(it.title, it.count).filter(String::isNotBlank).joinToString() }.orEmpty() }, onTap = ::open)
+        LazyColumn(Modifier.fillMaxWidth().then(if (cards.isEmpty()) Modifier.fillMaxSize() else Modifier), contentPadding = PaddingValues(top = padding.calculateTopPadding()), userScrollEnabled = cards.isEmpty()) {
+            item("top") { WatchTop(string(R.string.playlists), "watch_wall_title", nav::back) }
+            if (cards.isEmpty() && !watchFirst(own, small = true)) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
+        }
+        lists.getOrNull(drift.middle)?.let { one -> Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = bottom + WatchLook.edge), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(one.title, color = White, style = WatchLook.heading, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("watch_wall_name")); Text(one.count.ifBlank { string(R.string.watch_playlist) }, color = WatchLook.dim, style = WatchLook.small)
+            Box(Modifier.padding(top = WatchLook.gap)) { PillAction(Icons.Rounded.PlayArrow, string(R.string.watch_open_playlist), "watch_wall_open", light = true) { open(drift.middle) } } } }
+    } }
+}
 @Composable private fun Way(icon: ImageVector, label: String, tag: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.menuRow).clickable(role = Role.Button) { uiHaptic(); onClick() }.padding(horizontal = WatchLook.edge).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.edge)) {
     Icon(icon, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.menuIcon)); Text(label, color = White, style = WatchLook.name, modifier = Modifier.weight(1f)); Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = WatchLook.dim) }

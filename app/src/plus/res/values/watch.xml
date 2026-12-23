@@ -184,4 +184,22 @@
     <plurals name="watch_seconds"><item quantity="one">%1$d second</item><item quantity="other">%1$d seconds</item></plurals>
     <plurals name="watch_minutes"><item quantity="one">%1$d minute</item><item quantity="other">%1$d minutes</item></plurals>
     <plurals name="watch_hours"><item quantity="one">%1$d hour</item><item quantity="other">%1$d hours</item></plurals>
+    <string name="watch_set_sides">Listen and Watch</string>
+    <string name="watch_set_meteors">Meteor shower</string>
+    <string name="watch_set_meteors_help">Between Listen and Watch</string>
+    <string name="watch_set_meteors_brief">Shorter after the first each day</string>
+    <string name="watch_set_start">Start with</string>
+    <string name="watch_start_left">Where you left off</string>
+    <string name="watch_side_listen">Listen</string>
+    <string name="watch_side_watch">Watch</string>
+    <string name="watch_open_playlist">Open playlist</string>
+    <string name="watch_choose">Listen or Watch</string>
+    <string name="watch_you_are_here">You\u2019re here</string>
+    <string name="watch_choose_last">Open the last one next time</string>
+    <string name="watch_start_ask">Ask every time</string>
+    <string name="watch_live_chat">Live chat</string>
+    <string name="watch_chat_over">This chat has ended.</string>
+    <string name="watch_chat_newest">Newest</string>
+    <string name="watch_set_chat_auto">Open live chat on live videos</string>
+    <string name="watch_set_chat_all">Open live chat with all messages</string>
 </resources>

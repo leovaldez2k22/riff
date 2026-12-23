@@ -49,7 +49,7 @@ import com.musicglass.personal.uiHaptic
 
 /** The parts of the settings page (docs/watch-settings-1.0.md). A setting is here once what it changes is here. */
 internal enum class WatchGroup(val label: Int) { Skipping(R.string.watch_set_skipping), Playback(R.string.watch_set_playback), Gestures(R.string.watch_set_gestures), Home(R.string.watch_set_home), Hide(R.string.watch_set_hide), Shorts(R.string.watch_shorts),
-    Comments(R.string.watch_comments), Likes(R.string.watch_set_likes), Privacy(R.string.watch_set_privacy) }
+    Comments(R.string.watch_comments), Likes(R.string.watch_set_likes), Privacy(R.string.watch_set_privacy), Sides(R.string.watch_set_sides) }
 
 /** Watch's switches, with what they are until the user says otherwise. */
 internal enum class WatchSwitch(val key: String, val group: WatchGroup, val label: Int, val first: Boolean, val help: Int? = null, val needs: WatchSwitch? = null) {
@@ -84,6 +84,8 @@ internal enum class WatchSwitch(val key: String, val group: WatchGroup, val labe
     ShortsNoSubscribe("shorts_no_subscribe", WatchGroup.Shorts, R.string.watch_set_shorts_no_subscribe, false, needs = ShowShorts),
     ShortsNumbers("shorts_numbers", WatchGroup.Shorts, R.string.watch_set_shorts_numbers, true, needs = ShowShorts),
     Comments("comments", WatchGroup.Comments, R.string.watch_set_comments, true),
+    ChatAuto("chat_auto", WatchGroup.Comments, R.string.watch_set_chat_auto, true),
+    ChatAll("chat_all", WatchGroup.Comments, R.string.watch_set_chat_all, false),
     CommentsBrief("comments_brief", WatchGroup.Comments, R.string.watch_set_comments_brief, true, needs = Comments),
     Dislikes("dislikes", WatchGroup.Likes, R.string.watch_set_dislikes, true, R.string.watch_set_dislikes_help),
     DislikesPart("dislikes_part", WatchGroup.Likes, R.string.watch_set_dislikes_part, false, needs = Dislikes),
@@ -91,6 +93,8 @@ internal enum class WatchSwitch(val key: String, val group: WatchGroup, val labe
     Private("private", WatchGroup.Privacy, R.string.watch_set_private, false, R.string.watch_set_private_help),
     PauseHistory("pause_history", WatchGroup.Privacy, R.string.watch_set_pause_history, false),
     Links("open_links", WatchGroup.Privacy, R.string.watch_set_links, true, R.string.watch_set_links_help),
+    Meteors("meteors", WatchGroup.Sides, R.string.watch_set_meteors, true, R.string.watch_set_meteors_help),
+    MeteorsBrief("meteors_brief", WatchGroup.Sides, R.string.watch_set_meteors_brief, false, needs = Meteors),
 }
 
 /** Watch's settings with more than two answers; 0 is "no limit" where that can be said. */
@@ -100,10 +104,13 @@ internal enum class WatchPick(val key: String, val group: WatchGroup, val label:
     DoubleTap("double_tap", WatchGroup.Gestures, R.string.watch_set_double_tap, 10, listOf(5, 10, 15, 20, 30)),
     Shorter("hide_shorter", WatchGroup.Hide, R.string.watch_set_shorter, 0, listOf(0, 60, 240, 600, 1200)),
     Longer("hide_longer", WatchGroup.Hide, R.string.watch_set_longer, 0, listOf(0, 1800, 3600, 10800)),
-    Fewer("hide_fewer", WatchGroup.Hide, R.string.watch_set_fewer, 0, listOf(0, 1_000, 10_000, 100_000));
+    Fewer("hide_fewer", WatchGroup.Hide, R.string.watch_set_fewer, 0, listOf(0, 1_000, 10_000, 100_000)),
+    /** What an opened Riff shows: 0 where it was left, 1 Listen, 2 Watch, 3 asks. */
+    Start("start_with", WatchGroup.Sides, R.string.watch_set_start, 0, listOf(0, 1, 2, 3));
 
     fun words(answer: Int): String = when {
         this == Fast -> speedWords(answer)
+        this == Start -> string(when (answer) { 1 -> R.string.watch_side_listen; 2 -> R.string.watch_side_watch; 3 -> R.string.watch_start_ask; else -> R.string.watch_start_left })
         answer == 0 -> string(if (this == ShortParts) R.string.watch_none else R.string.watch_show_all)
         this == Fewer -> "%,d".format(answer)
         answer % 3600 == 0 -> quantity(R.plurals.watch_hours, answer / 3600)

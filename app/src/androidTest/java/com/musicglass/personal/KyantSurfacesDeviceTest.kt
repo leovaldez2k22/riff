@@ -31,7 +31,9 @@ import java.io.File
  */
 @RunWith(AndroidJUnit4::class)
 class KyantSurfacesDeviceTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    /** Riff's full edition asks "Listen or Watch" on its first start; here it has been asked already. */
+    @get:Rule(order = 0) val answered = object : org.junit.rules.ExternalResource() { override fun before() { InstrumentationRegistry.getInstrumentation().targetContext.getSharedPreferences("watch", 0).edit().putBoolean("side_asked", true).commit() } }
+    @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext

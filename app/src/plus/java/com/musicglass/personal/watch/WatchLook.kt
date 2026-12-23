@@ -18,6 +18,10 @@ internal object WatchLook {
     /** Second lines. */
     val dim = Color.White.copy(alpha = .68f)
     val badge = Color.Black.copy(alpha = .78f)
+    val chatOwner = Color(0xFFFFD54A)
+    val chatMember = Color(0xFF5FE08F)
+    val chooseListen = Color(0xFF7A0B45)
+    val chooseWatch = Color(0xFF06225F)
     val slot = Color.White.copy(alpha = .08f)
     val live = Color(0xFFE5383B)
     /** The two slides of full screen: daylight for brightness, blue for sound, fire past 100 %. */
@@ -87,6 +91,8 @@ internal object WatchLook {
     val faceSlot = 72.dp
 
     val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 29.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.9).sp)
+    /** The two names on the chooser. */
+    val choose = TextStyle(fontFamily = InterDisplayFamily, fontSize = 43.sp, lineHeight = 48.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-2.1).sp)
     val heading = TextStyle(fontFamily = InterDisplayFamily, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp)
     val name = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
     val page = TextStyle(fontFamily = InterDisplayFamily, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp)

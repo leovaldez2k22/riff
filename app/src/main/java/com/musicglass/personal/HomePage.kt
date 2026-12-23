@@ -204,7 +204,7 @@ private const val RECENT_SONGS = 24
         Row(Modifier.fillMaxWidth().padding(start = RiffArtist.edge, end = RiffSpace.rowPad), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
             Text(string(R.string.home), color = White, style = RiffSearch.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).semantics { heading() }.testTag("home_title"))
-            LocalOtherSide.current?.let { cross -> RoundAction(Icons.Rounded.SwapHoriz, string(R.string.go_to_watch), "home_watch", size = RiffSpace.touch, onClick = hapticClick(cross)) }
+            LocalOtherSide.current?.let { cross -> RoundAction(Icons.Rounded.SwapHoriz, string(R.string.go_to_watch), "home_watch", size = RiffSpace.touch, onHold = { uiHaptic(); cross.straight() }, onClick = hapticClick { cross.choose() }) }
             Box(Modifier.size(RiffSpace.touch).clip(CircleShape).background(PageColour.button).clickable(role = Role.Button, onClick = onSettings).testTag("home_settings"), contentAlignment = Alignment.Center) {
                 if (profile?.artworkUrl != null) AsyncImage(profile.artworkUrl, string(R.string.settings), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
                 else Icon(Icons.Rounded.AccountCircle, string(R.string.settings), tint = White)

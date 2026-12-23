@@ -160,7 +160,7 @@ internal fun readPage(root: JsonElement?): WatchPage {
     }
     visit(root, null)
     val seen = HashSet<String>()
-    return WatchPage(shelves.map { (title, items) -> WatchShelf(title.trim(), items.filter { seen.add(it.key) }) }.filter { it.items.isNotEmpty() }, next, readTopics(root))
+    return WatchPage(shelves.map { (title, items) -> WatchShelf(title.trim(), items.filter { seen.add(it.key) }) }.filter { it.items.isNotEmpty() }, next, readTopics(root), root["metadata"].at("playlistMetadataRenderer")["title"].string.orEmpty())
 }
 private fun JsonElement.withoutTitle(): JsonElement = (this as? JsonObject)?.let { JsonObject(it - "title") } ?: this
 

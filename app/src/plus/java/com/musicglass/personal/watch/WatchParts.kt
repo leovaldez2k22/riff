@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.material.icons.rounded.SwapHoriz
+import com.musicglass.personal.LocalOtherSide
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.compositeOver
 import android.content.Context
@@ -91,16 +93,20 @@ internal fun watchLine(video: WatchVideo, channel: Boolean = true): String = lis
 internal fun shareVideo(context: Context, id: String, title: String) =
     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$title\nhttps://youtu.be/$id"), string(R.string.share)))
 
-@Composable internal fun WatchRound(icon: ImageVector, label: String, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.size(WatchLook.touch).clip(CircleShape).clickable(role = Role.Button, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) {
+@Composable internal fun WatchRound(icon: ImageVector, label: String, tag: String, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
+    Box(modifier.size(WatchLook.touch).clip(CircleShape).combinedClickable(role = Role.Button, onLongClick = onHold, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) {
         Box(Modifier.size(WatchLook.round).clip(CircleShape).background(WatchLook.soft), contentAlignment = Alignment.Center) { Icon(icon, label, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) }
     }
 }
 
+/** To Listen: a tap asks "Listen or Watch?", holding goes there at once. */
+@Composable internal fun WatchToListen(tag: String, onListen: () -> Unit) { val other = LocalOtherSide.current
+    WatchRound(Icons.Rounded.SwapHoriz, string(R.string.watch_go_to_listen), tag, onHold = { uiHaptic(); onListen() }) { if (other == null) onListen() else other.choose(onListen) } }
+
 /** A page's name with what stands beside it; [onBack] on a page over a tab. */
 @Composable internal fun WatchTop(title: String, tag: String, onBack: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(start = if (onBack == null) WatchLook.edge else WatchLook.gap, end = WatchLook.badgeEdge, top = WatchLook.barTop, bottom = WatchLook.gap), verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) WatchRound(Icons.AutoMirrored.Rounded.ArrowBack, string(R.string.back), "watch_back", Modifier.padding(end = WatchLook.gap), onBack)
+        if (onBack != null) WatchRound(Icons.AutoMirrored.Rounded.ArrowBack, string(R.string.back), "watch_back", Modifier.padding(end = WatchLook.gap), onClick = onBack)
         Text(title, color = White, style = WatchLook.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() }.testTag(tag))
         actions()
     }

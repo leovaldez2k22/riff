@@ -1,0 +1,168 @@
+package com.musicglass.personal.watch
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import coil3.compose.AsyncImage
+import com.musicglass.personal.ContentProblem
+import com.musicglass.personal.PillAction
+import com.musicglass.personal.R
+import com.musicglass.personal.White
+import com.musicglass.personal.blockTouchesBelow
+import com.musicglass.personal.string
+import com.musicglass.personal.uiHaptic
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
+
+/** A piece of a message: words, or a picture of the channel's own with its name. */
+@Immutable internal data class ChatPiece(val text: String, val picture: String? = null)
+@Immutable internal data class ChatLine(val id: String, val author: String, val authorId: String?, val avatar: String?, val pieces: List<ChatPiece>, val owner: Boolean = false, val moderator: Boolean = false, val member: Boolean = false,
+    /** "€5.00": paid to stand out. */
+    val paid: String = "") { val words get() = pieces.joinToString("") { it.text } }
+/** What one answer brings: new lines, the ids that were taken back, and when to ask for more. */
+internal data class ChatPart(val lines: List<ChatLine>, val gone: Set<String>, val next: String?, val waitMs: Long, val sorts: List<WatchTopic> = emptyList(), val pinned: ChatLine? = null)
+
+internal fun readChat(root: JsonElement?): ChatPart? {
+    val chat = root.at("continuationContents", "liveChatContinuation") ?: return null
+    val gone = HashSet<String>(); val lines = ArrayList<ChatLine>(); var pinned: ChatLine? = null
+    chat["actions"].list.forEach { action ->
+        action["addChatItemAction"]["item"]?.let(::readLine)?.let(lines::add); action["addBannerToLiveChatCommand"]?.let { pinned = readLine(it) }
+        listOf("markChatItemAsDeletedAction", "removeChatItemAction").forEach { name -> action[name]["targetItemId"].string?.let(gone::add) }
+        action["markChatItemsByAuthorAsDeletedAction"]["externalChannelId"].string?.let(gone::add)
+    }
+    val more = chat["continuations"].list.firstNotNullOfOrNull { it["invalidationContinuationData"] ?: it["timedContinuationData"] ?: it["reloadContinuationData"] }
+    val sorts = chat["header"].first("sortFilterSubMenuRenderer")["subMenuItems"].list.mapNotNull { item -> item.first("continuation")?.let { it["reloadContinuationData"]["continuation"].string ?: it.string }?.let { WatchTopic(words(item["title"]), it, item["selected"].string == "true") } }
+    return ChatPart(lines.filter { it.id !in gone && it.authorId !in gone }, gone, more["continuation"].string, (more["timeoutMs"].string?.toLongOrNull() ?: CHAT_WAIT_MS).coerceIn(CHAT_SOONEST_MS, CHAT_WAIT_MS), sorts, pinned)
+}
+private fun readLine(node: JsonElement): ChatLine? {
+    val paid = node.first("liveChatPaidMessageRenderer"); val line = node.first("liveChatTextMessageRenderer") ?: paid ?: return null
+    val pieces = line["message"]["runs"].list.mapNotNull { run -> run["text"].string?.let { ChatPiece(it) } ?: run["emoji"]?.let { emoji ->
+        // An ordinary emoji is its own character; only a channel's own needs its picture.
+        if (emoji["isCustomEmoji"].string == "true") ChatPiece(emoji["shortcuts"].list.firstOrNull().string ?: "", picture(emoji["image"])) else emoji["emojiId"].string?.let { ChatPiece(it) } } }
+    val badges = line["authorBadges"].list.map { it["liveChatAuthorBadgeRenderer"] }; val icons = badges.mapNotNull { it.at("icon", "iconType").string }; val amount = words(line["purchaseAmountText"])
+    if (pieces.isEmpty() && amount.isBlank()) return null
+    return ChatLine(line["id"].string ?: return null, words(line["authorName"]), line["authorExternalChannelId"].string, picture(line["authorPhoto"]), pieces, "OWNER" in icons, "MODERATOR" in icons, badges.any { it["customThumbnail"] != null }, amount)
+}
+private const val CHAT_WAIT_MS = 6_000L
+private const val CHAT_SOONEST_MS = 1_000L
+/** More than anyone scrolls back through, and little to hold. */
+private const val CHAT_KEPT = 300
+
+/** The chat of one live video, asked for only while it is on the screen. */
+@Stable internal class ChatFeed(private val token: String, private val all: Boolean = false, private val ask: suspend (String) -> Result<ChatPart>) {
+    var tries by mutableStateOf(0); private set
+    fun again() { failure = null; tries++ }
+    var lines by mutableStateOf(emptyList<ChatLine>()); private set
+    var pinned by mutableStateOf<ChatLine?>(null); private set
+    var sorts by mutableStateOf(emptyList<WatchTopic>()); private set
+    var failure by mutableStateOf<Throwable?>(null); private set
+    var over by mutableStateOf(false); private set
+    var from by mutableStateOf<String?>(null); private set
+    private var next: String? = token
+    fun choose(sort: WatchTopic) { val to = sort.token ?: return; if (to == from) return; from = to; next = to; lines = emptyList(); over = false; failure = null }
+    fun take(part: ChatPart) {
+        val known = lines.mapTo(HashSet()) { it.id }
+        lines = (lines.filter { it.id !in part.gone && it.authorId !in part.gone } + part.lines.filter { known.add(it.id) }).takeLast(CHAT_KEPT)
+        if (part.sorts.isNotEmpty() && sorts.isEmpty()) { sorts = part.sorts; if (all) part.sorts.getOrNull(1)?.let(::choose) }; part.pinned?.let { pinned = it }; failure = null
+    }
+    /** Runs until its caller is stopped, or the chat is over. */
+    suspend fun follow() { while (!over) { val what = next ?: return; val answer = ask(what); if (what != next) continue
+        answer.onSuccess { part -> take(part); if (next != what) return@onSuccess; next = part.next; if (part.next == null) over = true else delay(part.waitMs) }.onFailure { failure = it; if (lines.isEmpty()) return; delay(CHAT_WAIT_MS) } } }
+}
+
+/** One feed for the page's card and for the panel over it. */
+@Composable internal fun rememberChat(token: String, model: WatchModel): ChatFeed {
+    val feed = remember(model, token) { ChatFeed(token, model.choices.on(WatchSwitch.ChatAll), model.extras::chat) }; val owner = LocalLifecycleOwner.current
+    LaunchedEffect(feed, feed.from, feed.tries) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { feed.follow() } }
+    return feed
+}
+
+/** Live chat over the page while the video plays on. It follows the newest message, and waits while the user reads further up. */
+@Composable internal fun WatchChat(feed: ChatFeed, model: WatchModel, nav: WatchNav, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val list = rememberLazyListState(); val atEnd by remember(list) { derivedStateOf { list.firstVisibleItemIndex <= 1 } }; val newest = feed.lines.lastOrNull()?.id
+    // The list stands on its head: the newest is its first, so new lines never push away what is being read.
+    LaunchedEffect(newest) { if (atEnd && !list.isScrollInProgress) list.scrollToItem(0) }
+    Column(Modifier.fillMaxSize().background(WatchLook.ground).blockTouchesBelow().testTag("watch_chat")) {
+        Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) {
+            Text(string(R.string.watch_live_chat), color = White, style = WatchLook.heading, modifier = Modifier.weight(1f).semantics { heading() })
+            Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.close), "watch_chat_close", onClose), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = White) }
+        }
+        if (feed.sorts.size > 1) { val chosen = feed.sorts.firstOrNull { it.token == feed.from } ?: feed.sorts.firstOrNull { it.selected } ?: feed.sorts.first(); WatchChips(feed.sorts, chosen, "watch_chat_sort", { it.title }) { feed.choose(it) } }
+        feed.pinned?.let { Box(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.gap).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.soft).testTag("watch_chat_pinned")) { Line(it, model, nav) } }
+        Box(Modifier.weight(1f)) {
+            val under = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.gap
+            if (feed.lines.isEmpty() && feed.failure != null) ContentProblem(feed.failure?.message, feed::again, Modifier.padding(horizontal = WatchLook.edge))
+            else if (feed.lines.isEmpty()) { if (feed.over) Text(string(R.string.watch_chat_over), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(WatchLook.edge)) else WatchRowsWaiting(6) }
+            else LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = under), reverseLayout = true) { items(feed.lines.asReversed(), { it.id }) { Line(it, model, nav) } }
+            if (!atEnd) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = under)) { PillAction(Icons.Rounded.KeyboardArrowDown, string(R.string.watch_chat_newest), "watch_chat_newest", light = true) { uiHaptic(); scope.launch { list.scrollToItem(0) } } }
+        }
+    }
+}
+@Composable private fun Line(line: ChatLine, model: WatchModel, nav: WatchNav) = Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.badgePadH).testTag("watch_chat_line"), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+    WatchFace(line.avatar, line.author.removePrefix("@"), WatchLook.menuIcon, if (line.authorId == null) Modifier else Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = line.author, role = Role.Button) { uiHaptic(); model.open = false; nav.open(WatchRoute.Channel(line.authorId, line.author)) })
+    val color = when { line.owner -> WatchLook.chatOwner; line.moderator -> WatchLook.accent; line.member -> WatchLook.chatMember; else -> WatchLook.dim }
+    Column(Modifier.weight(1f)) {
+        if (line.paid.isNotBlank()) Text(line.paid, color = WatchLook.ground, style = WatchLook.button, modifier = Modifier.clip(RoundedCornerShape(WatchLook.badgeCorner)).background(WatchLook.chatOwner).padding(horizontal = WatchLook.badgePadH))
+        Text(buildAnnotatedString { withStyle(SpanStyle(color = color)) { append(line.author) }; append("  "); line.pieces.forEach { if (it.picture == null) append(it.text) else appendInlineContent(it.picture, it.text) } }, color = White, style = WatchLook.body,
+            inlineContent = line.pieces.mapNotNull { it.picture }.distinct().associateWith { url -> InlineTextContent(Placeholder(20.sp, 20.sp, PlaceholderVerticalAlign.Center)) { name -> AsyncImage(url, name, Modifier.fillMaxSize()) } })
+    }
+}
+
+/** The newest message as it comes, and the way to the rest. */
+@Composable internal fun ChatPreview(feed: ChatFeed, onOpen: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).clip(RoundedCornerShape(WatchLook.card)).background(WatchLook.soft).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(vertical = WatchLook.chipEdge).testTag("watch_chat_preview")) {
+        Text(string(R.string.watch_live_chat), color = White, style = WatchLook.button, modifier = Modifier.padding(horizontal = WatchLook.chipEdge))
+        val last = feed.lines.lastOrNull(); if (last != null) Text(last.author + "  " + last.words, color = Color.White.copy(alpha = .8f), style = WatchLook.small, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = WatchLook.chipEdge).padding(top = WatchLook.gap))
+    }
+}

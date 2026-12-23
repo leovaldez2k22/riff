@@ -31,10 +31,11 @@ internal sealed interface WatchRoute {
     data class Playlist(val id: String, val title: String) : WatchRoute
     data object History : WatchRoute
     data object Settings : WatchRoute
+    data object Playlists : WatchRoute
 }
 private const val PART = "\u0001"
-private fun WatchRoute.saved() = when (this) { is WatchRoute.Channel -> "c$PART$id$PART$name"; is WatchRoute.Playlist -> "p$PART$id$PART$title"; WatchRoute.History -> "h"; WatchRoute.Settings -> "s" }
-private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> when { p[0] == "h" -> WatchRoute.History; p[0] == "s" -> WatchRoute.Settings; p.size < 3 -> null; p[0] == "c" -> WatchRoute.Channel(p[1], p[2]); p[0] == "p" -> WatchRoute.Playlist(p[1], p[2]); else -> null } }
+private fun WatchRoute.saved() = when (this) { is WatchRoute.Channel -> "c$PART$id$PART$name"; is WatchRoute.Playlist -> "p$PART$id$PART$title"; WatchRoute.History -> "h"; WatchRoute.Settings -> "s"; WatchRoute.Playlists -> "l" }
+private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> when { p[0] == "h" -> WatchRoute.History; p[0] == "s" -> WatchRoute.Settings; p[0] == "l" -> WatchRoute.Playlists; p.size < 3 -> null; p[0] == "c" -> WatchRoute.Channel(p[1], p[2]); p[0] == "p" -> WatchRoute.Playlist(p[1], p[2]); else -> null } }
 
 /** Where the user is in Watch: the tab, and the pages opened over each tab. */
 @Stable internal class WatchNav(root: WatchRoot = WatchRoot.Home, stacks: Map<WatchRoot, List<WatchRoute>> = emptyMap()) {
@@ -58,7 +59,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
 
 /** What Watch holds for one account while it is open: its lists, what plays, and what the phone keeps. */
 @Stable internal class WatchModel(private val context: Context, val provider: YouTubeMusicProvider, val playback: PlaybackGateway, val store: WatchStore,
-    private val scope: CoroutineScope, private val extras: WatchExtras = WatchExtras.shared, val notice: (String) -> Unit) {
+    private val scope: CoroutineScope, internal val extras: WatchExtras = WatchExtras.shared, val notice: (String) -> Unit) {
     val catalog = WatchCatalog(provider.sessionManager)
     val signedIn = provider.signedIn
     val owner: String = provider.storageScopeKey()
@@ -89,7 +90,8 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
 
     fun play(chosen: WatchVideo, startMs: Long = 0L) {
         open = true
-        if (video?.id == chosen.id && playback.state.mediaId == "yt:${chosen.id}") { playback.resume(); return }
+        // The one that plays goes on, and keeps what is known of it: a link names no title. A time asked for is still gone to.
+        if (video?.id == chosen.id && playback.state.mediaId == "yt:${chosen.id}") { if (startMs > 0) playback.seekTo(startMs); playback.resume(); return }
         if (chosen.upcoming) { open = video != null; notice(string(R.string.watch_not_started)); return }
         line = emptyList(); suggested = emptyList(); video = chosen; starting = true; failed = false; playback.pause(); job?.cancel()
         PlaybackModes.watch = true
@@ -126,7 +128,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         if (state.watch && video == null && shortId == null && isVideoId(id)) video = WatchVideo(id, state.title, state.artist, live = state.live) }
 
     /** The rest of what is known about the video once its page has come. */
-    fun learned(details: WatchDetails) { if (video?.id == details.video.id) video = details.video.copy(live = video?.live == true || details.video.live, seconds = maxOf(details.video.seconds, video?.seconds ?: 0)) }
+    fun learned(details: WatchDetails) { store.learn(details.video); if (video?.id == details.video.id) video = details.video.copy(live = video?.live == true || details.video.live, seconds = maxOf(details.video.seconds, video?.seconds ?: 0)) }
     fun close() { job?.cancel(); starting = false; failed = false; screenGain.value = 1f; playback.pause(); if (playback.state.watch) playback.clearProviderPlayback(); video = null; open = false; full = false }
 
     /** The marked parts of the video, and how many disliked it: both an outside guess, both there only when they answer. */
