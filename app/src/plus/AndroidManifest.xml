@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <!-- As in main: Android Auto search uses the media session; no activity accepts Assistant search. -->
     <application android:networkSecurityConfig="@xml/own_server_network_security_config" tools:ignore="MissingIntentFilterForMediaSearch">
+        <!-- What is kept on the phone from the user's own server. -->
+        <service android:name=".keep.KeepService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".keep.KeepJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- Plus bundles ONNX Runtime; its automatic telemetry initializer must never run. -->
         <provider android:name="ai.onnxruntime.TelemetryInitializer"
             android:authorities="${applicationId}.onnxruntime_telemetry_initializer" tools:node="remove" />

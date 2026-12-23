@@ -151,4 +151,4 @@ private val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
 internal fun isVideoId(text: String?): Boolean = text != null && VIDEO_ID.matches(text)
 
 /** The 16:9 still of a video, without YouTube's signed resize parameters, which expire. */
-internal fun watchPicture(id: String, large: Boolean = true): String = "https://i.ytimg.com/vi/$id/${if (large) "hq720" else "mqdefault"}.jpg"
+internal fun watchPicture(id: String, large: Boolean = true): String = if (com.musicglass.personal.ownServer(id)) com.musicglass.personal.jellyfin.JellyfinAccounts.picture(id, large).orEmpty() else "https://i.ytimg.com/vi/$id/${if (large) "hq720" else "mqdefault"}.jpg"

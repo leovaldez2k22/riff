@@ -59,12 +59,14 @@ internal class JellyfinAccounts(private val prefs: SharedPreferences, private va
         private const val SERVERS = "servers"; private const val ACTIVE = "active"; private const val DEVICE = "device"; private const val MIXED = "mixed_queue"; private const val TOKEN = "token_"
         @Volatile private var shared: JellyfinAccounts? = null
         fun get(context: Context) = shared ?: synchronized(this) { shared ?: JellyfinAccounts(context.applicationContext.getSharedPreferences("jellyfin", Context.MODE_PRIVATE), KeystoreTokenSeal("riff_jellyfin_tokens")).also { shared = it } }
-        @Volatile private var addresses: List<String> = emptyList()
+        @Volatile private var addresses: Map<String, String> = emptyMap()
         /** At the app's start: the addresses alone, so a saved queue's covers are known before any token is opened. */
         fun started(context: Context) { val saved = context.applicationContext.getSharedPreferences("jellyfin", Context.MODE_PRIVATE).getString(SERVERS, null) ?: return
-            addresses = runCatching { Json.parseToJsonElement(saved) }.getOrNull().list.mapNotNull { it["url"].string } }
+            addresses = runCatching { Json.parseToJsonElement(saved) }.getOrNull().list.mapNotNull { (it["id"].string ?: return@mapNotNull null) to (it["url"].string ?: return@mapNotNull null) }.toMap() }
+        /** The picture of [id] ("jf:server:item"), upright or the wide one behind it; it needs no sign-in. Null for a server the phone does not know. */
+        fun picture(id: String, wide: Boolean): String? = com.musicglass.personal.keep.KeepStore.picture(id, wide) ?: JellyfinId.of(id)?.let { of -> (shared?.all?.firstOrNull { it.key == of.server }?.server?.url ?: addresses[of.server])?.let { "$it/Items/${of.item}/Images/${if (wide) "Backdrop/0?maxWidth=1280" else "Primary?maxWidth=720"}&quality=90" } }
         /** Whether [url] is a picture on a server signed in to. */
-        fun owns(url: String): Boolean = "/Items/" in url && (addresses.any { url.startsWith("$it/Items/") } || shared?.all.orEmpty().any { url.startsWith(it.server.url + "/Items/") })
+        fun owns(url: String): Boolean = "/Items/" in url && (addresses.values.any { url.startsWith("$it/Items/") } || shared?.all.orEmpty().any { url.startsWith(it.server.url + "/Items/") })
         @Volatile private var talks: JellyfinApi? = null
         fun api(context: Context) = talks ?: synchronized(this) { talks ?: JellyfinApi(JellyfinDevice(get(context).device, Build.MODEL.orEmpty(), BuildConfig.VERSION_NAME)).also { talks = it } }
     }

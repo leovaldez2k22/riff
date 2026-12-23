@@ -183,8 +183,9 @@ import kotlin.math.roundToInt
             RoomButton(Icons.Rounded.Close, string(R.string.close), "fs_settings_close", size = RiffSpace.touch, onClick = onClose)
         }
         Spacer(Modifier.height(RiffSpace.item))
-        Text(string(R.string.fs_quality), color = Muted, style = RiffFullPlayer.subtitle)
-        qualities.forEach { q ->
+        val own = ownServer(playback.state.mediaId)
+        if (!own) Text(string(R.string.fs_quality), color = Muted, style = RiffFullPlayer.subtitle)
+        if (!own) qualities.forEach { q ->
             val selected = PlaybackModes.quality == q
             SettingsRow(string(q.labelRes), selected, "fs_quality_${if (q == VideoQuality.Auto) "auto" else q.maxHeight}") {
                 uiHaptic(HapticCue.Selection); PlaybackModes.quality = q

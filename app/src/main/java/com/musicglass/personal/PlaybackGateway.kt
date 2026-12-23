@@ -645,7 +645,7 @@ internal class MusicPlaybackGateway(context: Context,
     override fun clearProviderPlayback() = withPlayer { player ->
         if ((0 until player.mediaItemCount).any {
                 player.getMediaItemAt(it).mediaId.startsWith("yt:")
-            }) {
+            } || isWatch(player.currentMediaItem)) {
             player.pause()
             player.clearMediaItems()
             commandError = null

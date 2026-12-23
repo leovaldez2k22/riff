@@ -48,6 +48,7 @@ internal fun buildCatalogSnapshot(
             live = t.isLive,
             music = t.isMusic,
             durationMs = t.durationMs ?: 0L,
+            watch = t.watch,
         )
     },
     index = index,

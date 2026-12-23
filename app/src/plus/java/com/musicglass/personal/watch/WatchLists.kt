@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Subscriptions
@@ -193,6 +194,7 @@ internal fun ageOf(text: String): Long = AGE.find(text.lowercase())?.destructure
     val places = model.kept(emptyList()) { places(model.owner, RECENT) }; val profile = model.provider.accountProfile.takeIf { model.signedIn }
     val own = ownPlaylists(model); if (model.signedIn) LaunchedEffect(own) { own.start() }
     var topics by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current; val server = remember(context) { com.musicglass.personal.jellyfin.JellyfinAccounts.get(context) }.active?.takeIf { it.token != null }
     WatchGround(profile?.artworkUrl) { LazyColumn(Modifier.fillMaxSize().testTag("watch_you"), contentPadding = padding) {
         item("top") { WatchTop(string(R.string.watch_you), "watch_you_title") { WatchToListen("watch_you_listen", onListen) } }
         item("who") { Row(Modifier.fillMaxWidth().padding(WatchLook.edge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.chipEdge)) { WatchFace(profile?.artworkUrl, profile?.name ?: "R", WatchLook.channelFace)
@@ -206,6 +208,7 @@ internal fun ageOf(text: String): Long = AGE.find(text.lowercase())?.destructure
             val lists = own.lists()
             if (lists.isNotEmpty()) { item("lists") { WatchHeading(string(R.string.playlists), "watch_you_playlists") { nav.open(WatchRoute.Playlists) } }; items(lists.take(ON_YOU), { it.key }) { WatchPlaylistRow(it) { p -> nav.open(WatchRoute.Playlist(p.id, p.title)) } } }
         } else item("topics") { Way(Icons.Rounded.Tune, string(R.string.watch_change_topics), "watch_open_topics") { topics = true } }
+        if (server != null) item("server") { Way(Icons.Rounded.Dns, server.server.name, "watch_open_server") { nav.open(WatchRoute.Server()) } }
         item("settings") { Way(Icons.Rounded.Settings, string(R.string.settings), "watch_open_settings") { nav.open(WatchRoute.Settings) } }
     } }
     if (topics) GlassSheet({ topics = false }) { TopicChoice(model) { topics = false } }

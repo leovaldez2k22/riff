@@ -136,7 +136,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         .setUri("catalog://${track.videoId}").setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
             .setAlbumTitle(track.album).setArtworkUri(artwork?.let(Uri::fromFile) ?: validProviderArtworkUrl(track.artworkUrl)?.let(Uri::parse))
             .setDurationMs(track.durationMs)
-            .setExtras(Bundle().apply { putString(ENTRY_ID, entryId); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putBoolean("video", false); putBoolean("music", track.isMusic); putBoolean(AUTOMATIC, automatic) }).build()).build()
+            .setExtras(Bundle().apply { putString(ENTRY_ID, entryId); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putBoolean("video", track.watch && ownServer(track.videoId)); if (track.watch) putBoolean(WATCH_ITEM, true); putBoolean("music", track.isMusic); putBoolean(AUTOMATIC, automatic) }).build()).build()
     /** An entry with its stream. The stream's address and headers stay in this process and are never saved. */
     fun providerItem(listedTrack: ProviderTrack, stream: ProviderStream, entryId: String = newEntryId(), tail: Boolean = false): MediaItem {
         val track = resolvedPlaybackTrack(listedTrack, stream)
@@ -248,7 +248,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
     fun playCatalogQueue(player: Player, args: Bundle, saved: PlaybackSnapshot?, ticket: PlaybackCommandOrder.Ticket, stale: () -> Boolean): SessionResult {
         if (stale() || order.superseded(ticket)) return SessionResult(SessionError.INFO_CANCELLED)
         if (saved == null || saved.queue.any { !fromCatalog(it.mediaId) }) return SessionResult(SessionError.ERROR_BAD_VALUE)
-        val tracks = saved.queue.map { q -> ProviderTrack(q.mediaId.removePrefix("yt:"), q.title, q.artist, q.artworkUrl, q.artistId, q.albumId, q.album, q.live, q.music, q.durationMs.takeIf { it > 0 }) }
+        val tracks = saved.queue.map { q -> ProviderTrack(q.mediaId.removePrefix("yt:"), q.title, q.artist, q.artworkUrl, q.artistId, q.albumId, q.album, q.live, q.music, q.durationMs.takeIf { it > 0 }, watch = q.watch) }
         if (tracks.any { !playableId(it.videoId) }) return SessionResult(SessionError.ERROR_BAD_VALUE)
         if (args.containsKey("appendTo")) {
             // 4.3.2: the rest of a collection that started playing from its loaded part. Dropped when the queue has
@@ -321,7 +321,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
      */
     fun prepareCatalogQueue(saved: PlaybackSnapshot, args: Bundle, scope: String): PreparedQueue? {
         if (saved.queue.any { !fromCatalog(it.mediaId) }) return null
-        val tracks = saved.queue.map { q -> ProviderTrack(q.mediaId.removePrefix("yt:"), q.title, q.artist, q.artworkUrl, q.artistId, q.albumId, q.album, q.live, q.music, q.durationMs.takeIf { it > 0 }) }
+        val tracks = saved.queue.map { q -> ProviderTrack(q.mediaId.removePrefix("yt:"), q.title, q.artist, q.artworkUrl, q.artistId, q.albumId, q.album, q.live, q.music, q.durationMs.takeIf { it > 0 }, watch = q.watch) }
         if (tracks.any { !playableId(it.videoId) }) return null
         val items = tracks.map { buildCatalogItem(it, newEntryId(), offline.indexedArtwork(scope, it.videoId)) }
         return PreparedQueue(tracks, items, saved.index, saved.shuffle, saved.collectionTitle, args.getBoolean("autoplay", true), args.getBoolean("automatic"),
@@ -551,6 +551,8 @@ internal class QueueCoordinator(private val context: Context, private val scope:
     /** The entry again with its picture or without it; [forceFresh] drops cached stream and flushes buffer for an immediate quality switch. */
     suspend fun reloadPicture(entry: String, picture: Boolean, forceFresh: Boolean = false): Boolean {
         val player = player() ?: return false; val item = player.currentMediaItem?.takeIf { it.entryId() == entry } ?: return false
+        // The one file of the user's own server has both; there is nothing else to ask for.
+        if (ownServer(item.mediaId)) return true
         val track = trackFromItem(item); val started = generation
         val sourceId = if (track.isLive) track.videoId else item.mediaMetadata.extras?.getString("sourceVideoId") ?: track.videoId
         if (forceFresh) provider.invalidateStream(sourceId)

@@ -23,7 +23,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
@@ -55,6 +59,7 @@ import com.musicglass.personal.CatalogArtwork
 import com.musicglass.personal.ChoiceChip
 import com.musicglass.personal.ContentEmpty
 import com.musicglass.personal.ContentProblem
+import com.musicglass.personal.GlassSheet
 import com.musicglass.personal.HapticCue
 import com.musicglass.personal.ListSkeleton
 import com.musicglass.personal.MusicPlaybackGateway
@@ -76,12 +81,21 @@ import com.musicglass.personal.ShellModel
 import com.musicglass.personal.SongTaps
 import com.musicglass.personal.White
 import com.musicglass.personal.hapticClick
+import com.musicglass.personal.keep.KeepAction
+import com.musicglass.personal.keep.KeepState
+import com.musicglass.personal.keep.KeepStore
+import com.musicglass.personal.keep.KeepSum
+import com.musicglass.personal.keep.Keeping
+import com.musicglass.personal.keep.kept
+import com.musicglass.personal.keep.said
 import com.musicglass.personal.quantity
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
+import com.musicglass.personal.watch.WatchMenuRow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -93,6 +107,8 @@ import kotlinx.coroutines.withContext
     var trouble by mutableStateOf<Int?>(null); private set
     private var asked = 0; private var total = Int.MAX_VALUE
     val whole get() = items != null && asked >= total
+    /** Reads the first part anew; what is shown stays until it came, and also when it does not. */
+    suspend fun again() { try { val part = withContext(io) { load(0) }; asked = JellyfinMusic.PAGE; total = part.total; items = part.items; trouble = null } catch (e: CancellationException) { throw e } catch (e: JellyfinException) { if (items == null) trouble = e.trouble.said() } }
     suspend fun more() {
         if (busy || whole) return
         busy = true; trouble = null
@@ -120,19 +136,30 @@ private fun JellyfinShelf.label() = when (this) { JellyfinShelf.Albums -> R.stri
     val context = LocalContext.current; val account = remember(context) { JellyfinAccounts.get(context) }.active
     if (account?.token == null) { ScreenList(model, bottom) { item { BackHeading(string(R.string.library), model::back) }; item { ScreenTitle(string(R.string.jf_name)) }; item { ContentEmpty(string(R.string.jf_signed_out)) } }; return }
     val music = remember(account) { JellyfinMusic(JellyfinAccounts.api(context), account) }; val shelf = JellyfinShelf.entries.firstOrNull { it.name == route.kind }
-    if (shelf == null) JellyfinShelves(model, bottom, account.server.name, music, playback, onNotice) else JellyfinOne(model, bottom, shelf, route, music, playback, onNotice)
+    if (shelf == null) JellyfinShelves(model, bottom, account.server.name, music, playback, if (route.kind == FIND) route.title else "", onNotice) else JellyfinOne(model, bottom, shelf, route, music, playback, onNotice)
 }
 
-@Composable private fun JellyfinShelves(model: ShellModel, bottom: Dp, server: String, music: JellyfinMusic, playback: PlaybackGateway, onNotice: (String) -> Unit) {
+@Composable private fun JellyfinShelves(model: ShellModel, bottom: Dp, server: String, music: JellyfinMusic, playback: PlaybackGateway, first: String, onNotice: (String) -> Unit) {
+    var words by rememberSaveable { mutableStateOf(first) }; val found = remember(music, words.trim()) { JellyfinParts { music.find(words.trim()).let { JellyfinPage(listOf(it), 0) } } }
+    LaunchedEffect(found) { if (words.isNotBlank() && found.items == null) { delay(FIND_MS); found.more() } }
     var shelf by rememberSaveable { mutableStateOf(JellyfinShelf.Albums) }; val scope = rememberCoroutineScope(); val across = across()
     val cards = remember(music) { JellyfinShelf.entries.filter { it != JellyfinShelf.Songs }.associateWith { kind -> JellyfinParts { music.cards(kind, it) } } }; val songs = remember(music) { JellyfinParts { music.songs(it) } }
     val shown: JellyfinParts<*> = cards[shelf] ?: songs
     LaunchedEffect(shown) { if (shown.items == null) shown.more() }
+    var here by rememberSaveable { mutableStateOf(false) }; val kept = kept(); val mine = remember(kept) { kept.values.filter { !it.film && it.state == KeepState.Done }.sortedWith(compareBy({ it.by }, { it.album }, { it.order })).map { it.asTrack() } }
     ScreenList(model, bottom) {
         item { BackHeading(string(R.string.library), model::back) }
         item { ScreenTitle(string(R.string.jf_name), server) }
+        item(key = "field") { JellyfinField(words, string(R.string.jf_search), "jf_field") { words = it } }
+        if (words.isNotBlank()) {
+            val all = found.items?.firstOrNull()
+            if (all == null || all.none) end(found, R.string.jf_no_match) { scope.launch { found.more() } } else { covers(all.cards, across, model); songs(all.songs, playback, onNotice) { at -> playback.playCollection(all.songs, at, words) } }
+            return@ScreenList
+        }
         item(key = "kinds") { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-            JellyfinShelf.entries.forEach { kind -> ChoiceChip(string(kind.label()), kind == shelf, "jf_kind_${kind.name.lowercase()}") { uiHaptic(HapticCue.Selection); shelf = kind } } } }
+            JellyfinShelf.entries.forEach { kind -> ChoiceChip(string(kind.label()), kind == shelf && !(here && mine.isNotEmpty()), "jf_kind_${kind.name.lowercase()}") { uiHaptic(HapticCue.Selection); shelf = kind; here = false } }
+            if (mine.isNotEmpty()) ChoiceChip(string(R.string.keep_done), here, "jf_kind_kept") { uiHaptic(HapticCue.Selection); here = true } } }
+        if (here && mine.isNotEmpty()) { songs(mine, playback, onNotice) { at -> playback.playCollection(mine, at, string(R.string.keep_done)) }; return@ScreenList }
         val own = cards[shelf]
         if (own != null) covers(own.items.orEmpty(), across, model) else songs(songs.items.orEmpty(), playback, onNotice) { at -> playback.playCollection(songs.items.orEmpty().take(MOST_AT_ONCE), at, string(R.string.jf_songs)) }
         end(shown) { scope.launch { shown.more() } }
@@ -140,7 +167,7 @@ private fun JellyfinShelf.label() = when (this) { JellyfinShelf.Albums -> R.stri
 }
 
 @Composable private fun JellyfinOne(model: ShellModel, bottom: Dp, shelf: JellyfinShelf, route: Route.OwnServer, music: JellyfinMusic, playback: PlaybackGateway, onNotice: (String) -> Unit) {
-    val scope = rememberCoroutineScope(); val across = across()
+    val scope = rememberCoroutineScope(); val across = across(); val context = LocalContext.current; val kept = kept()
     val tracks = remember(music, route) { JellyfinParts { music.songsIn(route.id, shelf).let { JellyfinPage(it, 0) } } }; val albums = remember(music, route) { JellyfinParts { music.albumsOf(route.id).let { JellyfinPage(it, 0) } } }
     LaunchedEffect(tracks) { if (tracks.items == null) tracks.more() }; if (shelf == JellyfinShelf.Artists) LaunchedEffect(albums) { if (albums.items == null) albums.more() }
     fun play(at: Int, shuffle: Boolean = false) { val list = tracks.items.orEmpty(); if (list.isNotEmpty()) playback.playCollection(list, at, route.title, shuffle) }
@@ -152,20 +179,25 @@ private fun JellyfinShelf.label() = when (this) { JellyfinShelf.Albums -> R.stri
             tracks.items?.let { Text(listOf(it.firstOrNull()?.artist?.takeIf { shelf == JellyfinShelf.Albums }.orEmpty(), quantity(R.plurals.n_songs, it.size)).filter(String::isNotEmpty).joinToString(" · "), color = Muted, fontSize = RiffType.detail, textAlign = TextAlign.Center) }
             Row(Modifier.padding(vertical = RiffSpace.block), horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                 Pill(Icons.Rounded.PlayArrow, R.string.play, "jf_play", true, !tracks.items.isNullOrEmpty()) { play(0) }; Pill(Icons.Rounded.Shuffle, R.string.shuffle, "jf_shuffle", false, !tracks.items.isNullOrEmpty()) { play(0, true) } }
+            tracks.items?.takeIf { it.isNotEmpty() }?.let { all -> val ids = all.map { it.videoId }; val sum = KeepSum.of(ids, kept)
+                KeepAction(route.title, ids, sum, { Keeping.add(context, all.mapIndexed { at, song -> song.toKeep(at) }) }) { icon, words, tag, onClick -> Pill(icon, words, tag, false, true, onClick) }
+                sum.trouble?.let { Text(string(it.said()), color = Muted, fontSize = RiffType.detail, textAlign = TextAlign.Center, modifier = Modifier.padding(top = RiffSpace.tight)) } }
         } }
         if (shelf == JellyfinShelf.Artists) { covers(albums.items.orEmpty(), across, model); end(albums) { scope.launch { albums.more() } } }
         else { songs(tracks.items.orEmpty(), playback, onNotice) { play(it) }; end(tracks) { scope.launch { tracks.more() } } }
     }
 }
 
-@Composable private fun Pill(icon: androidx.compose.ui.graphics.vector.ImageVector, name: Int, tag: String, strong: Boolean, enabled: Boolean, onClick: () -> Unit) {
+@Composable private fun Pill(icon: androidx.compose.ui.graphics.vector.ImageVector, name: Int, tag: String, strong: Boolean, enabled: Boolean, onClick: () -> Unit) = Pill(icon, string(name), tag, strong, enabled, onClick)
+@Composable private fun Pill(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, tag: String, strong: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val ink = if (strong) androidx.compose.ui.graphics.Color.Black else White
     Row(Modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).background(White.copy(alpha = (if (strong) 1f else .16f) * if (enabled) 1f else .4f)).clickable(enabled = enabled, role = Role.Button, onClick = hapticClick(onClick))
-        .padding(horizontal = RiffSpace.block).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.tight)) { Icon(icon, null, tint = ink); Text(string(name), color = ink, fontWeight = FontWeight.SemiBold) }
+        .padding(horizontal = RiffSpace.block).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.tight)) { Icon(icon, null, tint = ink); Text(name, color = ink, fontWeight = FontWeight.SemiBold) }
 }
 @Composable private fun across() = (LocalConfiguration.current.screenWidthDp / JellyfinLook.COLUMN).coerceIn(2, 6)
 
-private fun LazyListScope.covers(cards: List<JellyfinCard>, across: Int, model: ShellModel) = items(cards.chunked(across), key = { row -> "cards-" + row.first().id }) { row ->
+private fun LazyListScope.covers(cards: List<JellyfinCard>, across: Int, model: ShellModel) = items(cards.chunked(across), key = { row -> "cards-" + row.first().id }) { row -> JellyfinCovers(row, across, model) }
+@Composable internal fun JellyfinCovers(row: List<JellyfinCard>, across: Int, model: ShellModel) {
     Row(Modifier.fillMaxWidth().padding(bottom = RiffSpace.item), horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
         row.forEach { card -> val round = card.shelf == JellyfinShelf.Artists
             Column(Modifier.weight(1f).clip(RoundedCornerShape(RiffRadius.card)).clickable(role = Role.Button, onClick = hapticClick { model.push(Route.OwnServer(card.shelf.name, card.id, card.title, card.artwork)) }).testTag("jf_card"), horizontalAlignment = if (round) Alignment.CenterHorizontally else Alignment.Start) {
@@ -177,26 +209,34 @@ private fun LazyListScope.covers(cards: List<JellyfinCard>, across: Int, model: 
     }
 }
 
-private fun LazyListScope.songs(songs: List<ProviderTrack>, playback: PlaybackGateway, onNotice: (String) -> Unit, onPlay: (Int) -> Unit) = itemsIndexed(songs, key = { at, song -> "$at ${song.videoId}" }) { at, song ->
+private fun LazyListScope.songs(songs: List<ProviderTrack>, playback: PlaybackGateway, onNotice: (String) -> Unit, onPlay: (Int) -> Unit) = itemsIndexed(songs, key = { at, song -> "$at ${song.videoId}" }) { at, song -> JellyfinSongRow(song, playback, onNotice) { onPlay(at) } }
+@Composable internal fun JellyfinSongRow(song: ProviderTrack, playback: PlaybackGateway, onNotice: (String) -> Unit, onPlay: () -> Unit) {
     val now by remember(playback, song.videoId) { derivedStateOf { playback.state.mediaId == song.videoId } }
-    Row(Modifier.fillMaxWidth().heightIn(min = RiffSpace.listRow).clip(RoundedCornerShape(RiffRadius.artwork)).clickable(role = Role.Button, onClick = hapticClick { SongTaps.tapped(song.videoId); if (now) playback.toggle() else onPlay(at) }).testTag("jf_song"), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = RiffSpace.listRow).clip(RoundedCornerShape(RiffRadius.artwork)).clickable(role = Role.Button, onClick = hapticClick { SongTaps.tapped(song.videoId); if (now) playback.toggle() else onPlay() }).testTag("jf_song"), verticalAlignment = Alignment.CenterVertically) {
         CatalogArtwork(song.artworkUrl, song.videoId, Modifier.size(JellyfinLook.songCover).clip(RoundedCornerShape(RiffRadius.artwork)).background(White.copy(alpha = .08f)))
         Column(Modifier.weight(1f).padding(start = RiffSpace.rowGap)) {
             Text(song.title, color = if (now) Pink else White, fontSize = RiffType.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(song.artist, color = Muted, fontSize = RiffType.detail, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        (playback as? MusicPlaybackGateway)?.let { player -> IconButton(onClick = hapticClick { if (player.enqueueSong(song)) onNotice(string(R.string.jf_queued, song.title)) else onNotice(string(R.string.queue_kept_apart)) }, modifier = Modifier.testTag("jf_queue")) {
-            Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, string(R.string.jf_play_next, song.title), tint = Muted) } }
+        val context = LocalContext.current; val here = kept(song.videoId); var menu by remember { mutableStateOf(false) }
+        if (here?.state == KeepState.Done) Icon(Icons.Rounded.DownloadDone, string(R.string.keep_done), tint = Muted, modifier = Modifier.size(JellyfinLook.mark))
+        IconButton(onClick = hapticClick { menu = true }, modifier = Modifier.testTag("jf_menu")) { Icon(Icons.Rounded.MoreVert, string(R.string.jf_options, song.title), tint = Muted) }
+        if (menu) GlassSheet({ menu = false }) {
+            WatchMenuRow(Icons.AutoMirrored.Rounded.PlaylistPlay, string(R.string.jf_next), "jf_queue") { menu = false; val player = playback as? MusicPlaybackGateway; if (player?.enqueueSong(song) == true) onNotice(string(R.string.jf_queued, song.title)) else onNotice(string(R.string.queue_kept_apart)) }
+            if (here == null || here.state == KeepState.Failed) WatchMenuRow(Icons.Rounded.Download, string(R.string.keep_add), "keep_add") { menu = false; Keeping.add(context, listOf(song.toKeep(0))) }
+            else WatchMenuRow(Icons.Rounded.Close, string(if (here.state == KeepState.Done) R.string.keep_remove else R.string.keep_stop), "keep_remove") { menu = false; KeepStore.get(context).remove(listOf(song.videoId)) }
+        }
     }
 }
 
 /** What stands under a list: that it loads, why it did not, that there is nothing, or the next part on its way. */
-private fun LazyListScope.end(list: JellyfinParts<*>, more: () -> Unit) {
+private fun LazyListScope.end(list: JellyfinParts<*>, none: Int = R.string.jf_nothing, more: () -> Unit) {
     val trouble = list.trouble
     when {
         trouble != null -> item(key = "state") { ContentProblem(string(trouble), onRetry = more) }
         list.items == null -> item(key = "state") { ListSkeleton(string(R.string.jf_loading)) }
-        list.items!!.isEmpty() && list.whole -> item(key = "state") { ContentEmpty(string(R.string.jf_nothing)) }
+        list.items!!.all { it is JellyfinFound && it.none } && list.whole -> item(key = "state") { ContentEmpty(string(none)) }
         !list.whole -> item(key = "more") { LaunchedEffect(list.items!!.size) { more() }; Box(Modifier.fillMaxWidth().heightIn(min = RiffSpace.listRow)) }
     }
 }
 private const val MOST_AT_ONCE = 2_000
+private const val FIND_MS = 250L

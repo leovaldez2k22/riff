@@ -1,5 +1,7 @@
 package com.musicglass.personal.jellyfin
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +13,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,6 +53,11 @@ import com.musicglass.personal.SettingsSection
 import com.musicglass.personal.SettingsToggleRow
 import com.musicglass.personal.ShellModel
 import com.musicglass.personal.White
+import com.musicglass.personal.keep.KeepStore
+import com.musicglass.personal.keep.Keeping
+import com.musicglass.personal.keep.kept
+import com.musicglass.personal.keep.sizeOf
+import com.musicglass.personal.quantity
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 import kotlinx.coroutines.CancellationException
@@ -103,9 +112,12 @@ internal fun JellyfinTrouble.said() = when (this) { JellyfinTrouble.Address -> R
     fun welcome(name: String) { uiHaptic(HapticCue.Confirm); address = ""; onNotice(string(R.string.jf_welcome, name)) }
     fun find(what: String) { scope.launch { join.find(what); if (join.trouble != null) uiHaptic(HapticCue.Reject) } }
 
+    val keptHere = kept(); var wifiOnly by remember { mutableStateOf(KeepStore.wifiOnly(context)) }; var clearing by remember { mutableStateOf(false) }
+    if (clearing) FrostedAlertDialog({ clearing = false }, { Text(string(R.string.keep_remove_all_ask)) }, { Text(string(R.string.keep_remove_help)) },
+        { TextButton({ clearing = false; uiHaptic(HapticCue.Confirm); KeepStore.get(context).remove(keptHere.keys) }, Modifier.testTag("keep_remove_all_yes")) { Text(string(R.string.keep_remove)) } }, { TextButton({ clearing = false }) { Text(string(R.string.cancel)) } })
     join.server?.let { server -> JellyfinSignIn(server, join) { welcome(server.name) } }
     leaving?.let { account -> FrostedAlertDialog(onDismissRequest = { leaving = null }, title = { Text(string(R.string.jf_leave_title, account.server.name)) }, text = { Text(string(R.string.jf_leave_help)) },
-        confirmButton = { TextButton(modifier = Modifier.testTag("jf_leave_yes"), onClick = { leaving = null; uiHaptic(HapticCue.Confirm); accounts.remove(account.key)
+        confirmButton = { TextButton(modifier = Modifier.testTag("jf_leave_yes"), onClick = { leaving = null; uiHaptic(HapticCue.Confirm); accounts.remove(account.key); KeepStore.get(context).removeOf("${JellyfinId.MARK}${account.key}:")
             // The server is told when it can be; the phone has forgotten the token either way.
             account.token?.let { token -> scope.launch(Dispatchers.IO) { runCatching { api.signOut(account.server.url, token) } } } }) { Text(string(R.string.jf_leave)) } },
         dismissButton = { TextButton({ leaving = null }) { Text(string(R.string.cancel)) } }) }
@@ -121,12 +133,17 @@ internal fun JellyfinTrouble.said() = when (this) { JellyfinTrouble.Address -> R
                     TextButton({ leaving = account }, Modifier.testTag("jf_leave")) { Text(string(R.string.jf_leave)) }
                 }
             } } }
+        if (accounts.active?.let { it.admin && it.token != null } == true) item(key = "manage") { BentoLink(string(R.string.jf_manage), Icons.Rounded.Tune, "jf_manage", Modifier.fillMaxWidth(), tint = Coral) { model.push(Route.Settings(SettingsSection.JellyfinManage)) } }
         if (accounts.all.isNotEmpty()) item(key = "mixed") { SettingsToggleRow(string(R.string.jf_mixed), accounts.mixed, { accounts.mix(it) }, Icons.AutoMirrored.Rounded.QueueMusic, "jf_mixed") }
+        if (accounts.all.isNotEmpty()) item(key = "keep_wifi") { SettingsToggleRow(string(R.string.keep_wifi_only), wifiOnly, { wifiOnly = it; KeepStore.wifiOnly(context, it); if (!it) Keeping.resume(context) }, Icons.Rounded.Download, "keep_wifi") }
+        if (keptHere.isNotEmpty()) item(key = "kept") { BentoTile(Modifier.fillMaxWidth(), tag = "keep_all") { BentoTitle(string(R.string.keep_here)); BentoHelp(string(R.string.keep_here_x, quantity(R.plurals.keep_n, keptHere.size), sizeOf(context, keptHere.values)))
+            TextButton({ clearing = true }, Modifier.testTag("keep_remove_all")) { Text(string(R.string.keep_remove_all)) } } }
         item(key = "add") { BentoTile(Modifier.fillMaxWidth(), tag = "jf_add") {
             BentoTitle(string(R.string.jf_add)); BentoHelp(string(R.string.jf_address_help))
             OutlinedTextField(address, { address = it.take(300) }, singleLine = true, shape = RoundedCornerShape(RiffRadius.pill), label = { Text(string(R.string.jf_address)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
                 keyboardActions = KeyboardActions(onGo = { if (address.isNotBlank()) find(address) }), modifier = Modifier.fillMaxWidth().padding(top = RiffSpace.item).testTag("jf_address"))
             if (join.server == null) join.trouble?.let { BentoHelp(string(it), White) }
+            Spacer(Modifier.height(RiffSpace.item))
             PillAction(Icons.Rounded.Dns, string(R.string.jf_find), "jf_find", light = true, enabled = !join.busy && address.isNotBlank()) { find(address) }
         } }
         item(key = "near") { Column(verticalArrangement = Arrangement.spacedBy(RiffSettings.tileGap)) {

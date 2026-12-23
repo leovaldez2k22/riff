@@ -514,6 +514,7 @@ class MusicPlaybackService : MediaLibraryService() {
         saveJob=serviceScope.launch {while(isActive){delay(5000);persistence.save(player);sources.longSongs.follow(player)
             val now=android.os.SystemClock.elapsedRealtime();val delta=(now-lastListenTick).coerceIn(0,5000);lastListenTick=now
             recordHistory(player)
+            Edition.ownTick(this@MusicPlaybackService,player.currentMediaItem,player.currentPosition,player.isPlaying)
             scrobbler.tick(delta,player.isPlaying,player.currentPosition) {scrobblePlay(player.currentMediaItem,player.duration.coerceAtLeast(0),offline.currentScope)}
             if(player.isPlaying) encore.heard(delta)
             if(player.isPlaying && sleepSongs.onLastSong) rearmSleepSong()
@@ -641,7 +642,7 @@ class MusicPlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         StartupDiagnostics.point(StartupDiagnostics.Stage.ServiceDestroy, StartupDiagnostics.Kind.Source)
-        encore.ended(EncoreEnded.STOPPED);episodes?.close();episodes=null;recovery.clear()
+        encore.ended(EncoreEnded.STOPPED);Edition.ownTick(this,null,0,false);episodes?.close();episodes=null;recovery.clear()
         CacheProtection.release("player");sources.longSongs.stop()
         networkCallback?.let {callback-> runCatching {getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(callback)}}
         networkCallback=null

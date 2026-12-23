@@ -3,25 +3,40 @@ package com.musicglass.personal.watch
 import android.content.Context
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.media3.common.Player
 import com.musicglass.personal.PlaybackGateway
 import com.musicglass.personal.PlaybackModes
+import com.musicglass.personal.PlaybackStatus
 import com.musicglass.personal.ProviderTrack
 import com.musicglass.personal.R
+import com.musicglass.personal.jellyfin.GroupPlayer
+import com.musicglass.personal.jellyfin.JellyfinAccounts
+import com.musicglass.personal.jellyfin.JellyfinId
+import com.musicglass.personal.jellyfin.JellyfinTogether
+import com.musicglass.personal.jellyfin.JellyfinVideos
+import com.musicglass.personal.mediaIdOf
+import com.musicglass.personal.ownServer
 import com.musicglass.personal.YouTubeMusicProvider
 import com.musicglass.personal.screenGain
 import com.musicglass.personal.string
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal enum class WatchRoot { Home, Shorts, Subs, You, Search }
 
@@ -32,10 +47,12 @@ internal sealed interface WatchRoute {
     data object History : WatchRoute
     data object Settings : WatchRoute
     data object Playlists : WatchRoute
+    /** The films and series of the user's own server, or one of them; [kind] is empty for the first page. */
+    data class Server(val kind: String = "", val id: String = "", val title: String = "") : WatchRoute
 }
 private const val PART = "\u0001"
-private fun WatchRoute.saved() = when (this) { is WatchRoute.Channel -> "c$PART$id$PART$name"; is WatchRoute.Playlist -> "p$PART$id$PART$title"; WatchRoute.History -> "h"; WatchRoute.Settings -> "s"; WatchRoute.Playlists -> "l" }
-private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> when { p[0] == "h" -> WatchRoute.History; p[0] == "s" -> WatchRoute.Settings; p[0] == "l" -> WatchRoute.Playlists; p.size < 3 -> null; p[0] == "c" -> WatchRoute.Channel(p[1], p[2]); p[0] == "p" -> WatchRoute.Playlist(p[1], p[2]); else -> null } }
+private fun WatchRoute.saved() = when (this) { is WatchRoute.Channel -> "c$PART$id$PART$name"; is WatchRoute.Playlist -> "p$PART$id$PART$title"; WatchRoute.History -> "h"; WatchRoute.Settings -> "s"; WatchRoute.Playlists -> "l"; is WatchRoute.Server -> "o$PART$kind$PART$id$PART$title" }
+private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> when { p[0] == "h" -> WatchRoute.History; p[0] == "s" -> WatchRoute.Settings; p[0] == "l" -> WatchRoute.Playlists; p.size < 3 -> null; p[0] == "c" -> WatchRoute.Channel(p[1], p[2]); p[0] == "p" -> WatchRoute.Playlist(p[1], p[2]); p[0] == "o" && p.size > 3 -> WatchRoute.Server(p[1], p[2], p[3]); else -> null } }
 
 /** Where the user is in Watch: the tab, and the pages opened over each tab. */
 @Stable internal class WatchNav(root: WatchRoot = WatchRoot.Home, stacks: Map<WatchRoot, List<WatchRoute>> = emptyMap()) {
@@ -77,7 +94,10 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     private var job: Job? = null
 
     /** What comes after the video: the rest of the list it was opened from, and what YouTube suggests. */
-    private var line = emptyList<WatchVideo>(); var suggested by mutableStateOf<List<WatchVideo>>(emptyList())
+    var line by mutableStateOf<List<WatchVideo>>(emptyList()); private set
+    var suggested by mutableStateOf<List<WatchVideo>>(emptyList())
+    /** What comes after the video that plays, for one that began without. */
+    fun follow(videos: List<WatchVideo>) { if (line.isEmpty()) line = videos }
     fun playLine(videos: List<WatchVideo>, first: WatchVideo) { play(first); line = videos }
     /** The video is over. True when another begins. */
     fun goOn(): Boolean {
@@ -92,11 +112,19 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         // The same one again, after it could not be played for instance, keeps its name too.
         open = true; val chosen = video?.takeIf { it.id == asked.id } ?: asked
         // The one that plays goes on, and keeps what is known of it: a link names no title. A time asked for is still gone to.
-        if (video?.id == chosen.id && playback.state.mediaId == "yt:${chosen.id}") { if (startMs > 0) playback.seekTo(startMs); playback.resume(); return }
+        if (video?.id == chosen.id && playback.state.mediaId == mediaIdOf(chosen.id)) { if (startMs > 0) playback.seekTo(startMs); playback.resume(); return }
         if (chosen.upcoming) { open = video != null; notice(string(R.string.watch_not_started)); return }
         line = emptyList(); suggested = emptyList(); video = chosen; starting = true; failed = false; playback.pause(); job?.cancel()
         PlaybackModes.watch = true
         job = scope.launch {
+            if (ownServer(chosen.id)) {
+                val place = if (chosen.live) 0L else if (startMs > 0) startMs else left[chosen.id] ?: serverPlace(context, chosen.id)
+                if (video?.id != chosen.id) return@launch
+                starting = false; left.remove(chosen.id)
+                // In a group everyone gets it, and it begins here with all the others.
+                if (chosen.live || !together.share(JellyfinId.of(chosen.id)?.item.orEmpty(), place)) handOver(chosen, place)
+                return@launch
+            }
             val from = if (chosen.live) 0L else if (startMs > 0) startMs else withContext(Dispatchers.IO) { runCatching { store.place(owner, chosen.id) }.getOrDefault(0L) }
             val stream = provider.resolve(chosen.id, chosen.live, video = true)
             if (video?.id != chosen.id) return@launch
@@ -104,6 +132,34 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
             stream.fold({ playback.playProvider(watchTrack(chosen), it, from) }, { failed = true })
         }
     }
+    private fun handOver(chosen: WatchVideo, place: Long) = playback.playHandoff(listOf(watchTrack(chosen)), 0, chosen.title, place, false, Player.REPEAT_MODE_OFF)
+
+    /** Where films of the user's own server were left just now, until the server says so itself. */
+    val left = mutableStateMapOf<String, Long>()
+    /** Rises when the server was told, so that what is shown of it can be read anew. */
+    var told by mutableStateOf(0); private set
+    private fun leftHere() { val now = video?.takeIf { ownServer(it.id) && !it.live && playback.state.mediaId == it.id } ?: return; val long = playback.state.durationMs; val at = playback.currentPositionMs()
+        left[now.id] = if (long > 0 && at > long * 95 / 100) 0 else at; scope.launch { delay(TOLD_MS); told++ } }
+
+    /** Watching the same as others on the server. It outlives a page, but not Watch. */
+    private val apart = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val together = JellyfinTogether(apart, GroupScreen()) { notice(string(if (it.came) R.string.jf_x_came else R.string.jf_x_left, it.name)) }
+    private inner class GroupScreen : GroupPlayer {
+        /** Set while a film the group chose is being put on. */
+        private var coming = false
+        override val item get() = if (coming) null else JellyfinId.of(playback.state.mediaId)?.item
+        override val playing get() = playback.state.wantsPlayback
+        override val loading get() = playback.state.playback.status.let { it != PlaybackStatus.Playing && it != PlaybackStatus.Paused && it != PlaybackStatus.Ended }
+        override val placeMs get() = playback.currentPositionMs()
+        override fun play(item: String, placeMs: Long) { val account = JellyfinAccounts.get(context).active ?: return; coming = true; job?.cancel(); job = scope.launch { try {
+            val film = withContext(Dispatchers.IO) { runCatching { JellyfinVideos(JellyfinAccounts.api(context), account).one(item) }.getOrNull() } ?: run { notice(string(R.string.watch_could_not_play)); return@launch }
+            val chosen = film.asVideo(); open = true; line = emptyList(); suggested = emptyList(); starting = false; failed = false; video = chosen; PlaybackModes.watch = true; handOver(chosen, placeMs)
+            // It waits for the others.
+            withTimeoutOrNull(10_000) { snapshotFlow { playback.state.mediaId }.first { it == chosen.id } }; playback.pause() } finally { coming = false } } }
+        override fun go() = playback.resume(); override fun hold() = playback.pause(); override fun move(placeMs: Long) = playback.seekTo(placeMs)
+    }
+    fun gone() { together.leave(); apart.launch { delay(3_000) }.invokeOnCompletion { apart.cancel() } }
+
     /** A Short plays round until another takes its place, and takes the place of a shrunk video. */
     fun playShort(short: WatchShort) {
         if (playback.state.mediaId == "yt:${short.id}" && shortId == short.id) { playback.resume(); return }
@@ -126,11 +182,11 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
 
     /** A video that already plays when Watch comes back, for instance after the app was closed, is in the bar again. */
     fun adopt() { val state = playback.state; val id = state.mediaId.removePrefix("yt:")
-        if (state.watch && video == null && shortId == null && isVideoId(id)) video = WatchVideo(id, state.title, state.artist, live = state.live) }
+        if (state.watch && video == null && shortId == null && (isVideoId(id) || ownServer(id))) video = WatchVideo(id, state.title, state.artist, live = state.live) }
 
     /** The rest of what is known about the video once its page has come. */
     fun learned(details: WatchDetails) { store.learn(details.video); if (video?.id == details.video.id) video = details.video.copy(live = video?.live == true || details.video.live, seconds = maxOf(details.video.seconds, video?.seconds ?: 0)) }
-    fun close() { job?.cancel(); starting = false; failed = false; screenGain.value = 1f; playback.pause(); if (playback.state.watch) playback.clearProviderPlayback(); video = null; open = false; full = false }
+    fun close() { leftHere(); if (video?.let { ownServer(it.id) } == true) together.leave(); job?.cancel(); starting = false; failed = false; screenGain.value = 1f; playback.pause(); if (playback.state.watch) playback.clearProviderPlayback(); video = null; open = false; full = false }
 
     /** The marked parts of the video, and how many disliked it: both an outside guess, both there only when they answer. */
     var skipper by mutableStateOf<WatchSkipper?>(null); private set
@@ -138,6 +194,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     suspend fun askAround(chosen: WatchVideo) = coroutineScope {
         skipper = null; dislikes = null
         if (chosen.live) return@coroutineScope
+        if (ownServer(chosen.id)) { if (choices.on(WatchSwitch.Parts)) serverParts(context, chosen.id).takeIf { it.isNotEmpty() }?.let { found -> skipper = WatchSkipper(found, brief = choices.on(WatchSwitch.PartsBrief), told = choices.on(WatchSwitch.PartsTold)) { choices.way(it) } }; return@coroutineScope }
         if (choices.on(WatchSwitch.Dislikes)) launch { dislikes = extras.dislikes(chosen.id) }
         if (choices.on(WatchSwitch.Parts)) launch { extras.parts(chosen.id).takeIf { it.isNotEmpty() }?.let { found -> skipper = WatchSkipper(found.filter { it.kind == PartKind.Best || it.endMs - it.startMs >= choices.pick(WatchPick.ShortParts) * 1000L }, brief = choices.on(WatchSwitch.PartsBrief), told = choices.on(WatchSwitch.PartsTold)) { choices.way(it) } } }
         Unit
@@ -163,7 +220,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         if (answers.isNotEmpty() && answers.all { it.isFailure }) Result.failure(answers.first().exceptionOrNull()!!)
         else Result.success(WatchPage(listOf(WatchShelf("", interleaved(answers.map { it.getOrDefault(emptyList()) }))), "more".takeIf { pages.values.any { it != null } }))
     }
-    private companion object { const val FOLLOWED_ASKED = 8; const val EACH_CHANNEL = 5 }
+    private companion object { const val FOLLOWED_ASKED = 8; const val EACH_CHANNEL = 5; const val TOLD_MS = 6_500L }
 }
 
 internal fun watchTrack(video: WatchVideo) = ProviderTrack(video.id, video.title, video.channel, watchPicture(video.id, large = false), video.channelId, isLive = video.live, isMusic = false,

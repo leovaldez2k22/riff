@@ -7,7 +7,9 @@ internal data class SavedQueueItem(val mediaId: String, val title: String, val a
     val artworkUrl: String? = null, val album: String = "", val artistId: String? = null,
     val albumId: String? = null, val live: Boolean = false, val localUri: String? = null,val music:Boolean=true,
     /** Its length, 0 when unknown, and whether autoplay added it: the queue's time left after a restart (13 Nov). */
-    val durationMs: Long = 0, val automatic: Boolean = false)
+    val durationMs: Long = 0, val automatic: Boolean = false,
+    /** A film or video of Watch, on its way to the player; it is never saved. */
+    val watch: Boolean = false)
 internal data class PlaybackSnapshot(val queue: List<SavedQueueItem>, val index: Int,
     val positionMs: Long, val shuffle: Boolean = false, val repeat: Int = 0,val radioSeed:String?=null,val collectionTitle:String="",
     /** The selected song's length, so a restored queue that is not prepared yet can show where it is (Q18-019). 0 when unknown. */

@@ -3,6 +3,7 @@ package com.musicglass.personal.jellyfin
 import com.musicglass.personal.watch.get
 import com.musicglass.personal.watch.string
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -16,6 +17,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 
 /** Why a server did not do what was asked, in the terms the page explains it in. */
 internal enum class JellyfinTrouble { Address, Unreachable, NotJellyfin, TooOld, NotSetUp, Refused, NoQuickConnect, Failed }
@@ -117,15 +120,25 @@ internal class JellyfinApi(val device: JellyfinDevice, client: OkHttpClient = Ok
         return JellyfinUser(user["Id"].string ?: throw JellyfinException(JellyfinTrouble.Failed), user["Name"].string.orEmpty(), all["AccessToken"].string?.takeIf(TOKEN::matches) ?: throw JellyfinException(JellyfinTrouble.Failed), user["Policy"]["IsAdministrator"].string == "true") }
 
     /** One call: with [body] a POST, else a GET. */
-    fun call(url: String, path: String, body: JsonObject? = null, token: String? = null, query: List<Pair<String, String>> = emptyList()): String {
+    fun call(url: String, path: String, body: JsonObject? = null, token: String? = null, query: List<Pair<String, String>> = emptyList(), method: String? = null): String {
         val at: HttpUrl = "$url$path".toHttpUrlOrNull()?.newBuilder()?.apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }?.build() ?: throw JellyfinException(JellyfinTrouble.Address)
-        val request = Request.Builder().url(at).header("Authorization", device.header(token)).header("Accept", "application/json").apply { if (body != null) post(body.toString().toRequestBody(JSON)) }.build()
+        val request = Request.Builder().url(at).header("Authorization", device.header(token)).header("Accept", "application/json").apply { if (method != null) method(method, body?.toString()?.toRequestBody(JSON) ?: if (method == "POST") ByteArray(0).toRequestBody() else null) else if (body != null) post(body.toString().toRequestBody(JSON)) }.build()
         try { http.newCall(request).execute().use { return when {
             it.isSuccessful -> it.body.string()
             it.code == 401 -> throw JellyfinException(JellyfinTrouble.Refused)
             else -> throw JellyfinException(JellyfinTrouble.Failed) } } }
         catch (e: JellyfinException) { throw e } catch (e: IOException) { throw JellyfinException(JellyfinTrouble.Unreachable, e) }
     }
+    /** A connection the server speaks through until it is closed; [onGone] when it broke. Returns once it stands. */
+    fun line(url: String, token: String, onWord: (JsonElement?) -> Unit, onGone: () -> Unit): JellyfinLine {
+        val at = "$url/socket".toHttpUrlOrNull()?.newBuilder()?.addQueryParameter("deviceId", device.id)?.build() ?: throw JellyfinException(JellyfinTrouble.Address); var closed = false; val open = CountDownLatch(1); var stands = false
+        val socket = streaming.newWebSocket(Request.Builder().url(at).header("Authorization", device.header(token)).build(), object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) { stands = true; open.countDown() }
+            override fun onMessage(webSocket: WebSocket, text: String) { if (!closed) onWord(parsed(text)) }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); if (!closed) { closed = true; onGone() } }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) { if (!stands) open.countDown() else if (!closed) { closed = true; onGone() } } })
+        if (!open.await(10, TimeUnit.SECONDS) || !stands) { closed = true; socket.cancel(); throw JellyfinException(JellyfinTrouble.Unreachable) }
+        return object : JellyfinLine { override fun say(type: String) { socket.send(buildJsonObject { put("MessageType", type) }.toString()) }; override fun close() { closed = true; socket.close(1000, null) } } }
     private fun parsed(text: String): JsonElement? = runCatching { Json.parseToJsonElement(text) }.getOrNull()
     private companion object { const val ABOUT = "/System/Info/Public"; const val MOST_ABOUT = 64L * 1024; val JSON = "application/json".toMediaType(); val TOKEN = Regex("[A-Za-z0-9._-]{8,512}") }
 }

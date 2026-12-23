@@ -262,9 +262,12 @@ internal fun searchShelfItemIndex(view: SearchView, target: SearchShelf): Int? {
                         SearchBest(best, !typing, beside, status, actions(best), ::openArtist) { open(best) }
                         // In the same item as the best match, so the shelves keep the places the chips scroll to.
                         corrected?.let { meant -> SearchCorrected(meant, answered.orEmpty()) { exactly = answered } }
+                        Edition.OwnServerFound(model.searchQuery, model, playback, onNotice)
                     } }
                     else -> one(model, shown, corrected, gridWidth, stale, playingId, playing, ::openArtist, ::open)
                 }
+                // The user's own server answers also where YouTube Music has nothing or cannot be reached.
+                if (!blank && !lyricsMode && everything && (error != null || shown.isEmpty())) item("own") { Edition.OwnServerFound(model.searchQuery, model, playback, onNotice) }
                 if (!blank && !lyricsMode && error == null) {
                     moreError?.let { item("state:more") { Text(it, color = White, style = RiffArtist.body, modifier = inset.testTag("load_more_problem")) } }
                     if (next != null && shown.isNotEmpty()) item("more") { Box(Modifier.fillMaxWidth().padding(RiffSpace.block), contentAlignment = Alignment.Center) {

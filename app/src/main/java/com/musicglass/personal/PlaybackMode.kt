@@ -42,7 +42,8 @@ internal object PlaybackModes {
     var captions by mutableStateOf(false)
     val picture get() = watch && seen
 
-    fun loadDefaultQuality(context: Context) { quality = defaultVideoQuality(context) }
+    fun loadDefaultQuality(context: Context) { quality = defaultVideoQuality(context); captions = prefs(context).getBoolean("captions", captions) }
+    fun keepCaptions(context: Context) = prefs(context).edit().putBoolean("captions", captions).apply()
 
     private fun prefs(context: Context) = context.getSharedPreferences("playback_mode", Context.MODE_PRIVATE)
     fun chosen(context: Context, station: Boolean) = prefs(context).getBoolean(if (station) "station" else "episode", false)
@@ -86,8 +87,10 @@ internal class PictureSwitch(scope: CoroutineScope, private val player: ExoPlaye
                 if (PlaybackModes.picture && mediaItem != null && takesPicture(mediaItem) && mediaItem.mediaMetadata.extras?.getBoolean("video") == true) {
                     player.showPicture(true, context)
                 }
-                moved++
+                VideoWords.line = ""; moved++
             }
+            override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) = VideoWords.say(cueGroup)
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) = player.chooseWords(tracks)
         })
         scope.launch { snapshotFlow { listOf(PlaybackModes.picture, PlaybackModes.seen, moved, PlaybackModes.quality, PlaybackModes.captions) }.collectLatest {
             val wanted = PlaybackModes.picture; val seen = PlaybackModes.seen
@@ -95,6 +98,7 @@ internal class PictureSwitch(scope: CoroutineScope, private val player: ExoPlaye
             if (!wanted && !seen && PlaybackModes.watch) delay(LEAVE_MS)
             follow(wanted)
         } }
+        scope.launch { snapshotFlow { PlaybackModes.captions }.collectLatest { PlaybackModes.keepCaptions(context) } }
     }
     private suspend fun follow(wanted: Boolean) {
         val item = player.currentMediaItem ?: return; val extras = item.mediaMetadata.extras

@@ -124,6 +124,7 @@ import kotlinx.coroutines.launch
     val motion = rememberMotionPolicy(accessibility.reduceMotion, accessibility.motionPace)
     val backdrop = rememberRiffBackdrop(); val glass = rememberGlassStyle(accessibility)
     var menu by remember { mutableStateOf<WatchVideo?>(null) }
+    DisposableEffect(model) { onDispose { model.gone() } }
     LaunchedEffect(model, playback.state.mediaId, playback.state.watch) { model.adopt() }
     LaunchedEffect(playback.state.error) { playback.state.error?.let { if (playback.state.watch) snackbar.showSnackbar(it) } }
     LaunchedEffect(model, model.video?.id) { model.video?.let { model.askAround(it) } }
@@ -131,9 +132,9 @@ import kotlinx.coroutines.launch
         is WatchLink.Video -> model.play(WatchVideo(link.id, string(R.string.watch_video)), link.startMs)
         is WatchLink.List -> { model.open = false; nav.open(WatchRoute.Playlist(link.id, string(R.string.watch_playlist))) }
         is WatchLink.Channel -> { model.open = false; nav.open(WatchRoute.Channel(link.id, "")) } } } }
-    LaunchedEffect(model) { snapshotFlow { model.video?.id != null && playback.state.mediaId == "yt:${model.video?.id}" && playback.state.playback.status == PlaybackStatus.Ended }.collect { if (it) model.goOn() } }
+    LaunchedEffect(model) { snapshotFlow { model.video?.id != null && playback.state.mediaId == mediaIdOf(model.video?.id.orEmpty()) && playback.state.playback.status == PlaybackStatus.Ended }.collect { if (it) model.goOn() } }
     val watched = model.kept(emptyMap()) { places(model.owner).associate { it.video.id to it.video.watched } }
-    SkipsParts(model.skipper, playback, "yt:${model.video?.id}")
+    SkipsParts(model.skipper, playback, mediaIdOf(model.video?.id.orEmpty()))
     BackHandler(nav.canGoBack && !model.open) { nav.back() }
     BackHandler(model.open && !model.full) { model.open = false }
     CompositionLocalProvider(LocalMotionPolicy provides motion, LocalAccessibilitySettings provides accessibility, LocalWatchChoices provides model.choices, LocalWatchPlaces provides watched, LocalRiffBackdrop provides backdrop, LocalPageBackdrop provides null, LocalGlassStyle provides glass,
@@ -173,6 +174,7 @@ import kotlinx.coroutines.launch
                 WatchRoute.History -> WatchHistoryScreen(model, nav, padding, onMenu)
                 WatchRoute.Settings -> WatchSettingsScreen(model, nav, padding)
                 WatchRoute.Playlists -> WatchPlaylistWall(model, nav, padding)
+                is WatchRoute.Server -> WatchServerScreen(route, model, nav, padding)
                 null -> when (root) {
                     WatchRoot.Home -> WatchHomeScreen(model, nav, padding, onListen, onMenu)
                     WatchRoot.Shorts -> WatchShortsScreen(model, nav, padding, onMenu)
@@ -227,7 +229,7 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, NavIcon
             Row(Modifier.fillMaxSize().clickable(onClickLabel = string(R.string.watch_open_video)) { uiHaptic(HapticCue.PlayerOpen); model.open = true }.padding(start = WatchLook.gap), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(WatchLook.miniPicture).aspectRatio(WIDE).clip(RoundedCornerShape(WatchLook.miniPictureCorner))) { WatchStill(video.id, Modifier.fillMaxSize(), large = false) }
                 Column(Modifier.weight(1f).padding(start = WatchLook.badgeEdge)) { Text(video.title, color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(video.channel, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    if (video.channel.isNotEmpty()) Text(video.channel, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(if (playing) HapticCue.Pause else HapticCue.Play); playback.toggle() }.testTag("watch_mini_play"), contentAlignment = Alignment.Center) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (playing) R.string.pause else R.string.play), tint = White) }
                 Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(HapticCue.Dismiss); model.close() }.testTag("watch_mini_close"), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, string(R.string.close), tint = White) }
             }

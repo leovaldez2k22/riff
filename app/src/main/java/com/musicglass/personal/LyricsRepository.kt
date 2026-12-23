@@ -35,7 +35,7 @@ internal class LyricsRepository(private val directory: File,
     private val transport: (suspend (String,Map<String,String>) -> JsonElement?)? = null) {
     private val clock: () -> Long = { System.nanoTime()/1_000_000 }
     private constructor(context: Context): this(File(context.cacheDir,"timed-lyrics-v1")) {
-        offlineReader={track->if(track.mediaId.startsWith("yt:")) OfflineMusicStore.get(context).let {it.lyrics(it.currentScope,track.mediaId.removePrefix("yt:"))} else null}
+        offlineReader={track->if(track.mediaId.startsWith("yt:")) OfflineMusicStore.get(context).let {it.lyrics(it.currentScope,track.mediaId.removePrefix("yt:"))} else if(ownServer(track.mediaId)) Edition.ownLyrics(context,track.mediaId,track.durationMs) else null}
         plainTimer={track,doc->Edition.timePlainLyrics(context,track.mediaId,track.durationMs,doc)}
     }
     companion object {
@@ -67,7 +67,7 @@ internal class LyricsRepository(private val directory: File,
     /** [choice] (feature 25): the source picked for this song, or null for Automatic; kept while the song's entry is. */
     private data class Entry(val state: kotlinx.coroutines.flow.MutableStateFlow<LyricsLoadState>, var job: Job? = null, var choice: String? = null)
     private val loads = linkedMapOf<String,Entry>()
-    private var offlineReader:((LyricsTrack)->LyricsDocument?)?=null
+    private var offlineReader:(suspend (LyricsTrack)->LyricsDocument?)?=null
     /** Phone plan Phase 4: times plain lyrics on the phone (Riff+), after the sources have answered; null in tests. */
     internal var plainTimer:(suspend (LyricsTrack,LyricsDocument)->LyricsDocument?)?=null
     fun observe(track: LyricsTrack, force: Boolean = false, youtube: suspend () -> LyricsDocument?): kotlinx.coroutines.flow.StateFlow<LyricsLoadState> = synchronized(loads) {

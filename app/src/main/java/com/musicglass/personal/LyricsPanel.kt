@@ -309,7 +309,7 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
         shareSheet = false; shareRange = null }
     if (timingDialog) LyricsTimingDialog(offsetMs, { offsetMs = it }) { timingDialog = false }
     if (sourcePicker) LyricsSourceDialog(lyricsSourceChoices(track),load.choice,load.missed,
-        onPage = songLyrics?.sourceUrl?.let { url -> { runCatching { uri.openUri(url) }; Unit } },
+        onPage = songLyrics?.sourceUrl?.takeIf { it.isNotEmpty() }?.let { url -> { runCatching { uri.openUri(url) }; Unit } },
         onChoose = { repository.choose(track,it,youtubeLyrics); sourcePicker = false }) { sourcePicker = false }
 }
 

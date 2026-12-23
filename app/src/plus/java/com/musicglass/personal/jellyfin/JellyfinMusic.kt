@@ -1,6 +1,8 @@
 package com.musicglass.personal.jellyfin
 
 import com.musicglass.personal.ProviderTrack
+import com.musicglass.personal.keep.KeepFile
+import com.musicglass.personal.keep.KeepStore
 import com.musicglass.personal.watch.get
 import com.musicglass.personal.watch.list
 import com.musicglass.personal.watch.string
@@ -25,15 +27,7 @@ internal data class JellyfinCard(val id: String, val title: String, val subtitle
 internal data class JellyfinPage<T>(val items: List<T>, val total: Int)
 
 /** What music a server has. Every call blocks and throws only [JellyfinException]. */
-internal class JellyfinMusic(private val api: JellyfinApi, private val account: JellyfinAccount) {
-    private val url = account.server.url
-    private fun ask(path: String, vararg query: Pair<String, String>): JsonElement? {
-        val token = account.token ?: throw JellyfinException(JellyfinTrouble.Refused)
-        val text = api.call(url, path, token = token, query = listOf("userId" to account.userId) + query)
-        return runCatching { Json.parseToJsonElement(text) }.getOrElse { throw JellyfinException(JellyfinTrouble.Failed, it) }
-    }
-    private fun total(all: JsonElement?, got: Int) = all["TotalRecordCount"].string?.toIntOrNull()?.coerceAtLeast(got) ?: got
-
+internal class JellyfinMusic(api: JellyfinApi, account: JellyfinAccount) : JellyfinAsk(api, account) {
     fun cards(shelf: JellyfinShelf, from: Int = 0, limit: Int = PAGE): JellyfinPage<JellyfinCard> {
         val part = arrayOf("startIndex" to "$from", "limit" to "$limit", "sortBy" to "SortName", "enableUserData" to "false")
         val all = if (shelf == JellyfinShelf.Artists) ask("/Artists/AlbumArtists", *part) else ask("/Items", *part, "recursive" to "true", "includeItemTypes" to shelf.type)
@@ -49,16 +43,25 @@ internal class JellyfinMusic(private val api: JellyfinApi, private val account: 
         JellyfinShelf.Artists -> tracks(ask("/Items", "recursive" to "true", "includeItemTypes" to "Audio", "albumArtistIds" to card, "sortBy" to "Album,ParentIndexNumber,IndexNumber,SortName", "limit" to "$MOST")).items
         else -> tracks(ask("/Items", "parentId" to card, "recursive" to "true", "includeItemTypes" to "Audio", "sortBy" to "ParentIndexNumber,IndexNumber,SortName", "limit" to "$MOST")).items
     }
+    /** What of the server's music [words] name. */
+    fun find(words: String): JellyfinFound {
+        val songs = tracks(ask("/Items", "recursive" to "true", "searchTerm" to words, "includeItemTypes" to "Audio", "limit" to "$FOUND", "enableUserData" to "false")).items
+        val cards = ask("/Items", "recursive" to "true", "searchTerm" to words, "includeItemTypes" to "MusicArtist,MusicAlbum,Playlist", "limit" to "$FOUND", "enableUserData" to "false")["Items"].list
+        return JellyfinFound(songs, cards.mapNotNull { one -> JellyfinShelf.entries.firstOrNull { it.type == one["Type"].string }?.let { card(one, it) } })
+    }
+    fun lyrics(item: String, durationMs: Long) = lyricsIn(ask("/Audio/$item/Lyrics"), durationMs)
     /** Asks how [item] can be played here: the file as it is, or converted when the phone has no decoder for it. */
     fun sound(item: String): JellyfinSound {
-        val token = account.token ?: throw JellyfinException(JellyfinTrouble.Refused)
-        val text = api.call(url, "/Items/$item/PlaybackInfo", CAN_PLAY, token, listOf("userId" to account.userId))
-        val source = runCatching { Json.parseToJsonElement(text) }.getOrNull()["MediaSources"].list.firstOrNull() ?: throw JellyfinException(JellyfinTrouble.Failed)
+        val source = sourceOf(item, CAN_PLAY)
         val id = source["Id"].string?.takeIf(ID::matches) ?: throw JellyfinException(JellyfinTrouble.Failed)
         if (source["SupportsDirectPlay"].string == "true") return JellyfinSound("$url/Audio/$item/stream?static=true&mediaSourceId=$id", false)
         val made = source["TranscodingUrl"].string?.takeIf { it.startsWith("/") } ?: throw JellyfinException(JellyfinTrouble.Failed)
         return JellyfinSound(url + withoutToken(made), true)
     }
+    /** The files of [item] to keep on the phone: its own, or an MP3 when the phone cannot play that, and its lyrics. */
+    fun keep(item: String): List<KeepFile> { val source = sourceOf(item, CAN_PLAY); val id = source["Id"].string?.takeIf(ID::matches) ?: throw JellyfinException(JellyfinTrouble.Failed)
+        val sound = if (source["SupportsDirectPlay"].string == "true") KeepFile(KeepStore.MEDIA, "$url/Items/$item/Download") else KeepFile(KeepStore.MEDIA, "$url/Audio/$item/stream.mp3?audioCodec=mp3&audioBitRate=320000&mediaSourceId=$id", whole = false)
+        return listOf(sound, KeepFile(KeepStore.LYRICS, "$url/Audio/$item/Lyrics", needed = false, whole = false)) }
     private fun tracks(all: JsonElement?) = all["Items"].list.mapNotNull(::track).let { JellyfinPage(it, total(all, it.size)) }
 
     private fun card(item: JsonElement?, shelf: JellyfinShelf): JellyfinCard? {
@@ -71,12 +74,12 @@ internal class JellyfinMusic(private val api: JellyfinApi, private val account: 
         val id = item["Id"].string?.takeIf(ID::matches) ?: return null; val album = item["AlbumId"].string?.takeIf(ID::matches)
         val artist = item["Artists"].list.mapNotNull { it.string }.joinToString(", ").ifEmpty { item["AlbumArtist"].string.orEmpty() }
         val own = art(id, item["ImageTags"]["Primary"].string) ?: album?.let { art(it, item["AlbumPrimaryImageTag"].string) }
-        return ProviderTrack(JellyfinId(account.key, id).toString(), item["Name"].string.orEmpty().take(180), artist.take(180), own, album = item["Album"].string.orEmpty().take(180), durationMs = item["RunTimeTicks"].string?.toLongOrNull()?.div(TICKS_A_MS)?.takeIf { it > 0 })
+        return ProviderTrack(mark(id), item["Name"].string.orEmpty().take(180), artist.take(180), own, album = item["Album"].string.orEmpty().take(180), durationMs = item["RunTimeTicks"].string?.toLongOrNull()?.div(TICKS_A_MS)?.takeIf { it > 0 })
     }
     /** A picture's address. Jellyfin gives pictures to anyone who knows it, so it carries no token. */
     private fun art(id: String, tag: String?) = tag?.takeIf(ID::matches)?.let { "$url/Items/$id/Images/Primary?maxWidth=$ART&quality=90&tag=$it" }
 
-    companion object { const val PAGE = 100; const val MOST = 2_000; const val TICKS_A_MS = 10_000L; private const val ART = 720; private val ID = Regex("[A-Za-z0-9-]{1,64}")
+    companion object { const val PAGE = 100; const val MOST = 2_000; private const val FOUND = 24; const val TICKS_A_MS = 10_000L; private const val ART = 720
         private val CAN_PLAY = Json.parseToJsonElement("""{"DeviceProfile":{"MaxStreamingBitrate":140000000,"MusicStreamingTranscodingBitrate":320000,"DirectPlayProfiles":[{"Type":"Audio","Container":"mp3,flac,aac,m4a,m4b,mp4,ogg,oga,opus,webm,webma,wav,mka","AudioCodec":"mp3,flac,aac,vorbis,opus,pcm_s16le,pcm_s24le"}],"TranscodingProfiles":[{"Type":"Audio","Container":"mp4","AudioCodec":"aac","Protocol":"hls","Context":"Streaming","MaxAudioChannels":"2"}],"CodecProfiles":[],"SubtitleProfiles":[]}}""") as JsonObject
     }
 }

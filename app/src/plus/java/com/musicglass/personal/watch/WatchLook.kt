@@ -11,6 +11,8 @@ import com.musicglass.personal.InterFamily
 /** Watch's measures and colours, from the pages the owner approved on 22 December 2026 (drawn 360 dp wide). */
 internal object WatchLook {
     val accent = Color(0xFF7CC7FF)
+    /** The dot that records a programme. */
+    val record = Color(0xFFFF5D6C)
     val ground = Color(0xFF04070B)
     val chosen = Color(0xFFFBFBFF)
     val onChosen = Color(0xFF0A0C12)
@@ -55,6 +57,9 @@ internal object WatchLook {
     val rowCorner = 14.dp
     val rowGap = 12.dp
     val continueCard = 204.dp
+    /** An upright film picture, and about how wide one of a wall is. */
+    val poster = 118.dp
+    const val POSTER_EVERY = 128
     val shortWide = 128.dp
     val shortHigh = 216.dp
     val shortCorner = 20.dp

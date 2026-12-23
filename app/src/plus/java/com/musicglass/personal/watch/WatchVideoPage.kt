@@ -97,7 +97,9 @@ import kotlinx.coroutines.delay
     val video = model.video ?: return; val playback = model.playback
     var options by remember { mutableStateOf(false) }; var talk by remember(video.id) { mutableStateOf<String?>(null) }
     var details by remember(video.id) { mutableStateOf<WatchDetails?>(null) }; var failed by remember(video.id) { mutableStateOf<Throwable?>(null) }; var tries by remember(video.id) { mutableIntStateOf(0) }
-    LaunchedEffect(video.id, tries) { failed = null; model.catalog.details(video.id).onSuccess { details = it; model.learned(it) }.onFailure { failed = it } }
+    val own = ownServer(video.id); var film by remember(video.id) { mutableStateOf<com.musicglass.personal.jellyfin.JellyfinFilm?>(null) }; val videos = serverVideos()
+    if (own) LaunchedEffect(video.id, videos) { if (video.live) return@LaunchedEffect; film = videos?.let { about(it, video.id) }; film?.seriesId?.let { series -> if (model.line.isEmpty()) model.follow(videos!!.after(series)) } }
+    else LaunchedEffect(video.id, tries) { failed = null; model.catalog.details(video.id).onSuccess { details = it; model.learned(it) }.onFailure { failed = it } }
     val chat = details?.chat?.takeIf { video.live }?.let { rememberChat(it, model) }; var chatting by remember(video.id) { mutableStateOf(false) }
     LaunchedEffect(video.id, chat != null) { if (chat != null && model.choices.on(WatchSwitch.ChatAuto)) chatting = true }
     val playing by remember(playback) { derivedStateOf { playback.state.watch && playback.state.playing } }
@@ -106,13 +108,15 @@ import kotlinx.coroutines.delay
     LaunchedEffect(feed) { feed?.start() }
     val hidden = model.kept(emptySet()) { hidden(model.owner) }
     val sieve = model.choices.sieve(WatchIn.Next); LaunchedEffect(feed?.page, hidden, sieve) { model.suggested = feed?.page?.without(hidden)?.sifted(sieve)?.items.orEmpty().filterIsInstance<WatchVideo>() }
-    if (model.full) { WatchFull(video, details, model, feed?.page?.without(hidden)?.sifted(sieve)?.items.orEmpty().filterIsInstance<WatchVideo>()); return }
+    val after = model.line.drop(model.line.indexOfFirst { it.id == video.id } + 1)
+    if (model.full) { WatchFull(video, details, model, if (own) after else feed?.page?.without(hidden)?.sifted(sieve)?.items.orEmpty().filterIsInstance<WatchVideo>()); return }
     Column(Modifier.fillMaxSize().background(WatchLook.ground).blockTouchesBelow().statusBarsPadding().testTag("watch_video").semantics { paneTitle = video.title }) {
         Picture(video, model, onOptions = { options = true })
         val list = rememberLazyListState(); LaunchedEffect(video.id) { list.scrollToItem(0) }
         feed?.let { LoadsMore(list, it) }
         Box(Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize().testTag("watch_details"), list, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
+                if (own) { serverBelow(film, model.line, video, model) { model.playLine(model.line, it) }; return@LazyColumn }
                 item("about") { About(video, details) { playback.seekTo(it * 1000L) } }
                 item("channel") { ChannelLine(video, details, model, nav) }
                 item("actions") { Actions(video, details, model) { options = true } }
@@ -133,6 +137,11 @@ import kotlinx.coroutines.delay
     if (options) OptionsSheet(model, video) { options = false }
 }
 
+/** Every episode of [series], or nothing when the server does not answer. */
+private suspend fun com.musicglass.personal.jellyfin.JellyfinVideos.after(series: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { episodes(series) }.getOrDefault(emptyList()) }.map { it.asVideo() }
+/** What the server says of [id]; null when it does not answer. */
+private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideos, id: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { videos.one(com.musicglass.personal.jellyfin.JellyfinId.of(id)!!.item) }.getOrNull() }
+
 private const val CONTROLS_MS = 3_000L
 
 /**
@@ -141,11 +150,11 @@ private const val CONTROLS_MS = 3_000L
  */
 @Composable private fun Picture(video: WatchVideo, model: WatchModel, onOptions: () -> Unit) {
     val playback = model.playback; val motion = LocalMotionPolicy.current
-    val mine by remember(playback, video.id) { derivedStateOf { playback.state.mediaId == "yt:${video.id}" } }
+    val mine by remember(playback, video.id) { derivedStateOf { playback.state.mediaId == mediaIdOf(video.id) } }
     val wants by remember(playback, video.id) { derivedStateOf { mine && playback.state.wantsPlayback } }
     val status by remember(playback) { derivedStateOf { playback.state.playback.status } }
     // Until the video itself plays, the player still holds what played before it.
-    val length by remember(playback, video.id) { derivedStateOf { if (playback.state.mediaId == "yt:${video.id}") playback.state.durationMs else 0L } }
+    val length by remember(playback, video.id) { derivedStateOf { if (playback.state.mediaId == mediaIdOf(video.id)) playback.state.durationMs else 0L } }
     val waiting = model.starting || (mine && wants && status in setOf(PlaybackStatus.Resolving, PlaybackStatus.Buffering, PlaybackStatus.Recovering))
     val ended = mine && status == PlaybackStatus.Ended
     var controls by remember(video.id) { mutableStateOf(false) }; var touched by remember { mutableIntStateOf(0) }
@@ -153,7 +162,7 @@ private const val CONTROLS_MS = 3_000L
     LaunchedEffect(controls, touched, wants, scrub) { if (controls && wants && scrub == null) { delay(CONTROLS_MS); controls = false } }
     val step = model.choices.pick(WatchPick.DoubleTap) * 1000L; fun skip(by: Long) { uiHaptic(if (by > 0) HapticCue.Skip else HapticCue.SkipBack); playback.seekTo((playback.positionMs + by).coerceIn(0, (length - 500).coerceAtLeast(0))) }
     var fast by remember { mutableStateOf(false) }
-    val came = pictureCame(playback, "yt:${video.id}", mine && PlaybackModes.picture)
+    val came = pictureCame(playback, mediaIdOf(video.id), mine && PlaybackModes.picture)
     Box(Modifier.fillMaxWidth().aspectRatio(WIDE).background(Color.Black).testTag("watch_picture")
         .pointerInput(video.id) { var moved = 0f; detectVerticalDragGestures(onDragStart = { moved = 0f }, onDragEnd = { if (moved < -WatchLook.flick.toPx()) { if (model.choices.on(WatchSwitch.UpOpens)) model.full = true } else if (moved > WatchLook.flick.toPx()) model.open = false }) { change, by -> moved += by; change.consume() } }
         .pointerInput(video.id, length, step) { detectTapGestures(onTap = { controls = !controls; touched++ }, onDoubleTap = { at -> if (video.live) Unit else if (at.x < size.width / 3f) skip(-step) else if (at.x > size.width * 2 / 3f) skip(step) else { playback.toggle() } },
@@ -273,7 +282,8 @@ private const val CONTROLS_MS = 3_000L
     GlassSheet(onClose) {
         if (quality) VideoQuality.entries.forEach { one -> WatchMenuRow(Icons.Rounded.HighQuality, string(one.labelRes), "watch_quality:${one.key}", if (PlaybackModes.quality == one) "✓" else "") { PlaybackModes.quality = one; onClose() } }
         else {
-            WatchMenuRow(Icons.Rounded.HighQuality, string(R.string.fs_quality), "watch_option_quality", string(PlaybackModes.quality.labelRes)) { quality = true }
+            // The file of the user's own server plays as it is.
+            if (!ownServer(video.id)) WatchMenuRow(Icons.Rounded.HighQuality, string(R.string.fs_quality), "watch_option_quality", string(PlaybackModes.quality.labelRes)) { quality = true }
             if (!video.live) WatchMenuRow(Icons.Rounded.Speed, string(R.string.playback_speed), "watch_option_speed", playbackSpeedLabel(playback.state.speed)) { speed = true }
             WatchMenuRow(Icons.Rounded.ClosedCaption, string(R.string.fs_captions), "watch_option_captions", string(if (PlaybackModes.captions) R.string.watch_on else R.string.watch_off)) { PlaybackModes.captions = !PlaybackModes.captions }
             WatchMenuRow(Icons.Rounded.Bedtime, string(R.string.sleep_timer), "watch_option_timer") { timer = true }

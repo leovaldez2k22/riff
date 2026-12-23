@@ -68,6 +68,7 @@ import kotlinx.coroutines.flow.first
                 }
             },
         )
+        WordsLine()
     }
 }
 

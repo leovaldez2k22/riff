@@ -53,6 +53,9 @@ class PlaybackRecoveryTest {
         assertEquals(RecoveryClass.LocalFileMissing, classify("ERROR_CODE_IO_FILE_NOT_FOUND", FileNotFoundException(), source = FaultSource.Device))
         assertEquals(RecoveryClass.LocalFileMissing, classify("ERROR_CODE_IO_UNSPECIFIED", source = FaultSource.Download))
         assertEquals(RecoveryClass.UnsupportedMedia, classify("ERROR_CODE_DECODER_INIT_FAILED", source = FaultSource.Device))
+        // The user's own server is worth another try, also without the internet; what the phone cannot decode is not.
+        assertEquals(RecoveryClass.Timeout, classify("ERROR_CODE_IO_UNSPECIFIED", FileNotFoundException(), source = FaultSource.Server))
+        assertEquals(RecoveryClass.UnsupportedMedia, classify("ERROR_CODE_DECODER_INIT_FAILED", source = FaultSource.Server))
     }
 
     @Test fun whatTheItemIsComesBeforeTheConnectionAndTheConnectionBeforeTheProvider() {

@@ -534,6 +534,15 @@ internal object RiffEncorePage {
     val button1 = TextStyle(fontFamily = InterFamily, fontSize = 17.sp.scaled(), lineHeight = 21.sp.scaled(), fontWeight = FontWeight.SemiBold)
 }
 
+/** The words under a moving picture. */
+internal object RiffWords {
+    val box = Color.Black.copy(alpha = .72f)
+    val corner = 6.dp; val side = 8.dp; val above = 3.dp; val rise = 14.dp
+    val wideFrom = 560.dp; const val PART = .86f
+    val small = TextStyle(fontFamily = InterFamily, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
+    val wide = TextStyle(fontFamily = InterFamily, fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.Medium)
+}
+
 /** Full-screen landscape video player shared by Podcasts and Radio (review 3.1, 4.2, 4.3). */
 internal object RiffFullPlayer {
     /** Riff pink: timeline played layer and Go live dot. Never red. */

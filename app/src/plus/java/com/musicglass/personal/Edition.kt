@@ -68,7 +68,7 @@ internal object Edition : EditionFeatures {
     override fun AppearancePage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp) = AppearanceScreen(model, bottom)
     override val jellyfin = true
     override suspend fun ownSource(context: Context, item: androidx.media3.common.MediaItem) = com.musicglass.personal.jellyfin.jellyfinSource(context, item)
-    override fun appStarted(context: Context) = com.musicglass.personal.jellyfin.JellyfinAccounts.started(context)
+    override fun appStarted(context: Context) { com.musicglass.personal.jellyfin.JellyfinAccounts.started(context); com.musicglass.personal.keep.Keeping.started(context) }
     override fun ownArtwork(url: String) = com.musicglass.personal.jellyfin.JellyfinAccounts.owns(url)
     override fun sharesQueue(context: Context) = com.musicglass.personal.jellyfin.JellyfinAccounts.get(context).mixed
     @androidx.compose.runtime.Composable
@@ -76,7 +76,14 @@ internal object Edition : EditionFeatures {
     @androidx.compose.runtime.Composable
     override fun OwnServerPage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp, route: Route.OwnServer, playback: PlaybackGateway, onNotice: (String) -> Unit) = com.musicglass.personal.jellyfin.JellyfinMusicScreen(model, bottom, route, playback, onNotice)
     @androidx.compose.runtime.Composable
+    override fun OwnServerFound(words: String, model: ShellModel, playback: PlaybackGateway, onNotice: (String) -> Unit) = com.musicglass.personal.jellyfin.JellyfinFoundRow(words, model, playback, onNotice)
+    override fun ownTick(context: Context, item: androidx.media3.common.MediaItem?, placeMs: Long, playing: Boolean) =
+        com.musicglass.personal.jellyfin.JellyfinReport.tell(context, item?.takeUnless { isWatch(it) && !com.musicglass.personal.watch.keepsHistory(context) }?.mediaId, placeMs, playing, android.os.SystemClock.elapsedRealtime())
+    override suspend fun ownLyrics(context: Context, mediaId: String, durationMs: Long) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.musicglass.personal.jellyfin.jellyfinLyrics(context, mediaId, durationMs) }
+    @androidx.compose.runtime.Composable
     override fun JellyfinEntry(model: ShellModel) = com.musicglass.personal.jellyfin.JellyfinTile(model)
+    @androidx.compose.runtime.Composable
+    override fun JellyfinManagePage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp, onNotice: (String) -> Unit) = com.musicglass.personal.jellyfin.JellyfinManageScreen(model, bottom, onNotice)
     @androidx.compose.runtime.Composable
     override fun JellyfinPage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp, onNotice: (String) -> Unit) = com.musicglass.personal.jellyfin.JellyfinScreen(model, bottom, onNotice)
     override val queueOrder = true

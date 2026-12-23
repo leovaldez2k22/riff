@@ -245,4 +245,16 @@ The PR lane has not been run on any of this. An accident: `gradlew --stop` at 01
 
 **J1, connecting and signing in (23 December).** Settings, Library and privacy, Jellyfin: a server is typed or found on the Wi-Fi, then a password or a Quick Connect code; several servers, one in use. The owner allowed plain HTTP to such servers ("Yes, allow it"). `own_server_network_security_config.xml` allows it in the full Riff and names Riff's own services as HTTPS-only; `check_release_content.py` accepts exactly that file and nothing in Lite. Debug builds keep their loopback-only rule, so there a server is reached through `adb reverse`. 64 focused tests pass.
 
+**J2 to J5, music, films and TV (23 December).** Music from the server is in Library with one queue for everything (a setting), films and TV are in Watch, both are found by the search, and progress, lyrics, skipping and the next episode work. A `jf:` mark in the id says that a song or a film is the user's own; `Edition` holds the seams, so Riff Lite has none of it. Closing a film empties the player, since a server otherwise believes it is paused.
+
+**J6, downloads (23 December).** `keep/` holds a store with a folder for each item (`no_backup/kept`), a run that goes on where a broken transfer stopped, and a foreground service with a job that waits for the connection. Films wait for Wi-Fi by default. It takes the server's own file, or a converted one when the phone cannot play that. Places reached without the server are sent later. YouTube downloads in Watch are to use the same store.
+
+**J7, live TV (23 December).** Channels with what they show, a guide for each, and recording. A channel always goes through the server in pieces (HLS), because a tuner's own stream cannot be paused; the tuner's name is sent back at the end so that the server lets go of it.
+
+**J8, managing the server (23 December).** For administrators only, in Settings, Jellyfin: how it is doing, who is connected (pause, stop, message), scanning, people and what they may do, its own tasks, what happened last, restart and shutdown. Changing one right sends back everything else the server said of that person.
+
+**J9, watching together (23 December).** Jellyfin's SyncPlay over a web socket: `JellyfinTogether` does what the group does and tells it what was done here, by comparing the player with what the group last asked for, so the notification's buttons and headphones count too. The group is left when the film is closed or Watch is left.
+
+**J10 (23 December).** Photos and Books stand greyed out on the server's page.
+
 **Still open.** Dragging along Watch's tab bar; silent previews; search, translate and menu in comments; writing in live chat; downloads and offline in Watch; the moving picture in the small bar and the floating video; DeArrow; counting skips; separate quality for Wi-Fi and mobile data; one Settings page for both sides; second launcher icon; Lite's one-time message; smart playlists; Sing's model as a download; measuring on slower phones and the Baseline Profile; everything that writes to a YouTube account. The signed-in pages need the owner's account.

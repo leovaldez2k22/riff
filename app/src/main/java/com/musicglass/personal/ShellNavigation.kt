@@ -31,7 +31,9 @@ internal enum class SettingsSection(val wire: String) {
     /** Touch remote (0.40.0, plan item 34): laptop now playing, queue view/edit, and local search to add. */
     WifiSyncRemote("wifi_sync_remote"),
     /** The full Riff: the user's own Jellyfin servers. */
-    Jellyfin("jellyfin");
+    Jellyfin("jellyfin"),
+    /** Full Riff only: running the server, for its administrator. */
+    JellyfinManage("jellyfin_manage");
     /** One of the opening page's sections, as opposed to a screen of its own. */
     val tile get() = this in setOf(Sound, Playback, Devices, Look, Lyrics, Downloads, Library, About, Moods)
 }

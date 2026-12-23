@@ -89,10 +89,20 @@ internal interface EditionFeatures {
     fun OwnServerRow(model: ShellModel) = Unit
     @androidx.compose.runtime.Composable
     fun OwnServerPage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp, route: Route.OwnServer, playback: PlaybackGateway, onNotice: (String) -> Unit) = Unit
+    /** What the user's own server has for a search in Listen, beside what YouTube Music found. */
+    @androidx.compose.runtime.Composable
+    fun OwnServerFound(words: String, model: ShellModel, playback: PlaybackGateway, onNotice: (String) -> Unit) = Unit
+    /** Every few seconds while the player lives, and with no item once it ends: what the user's own server is told of where a song or a film is. */
+    fun ownTick(context: Context, item: androidx.media3.common.MediaItem?, placeMs: Long, playing: Boolean) = Unit
+    /** The lyrics the user's own server has of one of its songs. */
+    suspend fun ownLyrics(context: Context, mediaId: String, durationMs: Long): LyricsDocument? = null
     @androidx.compose.runtime.Composable
     fun JellyfinEntry(model: ShellModel) = Unit
     @androidx.compose.runtime.Composable
     fun JellyfinPage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp, onNotice: (String) -> Unit) = Unit
+    /** Settings, Jellyfin, managing the server. */
+    @androidx.compose.runtime.Composable
+    fun JellyfinManagePage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp, onNotice: (String) -> Unit) = Unit
     /** Feature 18: Riff+ orders the songs to come by key and tempo; Riff's session has no such command. */
     val queueOrder: Boolean
     /** Feature 20 (Riff+): Sing, vocals removed from songs on the phone; false where the edition has none. */
