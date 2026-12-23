@@ -32,11 +32,11 @@ efficient music source separation tool with pre-trained models", Journal of Open
 doi:10.21105/joss.02154. As its authors ask: separate only music you have the rights to use; Sing keeps what it makes on
 your device and never shares it.
 
-Riff+ bundles [ONNX Runtime 1.31.1](https://github.com/microsoft/onnxruntime) for Android, and Riff Desktop its JVM
+Riff+ bundles [ONNX Runtime 1.32.0](https://github.com/microsoft/onnxruntime) for Android, and Riff Desktop (1.31.1) its JVM
 package (`com.microsoft.onnxruntime:onnxruntime`, with its Windows native library) for Sing, copyright Microsoft
 Corporation, under the MIT License. See [licenses/ONNXRUNTIME-MIT.txt](licenses/ONNXRUNTIME-MIT.txt). Its native library
 contains third-party components listed in ONNX Runtime's
-[ThirdPartyNotices.txt](https://github.com/microsoft/onnxruntime/blob/v1.31.1/ThirdPartyNotices.txt).
+[ThirdPartyNotices.txt](https://github.com/microsoft/onnxruntime/blob/v1.32.0/ThirdPartyNotices.txt).
 
 Riff+ bundles [YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet) (Google Research AudioSet),
 exported to ONNX and dynamically quantized to int8 (`assets/audio/yamnet-int8.onnx`), under the Apache License 2.0, for
