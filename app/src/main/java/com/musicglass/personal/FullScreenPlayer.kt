@@ -294,10 +294,11 @@ import kotlin.math.abs
 
         // Locked state: 3 px progress line at bottom + Hold-to-unlock pill when tapped
         if (locked) {
+            val tint = LocalFullScreenTint.current
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(RiffSpace.tight).drawBehind {
                 val frac = if (durationMs > 0L) (at().toFloat() / durationMs).coerceIn(0f, 1f) else if (isLive) 1f else 0f
                 drawRect(RiffFullPlayer.track, Offset(0f, size.height - LOCKED_LINE_PX), Size(size.width, LOCKED_LINE_PX))
-                drawRect(RiffFullPlayer.pink, Offset(0f, size.height - LOCKED_LINE_PX), Size(size.width * frac, LOCKED_LINE_PX))
+                drawRect(tint, Offset(0f, size.height - LOCKED_LINE_PX), Size(size.width * frac, LOCKED_LINE_PX))
             }.testTag("fs_locked_line"))
             if (unlockPrompt) {
                 HoldToUnlockButton(talkBack, Modifier.align(Alignment.BottomCenter).padding(bottom = RiffSpace.section)) {

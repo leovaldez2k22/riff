@@ -67,6 +67,11 @@ internal fun shortNumber(count: Long, locale: Locale = Locale.getDefault()): Str
     var skipped by mutableStateOf<VideoPart?>(null); private set
     val marks: List<BarMark> = parts.filter { way(it.kind) != PartWay.Leave }.map { BarMark(it.startMs, maxOf(it.endMs, it.startMs + 1), it.kind.color) }
 
+    /** How long the video is without what is skipped by itself. */
+    fun lengthWithout(lengthMs: Long): Long { var end = 0L; var gone = 0L
+        parts.filter { it.kind != PartKind.Best && way(it.kind) in setOf(PartWay.Always, PartWay.Once) }.sortedBy { it.startMs }.forEach { part -> val from = maxOf(part.startMs, end); val to = minOf(part.endMs, lengthMs); if (to > from) gone += to - from; end = maxOf(end, to) }
+        return lengthMs - gone }
+
     /** @return where to go on, or null to keep playing. [now] is any steady clock. */
     fun at(positionMs: Long, now: Long): Long? {
         val part = parts.firstOrNull { positionMs >= it.startMs && positionMs < it.endMs - NEARLY_MS && it.kind != PartKind.Best && way(it.kind) in ACTS }

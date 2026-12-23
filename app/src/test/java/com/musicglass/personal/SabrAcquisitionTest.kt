@@ -93,4 +93,36 @@ class SabrAcquisitionTest {
         assertTrue(first.isFreed)
         assertEquals(1, downloads.get())
     }
+
+    private fun jump(from: Long, begins: Long) = SabrAcquisition(scope, { emit -> downloads.incrementAndGet(); begin(begins); emit(song.copyOfRange(begins.toInt(), song.size)) },
+        1024 * 1024, { folder.newFile() }, from, readAhead = Long.MAX_VALUE)
+
+    @Test fun aJumpStartsAtItsOwnPlaceAndReadsTheSameBytes() {
+        val a = jump(2_000_000, 1_900_000); a.attach()
+        assertArrayEquals(song.copyOfRange(2_000_000, song.size), a.readAll(2_000_000, song.size))
+        assertTrue(a.reaches(1_900_000)); assertEquals(false, a.reaches(1_899_999)); assertEquals(false, a.isMissedJump())
+    }
+
+    @Test fun aJumpThatLandsTooLateIsGivenUp() {
+        val a = jump(2_000_000, 2_000_001); a.attach()
+        assertTrue(runCatching { a.readAll(2_000_000, 10) }.exceptionOrNull() is SabrPlaybackFailure)
+        assertTrue(a.isMissedJump()); assertEquals(false, a.reaches(2_000_000))
+    }
+
+    @Test fun aPlaceNearWhatArrivedNeedsNoNewDownload() {
+        val key = "sabrvideo:near-key"
+        val first = SabrAcquisitions.attach(key) { emit -> emit(ByteArray(1000)) }
+        first.read(0, ByteArray(1000), 0, 1000) { true }
+        assertTrue(SabrAcquisitions.near(key, 1000 + SABR_NEAR) === first)
+        assertEquals(null, SabrAcquisitions.near(key, 1001 + SABR_NEAR))
+        val jump = SabrAcquisitions.attach(key, 9_000_000) { emit -> begin(9_000_000); emit(ByteArray(10)) }
+        assertTrue(SabrAcquisitions.near(key, 9_000_000) === jump); jump.detach(); jump.detach()
+        SabrAcquisitions.closeIdleJumps(key); assertTrue(jump.isFreed); assertEquals(false, first.isFreed)
+        SabrAcquisitions.close(key); assertTrue(first.isFreed)
+    }
+
+    @Test fun aByteIsTurnedIntoTheTimeItsPartStarts() {
+        val map = androidx.media3.extractor.ChunkIndex(intArrayOf(100, 200, 300), longArrayOf(50, 150, 350), longArrayOf(5_000_000, 5_000_000, 4_000_400), longArrayOf(0, 5_000_000, 10_000_400))
+        assertEquals(listOf(null, null, 5_000L, 5_000L, 10_001L, 10_001L), listOf(10L, 50L, 150L, 349L, 350L, 900L).map { SabrJumps.timeOf(map, it) })
+    }
 }

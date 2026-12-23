@@ -97,9 +97,9 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
     LoadsMore(list, feed); TapAgain(nav, list) { feed.start(again = true) }
     val hidden = model.kept(emptySet()) { hidden(model.owner) }
     val places = model.kept(emptyList()) { places(model.owner, CONTINUE_LOOKED) }
-    val begun = remember(places) { places.filter { !it.finished }.map { it.video }.take(CONTINUE_SHOWN) }
-    val withShorts = model.choices.on(WatchSwitch.ShowShorts)
-    val page = remember(feed.page, hidden, withShorts) { feed.page?.without(hidden, withShorts) }
+    val begun = remember(places) { places.filter { !it.finished && it.lengthMs > SHORT_MS }.map { it.video }.take(CONTINUE_SHOWN) }
+    val sieve = model.choices.sieve(WatchIn.Home); val goesOn = begun.isNotEmpty() && model.choices.on(WatchSwitch.Continue); val goesFirst = model.choices.on(WatchSwitch.ContinueFirst)
+    val page = remember(feed.page, hidden, sieve) { feed.page?.without(hidden)?.sifted(sieve) }
     val videos = remember(page) { page?.videos.orEmpty() }; val shorts = remember(page) { page?.items.orEmpty().filterIsInstance<WatchShort>() }
     val topics = if (model.signedIn) home.page?.topics.orEmpty().filter { it.token != null || it.selected }.map { it.title } else model.topicsChosen.map { string(it.label) }
     WatchGround(videos.firstOrNull()?.let { watchPicture(it.id, large = false) }.takeIf { !choosing }) {
@@ -112,16 +112,19 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
                 if (videos.isEmpty() && shorts.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
                 @Composable fun card(video: WatchVideo) = WatchCard(video, model::play, onMenu, { it.openChannel(nav) })
                 videos.take(1).forEach { item(it.key, "card") { card(it) } }
-                if (shorts.isNotEmpty()) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_home_shorts")
-                    LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it) { short -> model.play(short.asVideo()) } } } }
-                if (topic == null && begun.isNotEmpty()) item("continue") { WatchHeading(string(R.string.watch_continue), "watch_home_continue") { nav.open(WatchRoute.History) }
-                    LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.under)) { items(begun, { it.key }) { WatchContinueCard(it, model::play, onMenu) } } }
+                fun shortsRow() { if (shorts.isNotEmpty()) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_home_shorts")
+                    LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it) { short -> model.play(short.asVideo()) } } } } }
+                fun continueRow() { if (topic == null && goesOn) item("continue") { WatchHeading(string(R.string.watch_continue), "watch_home_continue") { nav.open(WatchRoute.History) }
+                    LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.under)) { items(begun, { it.key }) { WatchContinueCard(it, model::play, onMenu) } } } }
+                if (goesFirst) { continueRow(); shortsRow() } else { shortsRow(); continueRow() }
                 items(videos.drop(1), { it.key }, { "card" }) { card(it) }
                 watchTail(feed)
             }
         }
     }
 }
+/** A Short is not something to come back to. */
+internal const val SHORT_MS = 180_000L
 private const val CONTINUE_LOOKED = 40; private const val CONTINUE_SHOWN = 12
 internal fun WatchShort.asVideo() = WatchVideo(id, title, views = views, channelId = channelId)
 

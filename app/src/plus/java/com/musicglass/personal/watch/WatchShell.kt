@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.runtime.snapshotFlow
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -126,10 +127,16 @@ import kotlinx.coroutines.launch
     LaunchedEffect(model, playback.state.mediaId, playback.state.watch) { model.adopt() }
     LaunchedEffect(playback.state.error) { playback.state.error?.let { if (playback.state.watch) snackbar.showSnackbar(it) } }
     LaunchedEffect(model, model.video?.id) { model.video?.let { model.askAround(it) } }
+    LaunchedEffect(model) { drainInbox(WatchInbox) { link -> when (link) {
+        is WatchLink.Video -> model.play(WatchVideo(link.id, string(R.string.watch_video)), link.startMs)
+        is WatchLink.List -> { model.open = false; nav.open(WatchRoute.Playlist(link.id, string(R.string.watch_playlist))) }
+        is WatchLink.Channel -> { model.open = false; nav.open(WatchRoute.Channel(link.id, "")) } } } }
+    LaunchedEffect(model) { snapshotFlow { model.video?.id != null && playback.state.mediaId == "yt:${model.video?.id}" && playback.state.playback.status == PlaybackStatus.Ended }.collect { if (it) model.goOn() } }
+    val watched = model.kept(emptyMap()) { places(model.owner).associate { it.video.id to it.video.watched } }
     SkipsParts(model.skipper, playback, "yt:${model.video?.id}")
     BackHandler(nav.canGoBack && !model.open) { nav.back() }
     BackHandler(model.open && !model.full) { model.open = false }
-    CompositionLocalProvider(LocalMotionPolicy provides motion, LocalAccessibilitySettings provides accessibility, LocalRiffBackdrop provides backdrop, LocalPageBackdrop provides null, LocalGlassStyle provides glass,
+    CompositionLocalProvider(LocalMotionPolicy provides motion, LocalAccessibilitySettings provides accessibility, LocalWatchChoices provides model.choices, LocalWatchPlaces provides watched, LocalRiffBackdrop provides backdrop, LocalPageBackdrop provides null, LocalGlassStyle provides glass,
         LocalFrostedIntensity provides if (accessibility.solidControls) -1f else accessibility.frostedIntensity) { RiffTheme {
         val density = LocalDensity.current; val keyboard = WindowInsets.ime.getBottom(density) > 0
         val shrunk = model.video != null && !model.open
@@ -167,7 +174,7 @@ import kotlinx.coroutines.launch
                 WatchRoute.Settings -> WatchSettingsScreen(model, nav, padding)
                 null -> when (root) {
                     WatchRoot.Home -> WatchHomeScreen(model, nav, padding, onListen, onMenu)
-                    WatchRoot.Shorts -> WatchShortsScreen(model, nav, padding)
+                    WatchRoot.Shorts -> WatchShortsScreen(model, nav, padding, onMenu)
                     WatchRoot.Subs -> WatchSubsScreen(model, nav, padding, onMenu)
                     WatchRoot.You -> WatchYouScreen(model, nav, padding, onListen, onMenu)
                     WatchRoot.Search -> WatchSearchScreen(model, nav, padding, onMenu)

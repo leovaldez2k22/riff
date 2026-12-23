@@ -60,6 +60,7 @@ import kotlin.math.roundToInt
     modifier: Modifier = Modifier,
     marks: List<BarMark> = emptyList(),
 ) {
+    val tint = LocalFullScreenTint.current
     val motion = LocalMotionPolicy.current
     val density = LocalDensity.current
     val now by rememberUpdatedState(at)
@@ -144,7 +145,7 @@ import kotlin.math.roundToInt
                 val loadedFrac = if (maxMs > 0L) (loaded().toFloat() / maxMs).coerceIn(playedFrac, 1f) else playedFrac
                 drawRoundRect(RiffFullPlayer.track, Offset(0f, top), Size(size.width, h), r)
                 if (loadedFrac > 0f) drawRoundRect(RiffFullPlayer.loaded, Offset(0f, top), Size(size.width * loadedFrac, h), r)
-                if (playedFrac > 0f) drawRoundRect(RiffFullPlayer.pink, Offset(0f, top), Size(size.width * playedFrac, h), r)
+                if (playedFrac > 0f) drawRoundRect(tint, Offset(0f, top), Size(size.width * playedFrac, h), r)
                 if (maxMs > 0L) marks.forEach { m ->
                     val from = (m.startMs.toFloat() / maxMs).coerceIn(0f, 1f) * size.width; val to = (m.endMs.toFloat() / maxMs).coerceIn(0f, 1f) * size.width
                     drawRoundRect(m.color, Offset(from, top), Size((to - from).coerceAtLeast(h), h), r)
@@ -157,7 +158,7 @@ import kotlin.math.roundToInt
                     }
                 }
                 val thumbR = thumbSize.toPx() / 2f
-                drawCircle(RiffFullPlayer.pink, thumbR, Offset((playedFrac * size.width).coerceIn(thumbR, (size.width - thumbR).coerceAtLeast(thumbR)), size.height / 2f))
+                drawCircle(tint, thumbR, Offset((playedFrac * size.width).coerceIn(thumbR, (size.width - thumbR).coerceAtLeast(thumbR)), size.height / 2f))
             }
             .testTag("fs_timeline"))
     }
@@ -221,11 +222,12 @@ import kotlin.math.roundToInt
 }
 
 @Composable private fun SettingsRow(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
+    val tint = LocalFullScreenTint.current
     Row(Modifier.fillMaxWidth().heightIn(min = RiffSpace.touch).clip(RoundedCornerShape(RiffFullPlayer.previewCorner))
         .clickable(role = Role.Button, onClick = onClick).padding(horizontal = RiffSpace.item).testTag(tag),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = if (selected) RiffFullPlayer.pink else White, style = RiffFullPlayer.panelRow, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (selected) Icon(Icons.Rounded.Check, null, tint = RiffFullPlayer.pink, modifier = Modifier.size(RiffSpace.icon))
+        Text(label, color = if (selected) tint else White, style = RiffFullPlayer.panelRow, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (selected) Icon(Icons.Rounded.Check, null, tint = tint, modifier = Modifier.size(RiffSpace.icon))
     }
 }
 
@@ -242,13 +244,13 @@ import kotlin.math.roundToInt
         }
         Spacer(Modifier.height(RiffSpace.item))
         chapters.forEachIndexed { idx, ch ->
-            val here = idx == current
+            val here = idx == current; val tint = LocalFullScreenTint.current
             Row(Modifier.fillMaxWidth().heightIn(min = RiffSpace.touch).clip(RoundedCornerShape(RiffFullPlayer.previewCorner))
                 .clickable(role = Role.Button) { uiHaptic(HapticCue.Selection); onSeek(ch.startMs); onClose() }
                 .padding(horizontal = RiffSpace.item).testTag("fs_chapter_item_$idx"),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
-                Text(episodeClock(ch.startMs), color = if (here) RiffFullPlayer.pink else Muted, style = RiffFullPlayer.clock)
-                Text(ch.title, color = if (here) RiffFullPlayer.pink else White, style = RiffFullPlayer.panelRow, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(episodeClock(ch.startMs), color = if (here) tint else Muted, style = RiffFullPlayer.clock)
+                Text(ch.title, color = if (here) tint else White, style = RiffFullPlayer.panelRow, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
         }
     }

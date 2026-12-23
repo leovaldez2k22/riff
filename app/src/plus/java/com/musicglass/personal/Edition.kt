@@ -9,8 +9,9 @@ internal object Edition : EditionFeatures {
     @androidx.compose.runtime.Composable
     override fun Sides(listen: @androidx.compose.runtime.Composable () -> Unit) { FullWindow(); com.musicglass.personal.watch.WatchSides(listen) }
     override val statusBar = false
+    override fun takesLink(context: Context, link: String) = com.musicglass.personal.watch.takeLink(context, link)
     override fun watched(context: Context, scope: String, track: ProviderTrack, positionMs: Long, durationMs: Long) {
-        if (!historyEnabled(context)) return
+        if (!historyEnabled(context) || !com.musicglass.personal.watch.keepsHistory(context)) return
         val now = System.currentTimeMillis()
         EncoreWriter.post { runCatching { com.musicglass.personal.watch.WatchStore.get(context).watched(scope, track, positionMs, durationMs, now) } }
     }

@@ -36,10 +36,15 @@ internal class WatchStore(context: Context, name: String? = "watch.db") : SQLite
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
 
+    /** Names that came after their video began: YouTube lists many Shorts without one. */
+    private val names = object : LinkedHashMap<String, WatchVideo>() { override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, WatchVideo>) = size > NAMES }
+    fun learn(video: WatchVideo) { if (video.title.isNotBlank()) synchronized(names) { names[video.id] = video } }
+
     fun watched(scope: String, track: ProviderTrack, placeMs: Long, lengthMs: Long, now: Long) {
         if (scope.isBlank() || track.isLive || placeMs < WATCH_BEGUN_MS || !isVideoId(track.videoId)) return
+        val known = if (track.title.isBlank() || track.artist.isBlank()) synchronized(names) { names[track.videoId] } else null
         writableDatabase.insertWithOnConflict("watched", null, ContentValues().apply {
-            put("scope", scope); put("id", track.videoId); put("title", track.title.take(200)); put("channel", track.artist.take(120)); put("channel_id", track.artistId)
+            put("scope", scope); put("id", track.videoId); put("title", track.title.ifBlank { known?.title.orEmpty() }.take(200)); put("channel", track.artist.ifBlank { known?.channel.orEmpty() }.take(120)); put("channel_id", track.artistId ?: known?.channelId)
             put("place", placeMs); put("length", lengthMs); put("at", now) }, SQLiteDatabase.CONFLICT_REPLACE)
         writableDatabase.execSQL("DELETE FROM watched WHERE scope=? AND id NOT IN (SELECT id FROM watched WHERE scope=? ORDER BY at DESC LIMIT $KEPT)", arrayOf(scope, scope))
         revision++
@@ -68,11 +73,15 @@ internal class WatchStore(context: Context, name: String? = "watch.db") : SQLite
         else writableDatabase.delete("hidden", "scope=? AND id=?", arrayOf(scope, id))
         revision++
     }
+    fun unhide(scope: String) { writableDatabase.delete("hidden", "scope=?", arrayOf(scope)); revision++ }
     fun hidden(scope: String): Set<String> = readableDatabase.rawQuery("SELECT id FROM hidden WHERE scope=?", arrayOf(scope)).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
 
     companion object {
-        private const val KEPT = 500
+        private const val KEPT = 500; private const val NAMES = 40
         @Volatile private var shared: WatchStore? = null
         fun get(context: Context): WatchStore = shared ?: synchronized(this) { shared ?: WatchStore(context).also { shared = it } }
     }
 }
+
+/** Whether what is watched may be written down. */
+internal fun keepsHistory(context: Context): Boolean = WatchChoices(context).let { !it.on(WatchSwitch.Private) && !it.on(WatchSwitch.PauseHistory) }

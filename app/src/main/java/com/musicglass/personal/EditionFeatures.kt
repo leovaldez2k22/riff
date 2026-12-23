@@ -9,6 +9,8 @@ internal interface EditionFeatures {
     @androidx.compose.runtime.Composable
     fun Sides(listen: @androidx.compose.runtime.Composable () -> Unit) = listen()
     /** 1.0: whether the phone's status bar stays while the app is open. */
+    /** A link from another app the edition opens itself; Riff's own way with it is skipped then. */
+    fun takesLink(context: android.content.Context, link: String): Boolean = false
     val statusBar: Boolean get() = true
     /** 1.0: about every five seconds while a video of Watch's plays, also with the app closed. */
     fun watched(context: Context, scope: String, track: ProviderTrack, positionMs: Long, durationMs: Long) = Unit

@@ -75,9 +75,11 @@ internal class SabrSpool(private val memoryCap: Int, private val spillFile: () -
 @OptIn(ExperimentalSabrApi::class)
 internal class SabrAcquisition(
     private val scope: CoroutineScope,
-    private val produce: suspend (emit: suspend (ByteArray) -> Unit) -> Unit,
+    private val produce: suspend SabrAcquisition.(emit: suspend (ByteArray) -> Unit) -> Unit,
     memoryCap: Int,
     spillFile: () -> File?,
+    /** The byte a jump needs first; 0 for a download from the start. */
+    private val from: Long = 0,
     private val readAhead: Long = SABR_READ_AHEAD,
     private val graceMs: Long = SABR_GRACE_MS,
     private val onFreed: (SabrAcquisition) -> Unit = {},
@@ -89,10 +91,21 @@ internal class SabrAcquisition(
     private var producer: Job? = null
     private var ended = false
     private var failure: IOException? = null
-    private var furthest = 0L
+    private var furthest = from
+    /** The stream's byte that [spool] starts at; -1 until a jump's first part says so. */
+    private var base = if (from == 0L) 0L else -1L
     private var freed = false
     private var grace: Job? = null
     private val progressed = Channel<Unit>(Channel.CONFLATED)
+
+    /** A jump's first part starts at byte [at]. Past the byte that was asked for, this download cannot serve it. */
+    fun begin(at: Long) = lock.withLock { if (at > from) throw SabrPlaybackFailure("SABR jump landed late", null); base = at }
+
+    /** Whether [offset] has arrived here or is about to. */
+    fun reaches(offset: Long): Boolean = lock.withLock { !freed && failure == null && offset >= (if (base < 0) from else base) && offset <= (if (base < 0) from else base + spool.size) + SABR_NEAR }
+
+    /** A jump that brought nothing: its reader goes back to the download from the start. */
+    fun isMissedJump(): Boolean = lock.withLock { from > 0 && failure != null && spool.size == 0L }
 
     /** False once freed: the caller makes a new acquisition. */
     fun attach(): Boolean = lock.withLock {
@@ -125,7 +138,7 @@ internal class SabrAcquisition(
                 while (true) {
                     val wait = lock.withLock {
                         if (freed) throw CancellationException("freed")
-                        spool.size - furthest > readAhead
+                        maxOf(base, 0) + spool.size - furthest > readAhead
                     }
                     if (!wait) break
                     progressed.receive()
@@ -153,13 +166,14 @@ internal class SabrAcquisition(
         if (offset > furthest) { furthest = offset; progressed.trySend(Unit) }
         while (true) {
             if (freed) throw IOException("SABR playback session expired")
-            if (offset < spool.size) break
+            if (base >= 0 && offset < base + spool.size) break
             failure?.let { throw it }
             if (ended) return -1
             if (!open()) throw InterruptedIOException("SABR source closed")
             try { arrived.await(250, TimeUnit.MILLISECONDS) } catch (e: InterruptedException) { Thread.currentThread().interrupt(); throw InterruptedIOException() }
         }
-        val count = spool.read(offset, into, at, length)
+        if (offset < base) throw IOException("SABR byte range is before this download")
+        val count = spool.read(offset - base, into, at, length)
         if (offset + count > furthest) { furthest = offset + count; progressed.trySend(Unit) }
         count
     }
@@ -175,23 +189,32 @@ internal object SabrAcquisitions {
     /** Where long songs spill; set by the service. Without it, everything stays in memory. */
     @Volatile var spillDir: File? = null
 
-    fun attach(key: String, produce: suspend (emit: suspend (ByteArray) -> Unit) -> Unit): SabrAcquisition {
+    fun attach(key: String, from: Long = 0, produce: suspend SabrAcquisition.(emit: suspend (ByteArray) -> Unit) -> Unit): SabrAcquisition {
+        val name = if (from == 0L) key else "$key@$from"
         while (true) {
-            val acquisition = live.computeIfAbsent(key) {
-                SabrAcquisition(scope, produce, SABR_MEMORY_CAP, { spillDir?.let { dir -> dir.mkdirs(); File(dir, "$key.spool") } },
-                    onFreed = { gone -> live.remove(key, gone) })
+            val acquisition = live.computeIfAbsent(name) {
+                SabrAcquisition(scope, produce, SABR_MEMORY_CAP, { spillDir?.let { dir -> dir.mkdirs(); File(dir, "$name.spool") } }, from,
+                    onFreed = { gone -> live.remove(name, gone) })
             }
             if (acquisition.attach()) return acquisition
-            live.remove(key, acquisition)
+            live.remove(name, acquisition)
         }
     }
 
+    /** A download of [key] that already has byte [position] or soon will, or null. */
+    fun near(key: String, position: Long): SabrAcquisition? = of(key).firstOrNull { it.reaches(position) && it.attach() }
+    /** Lets go of [key]'s earlier jumps nobody reads any more, so moving along the seek line does not pile them up. */
+    fun closeIdleJumps(key: String) = live.filterKeys { it.startsWith("$key@") }.values.filter { it.readerCount == 0 }.forEach(SabrAcquisition::close)
+    private fun of(key: String) = live.filterKeys { it == key || it.startsWith("$key@") }.values
+
     /** The key was let go (4.2): the download stops and its bytes are freed. */
-    fun close(key: String) { live[key]?.close() }
+    fun close(key: String) { of(key).forEach(SabrAcquisition::close); SabrJumps.forget(key) }
     fun closeAll() { live.values.toList().forEach(SabrAcquisition::close) }
     internal fun count() = live.size
 }
 
 internal const val SABR_MEMORY_CAP = 8 * 1024 * 1024
+/** Up to here past what has arrived, waiting is quicker than starting a new download. */
+internal const val SABR_NEAR = 1024L * 1024
 internal const val SABR_READ_AHEAD = 512L * 1024
 internal const val SABR_GRACE_MS = 10_000L

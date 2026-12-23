@@ -25,3 +25,6 @@ internal data class BarMark(val startMs: Long, val endMs: Long, val color: andro
 
 /** Loudness past the phone's own, asked for by a screen for as long as it shows a video; 1 is none. The booster in Settings is apart. */
 internal val screenGain = MutableStateFlow(1f)
+
+/** The colour of the line, the dot and what is chosen in a full-screen player: pink in Listen, Watch brings its own. */
+internal val LocalFullScreenTint = androidx.compose.runtime.staticCompositionLocalOf { RiffFullPlayer.pink }

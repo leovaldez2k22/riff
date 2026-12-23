@@ -80,8 +80,8 @@ private fun LazyListScope.shelf(at: Int, shelf: WatchShelf, model: WatchModel, n
     var tab by rememberSaveable { mutableStateOf<String?>(null) }
     var front by remember(route.id) { mutableStateOf<WatchChannelPage?>(null) }; var failed by remember(route.id) { mutableStateOf<Throwable?>(null) }; var tries by remember { mutableIntStateOf(0) }
     LaunchedEffect(route.id, tries) { failed = null; if (front == null) model.catalog.channel(route.id).onSuccess { front = it }.onFailure { failed = it } }
-    val page = front; val tabs = page?.tabs.orEmpty().filter { it.params != null && it.title.isNotBlank() }
-    val chosen = tabs.firstOrNull { it.title == tab } ?: tabs.firstOrNull { it.selected } ?: tabs.firstOrNull()
+    val page = front; val shorts = model.choices.shortsIn(WatchIn.Channel); val tabs = page?.tabs.orEmpty().filter { it.params != null && it.title.isNotBlank() && (shorts || it.title != SHORTS) }
+    val chosen = tabs.firstOrNull { it.title == tab } ?: tabs.firstOrNull { it.title == VIDEOS && model.choices.on(WatchSwitch.ChannelVideos) } ?: tabs.firstOrNull { it.selected } ?: tabs.firstOrNull()
     val feed = remember(page, chosen) { if (page == null) null else model.feed("channel:${route.id}:${chosen?.params}") { token -> if (token != null) model.catalog.more(token) else if (chosen == null || chosen.selected) Result.success(page.page) else model.catalog.channel(route.id, chosen.params).map { it.page } } }
     LaunchedEffect(feed) { feed?.start() }
     val list = rememberLazyListState(); feed?.let { LoadsMore(list, it) }
@@ -98,11 +98,11 @@ private fun LazyListScope.shelf(at: Int, shelf: WatchShelf, model: WatchModel, n
         if (tabs.size > 1 && chosen != null) item("tabs") { WatchChips(tabs, chosen, "watch_channel_tab", { it.title }) { tab = it.title } }
         if (feed == null) { item("waiting") { WatchWaiting(2) }; return@LazyColumn }
         if (watchFirst(feed)) return@LazyColumn
-        val shelves = feed.page?.shelves.orEmpty(); if (shelves.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
+        val shelves = feed.page?.sifted(model.choices.sieve(WatchIn.Channel))?.shelves.orEmpty(); if (shelves.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
         shelves.forEachIndexed { i, one -> shelf(i, one, model, nav, onMenu) }; watchTail(feed)
     } }
 }
-private const val BANNER = 6.2f
+private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private const val SHORTS = "Shorts"
 
 @Composable internal fun WatchPlaylistScreen(route: WatchRoute.Playlist, model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
     val feed = remember(model, route.id) { model.feed("playlist:${route.id}") { token -> if (token == null) model.catalog.playlist(route.id) else model.catalog.more(token) } }
@@ -112,14 +112,14 @@ private const val BANNER = 6.2f
         item("top") { WatchTop(route.title, "watch_playlist_title", nav::back) }
         if (watchFirst(feed, small = true)) return@LazyColumn
         if (videos.isEmpty()) { item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
-        item("play") { Box(Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap)) { PillAction(Icons.Rounded.PlayArrow, string(R.string.play), "watch_playlist_play", light = true) { model.play(videos.first()) } } }
-        items(videos, { it.key }) { WatchRow(it, model::play, onMenu) }; watchTail(feed)
+        item("play") { Box(Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap)) { PillAction(Icons.Rounded.PlayArrow, string(R.string.play), "watch_playlist_play", light = true) { model.playLine(videos, videos.first()) } } }
+        items(videos, { it.key }) { WatchRow(it, { chosen -> model.playLine(videos, chosen) }, onMenu) }; watchTail(feed)
     } }
 }
 
 /** What was watched in Riff on this phone, newest first. */
 @Composable internal fun WatchHistoryScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
-    val places = model.kept(null as List<WatchPlace>?) { places(model.owner) }; var asking by remember { mutableStateOf(false) }
+    val withShorts = model.choices.shortsIn(WatchIn.History); val places = model.kept(null as List<WatchPlace>?) { places(model.owner) }?.filter { withShorts || it.lengthMs == 0L || it.lengthMs > SHORT_MS }; var asking by remember { mutableStateOf(false) }
     WatchGround(null) { LazyColumn(Modifier.fillMaxSize().testTag("watch_history"), contentPadding = padding) {
         item("top") { WatchTop(string(R.string.history), "watch_history_title", nav::back) { if (!places.isNullOrEmpty()) WatchRound(Icons.Rounded.DeleteSweep, string(R.string.watch_clear_history), "watch_history_clear") { asking = true } } }
         if (places == null) return@LazyColumn
@@ -130,9 +130,11 @@ private const val BANNER = 6.2f
         WatchMenuRow(Icons.Rounded.DeleteSweep, string(R.string.watch_clear_history), "watch_history_clear_yes") { asking = false; model.change { clear(model.owner) } }; Box(Modifier.padding(WatchLook.gap)) }
 }
 
+private enum class SubsOnly(val label: Int) { All(R.string.all), Today(R.string.watch_day_today), Unseen(R.string.watch_subs_unseen), Live(R.string.watch_live) }
+
 /** The channels at the top; one tapped shows its videos here, and tapped again everyone's come back. */
 @Composable internal fun WatchSubsScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
-    val local = model.kept(null as List<WatchChannel>?) { followed(model.owner) }; var one by rememberSaveable { mutableStateOf<String?>(null) }
+    val local = model.kept(null as List<WatchChannel>?) { followed(model.owner) }; var one by rememberSaveable { mutableStateOf<String?>(null) }; var only by rememberSaveable { mutableStateOf(SubsOnly.All) }; val seen = LocalWatchPlaces.current
     val theirs = remember(model) { model.feed("channels") { token -> if (token == null) model.catalog.list(WatchList.Channels) else model.catalog.more(token) } }
     if (model.signedIn) LaunchedEffect(theirs) { theirs.start() }
     val channels = if (model.signedIn) theirs.page?.items.orEmpty().filterIsInstance<WatchChannel>() else local.orEmpty()
@@ -150,11 +152,18 @@ private const val BANNER = 6.2f
                 WatchFace(channel.avatar, channel.name, WatchLook.face, if (on) Modifier.background(WatchLook.accent, CircleShape).padding(WatchLook.line) else Modifier)
                 Text(channel.name, color = if (one == null || on) White else WatchLook.dim, style = WatchLook.tab, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) } } } }
         channels.firstOrNull { it.id == one }?.let { channel -> item("open") { Box(Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge)) { PillAction(Icons.Rounded.Subscriptions, string(R.string.watch_open_channel), "watch_sub_open") { nav.open(WatchRoute.Channel(channel.id, channel.name)) } } } }
+        item("only") { WatchChips(SubsOnly.entries, only, "watch_subs_only", { string(it.label) }) { only = it } }
         if (watchFirst(feed)) return@LazyColumn
-        val shown = feed.page?.without(hidden, model.choices.on(WatchSwitch.ShowShorts)); val shorts = shown?.items.orEmpty().filterIsInstance<WatchShort>()
-        if (shorts.isNotEmpty()) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_subs_shorts")
+        val shown = feed.page?.without(hidden)?.sifted(model.choices.sieve(WatchIn.Subs)); val shorts = shown?.items.orEmpty().filterIsInstance<WatchShort>()
+        if (shorts.isNotEmpty() && only == SubsOnly.All) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_subs_shorts")
             LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it) { s -> model.play(s.asVideo()) } } } }
-        items(shown?.videos.orEmpty(), { it.key }, { "card" }) { WatchCard(it, model::play, onMenu, { v -> v.openChannel(nav) }) }; watchTail(feed)
+        val kept = shown?.videos.orEmpty().filter { when (only) { SubsOnly.All -> true; SubsOnly.Today -> dayOf(it) == WatchDay.Today; SubsOnly.Unseen -> (seen[it.id] ?: it.watched) == 0; SubsOnly.Live -> it.live } }
+        if (kept.isEmpty() && only != SubsOnly.All) item("none") { ContentEmpty(string(R.string.watch_subs_none), Modifier.padding(horizontal = WatchLook.edge)) }
+        // YouTube's own order stays; a heading stands where a new day begins.
+        var last: WatchDay? = null; kept.forEach { video -> val day = dayOf(video)
+            if (last == null || day > last!!) { last = day; item("day:${day.name}") { WatchHeading(string(day.label), "watch_day:${day.name}") } }
+            item(video.key, "card") { WatchCard(video, model::play, onMenu, { v -> v.openChannel(nav) }) } }
+        watchTail(feed)
     } }
 }
 /** A channel's Videos tab is newest first; one without it is shown as it opens. */
@@ -179,7 +188,8 @@ internal fun ageOf(text: String): Long = AGE.find(text.lowercase())?.destructure
     WatchGround(profile?.artworkUrl) { LazyColumn(Modifier.fillMaxSize().testTag("watch_you"), contentPadding = padding) {
         item("top") { WatchTop(string(R.string.watch_you), "watch_you_title") { WatchRound(Icons.Rounded.SwapHoriz, string(R.string.watch_go_to_listen), "watch_you_listen", onClick = onListen) } }
         item("who") { Row(Modifier.fillMaxWidth().padding(WatchLook.edge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.chipEdge)) { WatchFace(profile?.artworkUrl, profile?.name ?: "R", WatchLook.channelFace)
-            Column(Modifier.weight(1f)) { Text(profile?.name ?: string(R.string.watch_signed_out), color = White, style = WatchLook.heading); if (profile == null) Text(string(R.string.watch_signed_out_body), color = WatchLook.dim, style = WatchLook.small) } } }
+            Column(Modifier.weight(1f)) { Text(profile?.name ?: string(R.string.watch_signed_out), color = White, style = WatchLook.heading); if (profile == null) Text(string(R.string.watch_signed_out_body), color = WatchLook.dim, style = WatchLook.small)
+            if (model.choices.on(WatchSwitch.Private)) Text(string(R.string.watch_private_on), color = WatchLook.accent, style = WatchLook.small, modifier = Modifier.testTag("watch_private_on")) } } }
         if (places.isNotEmpty()) item("recent") { WatchHeading(string(R.string.history), "watch_you_history") { nav.open(WatchRoute.History) }
             LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.badgeEdge)) { items(places, { it.video.key }) { WatchContinueCard(it.video, model::play, onMenu) } } }
         item("history") { Way(Icons.Rounded.History, string(R.string.history), "watch_open_history") { nav.open(WatchRoute.History) } }

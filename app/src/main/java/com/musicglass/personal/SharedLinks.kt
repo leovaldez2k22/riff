@@ -94,8 +94,10 @@ internal suspend fun <T : Any> drainInbox(inbox: MutableStateFlow<T?>, handle: s
 }
 
 /** What MainActivity reads from any intent it is started or brought forward with. */
-internal fun deliverIntent(intent: Intent?) {
+internal fun deliverIntent(intent: Intent?, context: android.content.Context? = null) {
     intent?.dataString?.let { com.musicglass.sync.parseSyncPairingQr(it) }?.let { SharedLinkInbox.syncPair.value = it }
+    val link = when (intent?.action) { Intent.ACTION_VIEW -> intent.dataString; Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT); else -> null }
+    if (context != null && link != null && Edition.takesLink(context, link)) return
     sharedTargetOf(intent)?.let { SharedLinkInbox.pending.value = it }
     appShortcutOf(intent)?.let { SharedLinkInbox.shortcut.value = it }
 }

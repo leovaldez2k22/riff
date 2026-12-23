@@ -102,20 +102,20 @@ import kotlin.math.abs
  * be dragged across, as on Kyant's; the drag consumes the touch, so the row does not toggle a second time. It samples
  * its own track only (7.1: the thumb is never part of the source it bends).
  */
-@Composable internal fun GlassSwitch(checked: Boolean, modifier: Modifier = Modifier, onCheckedChange: ((Boolean) -> Unit)? = null) {
+@Composable internal fun GlassSwitch(checked: Boolean, modifier: Modifier = Modifier, color: Color = Pink, onCheckedChange: ((Boolean) -> Unit)? = null) {
     val current by rememberUpdatedState(checked)
     val change by rememberUpdatedState(onCheckedChange)
     val drag: ((Boolean) -> Unit)? = if (onCheckedChange == null) null else { value ->
         if (value != current) { uiHaptic(if (value) HapticCue.ToggleOn else HapticCue.ToggleOff); change?.invoke(value) }
     }
-    LiquidSwitch(checked, drag, ownsTap = false, backdrop = null, modifier = modifier.size(RiffLiquidSwitch.track))
+    LiquidSwitch(checked, drag, ownsTap = false, backdrop = null, modifier = modifier.size(RiffLiquidSwitch.track), color = color)
 }
 
 /**
  * Kyant's switch itself. [ownsTap]: a tap on it flips it (the gallery's own switch) rather than the row around it.
  * [set] null: it cannot be dragged, only pressed. [backdrop] null: the thumb bends its own track only.
  */
-@Composable private fun LiquidSwitch(checked: Boolean, set: ((Boolean) -> Unit)?, ownsTap: Boolean, backdrop: Backdrop?, modifier: Modifier) {
+@Composable private fun LiquidSwitch(checked: Boolean, set: ((Boolean) -> Unit)?, ownsTap: Boolean, backdrop: Backdrop?, modifier: Modifier, color: Color = Pink) {
     // As Riff's own glass reads them: Solid controls arrive as the Solid quality, reduced motion
     // as the motion policy; both have defaults, so a screen shown without the app's settings still draws.
     val reduced = LocalMotionPolicy.current.reduced
@@ -166,7 +166,7 @@ import kotlin.math.abs
     val inset = with(density) { RiffLiquidSwitch.inset.toPx() }
     val canvas = remember { CanvasProbe() }
     Box(modifier.then(motion.modifier), contentAlignment = Alignment.CenterStart) {
-        Box(Modifier.layerBackdrop(trackBackdrop).clip(LIQUID_CAPSULE).drawBehind { drawRect(lerp(LIQUID_TRACK, Pink, motion.value)) }
+        Box(Modifier.layerBackdrop(trackBackdrop).clip(LIQUID_CAPSULE).drawBehind { drawRect(lerp(LIQUID_TRACK, color, motion.value)) }
             .size(RiffLiquidSwitch.track))
         val thumb = Modifier.graphicsLayer {
             translationX = if (ltr) lerp(inset, inset + travel, motion.value) else lerp(-inset, -(inset + travel), motion.value)

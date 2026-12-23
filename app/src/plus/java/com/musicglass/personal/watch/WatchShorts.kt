@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.PlaybackStatus
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -63,7 +66,7 @@ import com.musicglass.personal.uiHaptic
 import kotlinx.coroutines.delay
 
 /** Shorts one under another, each filling the screen and playing round. Swipe up for the next; a tap pauses. */
-@Composable internal fun WatchShortsScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues) {
+@Composable internal fun WatchShortsScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
     val feed = remember(model) { model.feed("shorts") { token -> model.catalog.shorts(token) } }; LaunchedEffect(feed) { feed.start() }
     val hidden = model.kept(emptySet()) { hidden(model.owner) }; val shorts = remember(feed.page, hidden) { feed.page?.without(hidden)?.items.orEmpty().filterIsInstance<WatchShort>() }
     val pager = rememberPagerState { shorts.size }; val playback = model.playback; var talk by remember { mutableStateOf<String?>(null) }
@@ -73,21 +76,24 @@ import kotlinx.coroutines.delay
     LaunchedEffect(at?.id) { if (at != null) { delay(SETTLE_MS); model.playShort(at) } }
     LaunchedEffect(pager.settledPage) { talk = null }
     DisposableEffect(model) { onDispose { model.leaveShorts() } }
+    LaunchedEffect(at?.id, shorts.size) { snapshotFlow { at != null && playback.state.mediaId == "yt:${at.id}" && playback.state.playback.status == PlaybackStatus.Ended }.collect { ended ->
+        if (ended && model.choices.on(WatchSwitch.ShortsGoOn) && pager.settledPage < shorts.lastIndex) pager.animateScrollToPage(pager.settledPage + 1) } }
     val playing by remember(playback) { derivedStateOf { playback.state.watch && playback.state.playing } }; KeepScreenOn(playing)
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("watch_shorts")) {
         if (shorts.isEmpty()) Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = WatchLook.edge), contentAlignment = Alignment.Center) { if (feed.failure != null) ContentProblem(feed.failure?.message, feed::retry) else CircularProgressIndicator(color = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) }
-        else VerticalPager(pager, Modifier.fillMaxSize(), key = { shorts[it].id }) { page -> Short(shorts[page], page == pager.settledPage, model, nav, padding) { talk = it } }
+        else VerticalPager(pager, Modifier.fillMaxSize(), key = { shorts[it].id }) { page -> Short(shorts[page], page == pager.settledPage, model, nav, padding, onMenu) { talk = it } }
         talk?.let { token -> Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxSize(.68f).padding(bottom = padding.calculateBottomPadding())) { WatchTalk(token, model, nav) { talk = null } } }
     }
 }
 private const val SETTLE_MS = 150L
 
-@Composable private fun Short(short: WatchShort, here: Boolean, model: WatchModel, nav: WatchNav, padding: PaddingValues, onTalk: (String) -> Unit) {
+@Composable private fun Short(short: WatchShort, here: Boolean, model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit, onTalk: (String) -> Unit) {
     val playback = model.playback; val context = LocalContext.current
     val mine by remember(playback, short.id) { derivedStateOf { playback.state.mediaId == "yt:${short.id}" } }; val wants by remember(playback) { derivedStateOf { playback.state.wantsPlayback } }
-    var details by remember(short.id) { mutableStateOf<WatchDetails?>(null) }; LaunchedEffect(short.id, here) { if (here && details == null) details = model.catalog.details(short.id).getOrNull() }
-    val came = pictureCame(playback, "yt:${short.id}", here && mine && PlaybackModes.picture); var upright by remember(short.id) { mutableStateOf(true) }
-    Box(Modifier.fillMaxSize().pointerInput(short.id) { detectTapGestures(onTap = { uiHaptic(if (playback.state.wantsPlayback) HapticCue.Pause else HapticCue.Play); playback.toggle() }) }.testTag("watch_short_page:${short.id}")) {
+    var details by remember(short.id) { mutableStateOf<WatchDetails?>(null) }; LaunchedEffect(short.id, here) { if (here && details == null) details = model.catalog.details(short.id).getOrNull()?.also(model::named) }
+    val came = pictureCame(playback, "yt:${short.id}", here && mine && PlaybackModes.picture); var upright by remember(short.id) { mutableStateOf(true) }; var fast by remember(short.id) { mutableStateOf(false) }; val choices = model.choices; val numbers = choices.on(WatchSwitch.ShortsNumbers)
+    if (here) FastWhile(fast, playback, choices.pick(WatchPick.Fast) / 100f)
+    Box(Modifier.fillMaxSize().pointerInput(short.id) { detectTapGestures(onLongPress = { if (playback.state.playing) { fast = true; uiHaptic(HapticCue.Threshold) } }, onPress = { tryAwaitRelease(); fast = false }, onTap = { uiHaptic(if (playback.state.wantsPlayback) HapticCue.Pause else HapticCue.Play); playback.toggle() }) }.testTag("watch_short_page:${short.id}")) {
         if (here && mine) NativeSongVideo(playback, Modifier.fillMaxSize(), fill = true)
         if (!came) AsyncImage(if (upright) short.picture else watchPicture(short.id), null, Modifier.fillMaxSize().background(Color.Black), contentScale = ContentScale.Crop, onError = { upright = false })
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .35f), .18f to Color.Transparent, .6f to Color.Transparent, 1f to Color.Black.copy(alpha = .8f))))
@@ -95,13 +101,14 @@ private const val SETTLE_MS = 150L
         Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.gap, bottom = padding.calculateBottomPadding()), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f).padding(bottom = WatchLook.gap), verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
                 details?.channel?.let { channel -> Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); nav.open(WatchRoute.Channel(channel.id, channel.name)) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-                    WatchFace(channel.avatar, channel.name, WatchLook.avatar); Text(channel.name, color = Color.White, style = WatchLook.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)); FollowButton(channel, model) } }
-                Text(details?.video?.title ?: short.title, color = Color.White, style = WatchLook.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    WatchFace(channel.avatar, channel.name, WatchLook.avatar); Text(channel.name, color = Color.White, style = WatchLook.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)); if (!choices.on(WatchSwitch.ShortsNoSubscribe)) FollowButton(channel, model) } }
+                Text(shownTitle(details?.video?.title ?: short.title), color = Color.White, style = WatchLook.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-                details?.likes?.takeIf { it.isNotBlank() }?.let { Side(Icons.Rounded.ThumbUp, it, string(R.string.watch_likes_x, it), "watch_short_likes", null) }
-                details?.comments?.let { token -> Side(Icons.Rounded.ChatBubble, string(R.string.watch_comments), string(R.string.watch_comments), "watch_short_comments") { onTalk(token) } }
+                details?.likes?.takeIf { it.isNotBlank() }?.let { Side(Icons.Rounded.ThumbUp, if (numbers) it else "", string(R.string.watch_likes_x, it), "watch_short_likes", null) }
+                details?.comments?.takeIf { choices.on(WatchSwitch.Comments) }?.let { token -> Side(Icons.Rounded.ChatBubble, string(R.string.watch_comments), string(R.string.watch_comments), "watch_short_comments") { onTalk(token) } }
                 Side(Icons.Rounded.Share, string(R.string.share), string(R.string.share), "watch_short_share") { shareVideo(context, short.id, details?.video?.title ?: short.title) }
+                Side(Icons.Rounded.MoreHoriz, string(R.string.watch_more_short), string(R.string.watch_options), "watch_short_more") { onMenu(details?.video ?: short.asVideo()) }
             }
         }
         if (here && mine) Box(Modifier.align(Alignment.BottomStart).padding(bottom = padding.calculateBottomPadding() - WatchLook.gap).fillMaxWidth().height(WatchLook.badgePadV).drawBehind {
@@ -109,4 +116,4 @@ private const val SETTLE_MS = 150L
     }
 }
 @Composable private fun Side(icon: ImageVector, label: String, spoken: String, tag: String, onClick: (() -> Unit)?) = Column(Modifier.size(WatchLook.nav).clip(CircleShape).then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button) { uiHaptic(); onClick() }).semantics(mergeDescendants = true) { contentDescription = spoken }.testTag(tag), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-    Icon(icon, null, tint = Color.White, modifier = Modifier.size(WatchLook.menuIcon)); Text(label, color = Color.White, style = WatchLook.tab, maxLines = 1) }
+    Icon(icon, null, tint = Color.White, modifier = Modifier.size(WatchLook.menuIcon)); if (label.isNotEmpty()) Text(label, color = Color.White, style = WatchLook.tab, maxLines = 1) }

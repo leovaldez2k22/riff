@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.CornerRadius
 import android.content.Context
 import android.media.AudioManager
 import android.provider.Settings
@@ -63,7 +65,6 @@ private const val BRIGHTNESS = "brightness"
 private const val LOUDER_TOLD = "louder_told"
 private const val MARK_STAYS_MS = 700L
 private const val HINT_STAYS_MS = 2_600L
-internal const val WATCH_SKIP_SECONDS = 10
 
 /**
  * The slides of full screen: brightness on the left, volume on the right, sideways through the video, and up in the
@@ -126,7 +127,7 @@ internal class WatchFullSlides(private val context: Context, private val window:
 
     @Composable override fun BoxScope.Marks() {
         val motion = LocalMotionPolicy.current
-        FastWhile(fast, playback)
+        FastWhile(fast, playback, choices.pick(WatchPick.Fast) / 100f)
         LaunchedEffect(sliding, shown) { if (!sliding && shown != null) { delay(MARK_STAYS_MS); shown = null } }
         LaunchedEffect(hint) { if (hint > 0) { delay(HINT_STAYS_MS); hint = 0 } }
         val fade = fadeIn(GlassMotion.timed(GlassMotion.pressMs, motion)); val away = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
@@ -138,7 +139,7 @@ internal class WatchFullSlides(private val context: Context, private val window:
             val by = ((placeMs - fromMs) / 1000).toInt()
             Pill(clock((placeMs / 1000).toInt()), (if (by < 0) "−" else "+") + clock(kotlin.math.abs(by)), "watch_place") }
         AnimatedVisibility(hint > 0, Modifier.align(Alignment.BottomCenter).padding(bottom = WatchLook.under * 3), enter = fade, exit = away) { Pill(string(R.string.watch_louder), "", "watch_louder") }
-        if (fast) Box(Modifier.align(Alignment.TopCenter).padding(top = WatchLook.badgeEdge)) { Pill(string(R.string.watch_fast), "", "watch_fast") }
+        if (fast) Box(Modifier.align(Alignment.TopCenter).padding(top = WatchLook.badgeEdge)) { Pill(string(R.string.watch_fast_x, speedWords(choices.pick(WatchPick.Fast))), "", "watch_fast") }
     }
     private fun percent(part: Float) = "${(part * 100).roundToInt()}%"
 }
@@ -152,7 +153,8 @@ private const val MORE_AT = .1f
 @Composable private fun Level(icon: ImageVector, part: Float, words: String, high: Color, low: Color, strength: Float, tag: String) = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
     Text(words, color = Color.White, style = WatchLook.name, modifier = Modifier.clip(CircleShape).background(WatchLook.badge).padding(horizontal = WatchLook.badgeEdge, vertical = WatchLook.badgePadH).testTag(tag))
     Box(Modifier.size(WatchLook.levelWide, WatchLook.levelHigh).clip(CircleShape).background(WatchLook.badge).drawBehind {
-        val top = size.height * (1f - part.coerceIn(0f, 1f)); drawRect(Brush.verticalGradient(listOf(high, low), startY = top, endY = size.height), Offset(0f, top), Size(size.width, size.height - top), alpha = strength) }, contentAlignment = Alignment.BottomCenter) {
+        val top = size.height * (1f - part.coerceIn(0f, 1f)); // Round above as below, down to a drop of light.
+        val tall = size.height - top; if (tall > 0f) drawRoundRect(Brush.verticalGradient(listOf(high, low), startY = top, endY = size.height), Offset(0f, top), Size(size.width, tall), CornerRadius(minOf(size.width, tall) / 2), alpha = strength) }, contentAlignment = Alignment.BottomCenter) {
         Icon(icon, null, tint = if (part > .16f && strength > .5f) WatchLook.onChosen else Color.White, modifier = Modifier.padding(bottom = WatchLook.badgeEdge).size(WatchLook.navIcon)) }
 }
 
@@ -163,8 +165,8 @@ private const val MORE_AT = .1f
     val slides = remember(window, playback) { WatchFullSlides(context, window, playback, model.choices, { model.video?.live == true }) { more = true } }
     DisposableEffect(slides) { slides.show(); onDispose { slides.leave() } }
     Box(Modifier.fillMaxSize()) {
-        FullScreenPlayer(title = video.title, subtitle = video.channel, isLive = video.live, playback = playback, film = null, chapters = remember(details) { details?.chapters.orEmpty().map { Chapter(it.startSeconds * 1000L, it.title) } },
-            onSoundOnly = { PlaybackModes.watch = false; model.full = false }, onNotice = model.notice, onClose = { model.full = false }, backSeconds = WATCH_SKIP_SECONDS, forwardSeconds = WATCH_SKIP_SECONDS, slides = slides, marks = model.skipper?.marks.orEmpty()) { zoom -> NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom) }
+        CompositionLocalProvider(LocalFullScreenTint provides WatchLook.accent) { FullScreenPlayer(title = shownTitle(video.title), subtitle = video.channel, isLive = video.live, playback = playback, film = null, chapters = remember(details) { details?.chapters.orEmpty().map { Chapter(it.startSeconds * 1000L, it.title) } },
+            onSoundOnly = { PlaybackModes.watch = false; model.full = false }, onNotice = model.notice, onClose = { model.full = false }, backSeconds = model.choices.pick(WatchPick.DoubleTap), forwardSeconds = model.choices.pick(WatchPick.DoubleTap), slides = slides, marks = model.skipper?.marks.orEmpty()) { zoom -> NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom) } }
         SkipButton(model.skipper, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.levelIn, bottom = WatchLook.levelWide * 2))
         if (more) { BackHandler { more = false }
             Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.close)) { more = false }.testTag("watch_more_scrim")) }

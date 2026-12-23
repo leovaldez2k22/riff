@@ -268,7 +268,7 @@ internal class PlaybackSources(private val context: Context, private val scope: 
         val dataSource = if (item.localConfiguration?.uri?.scheme in setOf("https", "sabr") && item.mediaMetadata.extras?.getBoolean("live") != true && item.mediaMetadata.extras?.getBoolean("video") != true)
             longSongs.reads(item, MusicDiskCache.audioFactory(context, default), stream?.contentLength?.takeIf { directAudio })
             else default
-        val factory = DefaultMediaSourceFactory(dataSource)
+        val factory = if (item.localConfiguration?.uri?.scheme in SABR_SCHEMES) SabrJumps.sources(dataSource) else DefaultMediaSourceFactory(dataSource)
         // Only a direct address can be replaced. A live playlist or segment may 404 for a moment and keeps Media3's retries.
         if (directAudio) factory.setLoadErrorHandlingPolicy(StreamLoadErrorPolicy())
         return factory.createMediaSource(item)

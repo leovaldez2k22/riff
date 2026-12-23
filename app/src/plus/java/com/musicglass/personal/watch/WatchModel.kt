@@ -75,14 +75,26 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     var failed by mutableStateOf(false); private set
     private var job: Job? = null
 
-    fun play(chosen: WatchVideo) {
+    /** What comes after the video: the rest of the list it was opened from, and what YouTube suggests. */
+    private var line = emptyList<WatchVideo>(); var suggested by mutableStateOf<List<WatchVideo>>(emptyList())
+    fun playLine(videos: List<WatchVideo>, first: WatchVideo) { play(first); line = videos }
+    /** The video is over. True when another begins. */
+    fun goOn(): Boolean {
+        val now = video ?: return false; val rest = line; val at = rest.indexOfFirst { it.id == now.id }
+        val after = rest.getOrNull(at + 1)?.takeIf { at >= 0 && choices.on(WatchSwitch.ListsGoOn) }
+        val next = after ?: suggested.firstOrNull { !it.live && !it.upcoming && it.id != now.id }?.takeIf { choices.on(WatchSwitch.Autoplay) } ?: return false
+        val shown = open; play(next); open = shown; if (after != null) line = rest
+        return true
+    }
+
+    fun play(chosen: WatchVideo, startMs: Long = 0L) {
         open = true
         if (video?.id == chosen.id && playback.state.mediaId == "yt:${chosen.id}") { playback.resume(); return }
         if (chosen.upcoming) { open = video != null; notice(string(R.string.watch_not_started)); return }
-        video = chosen; starting = true; failed = false; playback.pause(); job?.cancel()
+        line = emptyList(); suggested = emptyList(); video = chosen; starting = true; failed = false; playback.pause(); job?.cancel()
         PlaybackModes.watch = true
         job = scope.launch {
-            val from = if (chosen.live) 0L else withContext(Dispatchers.IO) { runCatching { store.place(owner, chosen.id) }.getOrDefault(0L) }
+            val from = if (chosen.live) 0L else if (startMs > 0) startMs else withContext(Dispatchers.IO) { runCatching { store.place(owner, chosen.id) }.getOrDefault(0L) }
             val stream = provider.resolve(chosen.id, chosen.live, video = true)
             if (video?.id != chosen.id) return@launch
             starting = false
@@ -97,10 +109,12 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
             val stream = provider.resolve(short.id, false, video = true)
             if (shortId != short.id) return@launch
             stream.fold({ playback.playProvider(watchTrack(short.asVideo()), it, 0L)
-                if (playback.state.repeat == Player.REPEAT_MODE_OFF) { rounds = true; playback.cycleRepeat() } }, { notice(it.message ?: string(R.string.watch_could_not_play)) })
+                if (!choices.on(WatchSwitch.ShortsGoOn) && playback.state.repeat == Player.REPEAT_MODE_OFF) { rounds = true; playback.cycleRepeat() } }, { notice(it.message ?: string(R.string.watch_could_not_play)) })
         }
     }
     private var shortId: String? = null; private var rounds = false
+    /** A Short's name comes with its page, often after it began. */
+    fun named(details: WatchDetails) = store.learn(details.video)
     fun leaveShorts() {
         if (shortId == null) return
         if (video == null) { job?.cancel(); playback.pause(); if (playback.state.watch) playback.clearProviderPlayback() }
@@ -122,7 +136,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         skipper = null; dislikes = null
         if (chosen.live) return@coroutineScope
         if (choices.on(WatchSwitch.Dislikes)) launch { dislikes = extras.dislikes(chosen.id) }
-        if (choices.on(WatchSwitch.Parts)) launch { extras.parts(chosen.id).takeIf { it.isNotEmpty() }?.let { found -> skipper = WatchSkipper(found, brief = choices.on(WatchSwitch.PartsBrief), told = choices.on(WatchSwitch.PartsTold)) { choices.way(it) } } }
+        if (choices.on(WatchSwitch.Parts)) launch { extras.parts(chosen.id).takeIf { it.isNotEmpty() }?.let { found -> skipper = WatchSkipper(found.filter { it.kind == PartKind.Best || it.endMs - it.startMs >= choices.pick(WatchPick.ShortParts) * 1000L }, brief = choices.on(WatchSwitch.PartsBrief), told = choices.on(WatchSwitch.PartsTold)) { choices.way(it) } } }
         Unit
     }
 

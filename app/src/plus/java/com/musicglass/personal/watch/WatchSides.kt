@@ -47,6 +47,7 @@ internal fun saveSide(context: Context, side: AppSide) = context.getSharedPrefer
     LaunchedEffect(Unit) {
         combine(SharedLinkInbox.pending, SharedLinkInbox.shortcut, SharedLinkInbox.syncPair) { a, b, c -> a != null || b != null || c != null }.collect { if (it && side == AppSide.Watch) go(AppSide.Listen) }
     }
+    LaunchedEffect(Unit) { WatchInbox.collect { if (it != null && side == AppSide.Listen) go(AppSide.Watch) } }
     Box(Modifier.fillMaxSize().background(Ink).graphicsLayer { alpha = seen.value }) {
         kept.SaveableStateProvider(shown.name) {
             if (shown == AppSide.Listen) CompositionLocalProvider(LocalOtherSide provides { go(AppSide.Watch) }) { listen() } else watch { go(AppSide.Listen) }

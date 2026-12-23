@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.ui.platform.LocalContext
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,26 +43,76 @@ import com.musicglass.personal.GlassSwitch
 import com.musicglass.personal.HapticCue
 import com.musicglass.personal.R
 import com.musicglass.personal.White
+import com.musicglass.personal.quantity
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 
 /** The parts of the settings page (docs/watch-settings-1.0.md). A setting is here once what it changes is here. */
-internal enum class WatchGroup(val label: Int) { Skipping(R.string.watch_set_skipping), Gestures(R.string.watch_set_gestures), Shorts(R.string.watch_shorts), Likes(R.string.watch_set_likes) }
+internal enum class WatchGroup(val label: Int) { Skipping(R.string.watch_set_skipping), Playback(R.string.watch_set_playback), Gestures(R.string.watch_set_gestures), Home(R.string.watch_set_home), Hide(R.string.watch_set_hide), Shorts(R.string.watch_shorts),
+    Comments(R.string.watch_comments), Likes(R.string.watch_set_likes), Privacy(R.string.watch_set_privacy) }
 
 /** Watch's switches, with what they are until the user says otherwise. */
 internal enum class WatchSwitch(val key: String, val group: WatchGroup, val label: Int, val first: Boolean, val help: Int? = null, val needs: WatchSwitch? = null) {
     Parts("skipping", WatchGroup.Skipping, R.string.watch_set_parts, true, R.string.watch_set_parts_help),
     PartsTold("skip_told", WatchGroup.Skipping, R.string.watch_set_told, true, R.string.watch_set_told_help, Parts),
     PartsBrief("skip_brief", WatchGroup.Skipping, R.string.watch_set_brief, true, R.string.watch_set_brief_help, Parts),
+    PartsLength("skip_length", WatchGroup.Skipping, R.string.watch_set_length, false, needs = Parts),
+    Autoplay("autoplay", WatchGroup.Playback, R.string.watch_set_autoplay, false, R.string.watch_set_autoplay_help),
+    ListsGoOn("lists_go_on", WatchGroup.Playback, R.string.watch_set_lists_go_on, true, R.string.watch_set_lists_go_on_help),
     AutoLight("auto_light", WatchGroup.Gestures, R.string.watch_set_auto_light, true),
     KeepLight("keep_light", WatchGroup.Gestures, R.string.watch_set_keep_light, true, R.string.watch_set_keep_light_help),
     Louder("louder", WatchGroup.Gestures, R.string.watch_set_louder, true, R.string.watch_set_louder_help),
     Across("across", WatchGroup.Gestures, R.string.watch_set_across, true),
     UpOpens("up_opens", WatchGroup.Gestures, R.string.watch_set_up_opens, true),
     DownLeaves("down_leaves", WatchGroup.Gestures, R.string.watch_set_down_leaves, true),
+    Continue("continue", WatchGroup.Home, R.string.watch_continue, true, R.string.watch_set_continue_help),
+    ContinueFirst("continue_first", WatchGroup.Home, R.string.watch_set_continue_first, false, needs = Continue),
+    Places("places", WatchGroup.Home, R.string.watch_set_places, true, R.string.watch_set_places_help),
+    DimSeen("dim_seen", WatchGroup.Home, R.string.watch_set_dim_seen, true),
+    ChannelVideos("channel_videos", WatchGroup.Home, R.string.watch_set_channel_videos, false, R.string.watch_set_channel_videos_help),
+    Suggestions("suggestions", WatchGroup.Home, R.string.watch_set_suggestions, true, R.string.watch_set_suggestions_help),
+    HideLive("hide_live", WatchGroup.Hide, R.string.watch_set_hide_live, false),
+    HideMembers("hide_members", WatchGroup.Hide, R.string.watch_set_hide_members, false),
+    HideMixes("hide_mixes", WatchGroup.Hide, R.string.watch_set_hide_mixes, false),
     ShowShorts("shorts", WatchGroup.Shorts, R.string.watch_set_shorts, true, R.string.watch_set_shorts_help),
+    ShortsNotHome("shorts_not_home", WatchGroup.Shorts, R.string.watch_set_shorts_not_home, false, needs = ShowShorts),
+    ShortsNotSubs("shorts_not_subs", WatchGroup.Shorts, R.string.watch_set_shorts_not_subs, false, needs = ShowShorts),
+    ShortsNotSearch("shorts_not_search", WatchGroup.Shorts, R.string.watch_set_shorts_not_search, false, needs = ShowShorts),
+    ShortsNotChannels("shorts_not_channels", WatchGroup.Shorts, R.string.watch_set_shorts_not_channels, false, needs = ShowShorts),
+    ShortsNotHistory("shorts_not_history", WatchGroup.Shorts, R.string.watch_set_shorts_not_history, false, needs = ShowShorts),
+    ShortsGoOn("shorts_go_on", WatchGroup.Shorts, R.string.watch_set_shorts_go_on, false, R.string.watch_set_shorts_go_on_help, ShowShorts),
+    ShortsNoSubscribe("shorts_no_subscribe", WatchGroup.Shorts, R.string.watch_set_shorts_no_subscribe, false, needs = ShowShorts),
+    ShortsNumbers("shorts_numbers", WatchGroup.Shorts, R.string.watch_set_shorts_numbers, true, needs = ShowShorts),
+    Comments("comments", WatchGroup.Comments, R.string.watch_set_comments, true),
+    CommentsBrief("comments_brief", WatchGroup.Comments, R.string.watch_set_comments_brief, true, needs = Comments),
     Dislikes("dislikes", WatchGroup.Likes, R.string.watch_set_dislikes, true, R.string.watch_set_dislikes_help),
+    DislikesPart("dislikes_part", WatchGroup.Likes, R.string.watch_set_dislikes_part, false, needs = Dislikes),
+    Calm("calm_titles", WatchGroup.Likes, R.string.watch_set_calm, false),
+    Private("private", WatchGroup.Privacy, R.string.watch_set_private, false, R.string.watch_set_private_help),
+    PauseHistory("pause_history", WatchGroup.Privacy, R.string.watch_set_pause_history, false),
+    Links("open_links", WatchGroup.Privacy, R.string.watch_set_links, true, R.string.watch_set_links_help),
 }
+
+/** Watch's settings with more than two answers; 0 is "no limit" where that can be said. */
+internal enum class WatchPick(val key: String, val group: WatchGroup, val label: Int, val first: Int, val answers: List<Int>, val needs: WatchSwitch? = null) {
+    ShortParts("skip_shortest", WatchGroup.Skipping, R.string.watch_set_short_parts, 0, listOf(0, 1, 2, 3, 5, 10, 20, 30), WatchSwitch.Parts),
+    Fast("fast", WatchGroup.Playback, R.string.watch_set_fast, 200, listOf(150, 200, 250, 300)),
+    DoubleTap("double_tap", WatchGroup.Gestures, R.string.watch_set_double_tap, 10, listOf(5, 10, 15, 20, 30)),
+    Shorter("hide_shorter", WatchGroup.Hide, R.string.watch_set_shorter, 0, listOf(0, 60, 240, 600, 1200)),
+    Longer("hide_longer", WatchGroup.Hide, R.string.watch_set_longer, 0, listOf(0, 1800, 3600, 10800)),
+    Fewer("hide_fewer", WatchGroup.Hide, R.string.watch_set_fewer, 0, listOf(0, 1_000, 10_000, 100_000));
+
+    fun words(answer: Int): String = when {
+        this == Fast -> speedWords(answer)
+        answer == 0 -> string(if (this == ShortParts) R.string.watch_none else R.string.watch_show_all)
+        this == Fewer -> "%,d".format(answer)
+        answer % 3600 == 0 -> quantity(R.plurals.watch_hours, answer / 3600)
+        answer % 60 == 0 -> quantity(R.plurals.watch_minutes, answer / 60)
+        else -> quantity(R.plurals.watch_seconds, answer)
+    }
+}
+/** 200 as "2×", 150 as "1.5×". */
+internal fun speedWords(hundredths: Int): String = (hundredths / 100f).toString().removeSuffix(".0") + "×"
 
 /** Every choice of Watch's settings, read at once by whatever shows it. */
 @Stable internal class WatchChoices(context: Context) {
@@ -69,6 +120,15 @@ internal enum class WatchSwitch(val key: String, val group: WatchGroup, val labe
     private var changed by mutableIntStateOf(0)
     fun on(which: WatchSwitch): Boolean { changed; return prefs.getBoolean(which.key, which.first) }
     fun set(which: WatchSwitch, on: Boolean) { prefs.edit().putBoolean(which.key, on).apply(); changed++ }
+    fun pick(which: WatchPick): Int { changed; return prefs.getInt(which.key, which.first).takeIf { it in which.answers } ?: which.first }
+    fun set(which: WatchPick, answer: Int) { prefs.edit().putInt(which.key, answer).apply(); changed++ }
+    /** Rises with every change, for lists that are worked out from the settings. */
+    val revision get() = changed
+    fun shortsIn(where: WatchIn): Boolean = on(WatchSwitch.ShowShorts) && !when (where) { WatchIn.Home -> on(WatchSwitch.ShortsNotHome); WatchIn.Subs -> on(WatchSwitch.ShortsNotSubs); WatchIn.Search -> on(WatchSwitch.ShortsNotSearch)
+        WatchIn.Channel -> on(WatchSwitch.ShortsNotChannels); WatchIn.History -> on(WatchSwitch.ShortsNotHistory); WatchIn.Next -> false }
+    /** What is hidden in [where]. Lengths and views count only where YouTube chooses: someone who searches or opens a channel sees all of it. */
+    fun sieve(where: WatchIn): WatchSieve { val offered = where == WatchIn.Home || where == WatchIn.Subs || where == WatchIn.Next
+        return WatchSieve(on(WatchSwitch.HideLive), on(WatchSwitch.HideMembers), on(WatchSwitch.HideMixes), !shortsIn(where), if (offered) pick(WatchPick.Shorter) else 0, if (offered) pick(WatchPick.Longer) else 0, if (offered) pick(WatchPick.Fewer) else 0) }
     fun way(kind: PartKind): PartWay { changed; return prefs.getString("part_${kind.key}", null).let { kept -> PartWay.entries.firstOrNull { it.name == kept } ?: kind.first } }
     fun set(kind: PartKind, way: PartWay) { prefs.edit().putString("part_${kind.key}", way.name).apply(); changed++ }
 }
@@ -76,17 +136,29 @@ internal enum class WatchSwitch(val key: String, val group: WatchGroup, val labe
 private val PartWay.words: Int get() = when (this) { PartWay.Always -> R.string.watch_way_always; PartWay.Once -> R.string.watch_way_once; PartWay.Button -> R.string.watch_way_button; PartWay.Bar -> R.string.watch_way_bar; PartWay.Leave -> R.string.watch_way_leave }
 
 @Composable internal fun WatchSettingsScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues) {
-    val choices = model.choices; var asked by remember { mutableStateOf<PartKind?>(null) }
+    val choices = model.choices; var asked by remember { mutableStateOf<PartKind?>(null) }; var picking by remember { mutableStateOf<WatchPick?>(null) }; var sure by remember { mutableStateOf<Int?>(null) }; val context = LocalContext.current
+    val hidden = model.kept(emptySet()) { hidden(model.owner) }
     WatchGround(null) { LazyColumn(Modifier.fillMaxSize().testTag("watch_settings"), contentPadding = padding) {
         item("top") { WatchTop(string(R.string.settings), "watch_settings_title", nav::back) }
         WatchGroup.entries.forEach { group ->
             item(group.name) { WatchHeading(string(group.label), "watch_set:${group.name}")
-                Card { WatchSwitch.entries.filter { it.group == group }.forEach { which -> val usable = which.needs?.let(choices::on) != false; Turn(string(which.label), which.help?.let { string(it) }, choices.on(which), usable, "watch_set:${which.key}") { choices.set(which, it) } } } }
+                Card { WatchSwitch.entries.filter { it.group == group }.forEach { which -> val usable = which.needs?.let(choices::on) != false; Turn(string(which.label), which.help?.let { string(it) }, choices.on(which), usable, "watch_set:${which.key}") { choices.set(which, it) } }
+                    WatchPick.entries.filter { it.group == group }.forEach { which -> val usable = which.needs?.let(choices::on) != false; Answer(string(which.label), which.words(choices.pick(which)), usable, "watch_pick:${which.key}") { picking = which } }
+                    if (group == WatchGroup.Hide && hidden.isNotEmpty()) Answer(string(R.string.watch_set_unhide), "${hidden.size}", true, "watch_unhide") { sure = R.string.watch_set_unhide }
+                    if (group == WatchGroup.Privacy) { Answer(string(R.string.watch_clear_history), "", true, "watch_set_clear_history") { sure = R.string.watch_clear_history }; Answer(string(R.string.watch_clear_searches), "", true, "watch_set_clear_searches") { sure = R.string.watch_clear_searches } } } }
             if (group == WatchGroup.Skipping && choices.on(WatchSwitch.Parts)) item("parts") { WatchHeading(string(R.string.watch_set_each_part), "watch_set_each_part")
                 Card { PartKind.entries.forEach { kind -> Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.setRow).clickable(role = Role.Button) { uiHaptic(); asked = kind }.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeRise).testTag("watch_part:${kind.key}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
                     Box(Modifier.size(WatchLook.badgeEdge).clip(CircleShape).background(kind.color)); Text(string(kind.label), color = White, style = WatchLook.name, modifier = Modifier.weight(1f)); Text(string(choices.way(kind).words), color = WatchLook.accent, style = WatchLook.small) } } } }
         }
     } }
+    picking?.let { which -> GlassSheet({ picking = null }) {
+        Text(string(which.label), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
+        which.answers.forEach { answer -> WatchMenuRow(null, which.words(answer), "watch_answer:$answer", if (choices.pick(which) == answer) "✓" else "") { choices.set(which, answer); picking = null } }
+        Box(Modifier.size(WatchLook.gap)) } }
+    sure?.let { what -> GlassSheet({ sure = null }) {
+        Text(string(if (what == R.string.watch_clear_history) R.string.watch_clear_history_ask else if (what == R.string.watch_clear_searches) R.string.watch_clear_searches_ask else R.string.watch_set_unhide_ask), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap))
+        WatchMenuRow(Icons.Rounded.Check, string(what), "watch_sure") { when (what) { R.string.watch_clear_history -> model.change { clear(model.owner) }; R.string.watch_clear_searches -> keepWords(context, emptyList()); else -> model.change { unhide(model.owner) } }; sure = null }
+        Box(Modifier.size(WatchLook.gap)) } }
     asked?.let { kind -> GlassSheet({ asked = null }) {
         Text(string(kind.label), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
         val ways = if (kind == PartKind.Best) listOf(PartWay.Button, PartWay.Bar, PartWay.Leave) else PartWay.entries
@@ -99,5 +171,9 @@ private val PartWay.words: Int get() = when (this) { PartWay.Always -> R.string.
 @Composable private fun Turn(label: String, help: String?, on: Boolean, usable: Boolean, tag: String, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.setRow).alpha(if (usable) 1f else .38f)
     .toggleable(on, enabled = usable, role = Role.Switch) { uiHaptic(if (it) HapticCue.ToggleOn else HapticCue.ToggleOff); onChange(it) }.semantics(mergeDescendants = true) {}.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeRise).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
     Column(Modifier.weight(1f)) { Text(label, color = White, style = WatchLook.name); if (help != null) Text(help, color = WatchLook.dim, style = WatchLook.small) }
-    GlassSwitch(on)
+    GlassSwitch(on, color = WatchLook.accent)
+}
+@Composable private fun Answer(label: String, value: String, usable: Boolean, tag: String, onOpen: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.setRow).alpha(if (usable) 1f else .38f).clickable(usable, role = Role.Button) { uiHaptic(); onOpen() }
+    .padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeRise).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
+    Text(label, color = White, style = WatchLook.name, modifier = Modifier.weight(1f)); if (value.isNotEmpty()) Text(value, color = WatchLook.accent, style = WatchLook.small)
 }
