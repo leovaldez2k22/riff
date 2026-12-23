@@ -158,6 +158,8 @@
     <string name="add_to_queue">Add to queue</string>
     <string name="add_to_x_playlists">Add to %1$s playlists</string>
     <string name="added_to_queue">Added to queue</string>
+    <string name="server_silent">Your server did not answer</string>
+    <string name="queue_kept_apart">Songs from your server and from YouTube Music are kept in separate queues.</string>
     <string name="moved_to_play_next">Moved to play next</string>
     <string name="already_playing">Already playing</string>
     <string name="added_x">Added: %1$s.</string>

@@ -215,6 +215,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
     /** Signed URLs stay in a bounded RAM cache and never enter the durable music database. */
     override suspend fun resolve(request:StreamRequest):Result<ProviderStream> {
         val (videoId,live,excludedProfiles,video,download,quality,maxVideoHeight)=request
+        if(ownServer(videoId)) return Result.failure(java.io.IOException("Not a YouTube song"))
         if(excludedProfiles.isNotEmpty()) return resolveFresh(videoId,live,excludedProfiles,video,download,quality,maxVideoHeight)
         val flight=synchronized(cacheLock) {
             val revision=streamRevision

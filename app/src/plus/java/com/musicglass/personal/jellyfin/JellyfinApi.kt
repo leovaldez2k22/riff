@@ -73,9 +73,11 @@ internal fun atHome(host: String): Boolean {
 }
 
 /** Talks to Jellyfin servers. Every call blocks, so it belongs on an IO thread, and throws only [JellyfinException]. */
-internal class JellyfinApi(private val device: JellyfinDevice, client: OkHttpClient = OkHttpClient()) {
+internal class JellyfinApi(val device: JellyfinDevice, client: OkHttpClient = OkHttpClient()) {
     // Signed-in calls follow no redirects: a server must not be able to send the token elsewhere.
     private val http = client.newBuilder().cookieJar(CookieJar.NO_COOKIES).followRedirects(false).followSslRedirects(false).connectTimeout(6, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build()
+    /** For sound and pictures: as long as they take. */
+    val streaming: OkHttpClient = http.newBuilder().callTimeout(0, TimeUnit.SECONDS).build()
     private val asking = http.newBuilder().followRedirects(true).followSslRedirects(true).callTimeout(10, TimeUnit.SECONDS).build()
 
     /** The server at what was typed. It is asked who it is, without anything that says who the user is. */

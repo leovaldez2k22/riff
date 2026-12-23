@@ -38,4 +38,14 @@
     <string name="jf_no_quick">This server has Quick Connect turned off.</string>
     <string name="jf_failed">The server could not do that. Try again.</string>
     <string name="jf_not_kept">Android could not store the sign-in safely, so Riff did not keep it.</string>
+    <string name="jf_mixed">One queue with YouTube Music</string>
+    <string name="jf_albums">Albums</string>
+    <string name="jf_artists">Artists</string>
+    <string name="jf_playlists">Playlists</string>
+    <string name="jf_songs">Songs</string>
+    <string name="jf_loading">Loading from your server</string>
+    <string name="jf_nothing">Nothing here yet.</string>
+    <string name="jf_signed_out">You are not signed in to a server. Add one in Settings, Library and privacy, Jellyfin.</string>
+    <string name="jf_play_next">Play %1$s next</string>
+    <string name="jf_queued">%1$s plays next</string>
 </resources>

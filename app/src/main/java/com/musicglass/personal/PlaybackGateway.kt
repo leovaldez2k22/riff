@@ -339,6 +339,7 @@ internal class MusicPlaybackGateway(context: Context,
             source = when {
                 player.currentMediaItem?.mediaId?.startsWith("yt:") == true -> "YouTube Music"
                 player.currentMediaItem?.mediaId?.startsWith("local:") == true -> "On device"
+                player.currentMediaItem?.mediaId?.let(::ownServer) == true -> "Jellyfin"
                 else -> ""
             },
             title = player.currentMediaItem?.mediaMetadata?.title?.toString() ?: "",
@@ -455,7 +456,7 @@ internal class MusicPlaybackGateway(context: Context,
         removePlaybackQueueItem(player,at)
     }
     override fun dropTrack(videoId: String) = withPlayer { player ->
-        val matches = (0 until player.mediaItemCount).filter { player.getMediaItemAt(it).mediaId == "yt:$videoId" }
+        val matches = (0 until player.mediaItemCount).filter { player.getMediaItemAt(it).mediaId == mediaIdOf(videoId) }
         if (matches.isEmpty()) return@withPlayer
         val current = player.currentMediaItemIndex in matches
         val remaining = player.mediaItemCount - matches.size
@@ -506,11 +507,13 @@ internal class MusicPlaybackGateway(context: Context,
     override fun playSong(track:ProviderTrack) {
         if (wifiSyncLink?.playSelectionOnLaptop(listOf(track), 0) == true) return
         embeddedControl?.invoke(false);embeddedId=null;embeddedPlaying=false;sendCatalogQueue(listOf(track),0,true,automatic=true)}
-    fun enqueueSong(track:ProviderTrack) {sendCatalogQueue(listOf(track),0,true,enqueueNext=true)}
+    /** False when the song may not join this queue, because the user keeps their server's songs apart. */
+    fun enqueueSong(track:ProviderTrack):Boolean {if(!mayJoin(listOf(track))) return false;sendCatalogQueue(listOf(track),0,true,enqueueNext=true);return true}
+    private fun mayJoin(tracks:List<ProviderTrack>)=tracks.isEmpty() || Edition.sharesQueue(appContext) || queueKinds(state.queue.map {it.mediaId}+tracks.map {it.videoId}).size<2
     /** Feature 22: several songs to play next, in this order, in one request. */
-    fun enqueueSongs(tracks:List<ProviderTrack>) {if(tracks.isNotEmpty()) sendCatalogQueue(tracks,0,true,enqueueNext=true)}
+    fun enqueueSongs(tracks:List<ProviderTrack>):Boolean {if(!mayJoin(tracks)) return false;if(tracks.isNotEmpty()) sendCatalogQueue(tracks,0,true,enqueueNext=true);return true}
     override fun restoreQueueEntry(entry: QueueEntry, index: Int) {
-        val id = entry.mediaId.removePrefix("yt:").takeIf { entry.mediaId.startsWith("yt:") } ?: return
+        val id = entry.mediaId.removePrefix("yt:").takeIf { fromCatalog(entry.mediaId) } ?: return
         sendCatalogQueue(listOf(ProviderTrack(id, entry.title, entry.artist, entry.artworkUrl)),0,false,enqueueNext=false,insertAt=index)
     }
     override fun restoreAudio(track:ProviderTrack,position:Long) {sendCatalogQueue(listOf(track),0,state.wantsPlayback,replacePosition=position)}

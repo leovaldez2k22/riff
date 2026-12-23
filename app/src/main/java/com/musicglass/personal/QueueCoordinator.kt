@@ -132,7 +132,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
     fun catalogItem(track: ProviderTrack, entryId: String = newEntryId(), automatic: Boolean = false): MediaItem =
         buildCatalogItem(track, entryId, offline.indexedArtwork(offline.currentScope, track.videoId), automatic)
     /** Any thread: [catalogItem] with the downloaded artwork already looked up. Touches no store and no coordinator state. */
-    fun buildCatalogItem(track: ProviderTrack, entryId: String, artwork: File?, automatic: Boolean = false): MediaItem = MediaItem.Builder().setMediaId("yt:${track.videoId}")
+    fun buildCatalogItem(track: ProviderTrack, entryId: String, artwork: File?, automatic: Boolean = false): MediaItem = MediaItem.Builder().setMediaId(mediaIdOf(track.videoId))
         .setUri("catalog://${track.videoId}").setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
             .setAlbumTitle(track.album).setArtworkUri(artwork?.let(Uri::fromFile) ?: validProviderArtworkUrl(track.artworkUrl)?.let(Uri::parse))
             .setDurationMs(track.durationMs)
@@ -223,7 +223,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
     /** Loads an owner's saved queue paused. Never starts playback. */
     fun restore(player: Player, stored: StoredSnapshot) {
         val saved = stored.snapshot
-        val items = saved.queue.map { q -> if (q.mediaId.startsWith("yt:")) catalogItem(ProviderTrack(q.mediaId.removePrefix("yt:"),
+        val items = saved.queue.map { q -> if (fromCatalog(q.mediaId)) catalogItem(ProviderTrack(q.mediaId.removePrefix("yt:"),
             q.title, q.artist, q.artworkUrl, q.artistId, q.albumId, q.album, q.live, q.music, q.durationMs.takeIf { it > 0 }), automatic = q.automatic)
             .also { if (q.automatic) autoEntries.add(it.entryId()) } else MediaItem.Builder().setMediaId(q.mediaId).setUri(q.localUri)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(q.title).setArtist(q.artist).setAlbumTitle(q.album).setExtras(Bundle().apply { putString(ENTRY_ID, newEntryId()) }).build()).build() }
@@ -233,7 +233,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         player.setMediaItems(shown, saved.index, saved.positionMs)
         queueOrder.loaded(saved.shuffle)
         player.shuffleModeEnabled = saved.shuffle; player.repeatMode = saved.repeat; player.playWhenReady = false
-        radioSeed = saved.radioSeed; queuedIds.addAll(saved.queue.filter { it.mediaId.startsWith("yt:") }.map { it.mediaId.removePrefix("yt:") })
+        radioSeed = saved.radioSeed; queuedIds.addAll(saved.queue.filter { fromCatalog(it.mediaId) }.map { it.mediaId.removePrefix("yt:") })
         player.setPlaylistMetadata(MediaMetadata.Builder().setTitle(saved.collectionTitle).setSubtitle(if (radioSeed == null) "Album order" else string(R.string.restored_queue_paused)).build())
         events.append("session_restored count=${items.size} index=${saved.index}")
         persistence().adopt(stored.ownerKey)
@@ -247,9 +247,9 @@ internal class QueueCoordinator(private val context: Context, private val scope:
     /** A queue of catalog entries from the app: a whole collection, one entry to add, or a replacement for the selected one. */
     fun playCatalogQueue(player: Player, args: Bundle, saved: PlaybackSnapshot?, ticket: PlaybackCommandOrder.Ticket, stale: () -> Boolean): SessionResult {
         if (stale() || order.superseded(ticket)) return SessionResult(SessionError.INFO_CANCELLED)
-        if (saved == null || saved.queue.any { !it.mediaId.startsWith("yt:") }) return SessionResult(SessionError.ERROR_BAD_VALUE)
+        if (saved == null || saved.queue.any { !fromCatalog(it.mediaId) }) return SessionResult(SessionError.ERROR_BAD_VALUE)
         val tracks = saved.queue.map { q -> ProviderTrack(q.mediaId.removePrefix("yt:"), q.title, q.artist, q.artworkUrl, q.artistId, q.albumId, q.album, q.live, q.music, q.durationMs.takeIf { it > 0 }) }
-        if (tracks.any { !it.videoId.matches(PLAYABLE_ID) }) return SessionResult(SessionError.ERROR_BAD_VALUE)
+        if (tracks.any { !playableId(it.videoId) }) return SessionResult(SessionError.ERROR_BAD_VALUE)
         if (args.containsKey("appendTo")) {
             // 4.3.2: the rest of a collection that started playing from its loaded part. Dropped when the queue has
             // been replaced since (another play, an account switch, a car queue): it belongs to that request only.
@@ -274,7 +274,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
             // earlier in the same batch is refused as the single-song path would refuse it.
             val ids = HashSet<String>(); val recordings = HashSet<String>()
             for (i in 0 until player.mediaItemCount) { val item = player.getMediaItemAt(i); ids += item.mediaId; recordings += item.recordingKey() }
-            val fresh = tracks.filter { ids.add("yt:${it.videoId}") && recordings.add(it.recordingKey()) }
+            val fresh = tracks.filter { ids.add(mediaIdOf(it.videoId)) && recordings.add(it.recordingKey()) }
             val items = fresh.map { catalogItem(it) }
             if (items.isNotEmpty()) {
                 queuedIds.addAll(fresh.map { it.videoId })
@@ -320,9 +320,9 @@ internal class QueueCoordinator(private val context: Context, private val scope:
      * as one bad entry always has: nothing is silently dropped.
      */
     fun prepareCatalogQueue(saved: PlaybackSnapshot, args: Bundle, scope: String): PreparedQueue? {
-        if (saved.queue.any { !it.mediaId.startsWith("yt:") }) return null
+        if (saved.queue.any { !fromCatalog(it.mediaId) }) return null
         val tracks = saved.queue.map { q -> ProviderTrack(q.mediaId.removePrefix("yt:"), q.title, q.artist, q.artworkUrl, q.artistId, q.albumId, q.album, q.live, q.music, q.durationMs.takeIf { it > 0 }) }
-        if (tracks.any { !it.videoId.matches(PLAYABLE_ID) }) return null
+        if (tracks.any { !playableId(it.videoId) }) return null
         val items = tracks.map { buildCatalogItem(it, newEntryId(), offline.indexedArtwork(scope, it.videoId)) }
         return PreparedQueue(tracks, items, saved.index, saved.shuffle, saved.collectionTitle, args.getBoolean("autoplay", true), args.getBoolean("automatic"),
             growing = args.getString("growing"), startPositionMs = args.getLong("startPosition").coerceAtLeast(0),
@@ -357,7 +357,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         chosenEntry = player.currentMediaItem?.entryId()
         growingCollection = prepared.growing
         // YouTube's radio for an episode is songs that have nothing to do with it.
-        if (prepared.automatic) tracks.firstOrNull()?.takeIf { !it.isLive && it.isMusic }?.let { radioSeed = it.videoId }
+        if (prepared.automatic) tracks.firstOrNull()?.takeIf { !it.isLive && it.isMusic && !ownServer(it.videoId) }?.let { radioSeed = it.videoId }
         player.setPlaylistMetadata(MediaMetadata.Builder().setTitle(prepared.title).setSubtitle(if (prepared.title.isBlank()) "Album order" else "Collection order").build())
         // A pause made after this was asked for wins: the queue loads, silent.
         if (shouldPlay) { player.prepare(); player.play() } else player.playWhenReady = false
@@ -571,7 +571,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
 
 /** One recording in the queue: the same video, or the same song by the same main artist from another upload. */
 internal fun sameRecording(mediaId: String, title: String?, artist: String?, track: ProviderTrack) =
-    mediaId == "yt:${track.videoId}" || queueRecordingKey(title, artist, mediaId.removePrefix("yt:")) == track.recordingKey()
+    mediaId == mediaIdOf(track.videoId) || queueRecordingKey(title, artist, mediaId.removePrefix("yt:")) == track.recordingKey()
 
 internal enum class EnqueueOutcome { Added, MovedNext, Playing }
 /**

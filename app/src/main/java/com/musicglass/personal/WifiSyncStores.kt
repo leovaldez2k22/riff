@@ -61,7 +61,7 @@ internal class WifiSyncStores(context: Context, private val db: LibraryStateDb, 
             var cursor: HistoryCursor? = null
             do {
                 val page = history.page(scope, cursor, limit = 500)
-                page.entries.forEach { if (validHistoryEvent(it)) put(SyncKind.History, account, it.eventId, line(DataRecord.Play(it))) }
+                page.entries.forEach { if (validHistoryEvent(it) && !ownServer(it.mediaId)) put(SyncKind.History, account, it.eventId, line(DataRecord.Play(it))) }
                 cursor = page.next
             } while (cursor != null)
         }

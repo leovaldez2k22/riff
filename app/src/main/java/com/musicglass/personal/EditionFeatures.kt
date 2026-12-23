@@ -76,6 +76,19 @@ internal interface EditionFeatures {
     fun AppearancePage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp)
     /** The user's own Jellyfin servers, opened from Library and privacy; Lite has none. */
     val jellyfin: Boolean get() = false
+    /** What plays a song of the user's own server; null where there is none. */
+    suspend fun ownSource(context: Context, item: androidx.media3.common.MediaItem): androidx.media3.exoplayer.source.MediaSource? = null
+    /** The app's main process has started; before anything is shown. */
+    fun appStarted(context: Context) = Unit
+    /** Whether a picture's address belongs to a server the user is signed in to. */
+    fun ownArtwork(url: String): Boolean = false
+    /** Whether a server's songs and YouTube Music's may stand in one queue. */
+    fun sharesQueue(context: Context): Boolean = true
+    /** Library's way into the server's music. */
+    @androidx.compose.runtime.Composable
+    fun OwnServerRow(model: ShellModel) = Unit
+    @androidx.compose.runtime.Composable
+    fun OwnServerPage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp, route: Route.OwnServer, playback: PlaybackGateway, onNotice: (String) -> Unit) = Unit
     @androidx.compose.runtime.Composable
     fun JellyfinEntry(model: ShellModel) = Unit
     @androidx.compose.runtime.Composable

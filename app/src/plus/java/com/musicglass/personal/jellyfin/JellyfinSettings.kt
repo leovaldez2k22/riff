@@ -5,9 +5,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -37,11 +39,14 @@ import com.musicglass.personal.Coral
 import com.musicglass.personal.FrostedAlertDialog
 import com.musicglass.personal.HapticCue
 import com.musicglass.personal.R
+import com.musicglass.personal.PillAction
+import com.musicglass.personal.RiffRadius
 import com.musicglass.personal.RiffSettings
 import com.musicglass.personal.RiffSpace
 import com.musicglass.personal.Route
 import com.musicglass.personal.SettingsPage
 import com.musicglass.personal.SettingsSection
+import com.musicglass.personal.SettingsToggleRow
 import com.musicglass.personal.ShellModel
 import com.musicglass.personal.White
 import com.musicglass.personal.string
@@ -116,12 +121,13 @@ internal fun JellyfinTrouble.said() = when (this) { JellyfinTrouble.Address -> R
                     TextButton({ leaving = account }, Modifier.testTag("jf_leave")) { Text(string(R.string.jf_leave)) }
                 }
             } } }
+        if (accounts.all.isNotEmpty()) item(key = "mixed") { SettingsToggleRow(string(R.string.jf_mixed), accounts.mixed, { accounts.mix(it) }, Icons.AutoMirrored.Rounded.QueueMusic, "jf_mixed") }
         item(key = "add") { BentoTile(Modifier.fillMaxWidth(), tag = "jf_add") {
             BentoTitle(string(R.string.jf_add)); BentoHelp(string(R.string.jf_address_help))
-            OutlinedTextField(address, { address = it.take(300) }, singleLine = true, label = { Text(string(R.string.jf_address)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
+            OutlinedTextField(address, { address = it.take(300) }, singleLine = true, shape = RoundedCornerShape(RiffRadius.pill), label = { Text(string(R.string.jf_address)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
                 keyboardActions = KeyboardActions(onGo = { if (address.isNotBlank()) find(address) }), modifier = Modifier.fillMaxWidth().padding(top = RiffSpace.item).testTag("jf_address"))
             if (join.server == null) join.trouble?.let { BentoHelp(string(it), White) }
-            TextButton(enabled = !join.busy && address.isNotBlank(), modifier = Modifier.testTag("jf_find"), onClick = { uiHaptic(); find(address) }) { Text(string(R.string.jf_find)) }
+            PillAction(Icons.Rounded.Dns, string(R.string.jf_find), "jf_find", light = true, enabled = !join.busy && address.isNotBlank()) { find(address) }
         } }
         item(key = "near") { Column(verticalArrangement = Arrangement.spacedBy(RiffSettings.tileGap)) {
             BentoHeading(string(R.string.jf_near)); val near = join.near
@@ -142,8 +148,8 @@ internal fun JellyfinTrouble.said() = when (this) { JellyfinTrouble.Address -> R
             if (code != null) { Text(code.code, color = White, fontSize = RiffSettings.big, modifier = Modifier.testTag("jf_code")); Text(string(R.string.jf_quick_help)) }
             else {
                 if (server.open) Text(string(R.string.jf_open))
-                OutlinedTextField(name, { name = it.take(200) }, singleLine = true, label = { Text(string(R.string.jf_user)) }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next, autoCorrectEnabled = false), modifier = Modifier.fillMaxWidth().testTag("jf_user"))
-                OutlinedTextField(password, { password = it.take(500) }, singleLine = true, label = { Text(string(R.string.jf_password)) }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                OutlinedTextField(name, { name = it.take(200) }, singleLine = true, shape = RoundedCornerShape(RiffRadius.pill), label = { Text(string(R.string.jf_user)) }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next, autoCorrectEnabled = false), modifier = Modifier.fillMaxWidth().testTag("jf_user"))
+                OutlinedTextField(password, { password = it.take(500) }, singleLine = true, shape = RoundedCornerShape(RiffRadius.pill), label = { Text(string(R.string.jf_password)) }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { signIn() }), modifier = Modifier.fillMaxWidth().testTag("jf_password"))
                 TextButton(enabled = !join.busy, modifier = Modifier.testTag("jf_quick"), onClick = { uiHaptic(); scope.launch { join.askCode() } }) { Text(string(R.string.jf_quick)) }
             }

@@ -95,7 +95,7 @@ internal fun Modifier.blockTouchesBelow(): Modifier = pointerInput(Unit) {
 internal suspend fun playRealTrack(provider: YouTubeMusicProvider, playback: PlaybackGateway,
     track: ProviderTrack, onNotice: (String) -> Unit,video:Boolean=false,openLive:Boolean=true) {
     StartupDiagnostics.request()
-    SongTaps.tapped("yt:${track.videoId}")
+    SongTaps.tapped(mediaIdOf(track.videoId))
     val chosen = if(video && !track.isLive) track.copy(isMusic = false) else track
     if(video && !chosen.isLive) PlaybackModes.choose(provider.appContext, station = false, watching = true)
     else if(!chosen.isMusic && !chosen.isLive && playback.state.mediaId!="yt:${chosen.videoId}") PlaybackModes.start(provider.appContext,false)

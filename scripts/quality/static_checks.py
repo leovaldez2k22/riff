@@ -57,7 +57,7 @@ SIZE_CEILING = 700
 MEASURES = Path(__file__).with_name("static_checks_measures.json")
 RAW_MEASURE = re.compile(r"(?<![\w.])\d+(?:\.\d+)?f?\.(?:dp|sp)\b")
 # PageTokens.kt holds the sizes of the pages added in 0.46.0: DesignTokens.kt is near the size ceiling.
-TOKEN_FILES = ("DesignTokens.kt", "PageTokens.kt", "WatchLook.kt")
+TOKEN_FILES = ("DesignTokens.kt", "PageTokens.kt", "WatchLook.kt", "JellyfinLook.kt")
 SHOWN_LITERAL = re.compile(r'(?:\bText\(|\b(?:contentDescription|stateDescription|paneTitle)\s*=\s*|\.setContent(?:Title|Text)\(|\bonNotice\(|\bToast\.makeText\([^,]+,)\s*"((?:[^"\\$]|\\.|\$\{(?:[^{}"]|"(?:[^"\\]|\\.)*"|\{(?:[^{}"]|"(?:[^"\\]|\\.)*")*\})*\}|\$)*)"')
 TEMPLATE = re.compile(r"\$\{(?:[^{}\"]|\"(?:[^\"\\]|\\.)*\"|\{(?:[^{}\"]|\"(?:[^\"\\]|\\.)*\")*\})*\}|\$\w+|\\u[0-9A-Fa-f]{4}|\\.")
 WORD = re.compile(r"[^\W\d_]{2,}")

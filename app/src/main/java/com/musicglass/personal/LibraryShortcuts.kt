@@ -46,7 +46,8 @@ internal data class DownloadSummary(val ready: Int, val active: Int) {
     var files by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(permitted) { if (permitted) files = LocalAudioRepository(context).list().getOrNull()?.size }
     val week = encoreWeek(provider)
-    LibraryShortcutRow(downloads?.label.orEmpty(), if (!permitted) string(R.string.allow_access) else files?.let { songCountLabel(it, "file") }.orEmpty(), week?.let(::encoreDuration).orEmpty()) { model.push(it) }
+    Column { LibraryShortcutRow(downloads?.label.orEmpty(), if (!permitted) string(R.string.allow_access) else files?.let { songCountLabel(it, "file") }.orEmpty(), week?.let(::encoreDuration).orEmpty()) { model.push(it) }
+        Edition.OwnServerRow(model) }
 }
 
 /** The three buttons grow with their text and share the tallest one's height. Very large text needs their whole width, so there they scroll. */

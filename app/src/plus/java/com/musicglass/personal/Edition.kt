@@ -67,6 +67,14 @@ internal object Edition : EditionFeatures {
     @androidx.compose.runtime.Composable
     override fun AppearancePage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp) = AppearanceScreen(model, bottom)
     override val jellyfin = true
+    override suspend fun ownSource(context: Context, item: androidx.media3.common.MediaItem) = com.musicglass.personal.jellyfin.jellyfinSource(context, item)
+    override fun appStarted(context: Context) = com.musicglass.personal.jellyfin.JellyfinAccounts.started(context)
+    override fun ownArtwork(url: String) = com.musicglass.personal.jellyfin.JellyfinAccounts.owns(url)
+    override fun sharesQueue(context: Context) = com.musicglass.personal.jellyfin.JellyfinAccounts.get(context).mixed
+    @androidx.compose.runtime.Composable
+    override fun OwnServerRow(model: ShellModel) = com.musicglass.personal.jellyfin.JellyfinLibraryRow(model)
+    @androidx.compose.runtime.Composable
+    override fun OwnServerPage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp, route: Route.OwnServer, playback: PlaybackGateway, onNotice: (String) -> Unit) = com.musicglass.personal.jellyfin.JellyfinMusicScreen(model, bottom, route, playback, onNotice)
     @androidx.compose.runtime.Composable
     override fun JellyfinEntry(model: ShellModel) = com.musicglass.personal.jellyfin.JellyfinTile(model)
     @androidx.compose.runtime.Composable

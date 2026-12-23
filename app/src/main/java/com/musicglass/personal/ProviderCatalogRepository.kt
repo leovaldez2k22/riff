@@ -244,7 +244,7 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
         }
     }
     suspend fun artistFor(track: ProviderTrack): Result<String?> = providerResult {
-        track.artistId ?: run {
+        if (ownServer(track.videoId)) null else track.artistId ?: run {
             val response = innerTube.next(YouTubeClient.WEB_REMIX,videoId = track.videoId)
             check(response.status.value < 400) { string(R.string.artist_is_unavailable) }
             val root = json.parseToJsonElement(response.bodyAsText())
@@ -254,13 +254,14 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
         }
     }
     suspend fun albumFor(videoId: String, known: String?): Result<String?> = providerResult {
-        known ?: run {
+        if (ownServer(videoId)) null else known ?: run {
             val response=innerTube.next(YouTubeClient.WEB_REMIX,videoId=videoId)
             check(response.status.value<400) {string(R.string.album_is_unavailable)}
             parseQueueTracks(json.parseToJsonElement(response.bodyAsText())).firstOrNull {it.videoId==videoId}?.albumId
         }
     }
     suspend fun recommendations(videoId: String, token: String? = null, playlistId: String = "RDAMVM$videoId", params: String = "wAEB"): Result<Pair<List<ProviderTrack>,String?>> = providerResult {
+        check(!ownServer(videoId)) {string(R.string.up_next_is_unavailable)}
         val revision=authRevision
         val response=innerTube.next(YouTubeClient.WEB_REMIX,videoId=videoId.ifBlank {null},playlistId=playlistId,params=params,continuation=token)
         check(response.status.value<400) {string(R.string.up_next_is_unavailable)}

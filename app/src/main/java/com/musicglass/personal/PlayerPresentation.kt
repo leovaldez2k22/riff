@@ -190,8 +190,7 @@ internal fun MiniPlayerContents(playback: PlaybackGateway, onOpen: () -> Unit,
         modifier = Modifier.fillMaxSize().padding(start = startPad, end = endPad)) {
         songTransition.SongContentFade(Modifier.size(artSize).clip(RoundedCornerShape(RiffChromeCollapse.miniArtCorner))
             .onGloballyPositioned { onElementBounds("art", it.unclippedBoundsInRoot()) }) {song->
-        AsyncImage(model = song.artworkUrl
-            ?: providerArtworkUrl(song.mediaId.removePrefix("yt:")),
+        AsyncImage(model = coverOf(song.mediaId, song.artworkUrl),
             contentDescription = null, contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
                 .graphicsLayer { alpha = artworkAlpha }
@@ -474,7 +473,7 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
                 val artSize = { t: Float -> 40.dp + (fullWidth - 40.dp) * t }
                 val artHeight = { t: Float -> 40.dp + (heroHeight - 40.dp) * t }
                 val state = playback.state
-                val artUrl = state.artworkUrl ?: providerArtworkUrl(state.mediaId.removePrefix("yt:"))
+                val artUrl = coverOf(state.mediaId, state.artworkUrl)
                 val artFrame = Modifier
                     .absoluteOffset { val t = tNow(); IntOffset((miniArtX * (1f - t)).roundToPx(), (miniArtY * (1f - t)).roundToPx()) }
                     .morphSize { val t = tNow(); artSize(t) to artHeight(t) }

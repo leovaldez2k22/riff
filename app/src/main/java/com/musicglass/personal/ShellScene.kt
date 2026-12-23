@@ -136,6 +136,7 @@ internal fun ShellScene(model: ShellModel, compact: Boolean, showChrome: Boolean
             Route.ListeningHistory -> SongSelectionHost(screen.key,provider,playback,onNotice) {ListeningHistoryScreen(model,totalBottomPadding,provider,playback,onNotice,onCleared=collections::refresh)}
             else -> if (route == "collection") SongSelectionHost(screen.key,provider,playback,onNotice) {CatalogDetailScreen(model,totalBottomPadding,provider,playback,onNotice)}
             else if (screen.route is Route.ArtistShelf) ArtistShelfScreen(model,totalBottomPadding,screen.route,provider,playback,onNotice)
+            else if (screen.route is Route.OwnServer) Edition.OwnServerPage(model,totalBottomPadding,screen.route,playback,onNotice)
             else if (screen.route is Route.EncoreDetail) EncoreDetailScreen(model,totalBottomPadding,screen.route,provider,playback,onNotice)
             else androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
                 when (tab) {

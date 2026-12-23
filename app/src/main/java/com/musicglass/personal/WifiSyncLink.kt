@@ -284,7 +284,7 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
     }
 
     fun playSelectionOnLaptop(tracks: List<ProviderTrack>, index: Int): Boolean {
-        if (!controllingLaptop || session?.open != true || tracks.getOrNull(index)?.let { it.isLive || !it.isMusic } != false)
+        if (!controllingLaptop || session?.open != true || tracks.any { ownServer(it.videoId) } || tracks.getOrNull(index)?.let { it.isLive || !it.isMusic } != false)
             return false
         playOn(tracks.drop(index).filter { !it.isLive && it.isMusic }.take(2_000))
         return true

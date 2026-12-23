@@ -89,7 +89,7 @@ internal fun decodePlaybackSnapshotDetailed(text: String, checkpoint: QueueCheck
     val queue=runCatching {o.getValue("queue").jsonArray.take(MAX_SNAPSHOT_ITEMS).map {n->val q=n.jsonObject
         fun str(k:String)=q[k]?.jsonPrimitive?.contentOrNull
         val id=str("id").orEmpty()
-        require(id.matches(Regex("yt:[A-Za-z0-9_-]{11}|local:[0-9]{1,19}")))
+        require(id.matches(Regex("yt:[A-Za-z0-9_-]{11}|local:[0-9]{1,19}")) || ownServer(id) && playableId(id))
         // A saved item can only point at the MediaStore row its own identifier names.
         val local=str("local")?.takeIf {id.startsWith("local:") && it=="content://media/external/audio/media/${id.removePrefix("local:")}"}
         require(!id.startsWith("local:") || local!=null)

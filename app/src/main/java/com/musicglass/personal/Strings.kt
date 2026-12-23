@@ -53,6 +53,7 @@ class RiffApplication : Application() {
         if (role == ProcessRole.Main) configureArtworkLoader(this)
         // The preference files the first frames read are parsed while the activity is still being made.
         if (role == ProcessRole.Main) warmStartupPreferences(this)
+        if (role == ProcessRole.Main) Edition.appStarted(this)
         if (role == ProcessRole.Main) Thread({ runCatching { recordProcessExits(this) } }, "riff-exit-records").start()
     }
 
@@ -74,7 +75,7 @@ internal object DefaultStrings {
     private val entries: Map<String, Map<String, String>> by lazy {
         val loader = DefaultStrings::class.java.classLoader
         val shared = checkNotNull(loader?.getResourceAsStream("strings.xml")) { "Strings were asked for before the application started" }
-        val streams = listOfNotNull(shared, loader.getResourceAsStream("edition.xml"), loader.getResourceAsStream("watch.xml"))
+        val streams = listOfNotNull(shared, loader.getResourceAsStream("edition.xml"), loader.getResourceAsStream("watch.xml"), loader.getResourceAsStream("jellyfin.xml"))
         buildMap {
             for (stream in streams) {
                 val root = stream.use { DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(it).documentElement }

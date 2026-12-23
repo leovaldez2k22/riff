@@ -396,7 +396,7 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
                         var cursor: HistoryCursor? = null
                         do {
                             val page = history.page(source.key, cursor, limit = 500)
-                            page.entries.forEach { if (validHistoryEvent(it)) put(DataRecord.Play(it)) }
+                            page.entries.forEach { if (validHistoryEvent(it) && !ownServer(it.mediaId)) put(DataRecord.Play(it)) }
                             cursor = page.next
                         } while (cursor != null)
                     }

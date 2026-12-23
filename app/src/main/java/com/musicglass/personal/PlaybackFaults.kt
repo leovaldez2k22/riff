@@ -16,6 +16,7 @@ import java.io.File
 internal class PlaybackFaults(private val scope: CoroutineScope, private val runtime: RuntimeDependencies, private val provider: YouTubeMusicProvider,
     private val offline: OfflineMusicStore, private val events: PlaybackEventLog, private val queue: QueueCoordinator) {
     private fun source(item: MediaItem) = when {
+        ownServer(item.mediaId) -> FaultSource.Server
         !item.mediaId.startsWith("yt:") -> FaultSource.Device
         // A failure of a download is a failure of its files: asking the provider again would only open the same files.
         item.localConfiguration?.uri?.scheme == "file" || queue.isServedFromDownload(item.entryId()) -> FaultSource.Download

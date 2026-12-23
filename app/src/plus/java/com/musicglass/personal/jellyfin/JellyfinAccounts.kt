@@ -59,6 +59,12 @@ internal class JellyfinAccounts(private val prefs: SharedPreferences, private va
         private const val SERVERS = "servers"; private const val ACTIVE = "active"; private const val DEVICE = "device"; private const val MIXED = "mixed_queue"; private const val TOKEN = "token_"
         @Volatile private var shared: JellyfinAccounts? = null
         fun get(context: Context) = shared ?: synchronized(this) { shared ?: JellyfinAccounts(context.applicationContext.getSharedPreferences("jellyfin", Context.MODE_PRIVATE), KeystoreTokenSeal("riff_jellyfin_tokens")).also { shared = it } }
+        @Volatile private var addresses: List<String> = emptyList()
+        /** At the app's start: the addresses alone, so a saved queue's covers are known before any token is opened. */
+        fun started(context: Context) { val saved = context.applicationContext.getSharedPreferences("jellyfin", Context.MODE_PRIVATE).getString(SERVERS, null) ?: return
+            addresses = runCatching { Json.parseToJsonElement(saved) }.getOrNull().list.mapNotNull { it["url"].string } }
+        /** Whether [url] is a picture on a server signed in to. */
+        fun owns(url: String): Boolean = "/Items/" in url && (addresses.any { url.startsWith("$it/Items/") } || shared?.all.orEmpty().any { url.startsWith(it.server.url + "/Items/") })
         @Volatile private var talks: JellyfinApi? = null
         fun api(context: Context) = talks ?: synchronized(this) { talks ?: JellyfinApi(JellyfinDevice(get(context).device, Build.MODEL.orEmpty(), BuildConfig.VERSION_NAME)).also { talks = it } }
     }

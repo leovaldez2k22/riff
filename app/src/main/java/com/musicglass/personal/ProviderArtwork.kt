@@ -17,6 +17,7 @@ internal fun validProviderArtworkUrl(url: String?): String? {
     val normalized = url?.trim()?.takeIf(String::isNotEmpty)?.let {
         if (it.startsWith("//")) "https:$it" else it
     } ?: return null
+    if (Edition.ownArtwork(normalized)) return normalized
     val uri = runCatching { URI(normalized) }.getOrNull() ?: return null
     val host = uri.host?.lowercase() ?: return null
     return normalized.takeIf { uri.scheme.equals("https", ignoreCase = true) && uri.userInfo == null && isTrustedArtworkHost(host) }

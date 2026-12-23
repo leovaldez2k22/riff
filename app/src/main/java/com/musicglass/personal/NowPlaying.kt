@@ -390,7 +390,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                         else if(renderer==1) NativeSongVideo(playback,Modifier.fillMaxSize(),scale=videoScale)
                         else if(itemId==state.mediaId) HeroArtwork(
                             mediaId = itemId, title = song.title, artist = song.artist, album = state.album,
-                            artworkUrl = itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
+                            artworkUrl = coverOf(itemId, itemArtwork),
                             playing = panelPlaying, interactive = interactive, dragging = dragging, queueOpen = queueOpen,
                             modifier = Modifier.fillMaxSize().sharedBounds(rememberSharedContentState("queue-art"),queueVisibility),
                             onVideoAlphaChanged = { videoCoverAlpha = it },
@@ -398,7 +398,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                                 if (imgs != null) animatedBackdrop = itemId to imgs
                                 else if (animatedBackdrop?.first == itemId) animatedBackdrop = null
                             })
-                        else PlayerArtwork(itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
+                        else PlayerArtwork(coverOf(itemId, itemArtwork),
                             Modifier.fillMaxSize().sharedBounds(rememberSharedContentState("queue-art"),queueVisibility))
                     }
                     SeekNudgeOverlay(seekNudge)
@@ -457,7 +457,8 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                             if(song.mediaId==state.mediaId) onMorphElementBounds("artist", it) })
             }
             }
-            IconButton(onClick = {
+            // A server's song has no place among YouTube Music's likes.
+            if (state.source != "Jellyfin") IconButton(onClick = {
                 if(!provider.capabilities.like.available) onNotice(provider.capabilities.like.reason?:CHECKING_ACCOUNT_NOTICE)
                 else { likeBusy=true;scope.launch {
                     provider.setSongLike(videoId,!favorite).fold(onSuccess={
