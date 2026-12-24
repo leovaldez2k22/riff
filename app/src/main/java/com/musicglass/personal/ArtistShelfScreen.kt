@@ -118,7 +118,7 @@ internal fun RecordWallPage(route: Route.ArtistShelf, bottom: Dp, revision: Any?
     // Under "Albums" every record is one, so its year is enough.
     fun about(card: ProviderHomeCard) = card.facts?.year?.takeIf { wall.kinds.size > 1 && wall.kind == 0 }?.toString() ?: recordLine(card, null)
     val front = cards.getOrNull(if (posters) 0 else drift.middle)
-    val tone = rememberPageTone(front?.artworkUrl)
+    val tone = rememberPageGround(front?.artworkUrl)
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val top = status + RiffPosters.head
     Box(Modifier.fillMaxSize().drawBehind { drawRect(tone.value); if (!posters) drawRect(Brush.radialGradient(0f to Color.White.copy(alpha = .1f), .45f to Color.Transparent, 1f to Color.Black.copy(alpha = .4f))) }.testTag("artist_shelf")) {

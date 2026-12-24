@@ -100,7 +100,7 @@ internal val LocalGlassStyle = staticCompositionLocalOf { GlassStyle() }
 
 /** Watch keeps glass for its bar and the shrunk video (owner, 24 December): under this every other piece is a flat pane. */
 internal val LocalFlatGlass = staticCompositionLocalOf { false }
-private fun flatPane(role: GlassRole): Color = when (role) { GlassRole.Menu, GlassRole.Bar -> Color(0xFF2A2B32); GlassRole.Card -> Color.White.copy(alpha = .08f); GlassRole.Button, GlassRole.Lens -> Color.White.copy(alpha = .12f); GlassRole.Slider -> Color.Transparent }
+private fun flatPane(role: GlassRole): Color = when (role) { GlassRole.Menu, GlassRole.Bar -> Color(0xFF1A1A1A); GlassRole.Card -> Color.White.copy(alpha = .08f); GlassRole.Button, GlassRole.Lens -> Color.White.copy(alpha = .12f); GlassRole.Slider -> Color.Transparent }
 
 /** One piece of glass, in dp (and fractions): its blur, the rim that bends, how far it bends, and its light. */
 internal data class GlassSpec(val blur: Float, val rim: Float, val bend: Float, val depth: Float, val dispersion: Float,
@@ -235,7 +235,7 @@ internal class GlassPiece {
     return onGloballyPositioned { piece.coordinates = it; piece.position = it.positionInRoot() }.drawWithContent {
         val radius = glassRadius(size.width, size.height, cornerRadius?.toPx())
         if (solid) {
-            drawRoundRect(Color(0xFF11131A), cornerRadius = CornerRadius(radius))
+            drawRoundRect(Color.Black, cornerRadius = CornerRadius(radius))
             drawRoundRect(Color.White.copy(alpha = .72f), cornerRadius = CornerRadius(radius), style = Stroke(density))
             drawContent(); return@drawWithContent
         }
@@ -249,7 +249,7 @@ internal class GlassPiece {
                 Color.White.copy(alpha = .16f * spec.highlight)))
         }
         val path = piece.path!!
-        if (page == null) drawPath(path, Color(0xFF171C27).copy(alpha = .9f))
+        if (page == null) drawPath(path, Color.Black.copy(alpha = .9f))
         else {
             if (piece.effectKey != key) {
                 piece.effectKey = key

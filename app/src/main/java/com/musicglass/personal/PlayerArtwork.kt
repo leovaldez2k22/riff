@@ -90,7 +90,7 @@ internal fun HeroPauseZoom(
  */
 internal val LocalCoverFadeSideways = androidx.compose.runtime.compositionLocalOf { false }
 
-internal fun playerBackground(color:Color=Color(0xFF283444)) = Brush.verticalGradient(
+internal fun playerBackground(color:Color=DEFAULT_ARTWORK_COLOR) = Brush.verticalGradient(
     0f to color.readableArtworkTone(), .48f to color.readableArtworkTone(), 1f to color.readableArtworkTone())
 
 @Composable

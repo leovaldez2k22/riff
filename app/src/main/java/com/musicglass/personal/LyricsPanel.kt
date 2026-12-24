@@ -124,7 +124,7 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
     val lyricsGlass = rememberRiffBackdrop()
     Box(Modifier.fillMaxSize().preferredFrameRate(LocalUiRefreshRate.current)) {
         Box(Modifier.matchParentSize().riffBackdropSource(lyricsGlass)
-            .background(Brush.verticalGradient(listOf(Color(0xFF231524),Color(0xFF0B0C12),Color.Black)))) {
+            .background(Color.Black)) {
             AsyncImage(state.artworkUrl,contentDescription = null,
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = .075f })

@@ -223,8 +223,8 @@ internal fun listenWatchTarget(fraction: Float, dragged: Boolean, currentWatch: 
         }
         drawContent()
     }
-    val trackSurface = if (solid) Modifier.clip(CircleShape).background(Color(0xFF11131A), CircleShape).border(KyantProof.edge, White.copy(alpha = .72f), CircleShape)
-        else Modifier.clip(CircleShape).background(Color(0xFF14161D).copy(alpha = .56f), CircleShape).border(KyantProof.edge, White.copy(alpha = .18f), CircleShape)
+    val trackSurface = if (solid) Modifier.clip(CircleShape).background(Color.Black, CircleShape).border(KyantProof.edge, White.copy(alpha = .72f), CircleShape)
+        else Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .56f), CircleShape).border(KyantProof.edge, White.copy(alpha = .18f), CircleShape)
 
     Box(Modifier.testTag("listen_watch_pill").then(if (talkBack) Modifier else motion.modifier), contentAlignment = Alignment.CenterStart) {
         // Outer stadium pill stays fixed in size on press; only the inner pill expands beyond its bounds.
@@ -258,7 +258,7 @@ internal fun listenWatchTarget(fraction: Float, dragged: Boolean, currentWatch: 
         // Hidden pink magnified copy recorded into tabsLayer, identical to KyantLiquidTabBar's active-tab tinting architecture.
         if (!solid && halfWidthPx > 0 && pillHeightPx > 0) {
             Box(Modifier.clearAndSetSemantics {}.alpha(0f).layerBackdrop(tabsLayer).clip(CircleShape)
-                .background(Color(0xFF14161D).copy(alpha = .78f), CircleShape).then(glowModifier).padding(RiffLiquidTabs.pillInset)) {
+                .background(Color.Black.copy(alpha = .78f), CircleShape).then(glowModifier).padding(RiffLiquidTabs.pillInset)) {
                 EqualHalvesRow {
                     @Composable fun pinkHalf(label: Int, icon: ImageVector) {
                         Row(Modifier.widthIn(min = RiffRadio.choice).heightIn(min = RiffRadio.top)

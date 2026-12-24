@@ -68,7 +68,7 @@ import com.musicglass.personal.uiHaptic
     val feed = if (page == null || ordered == null || ordered.selected) first else remember(page, chosen, ordered) { model.feed("channel:${route.id}:${chosen?.params}:${ordered.title}") { token -> model.catalog.more(token ?: ordered.token!!).map { it.by(page.channel) } } }
     LaunchedEffect(first) { first?.start() }; LaunchedEffect(feed) { feed?.start() }
     val list = rememberLazyListState(); feed?.let { LoadsMore(list, it) }
-    CompositionLocalProvider(LocalOwnPage provides true) { WatchGround(page?.channel?.avatar) { LazyColumn(Modifier.fillMaxSize().testTag("watch_channel_page"), list, padding) {
+    CompositionLocalProvider(LocalOwnPage provides true) { WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_channel_page"), list, padding) {
         item("top") { WatchTop("", "watch_channel_top", nav::back) }
         page?.banner?.let { banner -> item("banner") { AsyncImage(banner, null, Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).aspectRatio(BANNER).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.slot), contentScale = ContentScale.Crop) } }
         item("who") { val channel = page?.channel ?: WatchChannel(route.id, route.name)

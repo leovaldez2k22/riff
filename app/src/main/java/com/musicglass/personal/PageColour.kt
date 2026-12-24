@@ -1,5 +1,8 @@
 package com.musicglass.personal
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -12,9 +15,9 @@ internal object PageColour {
     /** Second lines on a coloured page: the faintest text allowed there. */
     val dim = Color.White.copy(alpha = .86f)
     /** Round buttons and raised rows on the colour. */
-    val button = Color.Black.copy(alpha = .2f)
+    val button get() = if (BlackPages.on) Color.White.copy(alpha = .12f) else Color.Black.copy(alpha = .2f)
     /** Under a row that is picked up, over the page colour. */
-    val held = Color.Black.copy(alpha = .34f)
+    val held get() = if (BlackPages.on) Color.White.copy(alpha = .14f) else Color.Black.copy(alpha = .34f)
     /** Over a glass bar, whose words stand on whatever passes under it. */
     val bar = Color.Black.copy(alpha = .3f)
     /** Where a cover is about to be. */
@@ -38,6 +41,19 @@ internal fun pageTone(cover: Color, contrast: Double = PageColour.CONTRAST): Col
     while (contrastRatio(PageColour.dim.compositeOver(tone), tone) < contrast) tone = Color(tone.red * .95f, tone.green * .95f, tone.blue * .95f)
     return tone
 }
+
+/**
+ * Pages are pure black, whatever is on them (owner, 24 December 2026), while [ShellBackground.Black] is chosen. With any
+ * other background they take the colour of their cover, as before. The player, posters and cards keep their colours.
+ */
+internal object BlackPages {
+    var on by mutableStateOf(false)
+    val ground: State<Color> = mutableStateOf(Color.Black)
+}
+
+/** The ground of a whole page about the cover at [url]: black, or the cover's colour. */
+@Composable internal fun rememberPageGround(url: String?, contrast: Double = PageColour.CONTRAST): State<Color> =
+    if (BlackPages.on) BlackPages.ground else rememberPageTone(url, contrast)
 
 /** The page colour of the cover at [url], easing from the one before it. Read it while drawing, not while composing. */
 @Composable internal fun rememberPageTone(url: String?, contrast: Double = PageColour.CONTRAST): State<Color> =

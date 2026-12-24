@@ -77,7 +77,8 @@ internal enum class WatchSwitch(override val key: String, override val group: Wa
     UpOpens("up_opens", WatchGroup.Gestures, R.string.watch_set_up_opens, true),
     DownLeaves("down_leaves", WatchGroup.Gestures, R.string.watch_set_down_leaves, true),
     Pinch("pinch", WatchGroup.Gestures, R.string.watch_set_pinch, true),
-    Fills("fills", WatchGroup.Gestures, R.string.watch_set_fills, false, R.string.watch_set_fills_help, Pinch),
+    // Another key than the first test builds had: what was switched on there no longer counts, videos open fitted (owner, 24 December).
+    Fills("fills_open", WatchGroup.Gestures, R.string.watch_set_fills, false, R.string.watch_set_fills_help, Pinch),
     Felt("felt", WatchGroup.Gestures, R.string.watch_set_felt, true),
     Continue("continue", WatchGroup.Home, R.string.watch_continue, true, R.string.watch_set_continue_help),
     ContinueFirst("continue_first", WatchGroup.Home, R.string.watch_set_continue_first, false, needs = Continue),

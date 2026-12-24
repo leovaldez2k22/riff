@@ -98,7 +98,7 @@ internal fun linkedVideo(typed: String): String? = typed.trim().takeIf { "youtu"
     TapAgain(nav, list) { runCatching { focus.requestFocus() } }
     val typing = focused && typed.text.isNotBlank() && typed.text != asked; val hidden = model.kept(emptySet()) { hidden(model.owner) }
     Box(Modifier.fillMaxSize()) {
-        WatchGround(feed?.page?.videos?.firstOrNull()?.let { watchPicture(it.id, large = false) }) {
+        WatchGround {
         LazyColumn(Modifier.fillMaxSize().testTag("watch_search"), list, PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + WatchLook.field + WatchLook.under)) {
             item("top") { WatchTop(string(R.string.search), "watch_search_title") }
             if (typing) { items(offered, { "o:$it" }) { WordsRow(Icons.Rounded.Search, it, onAsk = { ask(it) }) { Icon(Icons.Rounded.NorthWest, string(R.string.watch_use_words), tint = WatchLook.dim, modifier = Modifier.size(WatchLook.roundIcon).clickable { typed = TextFieldValue("$it ", TextRange(it.length + 1)) }) } }; return@LazyColumn }

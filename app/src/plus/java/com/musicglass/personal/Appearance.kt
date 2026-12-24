@@ -186,9 +186,9 @@ internal fun nearestAccentPreset(argb: Long): AccentPreset {
     }
 }
 
-/** Lifts a dark artwork or custom colour toward white until it reads at >= 4.5:1 on [Raised] (`#181A22`). */
+/** Lifts a dark artwork or custom colour toward white until it reads at >= 4.5:1 on [Raised] (`#161616`). */
 internal fun readableAppAccent(source: Color): Color {
-    val minLum = 0.28f // >= 4.7:1 against Raised (#181A22, L≈0.011) and >= 6.6:1 against Ink (#000000)
+    val minLum = 0.28f // >= 4.7:1 against Raised (#161616, L≈0.008) and >= 6.6:1 against Ink (#000000)
     var c = source.copy(alpha = 1f)
     if (c.luminance() >= minLum) return c
     var lo = 0f

@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.foundation.border
 import android.os.SystemClock
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
@@ -124,7 +125,7 @@ private const val FLICK = 900f
         override suspend fun onPreFling(available: Velocity): Velocity { if (sheet.low <= 0f) return Velocity.Zero; letGo(available.y); return available } } }
     val pulls = Modifier.draggable(rememberDraggableState { sheet.by(it) }, Orientation.Vertical, onDragStopped = { letGo(it) })
     val top = RoundedCornerShape(topStart = WatchLook.cardCorner, topEnd = WatchLook.cardCorner)
-    Column(modifier.onSizeChanged { sheet.high = it.height.coerceAtLeast(1) }.offset { IntOffset(0, ((sheet.low + back.progress.value * PEEK * (1 - sheet.low)) * sheet.high).roundToInt()) }.blockTouchesBelow().testTag(tag).clip(top).background(WatchLook.sheet).nestedScroll(scrolls)) {
+    Column(modifier.onSizeChanged { sheet.high = it.height.coerceAtLeast(1) }.offset { IntOffset(0, ((sheet.low + back.progress.value * PEEK * (1 - sheet.low)) * sheet.high).roundToInt()) }.blockTouchesBelow().testTag(tag).clip(top).background(WatchLook.sheet).border(RiffMenu.rimWidth, RiffMenu.rim, top).nestedScroll(scrolls)) {
         Box(Modifier.fillMaxWidth().then(pulls).padding(vertical = WatchLook.badgeRise), contentAlignment = Alignment.Center) { Box(Modifier.size(RiffSheet.handle).clip(CircleShape).background(White.copy(alpha = .4f))) }
         content(pulls)
     }

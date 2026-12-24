@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
     val scope=rememberCoroutineScope()
     val staticTone=rememberArtworkColor(data.artworkUrl).readableArtworkTone()
     var animatedTone by remember(collectionId) { mutableStateOf<Color?>(null) }
-    val tone by androidx.compose.animation.animateColorAsState(animatedTone ?: staticTone, GlassMotion.timed(GlassMotion.artworkMs, LocalMotionPolicy.current), label = "collection tone")
+    val tone by androidx.compose.animation.animateColorAsState(if (BlackPages.on) Color.Black else animatedTone ?: staticTone, GlassMotion.timed(GlassMotion.artworkMs, LocalMotionPolicy.current), label = "collection tone")
     val context=LocalContext.current
     val playCounts = remember(context) { AppContainer.get(context).playCounts }
     val height=(LocalConfiguration.current.screenHeightDp*.57f).dp

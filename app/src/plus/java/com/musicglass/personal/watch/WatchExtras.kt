@@ -85,9 +85,16 @@ internal class WatchExtras(private val sponsorBlock: HttpUrl = "https://sponsor.
             Result.success(readChat(Json.parseToJsonElement(answer.peekBody(LARGEST).string())) ?: ChatPart(emptyList(), emptySet(), null, 0)) } } }
         catch (e: CancellationException) { throw e } catch (_: IOException) { Result.failure(IOException(string(R.string.youtube_music_could_not_load_this_content))) } catch (e: IllegalArgumentException) { Result.failure(e) }
 
+    /** The summary YouTube shows whoever is not signed in; an account is not always given it. Null when there is none. */
+    suspend fun summary(videoId: String): String? = try { runInterruptible(Dispatchers.IO) {
+        val web = YouTubeClient.WEB; val body = buildJsonObject { putJsonObject("context") { putJsonObject("client") { put("clientName", web.clientName); put("clientVersion", web.clientVersion); put("hl", java.util.Locale.getDefault().language) } }; put("videoId", videoId) }
+        client.newCall(Request.Builder().url(youTube.newBuilder().addPathSegments("youtubei/v1/next").addQueryParameter("prettyPrint", "false").build()).header("User-Agent", web.userAgent).post(body.toString().toRequestBody("application/json".toMediaType())).build()).execute().use { answer ->
+            if (answer.isSuccessful) readSummary(Json.parseToJsonElement(answer.peekBody(LARGEST).string())).ifBlank { null } else null } } }
+        catch (e: CancellationException) { throw e } catch (_: IOException) { null } catch (_: IllegalArgumentException) { null }
+
     private suspend fun ask(url: HttpUrl): JsonElement? = try { runInterruptible(Dispatchers.IO) { client.newCall(Request.Builder().url(url).build()).execute().use { answer ->
         if (answer.isSuccessful) Json.parseToJsonElement(answer.peekBody(LARGEST).string()) else null } } }
         catch (e: CancellationException) { throw e } catch (_: IOException) { null } catch (_: IllegalArgumentException) { null }
-    companion object { private const val LARGEST = 2L * 1024 * 1024; val shared by lazy { WatchExtras() } }
+    companion object { private const val LARGEST = 4L * 1024 * 1024; val shared by lazy { WatchExtras() } }
 }
 internal fun prefixOf(videoId: String) = MessageDigest.getInstance("SHA-256").digest(videoId.toByteArray()).take(2).joinToString("") { "%02x".format(it) }

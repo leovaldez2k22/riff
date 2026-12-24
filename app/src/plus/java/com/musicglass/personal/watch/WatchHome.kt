@@ -52,7 +52,6 @@ import com.musicglass.personal.White
 import com.musicglass.personal.keep.KeepState
 import com.musicglass.personal.keep.kept
 import com.musicglass.personal.quantity
-import com.musicglass.personal.rememberPageTone
 import com.musicglass.personal.string
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
@@ -65,12 +64,7 @@ import kotlinx.coroutines.withContext
 }
 
 /** The page behind a list: the colour of its first picture at the top, fading into Watch's near-black. */
-@Composable internal fun WatchGround(picture: String?, content: @Composable () -> Unit) {
-    val tone = rememberPageTone(picture)
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().background(WatchLook.ground)) { Box(Modifier.fillMaxWidth().height(WatchLook.glow).background(Brush.verticalGradient(listOf(if (picture == null) WatchLook.lit else tone.value, WatchLook.ground)))) }
-        content() }
-}
+@Composable internal fun WatchGround(content: @Composable () -> Unit) = Box(Modifier.fillMaxSize().background(WatchLook.ground)) { content() }
 
 /** Asks for the next page a few cards before the end is reached. */
 @Composable internal fun LoadsMore(list: LazyListState, feed: WatchFeed) = LaunchedEffect(list, feed) {
@@ -118,7 +112,7 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
     val limit = model.choices.pick(WatchPick.Break); var anyway by rememberSaveable { mutableStateOf(false) }; val rests = limit > 0 && model.choices.opened() >= limit && !anyway
     val beside = cardsBeside(); val movable = remember(videos) { videos.filter { !it.live && !it.upcoming }.associate { it.key to it.id } }
     val preview = rememberPreview(model, list, model.open || rests || choosing || model.playback.state.wantsPlayback) { movable[it] }
-    CompositionLocalProvider(LocalPreview provides preview) { WatchGround(videos.firstOrNull()?.let { watchPicture(it.id, large = false) }.takeIf { !choosing }) {
+    CompositionLocalProvider(LocalPreview provides preview) { WatchGround {
         PullToRefreshBox(feed.loading && feed.page != null && feed.page?.next == null, { feed.start(again = true) }, Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize().testTag("watch_home"), state = list, contentPadding = padding) {
                 item("top") { WatchTop(string(R.string.home), "watch_home_title") { WatchToListen("watch_listen", onListen); WatchYouFace(model) { nav.choose(WatchRoot.You) } } }

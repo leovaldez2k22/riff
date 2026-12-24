@@ -187,10 +187,10 @@ internal object RiffMenu {
     /** A line under a row's words (a sort option it cannot offer, say). */
     val detail = TextStyle(fontFamily = InterFamily, fontSize = 14.sp.scaled(), lineHeight = 18.sp.scaled(), letterSpacing = (-.15).sp.scaled())
     val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 20.sp.scaled(), lineHeight = 25.sp.scaled(), fontWeight = FontWeight.SemiBold, letterSpacing = (-.35).sp.scaled())
-    /** The glass's tint, a neutral grey rather than the app's blue-black, and its rim. */
-    val tint = Color(0xFF2A2C31)
+    /** The glass's tint, black (owner, 24 December 2026), and the rim that parts it from a black page. */
+    val tint = Color.Black
     val tintAlpha = .72f
-    val rim = Color.White.copy(alpha = .10f)
+    val rim = Color.White.copy(alpha = .16f)
     val rimWidth = 1.dp
 }
 

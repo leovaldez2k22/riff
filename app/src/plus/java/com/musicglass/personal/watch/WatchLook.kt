@@ -14,18 +14,16 @@ internal object WatchLook {
     val accent = Color(0xFF7CC7FF)
     /** The dot that records a programme. */
     val record = Color(0xFFFF5D6C)
-    val ground = Color(0xFF04070B)
-    /** The top of a page without a picture of its own. */
-    val lit = Color(0xFF0E1B2C)
+    val ground = Color.Black
     val chosen = Color(0xFFFBFBFF)
-    val onChosen = Color(0xFF0A0C12)
+    val onChosen = Color.Black
     val soft = Color.White.copy(alpha = .1f)
     /** Buttons and cards on a page: one flat, clear tone, without an edge of light (owner, 24 December). */
     val pill = Color.White.copy(alpha = .12f)
     /** Over the glass of a sheet: long text is read on it, so less shines through than in a menu. */
-    val sheet = Color(0xFF181A20)
+    val sheet = Color.Black
     /** A pane over something that moves. */
-    val raised = Color(0xFF2A2B32)
+    val raised = Color(0xFF242424)
     /** Behind a button that stands on a picture. */
     val shade = Color.Black.copy(alpha = .42f)
     /** Second lines. */
@@ -47,7 +45,6 @@ internal object WatchLook {
 
     val edge = 16.dp
     val barTop = 10.dp
-    val glow = 320.dp
     val round = 42.dp
     val roundIcon = 21.dp
     val chip = 36.dp

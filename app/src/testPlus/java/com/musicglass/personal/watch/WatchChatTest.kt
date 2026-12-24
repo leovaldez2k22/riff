@@ -33,4 +33,9 @@ class WatchChatTest {
         val feed = ChatFeed("t", all = true) { asked += it; Result.success(ChatPart(listOf(line(it)), emptySet(), if (it == "all") null else "n", 1_000, sorts)) }
         val job = launch { feed.follow() }; advanceTimeBy(3_000); assertEquals("all", feed.from); assertEquals(listOf("t", "all"), asked); assertEquals("all", feed.lines.last().id); job.cancel()
     }
+    @Test fun oneCanWriteThoughYouTubeDoesNotSayHowUnlessItSaysNo() {
+        val feed = ChatFeed("t", own = "OWN") { error("not asked") }; assertEquals("OWN", feed.write); feed.take(ChatPart(emptyList(), emptySet(), "n", 0)); assertEquals("OWN", feed.write)
+        feed.take(ChatPart(emptyList(), emptySet(), "n", 0, shut = "Members only")); assertEquals("Members only", feed.shut); feed.take(ChatPart(emptyList(), emptySet(), "n", 0, write = "THEIRS")); assertEquals("THEIRS", feed.write); assertEquals("", feed.shut)
+        val no = checkNotNull(readChat(Json.parseToJsonElement("""{"continuationContents":{"liveChatContinuation":{"actionPanel":{"liveChatRestrictedParticipationRenderer":{"message":{"runs":[{"text":"Subscribers-only mode"}]}}}}}}"""))); assertEquals("Subscribers-only mode", no.shut); assertNull(no.write)
+    }
 }

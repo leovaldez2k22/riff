@@ -88,12 +88,12 @@ internal class AccessibilitySettings(context: Context) {
     fun updateFrostedGlass(enabled:Boolean) {frostedGlass=enabled;prefs.edit().putBoolean("frosted_glass",enabled).apply()}
     fun updateGlassIntensity(value:Float) {glassIntensity=value.coerceIn(0f,1.5f);prefs.edit().putFloat("glass_intensity",glassIntensity).apply()}
     /** M2: the page background; the gradient chosen last comes back when Gradient is picked again. */
-    var background by mutableStateOf(ShellBackground.of(prefs.getString("shell_background",null)))
+    var background by mutableStateOf(ShellBackground.of(prefs.getString("shell_background",null)).also { BlackPages.on = it == ShellBackground.Black })
         private set
     var lastGradient by mutableStateOf(ShellBackground.of(prefs.getString("last_gradient",null)).takeIf{it.gradient}?:ShellBackground.Nightshade)
         private set
     fun updateBackground(value:ShellBackground) {
-        background=value
+        background=value; BlackPages.on = value == ShellBackground.Black
         if(value.gradient) lastGradient=value
         prefs.edit().putString("shell_background",value.key).apply { if(value.gradient) putString("last_gradient",value.key) }.apply()
     }
@@ -118,7 +118,7 @@ internal class AccessibilitySettings(context: Context) {
         animatedCovers = prefs.getBoolean("animated_covers", true)
         animatedCoversWifiOnly = prefs.getBoolean("animated_covers_wifi_only", false)
         collapseBottomBar = prefs.getBoolean("collapse_bottom_bar", COLLAPSE_BOTTOM_BAR_DEFAULT)
-        background = ShellBackground.of(prefs.getString("shell_background", null))
+        background = ShellBackground.of(prefs.getString("shell_background", null)); BlackPages.on = background == ShellBackground.Black
         lastGradient = ShellBackground.of(prefs.getString("last_gradient", null)).takeIf { it.gradient } ?: ShellBackground.Nightshade
     }
 

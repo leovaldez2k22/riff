@@ -184,6 +184,7 @@ private fun Modifier.encoreFloor() = drawBehind { drawRect(Brush.horizontalGradi
 
 /** The page's ground: the strongest colour among the covers of the top songs. */
 @Composable private fun rememberEncoreTone(covers: List<String?>): State<Color> {
+    if (BlackPages.on) return BlackPages.ground
     val found = List(3) { rememberArtworkTargetColorState(covers.getOrNull(it)).value }.take(covers.size.coerceAtLeast(1))
     val strongest = found.maxBy { maxOf(it.red, it.green, it.blue) - minOf(it.red, it.green, it.blue) }
     return animateColorAsState(pageTone(strongest, PageColour.ENCORE), GlassMotion.timed(PageColour.EASE_MS, LocalMotionPolicy.current), label = "encore colour")

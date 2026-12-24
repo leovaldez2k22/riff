@@ -48,7 +48,7 @@ internal fun LayoutCoordinates.transformedBoundsInRoot():Rect {
     return Rect(minOf(a.x,b.x),minOf(a.y,b.y),maxOf(a.x,b.x),maxOf(a.y,b.y))
 }
 private val chipShape=RoundedCornerShape(50)
-private fun chipFill(selected:Boolean,solid:Boolean)=if(selected) Pink.copy(alpha=.22f) else if(solid) Color(0xFF1D2633) else White.copy(alpha=.04f)
+private fun chipFill(selected:Boolean,solid:Boolean)=if(selected) Pink.copy(alpha=.22f) else if(solid) Color(0xFF242424) else White.copy(alpha=.04f)
 private fun Modifier.chipFace(selected:Boolean,solid:Boolean)=clip(chipShape).background(chipFill(selected,solid))
     .border(.7.dp,White.copy(alpha=.35f),chipShape)
 

@@ -90,7 +90,7 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
     }
     return onGloballyPositioned {origin=it.positionOnScreen()}.drawWithContent {
         appFrame // read so that the app's next frame draws this again
-        if(intensity<0f) drawRect(Color(0xFF2A2B32)) else {
+        if(intensity<0f) { drawRect(Color.Black); menuRim(cornerRadius) } else {
             // Android 11 cannot blur (RenderEffect is API 31): it draws the opaque tint, never the page unblurred.
             if(activeBackdrop!=null && android.os.Build.VERSION.SDK_INT>=31) {
                 // The owner's frosted-glass blur, bent at the rim by the Menu lens.
@@ -104,16 +104,21 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
                 blurred.record(at,androidx.compose.ui.unit.LayoutDirection.Ltr,area) {translate(offset.x+reach,offset.y+reach) {drawLayer(activeBackdrop.layer)}}
                 translate(-reach,-reach) {drawLayer(blurred)}
             } else drawRect(RiffMenu.tint.copy(alpha=.94f)) // Q18-046: nothing to blur, so the words beneath would show through.
-            // A translucent tint keeps controls readable over bright covers, including at zero blur. Neutral grey, after
-            // the owner's reference for every pop-out (31 Oct).
+            // A translucent tint keeps controls readable over bright covers, including at zero blur. Black, with a
+            // rim that parts it from a black page (owner, 24 December).
             drawRect(RiffMenu.tint.copy(alpha=RiffMenu.tintAlpha))
             drawRect(Brush.linearGradient(listOf(White.copy(alpha=.04f+.08f*intensity.coerceIn(0f,1.5f)),Color.Transparent)))
-            val rim=RiffMenu.rimWidth.toPx()
-            val corner=(cornerRadius.toPx()-rim/2).coerceAtLeast(0f)
-            drawRoundRect(RiffMenu.rim,Offset(rim/2,rim/2),androidx.compose.ui.geometry.Size(size.width-rim,size.height-rim),CornerRadius(corner),style=Stroke(rim))
+            menuRim(cornerRadius)
         }
         drawContent()
     }
+}
+
+/** The thin edge of light around a pop-out, without which a black one would be lost on a black page. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.menuRim(cornerRadius: Dp) {
+    val rim=RiffMenu.rimWidth.toPx()
+    val corner=(cornerRadius.toPx()-rim/2).coerceAtLeast(0f)
+    drawRoundRect(RiffMenu.rim,Offset(rim/2,rim/2),androidx.compose.ui.geometry.Size(size.width-rim,size.height-rim),CornerRadius(corner),style=Stroke(rim))
 }
 
 /**
@@ -174,7 +179,7 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
     val shape=RoundedCornerShape(RiffRadius.card)
     // Drawn after the overlay backdrop closes, so it bends whatever screen or player sits directly beneath it.
     Row(Modifier.padding(horizontal=RiffSpace.block).fillMaxWidth().riffGlass(GlassRole.Menu,RiffRadius.card,backdrop=backdrop,kyant=true)
-        .clip(shape).background(Color(0xFF171C27).copy(alpha=.35f)).heightIn(min=RiffSpace.touch).padding(start=RiffSpace.block,end=RiffSpace.tight),
+        .clip(shape).background(Color.Black.copy(alpha=.35f)).heightIn(min=RiffSpace.touch).padding(start=RiffSpace.block,end=RiffSpace.tight),
         verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
         Text(data.visuals.message,color=White,style=RiffText.body,modifier=Modifier.weight(1f).padding(vertical=RiffSpace.rowGap))
         data.visuals.actionLabel?.let {label->

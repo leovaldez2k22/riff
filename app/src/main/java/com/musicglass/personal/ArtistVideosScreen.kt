@@ -120,7 +120,7 @@ private fun artistVideosPrefs(context: Context) = context.applicationContext.get
     var headHeight by remember { mutableStateOf(RiffArtist.bar + status + RiffSpace.block) }
     val drift = rememberDriftState(collectionId)
     val front = videos.getOrNull(drift.middle)
-    val tone = rememberPageTone(front?.artworkUrl ?: data.artworkUrl)
+    val tone = rememberPageGround(front?.artworkUrl ?: data.artworkUrl)
 
     Box(Modifier.fillMaxSize().drawBehind {
         drawRect(tone.value)

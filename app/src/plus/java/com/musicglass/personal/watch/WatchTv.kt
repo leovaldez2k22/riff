@@ -105,7 +105,7 @@ internal fun LazyListScope.tvShelf(channels: List<JellyfinChannel>, model: Watch
 /** Every channel, what it shows now, and its guide. */
 @Composable internal fun WatchTvPage(model: WatchModel, nav: WatchNav, padding: PaddingValues) { val tv = serverTv(); val list = rememberChannels(tv); val scope = rememberCoroutineScope(); val now = now(); val context = LocalContext.current
     val timers = remember(tv) { JellyfinParts { tv!!.timers().let { JellyfinPage(it, 0) } } }; if (tv != null) LaunchedEffect(timers) { if (timers.items == null) timers.more() }
-    WatchGround(null) { LazyColumn(Modifier.fillMaxSize().testTag("watch_tv"), contentPadding = padding) {
+    WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_tv"), contentPadding = padding) {
         item("top") { WatchTop(string(R.string.jf_tv), "watch_server_title", nav::back) }
         if (list == null) { item("none") { ContentEmpty(string(R.string.jf_signed_out), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
         items(list.items.orEmpty(), { it.id }) { one -> Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = hapticClick { model.play(one.asVideo()) }).padding(start = WatchLook.edge, top = WatchLook.gap, bottom = WatchLook.gap).testTag("server_channel"), verticalAlignment = Alignment.CenterVertically) {
@@ -148,6 +148,6 @@ private fun act(scope: CoroutineScope, model: WatchModel, done: Int, work: () ->
             coming.isEmpty() -> ContentEmpty(string(R.string.jf_no_guide), Modifier.padding(horizontal = WatchLook.edge)) }
     }
 }
-@Composable internal fun WatchChannelPage(route: WatchRoute.Server, model: WatchModel, nav: WatchNav, padding: PaddingValues) = WatchGround(null) { LazyColumn(Modifier.fillMaxSize().testTag("watch_channel_guide"), contentPadding = padding) {
+@Composable internal fun WatchChannelPage(route: WatchRoute.Server, model: WatchModel, nav: WatchNav, padding: PaddingValues) = WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_channel_guide"), contentPadding = padding) {
     item("top") { WatchTop(route.title, "watch_server_title", nav::back) }; item("play") { Row(Modifier.heightIn(min = WatchLook.touch).padding(horizontal = WatchLook.edge)) { ServerPress(string(R.string.jf_watch_now)) { model.play(WatchVideo(route.id, route.title, live = true)) } } }
     item("guide") { ChannelGuide(route.id, model) } } }

@@ -120,7 +120,7 @@ private fun item(id: String) = JellyfinId.of(id)?.item.orEmpty()
 
 @Composable internal fun WatchServerScreen(route: WatchRoute.Server, model: WatchModel, nav: WatchNav, padding: PaddingValues) {
     val videos = serverVideos()
-    if (videos == null) { WatchGround(null) { LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) { item("top") { WatchTop(string(R.string.jf_name), "watch_server_title", nav::back) }; item("none") { ContentEmpty(string(R.string.jf_signed_out), Modifier.padding(horizontal = WatchLook.edge)) } } }; return }
+    if (videos == null) { WatchGround { LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) { item("top") { WatchTop(string(R.string.jf_name), "watch_server_title", nav::back) }; item("none") { ContentEmpty(string(R.string.jf_signed_out), Modifier.padding(horizontal = WatchLook.edge)) } } }; return }
     when (route.kind) {
         "films" -> Posters(JellyfinKind.Film, videos, nav, padding); "series" -> Posters(JellyfinKind.Series, videos, nav, padding)
         "tv" -> WatchTvPage(model, nav, padding); "together" -> WatchTogetherPage(model, nav, padding); "channel" -> WatchChannelPage(route, model, nav, padding); "videos" -> Posters(JellyfinKind.Video, videos, nav, padding)
@@ -150,7 +150,7 @@ private suspend fun playFrom(film: JellyfinFilm, videos: JellyfinVideos, model: 
     LaunchedEffect(model.told) { if (model.told > 0) { going.again(); next.again() } }
     val kept = kept(); val mine = remember(kept) { kept.values.filter { it.film && it.state == KeepState.Done && com.musicglass.personal.ownServer(it.id) }.sortedWith(compareBy({ it.by }, { it.order }, { it.title })).map { it.asFilm() } }
     var picture by rememberSaveable { mutableStateOf<String?>(null) }; (going.items?.firstOrNull() ?: films.items?.firstOrNull())?.let { picture = watchPicture(it.id, large = false) }
-    WatchGround(picture) { LazyColumn(Modifier.fillMaxSize().testTag("watch_server"), contentPadding = padding) {
+    WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_server"), contentPadding = padding) {
         item("top") { WatchTop(string(R.string.jf_name), "watch_server_title", nav::back) { WatchRound(Icons.Rounded.Groups, string(R.string.jf_together), "server_together") { nav.open(WatchRoute.Server("together")) } } }
         item("together") { TogetherLine(model) { nav.open(WatchRoute.Server("together")) } }
         item("field") { JellyfinField(words, string(R.string.jf_search), "server_field", Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge)) { words = it } }
@@ -200,7 +200,7 @@ private fun LazyListScope.wall(films: List<JellyfinFilm>, across: Int, nav: Watc
 @Composable private fun Posters(kind: JellyfinKind, videos: JellyfinVideos, nav: WatchNav, padding: PaddingValues) {
     val list = remember(videos, kind) { JellyfinParts { videos.all(kind, it) } }; val scope = rememberCoroutineScope(); LaunchedEffect(list) { if (list.items == null) list.more() }
     val across = across()
-    WatchGround(null) { LazyColumn(Modifier.fillMaxSize().testTag("watch_server_wall"), contentPadding = padding) {
+    WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_server_wall"), contentPadding = padding) {
         item("top") { WatchTop(string(when (kind) { JellyfinKind.Film -> R.string.jf_films; JellyfinKind.Series -> R.string.jf_series; else -> R.string.jf_videos }), "watch_server_title", nav::back) }
         wall(list.items.orEmpty(), across, nav)
         end(list) { scope.launch { list.more() } }
@@ -244,7 +244,7 @@ private fun LazyListScope.end(list: JellyfinParts<*>, none: Int = R.string.jf_no
     val scope = rememberCoroutineScope(); val one = remember(videos, route, model.open) { JellyfinParts { JellyfinPage(listOf(videos.one(item(route.id))), 0) } }; LaunchedEffect(one) { if (one.items == null) one.more() }
     var kept by remember(route) { mutableStateOf<JellyfinFilm?>(null) }; one.items?.firstOrNull()?.let { kept = it }; val here = kept()[route.id]; val film = (kept ?: here?.takeIf { one.trouble != null }?.asFilm())?.let { known -> model.left[known.id]?.let { known.copy(placeMs = it) } ?: known }
     LaunchedEffect(model.told) { if (model.told > 0) { one.again(); model.left.remove(route.id) } }
-    WatchGround(watchPicture(route.id, large = false)) { LazyColumn(Modifier.fillMaxSize().testTag("watch_server_film"), contentPadding = padding) {
+    WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_server_film"), contentPadding = padding) {
         item("top") { Top(film, film?.title ?: route.title, route.id, nav) { if (film != null) { if (film.series.isNotEmpty()) Text(film.asVideo().channel, color = WatchLook.accent, style = WatchLook.body, modifier = Modifier.clickable(role = Role.Button) { film.seriesId?.let { id -> nav.open(WatchRoute.Server("show", film.id.substringBeforeLast(':') + ":$id", film.series)) } }.padding(horizontal = WatchLook.edge))
             PlayRow(film, { scope.launch { playFrom(film, videos, model) } }) { model.play(film.asVideo(), 1) }; KeepWhy(film) } } }
         if (film == null) end(one) { scope.launch { one.more() } }
@@ -258,7 +258,7 @@ private fun LazyListScope.end(list: JellyfinParts<*>, none: Int = R.string.jf_no
     var chosen by rememberSaveable(route.id) { mutableStateOf<String?>(null) }; val season: JellyfinSeason? = seasons.items?.let { all -> all.firstOrNull { it.id == chosen } ?: all.firstOrNull() }
     val episodes = remember(videos, season, model.open) { JellyfinParts { videos.episodes(id, season?.id).let { JellyfinPage(it, 0) } } }; LaunchedEffect(episodes, season) { if (season != null && episodes.items == null) episodes.more() }
     var kept by remember(season) { mutableStateOf<List<JellyfinFilm>>(emptyList()) }; episodes.items?.let { kept = it }
-    WatchGround(watchPicture(route.id, large = false)) { LazyColumn(Modifier.fillMaxSize().testTag("watch_server_show"), contentPadding = padding) {
+    WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_server_show"), contentPadding = padding) {
         item("top") { Top(one.items?.firstOrNull(), one.items?.firstOrNull()?.title ?: route.title, route.id, nav) {
             if (kept.isNotEmpty()) Row(Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge)) { val context = LocalContext.current; val ids = kept.map { it.id }
                 KeepAction(season?.name ?: route.title, ids, KeepSum.of(ids, kept()), { Keeping.add(context, kept.map { it.toKeep() }) }) { icon, words, tag, onClick -> Press(icon, words, false, tag, onClick) } } } }

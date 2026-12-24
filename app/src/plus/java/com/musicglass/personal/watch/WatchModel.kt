@@ -125,6 +125,9 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     var turned = false
     /** What YouTube says about the video, once its page has asked. */
     var known by mutableStateOf<WatchDetails?>(null)
+    private var asking: VideoAsk? = null
+    /** The overview of [details]' video and what was asked about it; it lasts until another video's is wanted. */
+    fun ask(details: WatchDetails): VideoAsk = asking?.takeIf { it.videoId == details.video.id } ?: VideoAsk(details.video.id, details.summary, scope, extras::summary, if (signedIn && watchActs) acts::ask else null).also { asking = it }
     /** The comments of the Short that shows, while they are read. */
     var shortTalk by mutableStateOf<String?>(null)
     var starting by mutableStateOf(false); private set

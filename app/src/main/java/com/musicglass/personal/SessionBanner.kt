@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.sp
 internal fun SessionExpiredBanner(onSignIn: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Row(modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top + 4.dp).height(52.dp)
-        .background(Color(0xFA1B1B22), RoundedCornerShape(26.dp))
+        .background(Color(0xFA1C1C1C), RoundedCornerShape(26.dp))
         .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.dp))
         .padding(start = 18.dp, end = 2.dp)
         .semantics(mergeDescendants = false) { liveRegion = LiveRegionMode.Polite }.testTag("session_expired_banner"),

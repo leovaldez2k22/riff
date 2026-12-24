@@ -107,7 +107,7 @@ private const val QUEUE_CLOCK_SLACK_MS = 20_000L
     val context = LocalContext.current
     val clock = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
 
-    val tone = rememberPageTone(state.artworkUrl)
+    val tone = rememberPageGround(state.artworkUrl)
     val behindBar = rememberRiffBackdrop()
     var headerPx by remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize().testTag("inline_queue")) {

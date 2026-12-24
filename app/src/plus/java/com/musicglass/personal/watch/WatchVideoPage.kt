@@ -117,7 +117,7 @@ import com.musicglass.personal.R
 import kotlinx.coroutines.delay
 
 /** Which sheet lies over the page of a video. */
-internal enum class Laid { About, Talk, Chat, Line, Transcript }
+internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
 
 /**
  * Everything about the video that plays, under its picture, which stands over the first [below] of it. [moves] is what the
@@ -131,7 +131,8 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript }
     val own = ownServer(video.id); var film by remember(video.id) { mutableStateOf<com.musicglass.personal.jellyfin.JellyfinFilm?>(null) }; val videos = serverVideos()
     if (own) LaunchedEffect(video.id, videos) { if (video.live) return@LaunchedEffect; film = videos?.let { about(it, video.id) }; film?.seriesId?.let { series -> if (model.line.isEmpty()) model.follow(videos!!.after(series)) } }
     else LaunchedEffect(video.id, tries, video.title, video.views.isBlank()) { val had = details; if (had != null) { if (video.title != had.video.title || video.views.isBlank() && had.video.views.isNotBlank()) model.learned(had); return@LaunchedEffect }; failed = null; model.catalog.details(video.id).onSuccess { details = it; model.known = it; model.learned(it) }.onFailure { failed = it } }
-    val chat = details?.chat?.takeIf { video.live }?.let { rememberChat(it, model) }
+    val chat = details?.chat?.takeIf { video.live }?.let { rememberChat(it, model, details?.channel?.id ?: video.channelId, video.id) }
+    val ask = details?.takeIf { !video.live && !video.upcoming && !own }?.let(model::ask)
     LaunchedEffect(video.id, chat != null) { if (chat != null && model.choices.on(WatchSwitch.ChatAuto)) laid = Laid.Chat }
     // The topics YouTube offers over what comes next, to who is signed in; one of them brings a list of its own.
     val topics = details?.related?.topics.orEmpty().filter { it.token != null || it.selected }; var topic by remember(video.id) { mutableStateOf<WatchTopic?>(null) }
@@ -143,7 +144,7 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript }
     // Another video on the same page comes in as a page does.
     val fresh = remember(video.id) { Animatable(0f) }; LaunchedEffect(fresh) { fresh.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, motion)) }
     Box(Modifier.fillMaxSize()) {
-        WatchGround(watchPicture(video.id, large = false)) {
+        WatchGround {
             // Rows that scroll away and come back look as they were left.
             val list = rememberLazyListState(); val place = remember(video.id) { ScrollState(0) }; LaunchedEffect(video.id) { list.scrollToItem(0) }
             feed?.let { LoadsMore(list, it) }
@@ -151,7 +152,7 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript }
                 if (own) { serverBelow(film, model.line, video, model) { model.playLine(model.line, it) }; return@LazyColumn }
                 item("about") { About(video, details) { laid = Laid.About } }
                 item("actions") { Actions(video, details, model, nav, place, onOptions) }
-                details?.summary?.takeIf { it.isNotBlank() }?.let { item("summary") { Box(arrives().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap)) { SummaryCard(it) } } }
+                if (ask != null && (ask.canAsk || ask.summary.isNotBlank())) item("summary") { Overview(ask, arrives().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap)) { laid = Laid.Ask } }
                 val at = model.line.indexOfFirst { it.id == video.id }; if (at >= 0 && model.line.size > 1) item("line") { LineCard(model, at) { laid = Laid.Line } }
                 if (chat != null) item("chat") { Box(arrives()) { ChatPreview(chat) { laid = Laid.Chat } } }
                 details?.comments?.takeIf { model.choices.on(WatchSwitch.Comments) }?.let { token -> item("comments") { Box(arrives()) { TalkPreview(token, details?.talk.orEmpty(), model, model.choices.on(WatchSwitch.CommentsBrief)) { laid = Laid.Talk } } } }
@@ -165,9 +166,10 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript }
         }
         // The sheets come up as far as the picture, which plays on over them.
         Box(Modifier.fillMaxSize().padding(top = below).clipToBounds()) {
-            WatchRise(laid == Laid.About, "watch_description", { laid = null }, Modifier.fillMaxSize()) { pulls -> details?.let { AboutSheet(video, it, model, nav, pulls, { laid = Laid.Transcript }, { laid = null }) { seconds -> playback.seekTo(seconds * 1000L) } } }
+            WatchRise(laid == Laid.About, "watch_description", { laid = null }, Modifier.fillMaxSize()) { pulls -> details?.let { AboutSheet(video, it, model, nav, pulls, ask, { laid = Laid.Ask }, { laid = Laid.Transcript }, { laid = null }) { seconds -> playback.seekTo(seconds * 1000L) } } }
             details?.comments?.let { token -> WatchRise(laid == Laid.Talk, "watch_talk", { laid = null }, Modifier.fillMaxSize()) { pulls -> WatchTalk(token, model, nav, pulls) { laid = null } } }
             WatchRise(laid == Laid.Transcript, "watch_transcript", { laid = null }, Modifier.fillMaxSize()) { pulls -> TranscriptSheet(video, model, pulls) { laid = null } }
+            if (ask != null) WatchRise(laid == Laid.Ask, "watch_ask", { laid = null }, Modifier.fillMaxSize()) { pulls -> AskSheet(ask, model, pulls, { laid = null }) { seconds -> playback.seekTo(seconds * 1000L) } }
             WatchRise(laid == Laid.Line, "watch_line", { laid = null }, Modifier.fillMaxSize()) { pulls -> LineSheet(model, video, pulls, onMenu) { laid = null } }
             WatchRise(model.listening, "watch_listening_sheet", { model.listening = false }, Modifier.fillMaxSize()) { pulls -> ListeningControls(video, details, model, pulls) { model.listening = false } }
             if (chat != null) WatchRise(laid == Laid.Chat, "watch_chat", { laid = null }, Modifier.fillMaxSize()) { pulls -> WatchChat(chat, model, nav, pulls) { laid = null } }
@@ -250,7 +252,7 @@ private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideo
     }
 
 /** What its maker wrote, with the numbers in front and the chapters after it. */
-@Composable private fun ColumnScope.AboutSheet(video: WatchVideo, details: WatchDetails, model: WatchModel, nav: WatchNav, pulls: Modifier, onTranscript: () -> Unit, onClose: () -> Unit, onSeek: (Int) -> Unit) {
+@Composable private fun ColumnScope.AboutSheet(video: WatchVideo, details: WatchDetails, model: WatchModel, nav: WatchNav, pulls: Modifier, ask: VideoAsk?, onAsk: () -> Unit, onTranscript: () -> Unit, onClose: () -> Unit, onSeek: (Int) -> Unit) {
     val context = LocalContext.current
     SheetHeading(string(R.string.watch_description), "watch_description_close", pulls, onClose)
     LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watch_description_text"), contentPadding = PaddingValues(start = WatchLook.edge, end = WatchLook.edge, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
@@ -260,7 +262,7 @@ private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideo
             details.likes.takeIf { it.isNotBlank() }?.let { Fact(it, string(R.string.watch_likes)) }
             video.views.takeIf { it.isNotBlank() }?.let { val said = words(it); Fact(said[0], said.getOrElse(1) { "" }) }
             details.date.ifBlank { video.age }.takeIf { it.isNotBlank() }?.let { Fact(it, "") } } }
-        if (details.summary.isNotBlank()) item("summary") { SummaryCard(details.summary, Modifier.padding(bottom = WatchLook.gap)) }
+        if (ask != null && (ask.canAsk || ask.summary.isNotBlank())) item("summary") { Overview(ask, Modifier.padding(bottom = WatchLook.gap), onAsk) }
         if (details.description.isNotBlank()) item("text") { Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).padding(WatchLook.badgeEdge)) { SelectionContainer { Text(remember(details) { written(details.description, details.links, onSeek) { openWritten(context, it, model.choices.on(WatchSwitch.Straight)) } }, color = White.copy(alpha = .9f), style = WatchLook.body) } } }
         items(details.notes) { note -> NoteCard(note) { openWritten(context, it, model.choices.on(WatchSwitch.Straight)) } }
         if (!video.live) item("transcript") { Box(Modifier.padding(top = WatchLook.gap)) { Action(Icons.Rounded.Subject, string(R.string.watch_transcript), "watch_transcript_open", onClick = onTranscript) } }

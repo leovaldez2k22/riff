@@ -49,7 +49,7 @@ internal suspend fun artworkColour(context:android.content.Context,url:String):C
     bitmap.getPixels(pixels,0,bitmap.width,0,0,bitmap.width,bitmap.height)
     Color(0xFF000000.toInt() or dominantArtworkRgb(pixels))
 }.getOrNull()}?.also {artworkColors[url]=it}
-internal val DEFAULT_ARTWORK_COLOR = Color(0xFF283444)
+internal val DEFAULT_ARTWORK_COLOR = Color(0xFF303030)
 @Composable internal fun rememberArtworkColor(url:String?):Color = rememberArtworkColorState(url).value
 @Composable internal fun rememberArtworkTargetColorState(url:String?):State<Color> {
     val context=LocalContext.current

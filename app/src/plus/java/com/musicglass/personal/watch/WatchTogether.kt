@@ -57,7 +57,7 @@ import kotlinx.coroutines.launch
     LaunchedEffect(list, here == null) { if (here == null) while (true) { if (list.items == null) list.more() else list.again(); delay(LOOK_MS) } }
     fun enter(id: String?, name: String) { if (groups == null || us.busy) return; scope.launch { val trouble = us.enter(groups, id, name); uiHaptic(if (trouble == null) HapticCue.Confirm else HapticCue.Reject)
         trouble?.let { model.notice(string(if (it == JellyfinTrouble.Failed.said()) R.string.jf_would_not else it)) } } }
-    WatchGround(null) { LazyColumn(Modifier.fillMaxSize().testTag("watch_together"), contentPadding = padding) {
+    WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_together"), contentPadding = padding) {
         item("top") { WatchTop(string(R.string.jf_together), "watch_server_title", nav::back) }
         if (here != null) { item("ours") { Column(Modifier.padding(horizontal = WatchLook.edge), verticalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
             Text(here.name, color = White, style = WatchLook.page, modifier = Modifier.semantics { heading() }.testTag("server_group_name")); Text(string(R.string.jf_together_help), color = WatchLook.dim, style = WatchLook.body)

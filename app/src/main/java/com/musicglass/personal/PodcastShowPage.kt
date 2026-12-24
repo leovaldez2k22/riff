@@ -45,7 +45,7 @@ import kotlinx.coroutines.launch
     val shown = page; val known = shows.show(id); val title = shown?.title?.ifBlank { null } ?: known?.title?.ifBlank { null } ?: routeTitle; val cover = shown?.artworkUrl ?: known?.cover
     val episodes = remember(shown) { shown?.cards.orEmpty().mapNotNull { it.of(id, title).episode() }.distinctBy { it.id } }
     val longest = remember(episodes) { episodes.maxOfOrNull { it.seconds } ?: 0 }
-    val tone = rememberPageTone(cover); val list = rememberLazyListState(); val plays = EpisodePlays(playback, scope, model)
+    val tone = rememberPageGround(cover); val list = rememberLazyListState(); val plays = EpisodePlays(playback, scope, model)
     fun start(episode: Episode) { uiHaptic(); plays.start(context, episode, null, null) }
     fun older() { val from = page ?: return; val token = from.next ?: return; more = true; moreError = null
         scope.launch { provider.browseCatalog(id, token).fold(onSuccess = { next -> page = from.copy(cards = (from.cards + next.cards).distinctBy { it.key() }, next = next.next?.takeUnless { it == token || next.cards.isEmpty() }) }, onFailure = { moreError = it.message ?: string(R.string.could_not_load_more) }); more = false } }

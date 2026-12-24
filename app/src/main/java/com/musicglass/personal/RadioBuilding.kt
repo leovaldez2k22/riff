@@ -53,7 +53,9 @@ import kotlinx.coroutines.delay
 
 /** The colours of one time of day: the wall, and the sky from the top down. */
 @Immutable internal data class SkyColours(val wall: Color, val top: Color, val middle: Color, val low: Color)
-internal val RadioSky.colours get() = when (this) {
+/** On black pages the building is black against its sky; otherwise its wall has the colour of the hour. */
+internal val RadioSky.colours get() = if (BlackPages.on) hues.copy(wall = Color.Black) else hues
+private val RadioSky.hues get() = when (this) {
     RadioSky.Night -> SkyColours(Color(0xFF171B2D), Color(0xFF060A1C), Color(0xFF1C2551), Color(0xFF4B4A82))
     RadioSky.Dusk -> SkyColours(Color(0xFF2A2136), Color(0xFF241F52), Color(0xFF8D3F68), Color(0xFFE88A5C))
     RadioSky.Day -> SkyColours(Color(0xFF38435C), Color(0xFF23507F), Color(0xFF4D82B3), Color(0xFFA9C8DC))

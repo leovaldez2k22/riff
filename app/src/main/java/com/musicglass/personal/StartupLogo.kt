@@ -153,7 +153,7 @@ internal val LocalLogoGone = staticCompositionLocalOf<() -> Boolean> { { true } 
                         val ribbonPaths = List(startupRibbons.size) { Path() }
                         onDrawBehind {
                             val t = reveal.value
-                            drawRect(Color(0xFF080A12))
+                            drawRect(Color.Black)
                             val glowAlpha = sin(t * PI).toFloat().coerceAtLeast(0f)
                             if (glowAlpha > 0f) {
                                 val bloom = .36f + 1.6f * t

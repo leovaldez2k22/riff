@@ -52,13 +52,14 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
- * M2 (owner, 22 November 2026): the page background, Settings → Look & feel → Background. [Glow] is the time-of-day
- * glow the phone always had, and stays the default. [Wash] stretches the playing song's 6×6 artwork mesh over the page,
+ * M2 (owner, 22 November 2026): the page background, Settings → Look & feel → Background. [Black] is the default (owner,
+ * 24 December 2026) and the phone's own: the desktop has no such key. [Glow] is the time-of-day glow the phone had before. [Wash] stretches the playing song's 6×6 artwork mesh over the page,
  * as the desktop does. The nine gradients are the desktop's fixed meshes (`ShellBackground` in
  * `desktop/src/main/kotlin/com/musicglass/desktop/ui/theme/ShellBackdrop.kt` on `desktop/foundation`), with the same keys,
  * so a setting copied over Wi-Fi sync means the same thing on both.
  */
 internal enum class ShellBackground(val key: String, @StringRes val label: Int, private val meshHex: String? = null) {
+    Black("black", R.string.background_black),
     Wash("wash", R.string.background_wash), Glow("glow", R.string.background_glow),
     Nightshade("nightshade", R.string.background_nightshade, "7e1146 3a0d2e 120f2c 260315 630a38 490628 3e0d34 0e0a1c 080610 0b0208 1a0510 1a010b 0e193c 141633 2a1240 3a1548 2a1946 0b1222 201f4f 2a1a4c 5e1952 491d59 2a1946 0c112d 2c0f31 2a143b 45205d 3a1a4a 2a0415 0d0510 1a0a20 20102c 2a1438 1e0c22 0d0003 080a09"),
     Aurora("aurora", R.string.background_aurora, "11564c 0a2323 06040b 0f071d 2c165a 331968 0e3446 09161d 070a0e 090511 190c31 1b0d36 0f2159 0d2432 12332f 161631 0e081c 090511 101e69 103240 1e5552 322d72 160d2f 06030a 0c1644 0e2534 152d38 201746 110a24 06030a 0a1124 102633 0d1b26 0b0917 07030b 06030a"),
@@ -70,13 +71,13 @@ internal enum class ShellBackground(val key: String, @StringRes val label: Int, 
     Wine("wine", R.string.background_wine, "590f26 260815 07030a 100511 310b26 390d2b 350c23 190613 0d050e 0a040c 1b0718 1e071a 1f0c2b 280c22 3c1128 210c25 100615 0a040c 1c0d31 37102b 641c43 471a51 190a22 06030a 140921 230a1d 330f27 281032 13081b 06030a 100613 1c0714 160611 0d0511 07030b 06030a"),
     Glacier("glacier", R.string.background_glacier, "395669 1a232e 06040b 100e1d 31305a 393868 24364f 121723 090a14 0a0711 1b1931 1e1c36 17254f 172643 233655 242540 13101f 0a0711 162457 1e345a 375582 4c5082 221f37 06030a 10183a 142140 243254 343356 1a1729 06030a 0b0e23 101939 0d132b 0e0c1a 07040c 06030a");
 
-    /** The fixed 6×6 mesh of a gradient, row by row; null for the two that are not fixed. */
+    /** The fixed 6×6 mesh of a gradient, row by row; null for the three that are not. */
     val mesh: IntArray? by lazy { meshHex?.split(' ')?.map { 0xFF000000.toInt() or it.toInt(16) }?.toIntArray() }
     val gradient: Boolean get() = meshHex != null
 
     companion object {
-        /** An unknown or missing key is the glow, the phone's background before M2. */
-        fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Glow
+        /** An unknown or missing key is black (owner, 24 December 2026). */
+        fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Black
         val gradients get() = entries.filter { it.gradient }
     }
 }
@@ -248,6 +249,7 @@ internal fun ShellBackdrop(background: ShellBackground, artworkUrl: () -> String
     Box(modifier.fillMaxSize()) {
         val preset = background.mesh
         when {
+            background == ShellBackground.Black -> Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black) })
             preset != null -> {
                 val image = remember(background) { meshImage(preset) }
                 val scrim = remember(background) { washScrim(preset, minimum = 0f) }
@@ -269,17 +271,17 @@ internal fun ShellBackdrop(background: ShellBackground, artworkUrl: () -> String
     }
 }
 
-/** Look & feel → Background: the three kinds, and the nine gradients' swatches while Gradient is chosen. */
+/** Look & feel → Background: the four kinds, and the nine gradients' swatches while Gradient is chosen. */
 @Composable
 internal fun BackgroundTile(preferences: AccessibilitySettings) {
     val chosen = preferences.background
     BentoSlider(string(R.string.background), string(chosen.label), Icons.Rounded.Wallpaper) {
         Column(Modifier.fillMaxWidth()) {
-            val kinds = listOf(ShellBackground.Wash, ShellBackground.Glow, null)
-            GlassSegmented(listOf(string(R.string.background_wash), string(R.string.background_glow), string(R.string.background_gradient)),
-                if (chosen.gradient) 2 else kinds.indexOf(chosen), { index ->
+            val kinds = listOf(ShellBackground.Black, ShellBackground.Wash, ShellBackground.Glow, null)
+            GlassSegmented(listOf(string(R.string.background_black), string(R.string.background_wash), string(R.string.background_glow), string(R.string.background_gradient)),
+                if (chosen.gradient) kinds.lastIndex else kinds.indexOf(chosen), { index ->
                     preferences.updateBackground(kinds[index] ?: preferences.lastGradient); uiHaptic(HapticCue.Confirm)
-                }, "settings_background", tags = listOf("settings_background_wash", "settings_background_glow", "settings_background_gradient"),
+                }, "settings_background", tags = listOf("settings_background_black", "settings_background_wash", "settings_background_glow", "settings_background_gradient"),
                 modifier = Modifier.fillMaxWidth())
             if (chosen.gradient) Row(Modifier.fillMaxWidth().padding(top = RiffSpace.item).horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {

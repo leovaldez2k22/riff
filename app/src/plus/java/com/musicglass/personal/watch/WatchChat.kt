@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.foundation.layout.navigationBarsPadding
 import com.musicglass.personal.GlassRole
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -73,7 +74,9 @@ import kotlinx.serialization.json.JsonElement
     /** "€5.00": paid to stand out. */
     val paid: String = "") { val words get() = pieces.joinToString("") { it.text } }
 /** What one answer brings: new lines, the ids that were taken back, and when to ask for more. */
-internal data class ChatPart(val lines: List<ChatLine>, val gone: Set<String>, val next: String?, val waitMs: Long, val sorts: List<WatchTopic> = emptyList(), val pinned: ChatLine? = null, val write: String? = null)
+internal data class ChatPart(val lines: List<ChatLine>, val gone: Set<String>, val next: String?, val waitMs: Long, val sorts: List<WatchTopic> = emptyList(), val pinned: ChatLine? = null, val write: String? = null,
+    /** Why this account may not write: members only, for one. */
+    val shut: String = "")
 
 internal fun readChat(root: JsonElement?): ChatPart? {
     val chat = root.at("continuationContents", "liveChatContinuation") ?: return null
@@ -85,7 +88,8 @@ internal fun readChat(root: JsonElement?): ChatPart? {
     }
     val more = chat["continuations"].list.firstNotNullOfOrNull { it["invalidationContinuationData"] ?: it["timedContinuationData"] ?: it["reloadContinuationData"] }
     val sorts = chat["header"].first("sortFilterSubMenuRenderer")["subMenuItems"].list.mapNotNull { item -> item.first("continuation")?.let { it["reloadContinuationData"]["continuation"].string ?: it.string }?.let { WatchTopic(words(item["title"]), it, item["selected"].string == "true") } }
-    return ChatPart(lines.filter { it.id !in gone && it.authorId !in gone }, gone, more["continuation"].string, (more["timeoutMs"].string?.toLongOrNull() ?: CHAT_WAIT_MS).coerceIn(CHAT_SOONEST_MS, CHAT_WAIT_MS), sorts, pinned, chat["actionPanel"].first("sendLiveChatMessageEndpoint")["params"].string)
+    return ChatPart(lines.filter { it.id !in gone && it.authorId !in gone }, gone, more["continuation"].string, (more["timeoutMs"].string?.toLongOrNull() ?: CHAT_WAIT_MS).coerceIn(CHAT_SOONEST_MS, CHAT_WAIT_MS), sorts, pinned, chat["actionPanel"].first("sendLiveChatMessageEndpoint")["params"].string,
+        words(chat["actionPanel"].first("liveChatRestrictedParticipationRenderer")["message"]))
 }
 internal fun readLine(node: JsonElement): ChatLine? {
     val paid = node.first("liveChatPaidMessageRenderer"); val line = node.first("liveChatTextMessageRenderer") ?: paid ?: return null
@@ -102,14 +106,15 @@ private const val CHAT_SOONEST_MS = 1_000L
 private const val CHAT_KEPT = 300
 
 /** The chat of one live video, asked for only while it is on the screen. */
-@Stable internal class ChatFeed(private val token: String, private val all: Boolean = false, private val ask: suspend (String) -> Result<ChatPart>) {
+@Stable internal class ChatFeed(private val token: String, private val all: Boolean = false, own: String? = null, private val ask: suspend (String) -> Result<ChatPart>) {
     var tries by mutableStateOf(0); private set
     fun again() { failure = null; tries++ }
     var lines by mutableStateOf(emptyList<ChatLine>()); private set
     var pinned by mutableStateOf<ChatLine?>(null); private set
     var sorts by mutableStateOf(emptyList<WatchTopic>()); private set
-    /** What YouTube wants back with a message; null where this account may not write. */
-    var write by mutableStateOf<String?>(null); private set
+    /** What YouTube wants back with a message. Its answer does not always bring it, so it begins as what Riff puts together itself. */
+    var write by mutableStateOf(own); private set
+    var shut by mutableStateOf(""); private set
     fun add(line: ChatLine) { if (lines.none { it.id == line.id }) lines = (lines + line).takeLast(CHAT_KEPT) }
     var failure by mutableStateOf<Throwable?>(null); private set
     var over by mutableStateOf(false); private set
@@ -119,7 +124,7 @@ private const val CHAT_KEPT = 300
     fun take(part: ChatPart) {
         val known = lines.mapTo(HashSet()) { it.id }
         lines = (lines.filter { it.id !in part.gone && it.authorId !in part.gone } + part.lines.filter { known.add(it.id) }).takeLast(CHAT_KEPT)
-        if (part.sorts.isNotEmpty() && sorts.isEmpty()) { sorts = part.sorts; if (all) part.sorts.getOrNull(1)?.let(::choose) }; part.pinned?.let { pinned = it }; part.write?.let { write = it }; failure = null
+        if (part.sorts.isNotEmpty() && sorts.isEmpty()) { sorts = part.sorts; if (all) part.sorts.getOrNull(1)?.let(::choose) }; part.pinned?.let { pinned = it }; part.write?.let { write = it; shut = "" }; part.shut.takeIf { it.isNotBlank() }?.let { shut = it }; failure = null
     }
     /** Runs until its caller is stopped, or the chat is over. */
     suspend fun follow() { while (!over) { val what = next ?: return; val answer = ask(what); if (what != next) continue
@@ -127,8 +132,8 @@ private const val CHAT_KEPT = 300
 }
 
 /** One feed for the page's card and for the panel over it. */
-@Composable internal fun rememberChat(token: String, model: WatchModel): ChatFeed {
-    val feed = remember(model, token) { ChatFeed(token, model.choices.on(WatchSwitch.ChatAll)) { from -> if (!model.signedIn || !watchActs) model.extras.chat(from) else model.acts.chat(from).let { if (it.isFailure) model.extras.chat(from) else it } } }; val owner = LocalLifecycleOwner.current
+@Composable internal fun rememberChat(token: String, model: WatchModel, channelId: String?, videoId: String): ChatFeed {
+    val feed = remember(model, token) { ChatFeed(token, model.choices.on(WatchSwitch.ChatAll), if (model.signedIn && channelId != null) chatParams(channelId, videoId) else null) { from -> if (!model.signedIn || !watchActs) model.extras.chat(from) else model.acts.chat(from).let { if (it.isFailure) model.extras.chat(from) else it } } }; val owner = LocalLifecycleOwner.current
     LaunchedEffect(feed, feed.from, feed.tries) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { feed.follow() } }
     return feed
 }
@@ -150,7 +155,8 @@ private const val CHAT_KEPT = 300
             else LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = under), reverseLayout = true) { items(feed.lines.asReversed(), { it.id }) { Line(it, model, nav) } }
             if (!atEnd) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = under)) { PillAction(Icons.Rounded.KeyboardArrowDown, string(R.string.watch_chat_newest), "watch_chat_newest", light = true) { uiHaptic(); scope.launch { list.scrollToItem(0) } } }
         }
-        if (writes) WriteBar(string(if (model.signedIn) R.string.watch_chat_as_you else R.string.watch_sign_in_chat), model.signedIn, "watch_chat_write") { text -> val params = feed.write ?: return@WriteBar false
+        if (writes && feed.shut.isNotBlank() && model.signedIn) Text(feed.shut, color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge).testTag("watch_chat_shut"))
+        else if (writes) WriteBar(string(if (model.signedIn) R.string.watch_chat_as_you else R.string.watch_sign_in_chat), model.signedIn, "watch_chat_write") { text -> val params = feed.write ?: return@WriteBar false
             model.acts.say(params, text).onSuccess { it?.let(feed::add); list.scrollToItem(0) }.onFailure { model.notice(it.message.orEmpty()) }.isSuccess }
     }
 }

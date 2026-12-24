@@ -78,7 +78,8 @@ import androidx.compose.runtime.setValue
 
 internal val Ink = Color.Black
 
-internal val Raised = Color(0xFF181A22)
+/** Under a cover that is not there, and the few raised pieces: a grey without a hue. */
+internal val Raised = Color(0xFF161616)
 
 internal val Muted = Color(0xFFADB0BF)
 

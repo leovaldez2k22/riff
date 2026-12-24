@@ -183,6 +183,9 @@ private const val MORE_AT = .1f
 /** Taller than this and full screen stands upright. */
 private const val UPRIGHT = .9f
 
+/** Whether something stands beside the picture: the chat of a live video, or the comments. */
+internal fun talks(details: WatchDetails, video: WatchVideo) = video.live && details.chat != null || details.comments != null
+
 /** The video over the whole screen, with its controls, Watch's slides, and more videos along the lower edge. */
 @Composable internal fun WatchFull(video: WatchVideo, details: WatchDetails?, model: WatchModel, nav: WatchNav, next: List<WatchVideo>) {
     val context = LocalContext.current; val window = LocalActivity.current?.window; val playback = model.playback; val motion = LocalMotionPolicy.current
@@ -204,8 +207,8 @@ private const val UPRIGHT = .9f
         }
         if (playback.state.mediaId == mediaIdOf(video.id) && playback.state.playback.status == PlaybackStatus.Ended) Coming(model)
         if (talk) BackHandler { talk = false }
-        details?.comments?.let { token -> AnimatedVisibility(talk, Modifier.align(Alignment.CenterEnd), enter = slideInHorizontally(GlassMotion.timed(GlassMotion.screenMs, motion)) { it }, exit = slideOutHorizontally(GlassMotion.exit(GlassMotion.screenMs, motion)) { it }) {
-            Box((if (upright) Modifier.fillMaxSize().padding(WindowInsets.statusBars.asPaddingValues()) else Modifier.width(WatchLook.talkWide).fillMaxHeight()).background(WatchLook.ground).blockTouchesBelow().imePadding().testTag("watch_full_talk")) { WatchTalk(token, model, nav, Modifier) { talk = false } } } }
+        if (details != null && talks(details, video)) AnimatedVisibility(talk, Modifier.align(Alignment.CenterEnd), enter = slideInHorizontally(GlassMotion.timed(GlassMotion.screenMs, motion)) { it }, exit = slideOutHorizontally(GlassMotion.exit(GlassMotion.screenMs, motion)) { it }) {
+            Box((if (upright) Modifier.fillMaxSize().padding(WindowInsets.statusBars.asPaddingValues()) else Modifier.width(WatchLook.talkWide).fillMaxHeight()).background(WatchLook.ground).blockTouchesBelow().imePadding().testTag("watch_full_talk")) { if (video.live && details.chat != null) WatchChat(rememberChat(details.chat, model, details.channel?.id ?: video.channelId, video.id), model, nav, Modifier) { talk = false } else details.comments?.let { WatchTalk(it, model, nav, Modifier) { talk = false } } } }
         if (more) { BackHandler { more = false }
             Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.close)) { more = false }.testTag("watch_more_scrim")) }
         AnimatedVisibility(more && next.isNotEmpty(), Modifier.align(Alignment.BottomCenter), enter = if (motion.reduced) fadeIn() else fadeIn() + slideInVertically(GlassMotion.timed(GlassMotion.screenMs, motion)) { it },

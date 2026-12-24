@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import io.ktor.client.plugins.timeout
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateMapOf
 import com.metrolist.innertubex.InnerTube
@@ -59,6 +60,10 @@ internal data class SaveList(val id: String, val name: String, val holds: Boolea
 /** Where YouTube wants to hear that a video is watched. */
 internal class SeenTicket(val began: String, val went: String?, val mark: String)
 
+/** The AI thinks its whole answer out before it sends any of it. */
+private const val ASKING = "get_panel"
+private const val ANSWER_MS = 60_000L
+
 /**
  * Changes at YouTube, in the name of the account that is signed in and only when the user asked for exactly that. Nothing
  * is tried twice by itself: when no answer comes, it is said so, for a comment must not be there two times.
@@ -74,7 +79,7 @@ internal class WatchActs(private val session: ProviderSessionManager) {
     private suspend fun <T> send(path: String, changes: Boolean, fill: JsonObjectBuilder.() -> Unit, read: (JsonElement) -> T): Result<T> = session.providerResult {
         val account = account(); val revision = session.authRevision
         val body = buildJsonObject { put("context", session.json.encodeToJsonElement(client.toContext(account.locale, account.visitorData, account.dataSyncId))); fill() }
-        val response = try { session.http.post("$SITE/youtubei/v1/$path?prettyPrint=false") { signed(account, client); setBody(TextContent(body.toString(), ContentType.Application.Json)) } }
+        val response = try { session.http.post("$SITE/youtubei/v1/$path?prettyPrint=false") { signed(account, client); if (path == ASKING) timeout { requestTimeoutMillis = ANSWER_MS; socketTimeoutMillis = ANSWER_MS }; setBody(TextContent(body.toString(), ContentType.Application.Json)) } }
             catch (e: IOException) { throw if (changes) MutationUnconfirmed(string(R.string.watch_not_confirmed)) else e }
         if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
         val root = session.json.parseToJsonElement(response.bodyAsText())
@@ -111,6 +116,11 @@ internal class WatchActs(private val session: ProviderSessionManager) {
         // Slow mode, members only and the like are said in the answer.
         words(root.first("liveChatTextActionsErrorMessageRenderer")["errorMessage"]).takeIf { it.isNotBlank() }?.let { error(it) }
         root["actions"].list.firstNotNullOfOrNull { it["addChatItemAction"]["item"]?.let(::readLine) } }
+
+    /** Asks YouTube's AI [question] about a video. It says nothing until it has thought it all out. */
+    suspend fun ask(videoId: String, question: String): Result<String> = send(ASKING, false, { put("continuation", askToken(videoId, question)) }) { root ->
+        if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "ask " + listOf("youChatItemViewModel", "chatItemViewModel", "basicContentViewModel", "youChatErrorViewModel").joinToString { "$it=${root.every(it).size}" } + " words=${readAnswer(root).length}")
+        readAnswer(root).ifBlank { error(string(R.string.watch_ask_none)) } }
 
     suspend fun notWanted(token: String): Result<Unit> = send("feedback", true, { putJsonArray("feedbackTokens") { add(token) }; put("isFeedbackTokenUnencrypted", false); put("shouldMerge", false) }) { root -> accepted(root["feedbackResponses"].list.firstOrNull()["isProcessed"].string != "false") }
 

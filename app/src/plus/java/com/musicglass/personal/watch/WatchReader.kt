@@ -260,7 +260,7 @@ internal fun readDetails(root: JsonElement?, id: String): WatchDetails? {
         readChapters(root), comments, root.first("liveChatRenderer").first("continuation").string, readPage(root.first("secondaryResults")), linksIn(second["attributedDescription"]),
         when (root["contents"].first("likeStatusEntity")["likeStatus"].string) { "LIKE" -> Rating.Up; "DISLIKE" -> Rating.Down; else -> Rating.None },
         words(talk.first("contextualInfo")), if (makers.size > 1) makers else emptyList(), readHeat(root, id), talkOrders(talk),
-        root["engagementPanels"].every("videoSummaryParagraphViewModel").map { words(it["text"]).trim() }.filter { it.isNotBlank() }.distinct().joinToString("\n\n"),
+        readSummary(root),
         first["superTitleLink"]["runs"].list.firstOrNull { it.first("showEngagementPanelEndpoint").first("tag").string.orEmpty().contains("hype") }["text"].string.orEmpty().trim(), readNamed(root), readNotes(root))
 }
 private fun readNamed(root: JsonElement?): List<WatchNamed> = root["engagementPanels"].every("structuredDescriptionContentRenderer").flatMap { it["items"].list }.mapNotNull { part ->
@@ -272,6 +272,7 @@ private fun readNotes(root: JsonElement?): List<WatchNote> {
     val panel = root["contents"].every("infoPanelContentRenderer").map { one -> WatchNote(words(one["title"]), one["paragraphs"].list.joinToString("\n") { words(it) }.ifBlank { one["attributedParagraphs"].list.joinToString("\n") { words(it) } }, full(one["sourceEndpoint"]["urlEndpoint"]["url"].string)) }
     return (made + panel).filter { it.text.isNotBlank() }.distinct()
 }
+internal fun readSummary(root: JsonElement?): String = root["engagementPanels"].every("videoSummaryParagraphViewModel").map { words(it["text"]).trim() }.filter { it.isNotBlank() }.distinct().joinToString("\n\n")
 /** Only the names of the parts an answer is made of, never what is in them: a test build tells them, to learn what an account gets that others do not. */
 internal fun partsOf(root: JsonElement?): String = listOf("panels" to root["engagementPanels"].every("engagementPanelSectionListRenderer").mapNotNull { it["panelIdentifier"].string ?: it["targetId"].string },
     "about" to root["engagementPanels"].every("structuredDescriptionContentRenderer").flatMap { it["items"].list }.mapNotNull { (it as? JsonObject)?.keys?.firstOrNull() },

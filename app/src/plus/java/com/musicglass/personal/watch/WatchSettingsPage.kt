@@ -118,7 +118,7 @@ internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetti
 
 @Composable internal fun WatchSettingsScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onListen: () -> Unit) {
     val choices = model.choices; val quiet = LocalQuietly.current; var sought by rememberSaveable { mutableStateOf("") }; val found = settingsWith(sought) { string(it) }
-    WatchGround(null) { LazyColumn(Modifier.fillMaxSize().testTag("watch_settings"), contentPadding = padding) {
+    WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_settings"), contentPadding = padding) {
         item("top") { WatchTop(string(R.string.settings), "watch_settings_title", nav::back) }
         if (quiet != null) item("sides") { Box(Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge)) { SettingsOfSides(false) { quiet(AppSide.Listen); onListen() } } }
         item("quick") { Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
@@ -154,7 +154,7 @@ internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetti
     var placing by remember { mutableStateOf(false) }; var folder by remember { mutableStateOf(KeepCopy.folderName(context)) }
     val folders = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree -> if (tree != null) tried(model) { context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION); KeepCopy.folder(context, tree); folder = KeepCopy.folderName(context) } }
     val loads = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> if (from != null) scope.launch { val read = readCopy(context, from)?.let(choices::read) == true; if (read) secondIcon(context, choices.on(WatchSwitch.SecondIcon)); model.notice(string(if (read) R.string.watch_copy_loaded else R.string.watch_copy_not_loaded)) } }
-    WatchGround(null) { LazyColumn(Modifier.fillMaxSize().testTag("watch_settings_page"), list, padding) {
+    WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_settings_page"), list, padding) {
         item("top") { WatchTop(string(group.label), "watch_settings_title", nav::back) { if (now != before) WatchRound(Icons.AutoMirrored.Rounded.Undo, string(R.string.undo), "watch_set_undo") { choices.restore(group, before); if (group == WatchGroup.Sides) secondIcon(context, choices.on(WatchSwitch.SecondIcon)) } } }
         group.parts.forEachIndexed { at, part -> item("part$at") { if (part.label != null) WatchHeading(string(part.label), "watch_set:${group.name}:$at")
             Card { if (at == 0 && group == WatchGroup.Words) Turn(string(R.string.watch_set_words), null, PlaybackModes.captions, true, "watch_set:words") { PlaybackModes.captions = it }

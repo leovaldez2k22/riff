@@ -238,13 +238,21 @@ class WatchScreenTest {
         compose.waitUntil(5_000) { w.calls.any { it.endpoint == "like/like" } }; compose.onNodeWithTag("watch_save").performScrollTo().performClick(); waitFor("watch_save_in:PL1"); assertEquals("Watch later is always offered", 1, count("watch_save_in:WL"))
         compose.onNodeWithTag("watch_save_in:PL1").performClick(); compose.waitUntil(5_000) { w.calls.any { it.endpoint == "browse/edit_playlist" && it.field("playlistId") == "PL1" } }
     }
+    @Test fun signedInTheAiIsAskedOnlyWhenOneTaps() {
+        show(signedIn = true); val w = world!!; val before = w.route; val said = "It is about a storm at sea, and how two people sail through it with a broken mast. They reach land."
+        w.route = { call -> if (call.endpoint == "get_panel") ProviderWorld.Reply("""{"onResponseReceivedCommand":{"contents":[{"youChatItemViewModel":{"text":{"content":"$said"}}}]}}""") else before(call) }
+        waitFor("watch_card:*"); compose.onAllNodes(some("watch_card:*")).onFirst().performClick(); waitFor("watch_overview"); assertTrue(w.calls.none { it.endpoint == "get_panel" })
+        compose.onNodeWithTag("watch_overview").performScrollTo().performClick(); waitFor("watch_summary"); assertEquals(0, count("watch_overview")); assertEquals(1, w.calls.count { it.endpoint == "get_panel" })
+        compose.onNodeWithTag("watch_ask_open").performScrollTo().performClick(); waitFor("watch_ask_first:0"); compose.onNodeWithTag("watch_ask_first:0").performClick(); waitFor("watch_answer:0")
+        compose.onNodeWithTag("watch_ask_write_field").performTextInput("Who sails?"); compose.onNodeWithTag("watch_ask_write_send").performClick(); waitFor("watch_answer:1"); assertEquals(3, w.calls.count { it.endpoint == "get_panel" })
+    }
     @Test fun signedOutAListIsKeptOnThePhoneAndLikingAsksToSignIn() {
         show(); waitFor("watch_card:*"); compose.onAllNodes(some("watch_card:*")).onFirst().performClick(); waitFor("watch_likes"); compose.onNodeWithTag("watch_likes").performScrollTo().performClick()
         compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("Sign in to like videos")).fetchSemanticsNodes().isNotEmpty() }; assertTrue(world!!.calls.none { it.endpoint.startsWith("like/") })
         compose.onNodeWithTag("watch_save").performScrollTo().performClick(); waitFor("watch_save_in:WL"); compose.onNodeWithTag("watch_save_in:WL").performClick(); compose.waitUntil(5_000) { store.inList(world!!.provider.storageScopeKey(), LATER).size == 1 }
     }
     @Test fun settingsChangeWhatTheyName() {
-        show(); waitFor("watch_card:*"); compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_you"); compose.onNodeWithTag("watch_you").performScrollToNode(hasTestTag("watch_open_settings")); compose.onNodeWithTag("watch_open_settings").performClick()
+        show(); waitFor("watch_card:*"); compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_you"); compose.onNodeWithTag("watch_open_settings").performClick()
         waitFor("watch_group:Skipping"); compose.onNodeWithTag("watch_group:Skipping").performClick(); waitFor("watch_settings_page"); val list = compose.onNodeWithTag("watch_settings_page")
         list.performScrollToNode(hasTestTag("watch_part:sponsor")); list.performTouchInput { swipeUp(startY = height * .6f, endY = height * .4f) }; compose.onNodeWithTag("watch_part:sponsor").performClick(); waitFor("watch_way:Leave"); compose.onNodeWithTag("watch_way:Leave").performClick()
         compose.runOnIdle { assertEquals(PartWay.Leave, WatchChoices(context).way(PartKind.Sponsor)) }

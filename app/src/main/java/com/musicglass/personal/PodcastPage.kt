@@ -56,7 +56,7 @@ internal val PODCAST_GENRES = listOf("For you", "Tech", "True crime", "Politics"
     val tiles = parts.showIds.mapNotNull(shows::show)
     val carryOn = remember(places) { places.values.filter { it.resumeMs > 0 }.take(CARRY_ON) }
 
-    val list = rememberLazyListState(); var front by remember { mutableStateOf<Episode?>(null) }; val tone = rememberPageTone(front?.picture)
+    val list = rememberLazyListState(); var front by remember { mutableStateOf<Episode?>(null) }; val tone = rememberPageGround(front?.picture)
     val stageSeen by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.any { it.key == "stage" && it.offset * 4 > -it.size } } }
     val playing = EpisodePlays(playback, scope, model)
     fun start(episode: Episode, watch: Boolean?, at: Long?) { uiHaptic(); playing.start(context, episode, watch, at) }

@@ -308,7 +308,7 @@ internal fun bottomPillSurfaceAlphas(press: Float): Pair<Float, Float> {
         },
         onDrawSurface = {
             val (frost, _) = bottomPillSurfaceAlphas(press())
-            drawRect(Color(0xFF14161D).copy(alpha = frost))
+            drawRect(Color.Black.copy(alpha = frost))
         })
 }
 

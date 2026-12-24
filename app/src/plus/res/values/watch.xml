@@ -454,7 +454,7 @@
     <string name="watch_fold_reply">Collapse this reply</string>
     <string name="watch_unfold_reply">Show this reply</string>
     <string name="watch_sort_comments">Sort comments</string>
-    <string name="watch_summary">Summary</string>
+    <string name="watch_summary">AI overview</string>
     <string name="watch_summary_by">AI-generated video summary</string>
     <string name="watch_summary_note">AI can make mistakes, so double-check it.</string>
     <string name="watch_transcript">Transcript</string>
@@ -464,4 +464,14 @@
     <string name="watch_open_youtube">Open in YouTube</string>
     <string name="watch_no_youtube">YouTube is not on this phone</string>
     <string name="watch_learn_more">Learn more</string>
+    <string name="watch_ask_overview">Summarize the video</string>
+    <string name="watch_overview_get">Get a short summary from YouTube’s AI</string>
+    <string name="watch_ask_thinking">Thinking…</string>
+    <string name="watch_ask_none">YouTube did not answer.</string>
+    <string name="watch_ask_again">Tap to try again.</string>
+    <string name="watch_ask_question">Ask a question</string>
+    <string name="watch_ask_title">Ask about this video</string>
+    <string name="watch_ask_points">What are the main points?</string>
+    <string name="watch_ask_who">Who is in this video?</string>
+    <string name="watch_ask_more">Suggest related topics</string>
 </resources>

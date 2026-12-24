@@ -136,7 +136,7 @@ internal fun homeUsesMoodTint(mood: String): Boolean = mood.isNotBlank()
     val lookedAt by remember(list, fronts, tinted) { derivedStateOf { if (!tinted) null else { val line = list.layoutInfo.viewportEndOffset * LOOK; list.layoutInfo.visibleItemsInfo.lastOrNull { it.offset < line && fronts[it.key] != null }?.key } } }
     LaunchedEffect(speed) { fronts["speed_dial"] = speed.firstOrNull()?.artworkUrl; if (all && feedReady) SpeedDialWidgets.shown(context, speed, pinnedKeys) }
     val cover = if (tinted) lookedAt?.let { fronts[it] } ?: fronts["speed_dial"] else null
-    val tone = if (tinted) rememberPageTone(cover) else null
+    val tone = if (tinted) rememberPageGround(cover) else null
     val moodFallback = remember(mood) { if (tinted) moodColour(mood) else Color.Transparent }
     val playingId by remember(playback) { derivedStateOf { playback.state.mediaId.removePrefix("yt:") } }
     val playing by remember(playback) { derivedStateOf { playback.state.playing } }
@@ -146,7 +146,7 @@ internal fun homeUsesMoodTint(mood: String): Boolean = mood.isNotBlank()
     val pull = rememberPullToRefreshState()
     PullToRefreshBox(isRefreshing = refreshing, state = pull,
         onRefresh = { uiHaptic(); refreshing = true; provider.invalidateHome(mood); refresh++ },
-        modifier = Modifier.fillMaxSize().then(if (tinted) Modifier.drawBehind {
+        modifier = Modifier.fillMaxSize().then(if (tinted && !BlackPages.on) Modifier.drawBehind {
             drawRect(if (cover == null) moodFallback else tone!!.value)
             drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .3f))))
         } else Modifier).testTag("home_pull_refresh"),

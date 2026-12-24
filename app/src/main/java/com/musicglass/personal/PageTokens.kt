@@ -128,7 +128,7 @@ internal object RiffLibrary {
     val videoThumb = 96.dp
     /** The list sinks into the page under the head over this far. */
     val soft = 18.dp
-    val ground = Color.Black.copy(alpha = .27f)
+    val ground get() = if (BlackPages.on) Color.White.copy(alpha = .1f) else Color.Black.copy(alpha = .27f)
     val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 29.sp.scaled(), lineHeight = 36.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1).sp.scaled())
     val shortcutName = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp.scaled(), lineHeight = 18.sp.scaled(), fontWeight = FontWeight.SemiBold, letterSpacing = (-.2).sp.scaled())
     val shortcutLine = TextStyle(fontFamily = InterFamily, fontSize = 12.5.sp.scaled(), lineHeight = 16.sp.scaled(), fontFeatureSettings = RiffText.TABULAR)
@@ -174,8 +174,8 @@ internal object RiffSearch {
     val ink = Color(0xFF111111)
     val hint = Color(0xFF55555F)
     val paper = Color(0xFFF9F8FC)
-    val ground = Color(0xFF34343C)
-    val chip = Color(0xA8141418)
+    val ground = Color(0xFF242424)
+    val chip = Color(0xA8000000)
     val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 34.sp.scaled(), lineHeight = 41.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1.4).sp.scaled())
     val input = TextStyle(fontFamily = InterFamily, fontSize = 16.sp.scaled(), lineHeight = 21.sp.scaled(), fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp.scaled(), color = ink)
     val tagText = TextStyle(fontFamily = InterFamily, fontSize = 13.5.sp.scaled(), lineHeight = 17.sp.scaled(), fontWeight = FontWeight.SemiBold)
@@ -320,13 +320,13 @@ internal object RiffRadio {
     val sun = Color(0xFFFFD9A0)
     val shopGold = Color(0xFFF2B765)
     val moonLight = Color(0xFFF4EFDC)
-    val frameInk = Color(0xFF0B0D16)
-    val unlit = Color(0xFF10131E)
-    val curtain = Color(0xFF191D2C)
-    val chip = Color(0x9E161828)
-    val night = Color(0xFF070912)
+    val frameInk = Color(0xFF0D0D0D)
+    val unlit = Color(0xFF141414)
+    val curtain = Color(0xFF1E1E1E)
+    val chip = Color(0x9E1A1A1A)
+    val night = Color.Black
     val playing = Color(0xFFFFB3D1)
-    val street = Color(0xFF101118)
+    val street = Color(0xFF121212)
     val awningRed = Color(0xFFE0487F)
     val awningWhite = Color(0xFFF6EEF2)
     val shopLight = Color(0xFFFFE3B0)
@@ -335,7 +335,7 @@ internal object RiffRadio {
 
 /** Podcasts: the film under an episode, the ruler of minutes, a show and the player for episodes. */
 object RiffPodcast {
-    val ground = Color(0xFF0C0C0F)
+    val ground = Color.Black
     val celluloid = Color(0xFF08080A)
     val frame = 78.dp
     val film = 66.dp
@@ -440,10 +440,10 @@ internal object RiffEncorePage {
     val tile = 16.dp
     val button = 52.dp
     /** A cover's edge until its own colour is known. */
-    val plain = Color(0xFF33333D)
-    val sheet = Color(0xFF1D1D22)
+    val plain = Color(0xFF2E2E2E)
+    val sheet = Color.Black
     val shade = Color.Black.copy(alpha = .62f)
-    val chip = Color.Black.copy(alpha = .25f)
+    val chip get() = if (BlackPages.on) Color.White.copy(alpha = .1f) else Color.Black.copy(alpha = .25f)
     val soft = Color(0xE0F9F8FC)
     val more = Color(0xFF8FF0B4)
     val fresh = Color(0xFFFFC3DC)
@@ -556,7 +556,7 @@ internal object RiffFullPlayer {
     val liveBadge = Color(0xFFD81B60)
     val loaded = Color(0xFFFF4F8B).copy(alpha = .55f)
     val track = Color(0xFFFF4F8B).copy(alpha = .28f)
-    val panel = Color(0xEC111218)
+    val panel = Color(0xEC000000)
     val pill = Color.Black.copy(alpha = .48f)
     val scrim = Color.Black.copy(alpha = .72f)
     val edge = 20.dp

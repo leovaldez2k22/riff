@@ -402,7 +402,7 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
             // With solid controls the mini player's glass under it is this same fill: drawn opaque from the start it
             // covered the inner half of that glass's rim, so it comes in only after the hand-over.
             .drawBehind { val p = pNow()
-                drawRect(if (solidControls) Color(0xFF11131A).copy(alpha = motionRamp(p, .02f, .1f)) else Color.Black.copy(alpha = p)) }
+                drawRect(if (solidControls) Color.Black.copy(alpha = motionRamp(p, .02f, .1f)) else Color.Black.copy(alpha = p)) }
             // The rim, as the old one-dp `border` drew it: a stroke inside the rounded edge, over the content.
             .drawWithContent {
                 drawContent()

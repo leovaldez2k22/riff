@@ -68,7 +68,7 @@ internal fun keepVideo(context: Context, video: WatchVideo, high: Int, model: Wa
 
 /** Everything Watch keeps on the phone: YouTube's videos, and films of the user's own server. */
 @Composable internal fun WatchKeptScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues) { val context = LocalContext.current; val all = kept(); val copying by KeepCopy.going.collectAsStateWithLifecycle(); val mine = remember(all) { all.values.filter { it.film }.sortedByDescending { it.at } }; var chosen by remember { mutableStateOf<Kept?>(null) }
-    WatchGround(null) { LazyColumn(Modifier.fillMaxSize().testTag("watch_kept"), contentPadding = padding) {
+    WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_kept"), contentPadding = padding) {
         item("top") { WatchTop(string(R.string.watch_downloads), "watch_kept_title", nav::back) }
         if (mine.isEmpty()) { item("empty") { ContentEmpty(string(R.string.watch_no_downloads), Modifier.padding(horizontal = WatchLook.edge)) }; item("find") { Box(Modifier.padding(horizontal = WatchLook.edge)) { PillAction(Icons.Rounded.Search, string(R.string.watch_find_videos), "watch_kept_find") { nav.choose(WatchRoot.Search) } } }; return@LazyColumn }
         item("size") { Text(string(R.string.watch_downloads_size, sizeOf(context, mine)), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap)) }
