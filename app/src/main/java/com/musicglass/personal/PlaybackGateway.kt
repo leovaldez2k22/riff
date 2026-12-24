@@ -424,7 +424,7 @@ internal class MusicPlaybackGateway(context: Context,
     override fun reshuffleQueue() = withPlayer {it.sendCustomCommand(SessionCommand(RESHUFFLE_QUEUE,Bundle.EMPTY),Bundle.EMPTY)}
     override fun setSleepTimer(minutes:Int) = withPlayer {it.sendCustomCommand(SessionCommand(SET_SLEEP_TIMER,Bundle.EMPTY),Bundle().apply {putInt("minutes",minutes)})}
     override fun setSleepTimerSongs(songs:Int) = withPlayer {it.sendCustomCommand(SessionCommand(SET_SLEEP_TIMER,Bundle.EMPTY),Bundle().apply {putInt("songs",songs)})}
-    override fun setPlaybackSpeed(speed:Float) = withPlayer {it.setPlaybackSpeed(playbackSpeedStep(speed))}
+    override fun setPlaybackSpeed(speed:Float) = withPlayer {it.setPlaybackSpeed(if (PlaybackModes.wishes != null) playbackSpeedStep(speed, WATCH_SPEED_MIN, WATCH_SPEED_MAX) else playbackSpeedStep(speed))}
     override fun setPitchSteps(steps:Int) = withPlayer {
         if(it.deviceInfo.playbackType!=androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_REMOTE) it.playbackParameters=androidx.media3.common.PlaybackParameters(it.playbackParameters.speed,pitchRatio(steps))}
     override fun pause() { transport(false); withPlayer { it.pause();if(state.embedded) embeddedControl?.invoke(false) } }
@@ -608,12 +608,14 @@ internal class MusicPlaybackGateway(context: Context,
                 putLong("sessionGeneration", it.generation); putString("sessionNonce", it.nonce)
             }
         }
-        val command = player.sendCustomCommand(SessionCommand(PLAY_PROVIDER_STREAM, Bundle.EMPTY), args)
+        val pressed = transportSequence; val command = player.sendCustomCommand(SessionCommand(PLAY_PROVIDER_STREAM, Bundle.EMPTY), args)
         command.addListener({
                 // The service never logs signed URLs or request headers.
                 try {
                     val result = command.get()
                     // Skipped: the account changed after this stream was requested. Nothing to report.
+                    // Watch pauses what played before; that pause could arrive after this request, and the new video began paused.
+                    if (track.watch && result.resultCode == SessionResult.RESULT_SUCCESS && transportSequence == pressed) player.play()
                     if (result.resultCode == SessionResult.RESULT_SUCCESS || result.resultCode == SessionError.INFO_CANCELLED) refresh()
                     else fail(PlaybackFailure(PlaybackFailureKind.StreamRejected))
                 } catch (error: Exception) {

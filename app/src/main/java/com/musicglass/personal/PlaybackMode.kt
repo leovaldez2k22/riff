@@ -163,7 +163,9 @@ private fun Player.showPicture(on: Boolean, context: Context) {
     trackSelectionParameters = trackSelectionParameters.buildUpon()
         .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !on)
         .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !on || !PlaybackModes.words)
-        .setMaxVideoSize(maxW, maxH).build()
+        // Watch: as large either way, for tall videos too, and what was chosen rather than what the connection seems to bear.
+        .setMaxVideoSize(maxW, if (PlaybackModes.wishes == null) maxH else maxW)
+        .setForceHighestSupportedBitrate(on && PlaybackModes.wishes != null && PlaybackModes.quality != VideoQuality.Auto && currentMediaItem?.mediaMetadata?.extras?.getBoolean("live") != true).build()
 }
 /** The player as songs need it: decoded sound only (amplification needs it), and no picture until one is asked for. */
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])

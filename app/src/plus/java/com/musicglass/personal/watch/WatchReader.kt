@@ -106,7 +106,7 @@ private fun lockup(node: JsonElement): WatchItem? {
                 members = meta.every("badgeViewModel").any { it["badgeStyle"].string == "BADGE_MEMBERS_ONLY" }, refuse = refusal(node))
         }
         "LOCKUP_CONTENT_TYPE_PLAYLIST", "LOCKUP_CONTENT_TYPE_ALBUM", "LOCKUP_CONTENT_TYPE_PODCAST" ->
-            return WatchPlaylist(id, title, rows.firstOrNull()?.firstOrNull().orEmpty(), channelId, badges.firstNotNullOfOrNull { words(it["text"]).takeIf(String::isNotBlank) }.orEmpty(), picture(node["contentImage"]))
+            return WatchPlaylist(id, title, rows.firstOrNull()?.firstOrNull().orEmpty(), channelId, badges.firstNotNullOfOrNull { words(it["text"]).takeIf(String::isNotBlank) }.orEmpty(), picture(node["contentImage"]), node["contentImage"].first("stackColor")["darkTheme"].string?.toLongOrNull()?.toInt())
         else -> return null
     }
 }
@@ -195,7 +195,8 @@ private fun readListHead(root: JsonElement?): WatchListHead? {
 }
 private fun JsonElement.withoutTitle(): JsonElement = (this as? JsonObject)?.let { JsonObject(it - "title") } ?: this
 
-internal fun readTopics(root: JsonElement?): List<WatchTopic> = (root.first("feedFilterChipBarRenderer") ?: root.first("chipCloudRenderer")).let { bar ->
+internal fun readTopics(root: JsonElement?): List<WatchTopic> = readOrders(root["contents"]).ifEmpty { readChips(root) }
+private fun readChips(root: JsonElement?): List<WatchTopic> = (root.first("feedFilterChipBarRenderer") ?: root.first("chipCloudRenderer")).let { bar ->
     bar["contents"].list.mapNotNull { it["chipCloudChipRenderer"] }.mapNotNull { chip ->
         val title = words(chip["text"]); if (title.isBlank()) null
         else WatchTopic(title, chip["navigationEndpoint"].first("continuationCommand")["token"].string, chip["isSelected"].string == "true")
@@ -261,7 +262,9 @@ internal fun readDetails(root: JsonElement?, id: String): WatchDetails? {
         when (root["contents"].first("likeStatusEntity")["likeStatus"].string) { "LIKE" -> Rating.Up; "DISLIKE" -> Rating.Down; else -> Rating.None },
         words(talk.first("contextualInfo")), if (makers.size > 1) makers else emptyList(), readHeat(root, id), talkOrders(talk),
         readSummary(root),
-        first["superTitleLink"]["runs"].list.firstOrNull { it.first("showEngagementPanelEndpoint").first("tag").string.orEmpty().contains("hype") }["text"].string.orEmpty().trim(), readNamed(root), readNotes(root))
+        first["superTitleLink"]["runs"].list.firstOrNull { it.first("showEngagementPanelEndpoint").first("tag").string.orEmpty().contains("hype") }["text"].string.orEmpty().trim(), readNamed(root), readNotes(root),
+        hypeParams = first["superTitleLink"]["runs"].list.firstNotNullOfOrNull { run -> run.first("showEngagementPanelEndpoint")?.takeIf { it["identifier"]["tag"].string == HYPE_PANEL }["globalConfiguration"]["params"].string },
+        cheer = root.at("frameworkUpdates", "entityBatchUpdate", "mutations").list.firstNotNullOfOrNull { it["payload"]["likeButtonAnimationEntity"]["animationDarkUrl"].string })
 }
 private fun readNamed(root: JsonElement?): List<WatchNamed> = root["engagementPanels"].every("structuredDescriptionContentRenderer").flatMap { it["items"].list }.mapNotNull { part ->
     val all = part.every("videoAttributeViewModel").mapNotNull { one -> val name = words(one["title"]); if (name.isBlank()) null else WatchNamedOne(name, listOf(words(one["subtitle"]), words(one["secondarySubtitle"])).filter { it.isNotBlank() }.joinToString(" · "), one["image"]["sources"].list.lastOrNull()["url"].string?.let { if (it.startsWith("//")) "https:$it" else it }?.takeIf { it.startsWith("https://") }) }.distinct()

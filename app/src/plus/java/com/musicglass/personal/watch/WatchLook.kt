@@ -24,6 +24,8 @@ internal object WatchLook {
     val sheet = Color.Black
     /** A pane over something that moves. */
     val raised = Color(0xFF242424)
+    /** The card behind a list's picture when YouTube names no colour for it. */
+    val stack = Color(0xFF6A6A6A)
     /** Behind a button that stands on a picture. */
     val shade = Color.Black.copy(alpha = .42f)
     /** Second lines. */
@@ -105,6 +107,9 @@ internal object WatchLook {
     val levelWide = 46.dp
     val levelHigh = 168.dp
     val channelFace = 72.dp
+    /** The user's own picture and the lists below it, as large as YouTube's. */
+    val ownFace = 92.dp
+    val listPicture = 168.dp
     val heart = 112.dp
     val face = 56.dp
     val faceSlot = 72.dp
@@ -142,6 +147,7 @@ internal object WatchLook {
     val introRise = 16.dp
     val heading = TextStyle(fontFamily = InterDisplayFamily, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp)
     val name = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+    val listName = TextStyle(fontFamily = InterFamily, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
     val page = TextStyle(fontFamily = InterDisplayFamily, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp)
     val small = TextStyle(fontFamily = InterFamily, fontSize = 12.sp, lineHeight = 16.sp)
     val body = TextStyle(fontFamily = InterFamily, fontSize = 13.5.sp, lineHeight = 20.sp)

@@ -76,8 +76,8 @@ private class SideQuestion(val cross: (() -> Unit)?, val first: Boolean, intro: 
 /** Plays the intro again, and then asks; its answer crosses as told. Null where it cannot be shown. */
 internal val LocalIntro = staticCompositionLocalOf<((cross: () -> Unit) -> Unit)?> { null }
 
-/** Crosses to the settings of the side named, without a shower: they are two halves of one page. */
-internal val LocalQuietly = staticCompositionLocalOf<((AppSide) -> Unit)?> { null }
+/** Makes the next crossing to Listen one without a shower, which opens at its settings: the account is kept there. */
+internal val LocalQuietly = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /** Notes a crossing and says how long its meteor shower is: in full, or short after the first of the day when that was asked for. */
 internal fun meteorLength(context: Context, choices: WatchChoices, today: Long = LocalDate.now().toEpochDay()): Float {
@@ -106,8 +106,8 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     SideEffect { asked = true }
     var quietly by remember { mutableStateOf(false) }
     fun go(to: AppSide) { side = to; if (choices.onlySide.let { it == null || it == to }) saveSide(context, to); if (quietly && to == AppSide.Listen) SharedLinkInbox.shortcut.value = AppShortcut.Settings }
-    // Watch puts Listen's queue back before it crosses; Watch's own settings are opened by its inbox.
-    val quiet: (AppSide) -> Unit = { to -> quietly = true; if (to == AppSide.Watch) WatchInbox.value = WatchLink.Settings }
+    // Watch puts Listen's queue back before it crosses.
+    val quiet: () -> Unit = { quietly = true }
     /** Between the two settings pages: the page that is left, over the one being put together. */
     var veil by remember { mutableStateOf<Bitmap?>(null) }; val veiled = remember { Animatable(1f) }
     val ask: (() -> Unit) -> Unit = { cross -> if (asking == null && crossing == null) asking = SideQuestion(cross, false, false) }
@@ -140,7 +140,7 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     Box(Modifier.fillMaxSize().background(Ink).onSizeChanged { window = it }) {
         Box(Modifier.fillMaxSize().graphicsLayer { val behind = asking?.motion?.takeIf { it.won == null }?.open ?: 0f; alpha = seen.value * (1 - .55f * behind); scaleX = 1 - .16f * behind; scaleY = scaleX }.drawWithContent { if (taking) { page.record { this@drawWithContent.drawContent() }; drawLayer(page) } else drawContent() }) {
             CompositionLocalProvider(LocalStartCovered provides (asking != null || crossing != null)) { kept.SaveableStateProvider(shown.name) {
-                if (shown == AppSide.Listen) CompositionLocalProvider(LocalOtherSide provides if (choices.onlySide == AppSide.Listen) null else OtherSide(ask) { go(AppSide.Watch) }, LocalQuietly provides quiet) { listen() } else CompositionLocalProvider(LocalOtherSide provides OtherSide(ask) { go(AppSide.Listen) }, LocalIntro provides intro, LocalQuietly provides quiet) { watch { go(AppSide.Listen) } }
+                if (shown == AppSide.Listen) CompositionLocalProvider(LocalOtherSide provides if (choices.onlySide == AppSide.Listen) null else OtherSide(ask) { go(AppSide.Watch) }) { listen() } else CompositionLocalProvider(LocalOtherSide provides OtherSide(ask) { go(AppSide.Listen) }, LocalIntro provides intro, LocalQuietly provides quiet) { watch { go(AppSide.Listen) } }
             } }
         }
         veil?.let { left -> Image(remember(left) { left.asImageBitmap() }, null, Modifier.fillMaxSize().graphicsLayer { alpha = veiled.value }.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.clearAndSetSemantics {}, contentScale = ContentScale.FillBounds) }

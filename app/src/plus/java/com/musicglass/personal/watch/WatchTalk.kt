@@ -1,5 +1,10 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.LocalMotionPolicy
+import com.musicglass.personal.RiffBackHandler
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.rounded.ThumbDown
@@ -136,18 +141,54 @@ internal fun rails(depths: List<Int>): List<Int> { val out = IntArray(depths.siz
         val end = (at + 1..all.lastIndex).firstOrNull { all[it].level <= all[at].level } ?: all.size; all = all.subList(0, end) + new + all.subList(end, all.size) }
 }
 
-/** The comments, over the page while the video plays on. A time in one is blue and moves the video there. */
-@Composable internal fun WatchTalk(token: String, model: WatchModel, nav: WatchNav, pulls: Modifier, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var from by remember(token) { mutableStateOf(token) }; var all by remember(from) { mutableStateOf(model.firstTalk[from]) }; var sorts by remember(token) { mutableStateOf(model.talkOf(token).second) }
+/** One of the lists beside each other: comments in an order of theirs, or one of [TalkPart]'s others. */
+private data class TalkPage(val part: TalkPart, val title: String, val token: String? = null)
+
+/**
+ * The comments, over the page while the video plays on. Beside them, a swipe or a tap on their names away, lie the newest
+ * ones, the topics YouTube's AI found in them, and the hype of the video; which of these there are, [about] and the comments tell.
+ */
+@Composable internal fun WatchTalk(token: String, model: WatchModel, nav: WatchNav, pulls: Modifier, about: WatchDetails? = null, start: TalkPart = TalkPart.Comments, onClose: () -> Unit) {
+    var sorts by remember(token) { mutableStateOf(model.talkOf(token).second) }; var sought by remember(token) { mutableStateOf<String?>(null) }; var count by remember(token) { mutableStateOf(model.firstTalk[token]?.count.orEmpty().ifBlank { model.talkOf(token).first }) }
+    LaunchedEffect(token, about) { if (about != null) model.learnTopics(token, about) }
+    val topics = model.topicsOf(token); val hypes = about?.hype?.isNotBlank() == true; val names = listOf(string(R.string.watch_comments), string(R.string.watch_talk_topics), string(R.string.watch_hype))
+    val pages = remember(sorts, topics, hypes, token) { val chosen = sorts.firstOrNull { it.selected } ?: sorts.firstOrNull(); buildList {
+        add(TalkPage(TalkPart.Comments, chosen?.title ?: names[0], token)); if (topics.isNotEmpty()) add(TalkPage(TalkPart.Topics, names[1]))
+        sorts.forEach { if (it !== chosen && it.token != null) add(TalkPage(TalkPart.Comments, it.title, it.token)) }; if (hypes) add(TalkPage(TalkPart.Hype, names[2])) } }
+    val pager = rememberPagerState { pages.size }; val scope = rememberCoroutineScope(); var began by remember(token) { mutableStateOf(start == TalkPart.Comments) }
+    LaunchedEffect(pages, began) { if (!began) { val at = pages.indexOfFirst { it.part == start }; if (at >= 0) { pager.scrollToPage(at); began = true } } }
+    val here = pages.getOrElse(pager.targetPage) { pages.first() }; LaunchedEffect(here.part) { if (here.part != TalkPart.Comments) sought = null }
+    var topic by remember(token) { mutableStateOf<CommentTopic?>(null) }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().then(pulls).padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) {
+            val words = sought; if (words == null) Row(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Text(string(R.string.watch_comments), color = White, style = WatchLook.heading); if (count.isNotBlank()) Text(count, color = WatchLook.dim, style = WatchLook.name) }
+            else { val name = string(R.string.watch_find_comments); val focus = remember { FocusRequester() }; LaunchedEffect(Unit) { focus.requestFocus() }
+                BasicTextField(words, { sought = it }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = name }.testTag("watch_talk_field"), textStyle = WatchLook.name.copy(color = White), cursorBrush = SolidColor(WatchLook.accent), singleLine = true) { field -> if (words.isEmpty()) Text(name, color = WatchLook.dim, style = WatchLook.name, maxLines = 1); field() } }
+            if (here.part == TalkPart.Comments) Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.watch_find_comments), "watch_talk_find") { sought = if (words == null) "" else null }, contentAlignment = Alignment.Center) { Icon(if (words == null) Icons.Rounded.Search else Icons.Rounded.SearchOff, null, tint = White) }
+            Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.close), "watch_talk_close", onClose), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = White) }
+        }
+        if (pages.size > 1) WatchChips(pages, here, "watch_talk_sort", { if (it.part == TalkPart.Topics) "✨ ${it.title}" else it.title }) { one -> val at = pages.indexOf(one); scope.launch { pager.animateScrollToPage(at) } }
+        HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f).testTag("watch_talk_pages"), key = { at -> pages.getOrNull(at)?.let { "${it.part}:${it.token}" } ?: at }) { at -> val page = pages.getOrNull(at) ?: return@HorizontalPager; when (page.part) {
+            TalkPart.Comments -> TalkList(page.token ?: token, model, nav, sought, token) { more -> if (more.sorts.isNotEmpty() && sorts.isEmpty()) sorts = more.sorts; if (more.count.isNotBlank()) count = more.count }
+            TalkPart.Topics -> topic.let { one -> if (one == null) TopicsPage(topics) { topic = it } else { RiffBackHandler(true, LocalMotionPolicy.current.reduced) { topic = null }
+                Column(Modifier.fillMaxSize()) { Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(onClickLabel = string(R.string.watch_topics_back), role = Role.Button) { uiHaptic(); topic = null }.padding(horizontal = WatchLook.edge).testTag("watch_topic_back"), Arrangement.spacedBy(WatchLook.gap), Alignment.CenterVertically) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = White, modifier = Modifier.size(WatchLook.roundIcon)); Text(one.title, color = White, style = WatchLook.name) }
+                    TalkList(one.token, model, nav, null, token, writes = false) {} } } }
+            TalkPart.Hype -> about?.let { HypePage(it, model) } } }
+    }
+}
+
+/** One list of comments. [from] opens it, [home] is what the comments of the video opened with, and [onFirst] hears what its first answer says of them all. A time in a comment is blue and moves the video there. */
+@Composable private fun TalkList(from: String, model: WatchModel, nav: WatchNav, sought: String?, home: String, writes: Boolean = true, onFirst: (WatchComments) -> Unit) {
+    val scope = rememberCoroutineScope(); val token = from; val mayWrite = writes
+    var all by remember(from) { mutableStateOf(model.firstTalk[from]) }; val told by rememberUpdatedState(onFirst)
     var failed by remember(from) { mutableStateOf<Throwable?>(null) }; var asking by remember(from) { mutableStateOf(false) }
-    suspend fun ask(what: String) { asking = true; failed = null; model.catalog.comments(what).onSuccess { more -> if (more.sorts.isNotEmpty() && sorts.isEmpty()) sorts = more.sorts
+    suspend fun ask(what: String) { asking = true; failed = null; model.catalog.comments(what).onSuccess { more -> if (all == null) told(more)
         all = all?.let { old -> val known = old.list.mapTo(HashSet()) { it.id }; old.copy(list = old.list + more.list.filter { known.add(it.id) }, next = more.next.takeIf { it != what }) } ?: more }.onFailure { failed = it }; asking = false }
-    LaunchedEffect(from) { all?.let { if (sorts.isEmpty()) sorts = it.sorts } ?: ask(from) }
+    LaunchedEffect(from) { all?.let { told(it) } ?: ask(from) }
     val list = rememberLazyListState()
     // What was written just now, by the comment it answers; null for a new one. YouTube's own pages bring it later.
-    var write by remember(token) { mutableStateOf<String?>(null) }; all?.write?.let { if (write == null) SideEffect { write = it } }
-    var answered by remember(token) { mutableStateOf<Pair<WatchComment, String>?>(null) }; val mine = remember(token) { mutableStateMapOf<String?, List<WatchComment>>() }; val writes = watchActs && all != null && (write != null || !model.signedIn)
+    var write by remember(token) { mutableStateOf(model.firstTalk[home]?.write) }; all?.write?.let { if (write == null) SideEffect { write = it } }
+    var answered by remember(token) { mutableStateOf<Pair<WatchComment, String>?>(null) }; val mine = remember(token) { mutableStateMapOf<String?, List<WatchComment>>() }; val writes = mayWrite && watchActs && all != null && (write != null || !model.signedIn)
     // What is open under the comments, and which replies are folded to a line.
     val branches = remember(token) { mutableStateMapOf<String, TalkBranch>() }; val folded = remember(token) { mutableStateMapOf<String, Boolean>() }
     fun unfold(top: WatchComment) { val from = all?.list.orEmpty(); val at = from.indexOfFirst { it.id == top.id }; val branch = TalkBranch(top, if (at < 0) emptyList() else from.drop(at + 1).takeWhile { it.level > 0 }); branches[top.id] = branch; scope.launch { branch.ask(model.catalog) } }
@@ -155,7 +196,7 @@ internal fun rails(depths: List<Int>): List<Int> { val out = IntArray(depths.siz
     suspend fun post(text: String): Boolean { edited?.let { one -> return model.mine.reword(one, text).also { if (it) { edited = null; model.notice(string(R.string.watch_edited)) } } }; val to = answered; val sent = if (to != null) model.acts.reply(to.first.replyParams ?: return false, text) else model.acts.comment(write ?: return false, text)
         sent.onSuccess { said -> answered = null; if (said != null && to != null && to.first.level > 0) branches[to.second]?.put(to.first.id, listOf(said.copy(level = to.first.level + 1))) else if (said != null) { val at = to?.second; mine[at] = if (at == null) listOf(said) + mine[at].orEmpty() else mine[at].orEmpty() + said; if (at != null && at !in branches) (all?.list.orEmpty() + mine[null].orEmpty()).firstOrNull { it.id == at }?.let(::unfold) }; model.notice(string(R.string.watch_posted)); if (to == null) list.scrollToItem(0) }.onFailure { model.notice(it.message.orEmpty()) }; return sent.isSuccess }
     // Looking for a word goes through what is there and a few pages more; further on only when asked.
-    var sought by remember(token) { mutableStateOf<String?>(null) }; var pages by remember(from, sought) { mutableIntStateOf(0) }; var far by remember(from, sought) { mutableIntStateOf(LOOKS) }
+    var pages by remember(from, sought) { mutableIntStateOf(0) }; var far by remember(from, sought) { mutableIntStateOf(LOOKS) }
     val fits = remember(all, sought) { all?.list.orEmpty().filter { it.level == 0 && it.says(sought.orEmpty()) } }; val rests = !sought.isNullOrBlank() && pages >= far
     LaunchedEffect(list, from, sought, far) { snapshotFlow { list.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 4 } to all?.next }.collect { (near, next) -> if (near && next != null && !asking && failed == null && (sought.isNullOrBlank() || pages < far)) { pages++; ask(next) } } }
     // Read here and not while the list is filled, which would not notice replies that come later.
@@ -176,19 +217,7 @@ internal fun rails(depths: List<Int>): List<Int> { val out = IntArray(depths.siz
                 if (branch.next != null) TalkWord(string(R.string.watch_more_replies), "watch_more_replies:${one.id}") { scope.launch { branch.ask(model.catalog) } }
                 TalkWord(string(R.string.watch_hide_replies), "watch_hide_replies:${one.id}") { branches.remove(one.id) } } } }
     }
-    var ordering by remember { mutableStateOf(false) }; val order = sorts.firstOrNull { it.token == from } ?: sorts.firstOrNull { it.selected } ?: sorts.firstOrNull()
-    if (ordering) WatchFloatingMenu(string(R.string.watch_sort_comments), { ordering = false }) { onClose -> sorts.forEach { one -> WatchMenuRow(null, one.title, "watch_talk_sort:${one.title}", if (one == order) "✓" else "") { onClose(); one.token?.let { from = it } } } }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().then(pulls).padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) {
-            val words = sought; if (words == null) Row(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Text(string(R.string.watch_comments), color = White, style = WatchLook.heading); val much = all?.count.orEmpty().ifBlank { model.talkOf(token).first }; if (much.isNotBlank()) Text(much, color = WatchLook.dim, style = WatchLook.name) }
-            else { val name = string(R.string.watch_find_comments); val focus = remember { FocusRequester() }; LaunchedEffect(Unit) { focus.requestFocus() }
-                BasicTextField(words, { sought = it }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = name }.testTag("watch_talk_field"), textStyle = WatchLook.name.copy(color = White), cursorBrush = SolidColor(WatchLook.accent), singleLine = true) { field -> if (words.isEmpty()) Text(name, color = WatchLook.dim, style = WatchLook.name, maxLines = 1); field() } }
-            // Two orders are a menu, as in YouTube's app; the topics it offers under some videos are chips.
-            if (sorts.size == 2) Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.watch_sort_comments), "watch_talk_sort") { ordering = true }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Tune, null, tint = White) }
-            Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.watch_find_comments), "watch_talk_find") { sought = if (words == null) "" else null }, contentAlignment = Alignment.Center) { Icon(if (words == null) Icons.Rounded.Search else Icons.Rounded.SearchOff, null, tint = White) }
-            Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.close), "watch_talk_close", onClose), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = White) }
-        }
-        if (sorts.size > 2 && order != null) WatchChips(sorts, order, "watch_talk_sort", { it.title }) { it.token?.let { t -> from = t } }
         LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watch_talk_list"), list, PaddingValues(bottom = WatchLook.under + if (writes) RiffShell.none else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())) {
             val shown = all
             if (shown == null) item("first") { if (failed != null) ContentProblem(failed?.message, { scope.launch { ask(from) } }, Modifier.padding(horizontal = WatchLook.edge)) else WatchRowsWaiting(6) }

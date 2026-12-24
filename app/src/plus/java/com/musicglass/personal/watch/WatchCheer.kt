@@ -1,5 +1,13 @@
 package com.musicglass.personal.watch
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.layout.requiredSize
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.LottieCompositionFactory
+import com.airbnb.lottie.LottieComposition
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -62,23 +70,35 @@ private val FOLLOWED = listOf(0xFFFF2D75, 0xFFFF7A3C, 0xFFB14CFF, 0xFF4C8DFF, 0x
 
 /** Plays once each time something is liked or followed by hand; what was so before stays still. */
 @Stable internal class Cheer(private val lasts: Int) {
-    val at = Animatable(1f); var asked by mutableIntStateOf(0)
+    /** What a video has of its own for this moment: a ball for a game, a clapperboard for a film. */
+    var show by mutableStateOf<LottieComposition?>(null)
+    val at = Animatable(1f); val plays by derivedStateOf { at.value < 1f }; var asked by mutableIntStateOf(0)
     fun go() { asked++ }
-    suspend fun burst() { at.snapTo(0f); at.animateTo(1f, tween(lasts, easing = LinearEasing)) }
+    suspend fun burst() { at.snapTo(0f); at.animateTo(1f, tween(show?.duration?.toInt()?.coerceIn(300, SHOW_MOST_MS) ?: lasts, easing = LinearEasing)) }
 }
-@Composable internal fun rememberCheer(key: Any?, follows: Boolean = false): Cheer { val cheer = remember(key) { Cheer(if (follows) FOLLOWED_MS else LIKED_MS) }; val still = LocalMotionPolicy.current.reduced
-    LaunchedEffect(cheer, cheer.asked) { if (cheer.asked > 0 && !still) cheer.burst() }; return cheer }
+private const val SHOW_MOST_MS = 3_000
+/** [address] is where the video's own animation is, when it has one; it is fetched once the page rests. */
+@Composable internal fun rememberCheer(key: Any?, follows: Boolean = false, address: String? = null): Cheer { val cheer = remember(key) { Cheer(if (follows) FOLLOWED_MS else LIKED_MS) }; val still = LocalMotionPolicy.current.reduced
+    LaunchedEffect(cheer, cheer.asked) { if (cheer.asked > 0 && !still) cheer.burst() }
+    if (address != null && !still) LaunchedEffect(cheer, address) { cheer.show = Shows.fetched(address) }
+    return cheer }
+/** The animations of like buttons that came so far; there are only a few kinds. */
+private object Shows { private val known = HashMap<String, LottieComposition>()
+    suspend fun fetched(address: String): LottieComposition? = known[address] ?: WatchExtras.shared.drawing(address)?.let { withContext(Dispatchers.Default) { LottieCompositionFactory.fromJsonStringSync(it, address).value } }?.also { known[address] = it } }
 
 /** 0 at both ends, 1 in the middle of [from] to [to]. */
 private fun swell(at: Float, from: Float, to: Float) = if (at <= from || at >= to) 0f else sin((at - from) / (to - from) * PI).toFloat()
 
 /** The thumb: it dips, springs up tilted, and settles. */
-@Composable internal fun LikeThumb(on: Boolean, cheer: Cheer, size: Dp, tint: Color, spoken: String? = null) = Icon(if (on) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, spoken, tint = tint, modifier = Modifier.size(size).graphicsLayer {
-    val at = cheer.at.value; transformOrigin = TransformOrigin(.3f, .8f); val grown = 1f - .3f * swell(at, 0f, .22f) + .42f * swell(at, .16f, .62f); scaleX = grown; scaleY = grown; rotationZ = -24f * swell(at, .1f, .55f) + 7f * swell(at, .5f, .8f) })
+@Composable internal fun LikeThumb(on: Boolean, cheer: Cheer, size: Dp, tint: Color, spoken: String? = null) { val show = cheer.show
+    // The drawing has room around its thumb, so it is twice as large and reaches past its place.
+    if (show != null && cheer.plays) Box(Modifier.size(size), contentAlignment = Alignment.Center) { LottieAnimation(show, { cheer.at.value }, Modifier.requiredSize(size * 2).testTag("watch_like_show")) }
+    else Icon(if (on) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, spoken, tint = tint, modifier = Modifier.size(size).graphicsLayer {
+    val at = cheer.at.value; transformOrigin = TransformOrigin(.3f, .8f); val grown = 1f - .3f * swell(at, 0f, .22f) + .42f * swell(at, .16f, .62f); scaleX = grown; scaleY = grown; rotationZ = -24f * swell(at, .1f, .55f) + 7f * swell(at, .5f, .8f) }) }
 
 /** A ring and drops of light that fly from the thumb. It is drawn past its own edges, so nothing around it may cut it. */
 internal fun Modifier.likeBurst(cheer: Cheer): Modifier = drawBehind {
-    val at = cheer.at.value; if (at >= 1f) return@drawBehind
+    val at = cheer.at.value; if (at >= 1f || cheer.show != null) return@drawBehind
     val ring = ((at - .12f) / .4f).coerceIn(0f, 1f); val unit = size.minDimension
     if (ring > 0f && ring < 1f) drawCircle(LIKED[0], unit * (.35f + .75f * ring), alpha = 1f - ring, style = Stroke(unit * .16f * (1f - ring)))
     val fly = ((at - .2f) / .8f).coerceIn(0f, 1f); if (fly <= 0f) return@drawBehind; val out = 1f - (1f - fly) * (1f - fly) * (1f - fly)

@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.CornerRadius
@@ -101,7 +102,8 @@ internal class WatchFullSlides(private val context: Context, private val window:
     private fun feel(cue: HapticCue) { if (felt) uiHaptic(cue) }
     var shown by mutableStateOf<Slide?>(null); private set
     var sliding by mutableStateOf(false); private set
-    var fast by mutableStateOf(false); private set
+    val hold = FastHold(WatchLook.flick.value * context.resources.displayMetrics.density)
+    private var snap: SeekSnap? = null
     private var hint by mutableIntStateOf(0)
 
     fun show() = light(brightness)
@@ -115,13 +117,13 @@ internal class WatchFullSlides(private val context: Context, private val window:
         if (!sliding) {
             kind = slideOf(from.x, by.x, by.y, area.width, live() || playback.state.durationMs <= 0, SIDES[choices.pick(WatchPick.SlideLeft)], SIDES[choices.pick(WatchPick.SlideRight)]).also { if (it == null || it == Slide.Speed && live() || it == Slide.Leave && choices.on(WatchSwitch.DownLeaves) || it == Slide.Place && !choices.on(WatchSwitch.Across)) { refused = true; return false } }
             sliding = true; shown = kind; up = 0f; onLeft = from.x < area.width / 2; way = listOf(1.5f, 1f, .68f)[choices.pick(WatchPick.SlideFar)]
-            when (kind) { Slide.Brightness -> this.from = brightness ?: phoneLight(); Slide.Volume -> { volume.begin(loudness()); level = volume.level }; Slide.Place -> { fromMs = playback.positionMs; placeMs = fromMs }; Slide.Speed -> { this.from = playback.state.speed; speed = this.from }; else -> Unit }
+            when (kind) { Slide.Brightness -> this.from = brightness ?: phoneLight(); Slide.Volume -> { volume.begin(loudness()); level = volume.level }; Slide.Place -> { fromMs = playback.positionMs; placeMs = fromMs; snap = SeekSnap(fromMs, (minOf(ACROSS_MS, playback.state.durationMs) * SNAP_PART).toLong()) }; Slide.Speed -> { this.from = playback.state.speed; speed = this.from }; else -> Unit }
         }
         up = -by.y / area.height.coerceAtLeast(1f) * if (kind == Slide.More) 1f else way
         when (kind) {
             Slide.Brightness -> (slidBrightness(this.from, up) ?: if (choices.on(WatchSwitch.AutoLight)) null else DIMMEST).let { to -> if ((to == null) != (brightness == null)) feel(HapticCue.Selection); brightness = to; light(to) }
             Slide.Volume -> { val before = level; level = volume.move(up).let { if (choices.on(WatchSwitch.Louder)) it else it.coerceAtMost(1f) }; if (level != before && (level > 1f || before > 1f || level == 1f)) feel(HapticCue.Selection); sound(level) }
-            Slide.Place -> placeMs = slidPlace(fromMs, by.x / area.width.coerceAtLeast(1f), playback.state.durationMs)
+            Slide.Place -> placeMs = slidPlace(fromMs, by.x / area.width.coerceAtLeast(1f), playback.state.durationMs).let { to -> snap?.place(to) { feel(HapticCue.Threshold) } ?: to }
             Slide.Speed -> slidSpeed(this.from, up).let { to -> if (to != speed) { speed = to; feel(HapticCue.Selection); playback.setPlaybackSpeed(to) } }
             else -> Unit
         }
@@ -137,17 +139,18 @@ internal class WatchFullSlides(private val context: Context, private val window:
             Slide.Brightness -> prefs.edit().putFloat(BRIGHTNESS, brightness ?: -1f).apply()
             Slide.Volume -> if (volume.end() && choices.on(WatchSwitch.Louder) && !prefs.getBoolean(LOUDER_TOLD, false)) { prefs.edit().putBoolean(LOUDER_TOLD, true).apply(); hint++ }
             Slide.Speed -> choices.keptSpeed = speed
-            Slide.Place -> if (!cancelled) { feel(HapticCue.Skip); playback.seekTo(placeMs) }
+            Slide.Place -> if (!cancelled && snap?.held != true) { feel(HapticCue.Skip); playback.seekTo(placeMs) }
             Slide.More -> if (!cancelled && up > MORE_AT) { uiHaptic(); onMore() }
             else -> Unit
         }
         kind = null; refused = false; sliding = false
     }
-    override fun hold(on: Boolean) { if (on && !live() && playback.state.playing) { fast = true; feel(HapticCue.Threshold) } else if (!on) fast = false }
+    override fun hold(on: Boolean) { if (on && !live() && playback.state.playing) { hold.press(); feel(HapticCue.Threshold) } else if (!on) hold.lift() }
+    override fun held(by: Offset) = hold.moved(by.y)
 
-    @Composable override fun BoxScope.Marks() {
+    @Composable override fun BoxScope.Marks(bare: Boolean) {
         val motion = LocalMotionPolicy.current
-        FastWhile(fast, playback, choices.pick(WatchPick.Fast) / 100f)
+        FastWhile(hold, playback, choices.pick(WatchPick.Fast) / 100f)
         LaunchedEffect(sliding, shown) { if (!sliding && shown != null) { delay(MARK_STAYS_MS); shown = null } }
         LaunchedEffect(hint) { if (hint > 0) { delay(HINT_STAYS_MS); hint = 0 } }
         val fade = fadeIn(GlassMotion.timed(GlassMotion.pressMs, motion)); val away = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
@@ -161,7 +164,7 @@ internal class WatchFullSlides(private val context: Context, private val window:
             val by = ((placeMs - fromMs) / 1000).toInt()
             Pill(clock((placeMs / 1000).toInt()), (if (by < 0) "−" else "+") + clock(kotlin.math.abs(by)), "watch_place") }
         AnimatedVisibility(hint > 0, Modifier.align(Alignment.BottomCenter).padding(bottom = WatchLook.under * 3), enter = fade, exit = away) { Pill(string(R.string.watch_louder), "", "watch_louder") }
-        if (fast) Box(Modifier.align(Alignment.TopCenter).padding(top = WatchLook.badgeEdge)) { Pill(string(R.string.watch_fast_x, speedWords(choices.pick(WatchPick.Fast))), "", "watch_fast") }
+        if (bare) FastPill(hold, choices.pick(WatchPick.Fast), "watch_fast", Modifier.align(Alignment.TopCenter))
     }
     private fun percent(part: Float) = "${(part * 100).roundToInt()}%"
 }
@@ -180,6 +183,8 @@ private const val MORE_AT = .1f
         Icon(icon, null, tint = if (part > .16f && strength > .5f) WatchLook.onChosen else Color.White, modifier = Modifier.padding(bottom = WatchLook.badgeEdge).size(WatchLook.navIcon)) }
 }
 
+/** Comments under an upright video take this much of the screen. */
+private const val TALK_HIGH = .62f
 /** Taller than this and full screen stands upright. */
 private const val UPRIGHT = .9f
 
@@ -196,8 +201,9 @@ internal fun talks(details: WatchDetails, video: WatchVideo) = video.live && det
     var jumps by remember(video.id) { mutableIntStateOf(0) }; val jumped = remember { intArrayOf(0) }
     var talk by remember(video.id) { mutableStateOf(false) }; val upright = playback.state.videoAspectRatio < UPRIGHT && playback.state.mediaId == mediaIdOf(video.id)
     val aside by animateDpAsState(if (talk && !upright) WatchLook.talkWide else RiffShell.none, GlassMotion.timed(GlassMotion.screenMs, motion), label = "watch full aside")
+    val below by animateFloatAsState(if (talk && upright) TALK_HIGH else 0f, GlassMotion.timed(GlassMotion.screenMs, motion), label = "watch full below")
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        Box(Modifier.fillMaxSize().padding(end = aside)) {
+        Box(Modifier.fillMaxWidth().fillMaxHeight(1f - below).padding(end = aside)) {
         CompositionLocalProvider(LocalFullScreenTint provides WatchLook.accent) { FullScreenPlayer(title = shownTitle(video.id, video.title), subtitle = video.channel, isLive = video.live, playback = remember(playback, model) { object : PlaybackGateway by playback { override fun setPlaybackSpeed(speed: Float) = model.pickSpeed(speed) } }, film = rememberFrames(model, video, if (playback.state.mediaId == mediaIdOf(video.id)) playback.state.durationMs else 0L, true), chapters = remember(details) { details?.chapters.orEmpty().map { Chapter(it.startSeconds * 1000L, it.title) } },
             onSoundOnly = { PlaybackModes.watch = false; model.full = false }, onNotice = model.notice, onClose = { model.full = false }, backSeconds = model.choices.pick(WatchPick.DoubleTap), forwardSeconds = model.choices.pick(WatchPick.DoubleTap), slides = slides, marks = model.skipper?.marks.orEmpty(), upright = upright, skipMark = { total -> if (total > 0) SideEffect { if (jumped[0] != total) { jumped[0] = total; jumps++ } } else jumped[0] = 0; JumpShade(total) },
             controls = { on -> WatchFullControls(on, video, details, model, talk, next.isNotEmpty(), { more = true }) { talk = !talk } }) { zoom -> if (!LocalFloats.current) NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom) } }
@@ -207,8 +213,8 @@ internal fun talks(details: WatchDetails, video: WatchVideo) = video.live && det
         }
         if (playback.state.mediaId == mediaIdOf(video.id) && playback.state.playback.status == PlaybackStatus.Ended) Coming(model)
         if (talk) BackHandler { talk = false }
-        if (details != null && talks(details, video)) AnimatedVisibility(talk, Modifier.align(Alignment.CenterEnd), enter = slideInHorizontally(GlassMotion.timed(GlassMotion.screenMs, motion)) { it }, exit = slideOutHorizontally(GlassMotion.exit(GlassMotion.screenMs, motion)) { it }) {
-            Box((if (upright) Modifier.fillMaxSize().padding(WindowInsets.statusBars.asPaddingValues()) else Modifier.width(WatchLook.talkWide).fillMaxHeight()).background(WatchLook.ground).blockTouchesBelow().imePadding().testTag("watch_full_talk")) { if (video.live && details.chat != null) WatchChat(rememberChat(details.chat, model, details.channel?.id ?: video.channelId, video.id), model, nav, Modifier) { talk = false } else details.comments?.let { WatchTalk(it, model, nav, Modifier) { talk = false } } } }
+        if (details != null && talks(details, video)) AnimatedVisibility(talk, Modifier.align(if (upright) Alignment.BottomCenter else Alignment.CenterEnd), enter = if (upright) slideInVertically(GlassMotion.timed(GlassMotion.screenMs, motion)) { it } else slideInHorizontally(GlassMotion.timed(GlassMotion.screenMs, motion)) { it }, exit = if (upright) slideOutVertically(GlassMotion.exit(GlassMotion.screenMs, motion)) { it } else slideOutHorizontally(GlassMotion.exit(GlassMotion.screenMs, motion)) { it }) {
+            Box((if (upright) Modifier.fillMaxWidth().fillMaxHeight(TALK_HIGH) else Modifier.width(WatchLook.talkWide).fillMaxHeight()).background(WatchLook.ground).blockTouchesBelow().imePadding().testTag("watch_full_talk")) { if (video.live && details.chat != null) WatchChat(rememberChat(details.chat, model, details.channel?.id ?: video.channelId, video.id), model, nav, Modifier) { talk = false } else details.comments?.let { WatchTalk(it, model, nav, Modifier, details) { talk = false } } } }
         if (more) { BackHandler { more = false }
             Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.close)) { more = false }.testTag("watch_more_scrim")) }
         AnimatedVisibility(more && next.isNotEmpty(), Modifier.align(Alignment.BottomCenter), enter = if (motion.reduced) fadeIn() else fadeIn() + slideInVertically(GlassMotion.timed(GlassMotion.screenMs, motion)) { it },

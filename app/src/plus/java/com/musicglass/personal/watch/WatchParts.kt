@@ -1,5 +1,9 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.riffGlass
+import com.musicglass.personal.LocalPageBackdrop
+import com.musicglass.personal.GlassRole
+import com.musicglass.personal.LocalFlatGlass
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalConfiguration
@@ -99,7 +103,7 @@ internal fun shareVideo(context: Context, id: String, title: String) =
 
 @Composable internal fun WatchRound(icon: ImageVector, label: String, tag: String, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
     Box(modifier.size(WatchLook.touch).clip(CircleShape).combinedClickable(role = Role.Button, onLongClick = onHold, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(WatchLook.round).watchPane(), contentAlignment = Alignment.Center) { Icon(icon, label, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) }
+        Box(Modifier.size(WatchLook.round).then(if (LocalFlatGlass.current) Modifier.watchPane() else Modifier.riffGlass(GlassRole.Button, backdrop = LocalPageBackdrop.current, kyant = true)), contentAlignment = Alignment.Center) { Icon(icon, label, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) }
     }
 }
 
@@ -159,7 +163,7 @@ internal fun shareVideo(context: Context, id: String, title: String) =
 
 /** What YouTube or this phone knows, whichever is further on. */
 @Composable private fun watchedPart(video: WatchVideo): Int = maxOf(video.watched, LocalWatchPlaces.current[video.id] ?: 0)
-@Composable private fun Modifier.seen(video: WatchVideo): Modifier = if (watchedPart(video) >= SEEN && LocalWatchChoices.current?.on(WatchSwitch.DimSeen) != false) alpha(.5f) else this
+@Composable private fun Modifier.seen(video: WatchVideo): Modifier = if (watchedPart(video) >= SEEN && LocalWatchChoices.current?.on(WatchSwitch.DimSeen) == true) alpha(.5f) else this
 private const val SEEN = 90
 
 private fun spoken(video: WatchVideo) = listOf(video.title, watchLine(video), if (video.live) string(R.string.watch_live) else if (video.seconds > 0) clock(video.seconds) else "").filter { it.isNotBlank() }.joinToString(", ")
@@ -212,12 +216,12 @@ internal fun LazyListScope.cards(videos: List<WatchVideo>, beside: Int, card: @C
 }
 
 /** [named] says whose it is; on its own channel's page only how often and when. */
-@Composable internal fun WatchContinueCard(video: WatchVideo, onOpen: (WatchVideo) -> Unit, onMenu: (WatchVideo) -> Unit, named: Boolean = true) {
+@Composable internal fun WatchContinueCard(video: WatchVideo, onOpen: (WatchVideo) -> Unit, onMenu: (WatchVideo) -> Unit, named: Boolean = true, dots: Boolean = false) {
     val still = rememberStillPlace(); val touch = LocalWatchTouch.current
     Column(Modifier.width(WatchLook.continueCard).combinedClickable(onLongClick = { uiHaptic(HapticCue.Peek); onMenu(video) }, onLongClickLabel = string(R.string.watch_options), role = Role.Button) { uiHaptic(); touch.from = still.bounds(); onOpen(video) }
         .semantics(mergeDescendants = true) { contentDescription = spoken(video) }.testTag("watch_continue:${video.id}")) {
         Box(Modifier.fillMaxWidth().aspectRatio(WIDE).stillPlace(still).clip(RoundedCornerShape(WatchLook.rowCorner))) { WatchStill(video.id, Modifier.fillMaxSize().seen(video), large = false); StillMarks(video) }
-        Text(shownTitle(video.id, video.title), color = White, style = WatchLook.button, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.gap))
+        Row { Text(shownTitle(video.id, video.title), color = White, style = WatchLook.button, maxLines = 2, minLines = if (dots) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(top = WatchLook.gap)); if (dots) Dots(video, onMenu) }
         Text(watchLine(video, channel = named || video.views.isBlank()), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

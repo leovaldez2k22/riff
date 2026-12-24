@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberUpdatedState
 import com.musicglass.personal.riffBackdropSource
 import com.musicglass.personal.rememberRiffBackdrop
 import com.musicglass.personal.LocalPageBackdrop
@@ -63,8 +66,10 @@ import kotlinx.coroutines.withContext
     return value
 }
 
-/** The page behind a list: the colour of its first picture at the top, fading into Watch's near-black. */
-@Composable internal fun WatchGround(content: @Composable () -> Unit) = Box(Modifier.fillMaxSize().background(WatchLook.ground)) { content() }
+/** What lies behind is drawn already, and shows. */
+internal val LocalGroundShows = androidx.compose.runtime.staticCompositionLocalOf { false }
+/** The page behind a list: black. */
+@Composable internal fun WatchGround(content: @Composable () -> Unit) = Box(Modifier.fillMaxSize().then(if (LocalGroundShows.current) Modifier else Modifier.background(WatchLook.ground))) { content() }
 
 /** Asks for the next page a few cards before the end is reached. */
 @Composable internal fun LoadsMore(list: LazyListState, feed: WatchFeed) = LaunchedEffect(list, feed) {
@@ -108,6 +113,9 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
     // YouTube's own Home brings Shorts only now and then, and a Home made from subjects none: then those of the Shorts tab stand here.
     val picked = remember(model) { model.shorts() }; val fills = topic == null && !choosing && page != null && given.isEmpty() && model.choices.shortsIn(WatchIn.Home); LaunchedEffect(picked, fills) { if (fills) picked.start() }
     val shorts = remember(given, fills, picked.page, hidden, sieve) { given.ifEmpty { picked.page?.takeIf { fills }?.without(hidden)?.sifted(sieve)?.items.orEmpty().filterIsInstance<WatchShort>().take(SHORTS_SHOWN) } }
+    // Once Home rests, the first Shorts are looked up, so that opening them does not wait.
+    val soon by rememberUpdatedState(shorts); LaunchedEffect(picked, page != null) { if (page == null || !model.choices.on(WatchSwitch.ShowShorts)) return@LaunchedEffect; delay(SHORTS_SOON_MS); picked.start(); val first = snapshotFlow { picked.page }.first { it != null }?.without(hidden)?.items.orEmpty().filterIsInstance<WatchShort>().take(1)
+        if (!model.shortPlays) model.readyShorts(null, (first + soon.take(1)).distinctBy { it.id }) }
     val topics = if (model.signedIn) home.page?.topics.orEmpty().filter { it.token != null || it.selected }.map { it.title } else model.topicsChosen.map { string(it.label) }
     val limit = model.choices.pick(WatchPick.Break); var anyway by rememberSaveable { mutableStateOf(false) }; val rests = limit > 0 && model.choices.opened() >= limit && !anyway
     val beside = cardsBeside(); val movable = remember(videos) { videos.filter { !it.live && !it.upcoming }.associate { it.key to it.id } }
@@ -138,6 +146,7 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
 /** A Short is not something to come back to. */
 internal const val SHORT_MS = 180_000L
 private const val SHORTS_SHOWN = 14; private const val CONTINUE_LOOKED = 40; private const val CONTINUE_SHOWN = 12
+private const val SHORTS_SOON_MS = 2_500L
 internal fun WatchShort.asVideo() = WatchVideo(id, title, views = views, channelId = channelId)
 
 private fun topicFeed(model: WatchModel, home: WatchFeed, chosen: String): WatchFeed? =

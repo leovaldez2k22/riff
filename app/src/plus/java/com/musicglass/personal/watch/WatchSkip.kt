@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import android.icu.text.CompactDecimalFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -110,10 +112,10 @@ private const val LOOKS_MS = 250L
     AnimatedVisibility(part != null, modifier, enter = fadeIn(GlassMotion.timed(GlassMotion.pressMs, motion)) + scaleIn(GlassMotion.timed(GlassMotion.pressMs, motion), initialScale = .92f), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
         if (part == null || skipper == null) return@AnimatedVisibility
         val words = if (offered != null) string(if (part.kind == PartKind.Best) R.string.watch_go_to_best else R.string.watch_skip_x, string(part.kind.label)) else string(R.string.watch_skipped_x, string(part.kind.label))
-        Row(Modifier.heightIn(min = WatchLook.touch).overPicture().clickable(role = Role.Button) { uiHaptic(HapticCue.Skip); (if (offered != null) skipper.take() else skipper.undo())?.let(playback::seekTo) }.padding(horizontal = WatchLook.card)
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.testTag(if (offered != null) "watch_skip" else "watch_undo_skip"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-            Text(words, color = Color.White, style = WatchLook.button)
-            if (offered != null) Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(WatchLook.card)) else Text(string(R.string.undo), color = WatchLook.accent, style = WatchLook.button)
+        Row(Modifier.heightIn(min = WatchLook.touch).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { uiHaptic(HapticCue.Skip); (if (offered != null) skipper.take() else skipper.undo())?.let(playback::seekTo) }.padding(vertical = WatchLook.badgeRise).overPicture().padding(horizontal = WatchLook.badgeEdge)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.testTag(if (offered != null) "watch_skip" else "watch_undo_skip"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgePadH)) {
+            Text(words, color = Color.White, style = WatchLook.length)
+            if (offered != null) Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(WatchLook.chipEdge)) else Text(string(R.string.undo), color = WatchLook.accent, style = WatchLook.length)
         }
     }
 }

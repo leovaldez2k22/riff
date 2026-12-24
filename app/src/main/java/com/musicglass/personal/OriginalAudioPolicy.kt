@@ -97,8 +97,10 @@ internal fun wishedPictures(data: JsonObject, wishes: StreamWishes): JsonObject?
         if (wishes.codec != null) narrow { kind(it) == wishes.codec } else if (wishes.softly.isNotEmpty()) narrow { kind(it) !in wishes.softly }
         if (wishes.small) { narrow { number(it, "fps") <= 30 }; left = listOfNotNull(left.minByOrNull { number(it, "bitrate") }) }
         left }
-    if (kept.size == pictures.toSet().size) return null
-    return JsonObject(data.toMutableMap().apply { put("adaptiveFormats", JsonArray(all.filter { it !in pictures || it in kept })) })
+    // A size is its short side: 1080p of a tall video is 1080 wide and 1920 high. The library measures only the height, and gave such a video 606 lines across.
+    fun tall(f: JsonObject) = number(f, "height") > number(f, "width") && number(f, "width") > 0
+    if (kept.size == pictures.toSet().size && pictures.none(::tall)) return null
+    return JsonObject(data.toMutableMap().apply { put("adaptiveFormats", JsonArray(all.filter { it !in pictures || it in kept }.map { one -> if (one is JsonObject && one in kept && tall(one)) JsonObject(one + mapOf("width" to one.getValue("height"), "height" to one.getValue("width"))) else one })) })
 }
 
 private fun keepSourceLanguageAudio(data: JsonObject): JsonObject? {

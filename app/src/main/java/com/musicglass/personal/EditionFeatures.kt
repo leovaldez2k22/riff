@@ -16,9 +16,6 @@ internal interface EditionFeatures {
     fun opened(intent: android.content.Intent?) = Unit
     /** What this edition itself says once after an update from [lastSeen], above the release's cards. */
     fun updateCards(lastSeen: Int): List<WhatsNewCard> = emptyList()
-    /** At the top of the settings: the way to the other side's. */
-    @androidx.compose.runtime.Composable
-    fun SettingsSides() = Unit
     /** 1.0: about every five seconds while a video of Watch's plays, also with the app closed. */
     fun watched(context: Context, scope: String, track: ProviderTrack, positionMs: Long, durationMs: Long) = Unit
     val statsCommand: String?

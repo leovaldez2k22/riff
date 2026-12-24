@@ -303,7 +303,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
             val signedOut = !session.signedIn
             // A station's sound alone comes from the client that a picture must not use (LiveSound.kt).
             val pictured = video || (live && !soundOfLive)
-            val hints = streamHints(pictured,live,download,quality,premiumConfirmed(),signedOut,maxVideoHeight)
+            val hints = streamHints(pictured,live,download,quality,premiumConfirmed(),signedOut,maxVideoHeight,ownPicture=PlaybackModes.wishes!=null)
             val excluded = excludedProfiles + picturedExclusions(video,live,soundOfLive) +
                 signedOutSongExclusions(signedOut,video,live,download)
             // Q18-089: a download asks WEB_REMIX first, the client that gives the best formats; any other answers if it cannot.
@@ -518,8 +518,9 @@ internal fun premiumOnlyFormat(itag: Int?): Boolean = itag == 774 || itag == 141
  * audio keeps the format selected for the quality setting. Q18-090: Premium is passed only once it is confirmed, and
  * only for high-quality audio, so the library tries its Premium-capable signed-in clients first.
  */
-internal fun streamHints(video: Boolean, live: Boolean, download: Boolean, quality: AudioQuality, premium: Boolean, signedOut: Boolean = false, maxVideoHeight: Int = DEFAULT_VIDEO_QUALITY.maxHeight): ContentHints =
-    ContentHints(wantVideo = video, isLive = live, maxVideoHeight = if (quality == AudioQuality.LOW) minOf(maxVideoHeight, 360) else maxVideoHeight).withStreamCapabilities(
+internal fun streamHints(video: Boolean, live: Boolean, download: Boolean, quality: AudioQuality, premium: Boolean, signedOut: Boolean = false, maxVideoHeight: Int = DEFAULT_VIDEO_QUALITY.maxHeight, ownPicture: Boolean = false): ContentHints =
+    // Watch has settings of its own for the picture ([ownPicture]); how songs should sound says nothing about it.
+    ContentHints(wantVideo = video, isLive = live, maxVideoHeight = if (quality == AudioQuality.LOW && !ownPicture) minOf(maxVideoHeight, 360) else maxVideoHeight).withStreamCapabilities(
         allowHls = !download && video, allowSabr = video || live || download || signedOut, allowBoundedRange = download)
         .let { if (premium && quality == AudioQuality.HIGH && !video && !live) it.withPremium() else it }
 

@@ -45,7 +45,8 @@ internal fun calmed(title: String): String {
 
 /** The headings over the newest videos of the channels followed. */
 internal enum class WatchDay(val label: Int, val before: Long) { Today(R.string.watch_day_today, 1_440), Yesterday(R.string.watch_day_yesterday, 2_880), Week(R.string.watch_day_week, 10_080), Month(R.string.watch_day_month, 43_800), Earlier(R.string.watch_day_earlier, Long.MAX_VALUE) }
-internal fun dayOf(video: WatchVideo): WatchDay = if (video.live || video.upcoming) WatchDay.Today else ageOf(video.age).let { age -> WatchDay.entries.first { age < it.before } }
+internal fun dayOf(video: WatchVideo): WatchDay = if (video.live || video.upcoming) WatchDay.Today else dayAt(video.age)
+internal fun dayAt(age: String): WatchDay = ageOf(age).let { old -> WatchDay.entries.first { old < it.before } }
 
 /** The settings, for the cards, which stand in every list. */
 internal val LocalWatchChoices = staticCompositionLocalOf<WatchChoices?> { null }

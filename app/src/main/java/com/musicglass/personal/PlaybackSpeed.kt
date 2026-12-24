@@ -24,12 +24,15 @@ internal const val SPEED_STEP = .05f
 internal val SPEED_CHIPS = listOf(.75f, 1f, 1.25f, 1.5f, 2f)
 
 /** Kept in range and on a step, so a slider never leaves 1.0000001×. */
-internal fun playbackSpeedStep(speed: Float): Float =
-    (Math.round(speed.coerceIn(SPEED_MIN, SPEED_MAX) / SPEED_STEP) * SPEED_STEP).let { Math.round(it * 100) / 100f }
+internal fun playbackSpeedStep(speed: Float, least: Float = SPEED_MIN, most: Float = SPEED_MAX): Float =
+    (Math.round(speed.coerceIn(least, most) / SPEED_STEP) * SPEED_STEP).let { Math.round(it * 100) / 100f }
+/** What Watch's videos may play at: from a quarter to eight times, as far as the player goes. */
+internal const val WATCH_SPEED_MIN = .25f
+internal const val WATCH_SPEED_MAX = 8f
 
 /** "1.25×", "2×". */
 internal fun playbackSpeedLabel(speed: Float): String =
-    string(R.string.speed_x, if (speed % 1f == 0f) speed.toInt().toString() else playbackSpeedStep(speed).toString().trimEnd('0'))
+    string(R.string.speed_x, if (speed % 1f == 0f) speed.toInt().toString() else playbackSpeedStep(speed, WATCH_SPEED_MIN, WATCH_SPEED_MAX).toString().trimEnd('0'))
 
 /** Feature 23 (Riff+, owner Q23): pitch in whole semitones, −6 to +6, apart from speed. */
 internal const val PITCH_MIN_STEPS = -6

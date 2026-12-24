@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.runtime.mutableFloatStateOf
+import kotlinx.coroutines.Deferred
 import com.musicglass.personal.PictureSizes
 import android.content.Context
 import androidx.compose.runtime.Stable
@@ -130,6 +132,10 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     fun ask(details: WatchDetails): VideoAsk = asking?.takeIf { it.videoId == details.video.id } ?: VideoAsk(details.video.id, details.summary, scope, extras::summary, if (signedIn && watchActs) acts::ask else null).also { asking = it }
     /** The comments of the Short that shows, while they are read. */
     var shortTalk by mutableStateOf<String?>(null)
+    /** The Short whose comments are open. */
+    var shortAbout by mutableStateOf<WatchDetails?>(null)
+    /** How much of the screen a Short's comments cover now, in pixels. */
+    var shortTalkHigh by mutableFloatStateOf(0f)
     var starting by mutableStateOf(false); private set
     /** Why the video did not start; the play button tries again. */
     var failed by mutableStateOf(false); private set
@@ -154,6 +160,17 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         line = if (next) rest.take(at + 1) + added + rest.drop(at + 1) else rest + added; queued = queued + added.id
         notice(string(if (next) R.string.watch_queued_next else R.string.watch_queued))
     }
+    /** A whole list behind the video that plays, or at the end; with nothing playing it begins. */
+    fun queue(added: List<WatchVideo>, next: Boolean) { if (added.isEmpty()) return
+        val now = video ?: run { playLine(added, added.first()); open = false; return }; val names = added.mapTo(HashSet()) { it.id }; val new = added.filter { it.id != now.id }
+        val rest = line.ifEmpty { listOf(now) }.let { if (it.any { one -> one.id == now.id }) it else listOf(now) }.filter { it.id == now.id || it.id !in names }; val at = rest.indexOfFirst { it.id == now.id }
+        line = if (next) rest.take(at + 1) + new + rest.drop(at + 1) else rest + new; queued = queued + new.map { it.id }; notice(string(if (next) R.string.watch_queued_next else R.string.watch_queued)) }
+    /** A list this phone keeps itself. */
+    suspend fun stored(list: String): List<WatchVideo> = withContext(Dispatchers.IO) { runCatching { store.inList(owner, list) }.getOrDefault(emptyList()) }
+    private val written = mutableStateMapOf<String, List<WatchPost>>(); private val writing = kotlinx.coroutines.sync.Semaphore(POSTS_AT_ONCE)
+    fun postsOf(channel: String): List<WatchPost> = written[channel].orEmpty()
+    /** The latest posts of [channels], each asked once while Watch is open. */
+    suspend fun learnPosts(channels: List<String>) = coroutineScope { channels.filter { it !in written }.forEach { id -> launch { writing.acquire(); try { if (id !in written) catalog.channel(id, POSTS_TAB).onSuccess { page -> written[id] = page.page.items.filterIsInstance<WatchPost>().take(POSTS_EACH) } } finally { writing.release() } } } }
     fun unqueue(gone: WatchVideo) { if (gone.id == video?.id) return; queued = queued - gone.id; line = line.filter { it.id != gone.id }.let { if (it.size > 1) it else emptyList() } }
     /** What the next button brings: the rest of the list, or the first suggestion. */
     val following: WatchVideo? get() { val now = video ?: return null; val at = line.indexOfFirst { it.id == now.id }; return line.getOrNull(at + 1)?.takeIf { at >= 0 } ?: suggested.firstOrNull { !it.live && !it.upcoming && it.id != now.id } }
@@ -277,13 +294,29 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         callOff(); leftHere(); video?.let { if (playback.state.mediaId == mediaIdOf(it.id)) held = it.id to if (playback.state.playback.status == PlaybackStatus.Ended) 0L else playback.currentPositionMs() }
         shortId = short.id; shortPlays = true; starting = false; open = false; failed = false; screenGain.value = 1f; job?.cancel(); playback.pause(); PlaybackModes.watch = true; ready(short.asVideo(), short = true)
         job = scope.launch {
-            val stream = provider.resolve(short.id, false, video = true)
+            val stream = provider.resolve(short.id, false, video = true, maxVideoHeight = shortLines())
             if (shortId != short.id) return@launch
             stream.fold({ playback.playProvider(watchTrack(short.asVideo()), it, 0L)
                 if (!choices.on(WatchSwitch.ShortsGoOn)) { rounds = true; keepsRound(short.id, short = true) } else rounding?.cancel() }, { notice(it.message ?: string(R.string.watch_could_not_play)) })
         }
     }
+    /** What the comments of a video are about, by what opens them; empty once it is known that there are none. */
+    private val talkTopics = mutableStateMapOf<String, List<CommentTopic>>()
+    fun topicsOf(token: String): List<CommentTopic> = talkTopics[token].orEmpty()
+    suspend fun learnTopics(token: String, details: WatchDetails) { val channel = details.channel?.id ?: details.video.channelId ?: return; if (token in talkTopics || details.video.live) return; if (talkTopics.size > PAGES_KEPT) talkTopics.clear(); talkTopics[token] = extras.topics(token, channel, details.video.id) }
+    suspend fun hype(details: WatchDetails): Result<HypePanel> { val params = details.hypeParams ?: return Result.success(HypePanel(emptyList(), emptyList(), null))
+        return if (signedIn) acts.hypePanel(params) else extras.hype(params)?.let { Result.success(it) } ?: Result.failure(java.io.IOException(string(R.string.youtube_music_could_not_load_this_content))) }
     private var shortId: String? = null; private var rounds = false
+    /** The pages of Shorts, asked for once and mostly before they are reached. */
+    private val shortPages = LinkedHashMap<String, Deferred<WatchDetails?>>()
+    suspend fun shortPage(id: String): WatchDetails? { val asked = shortPages.getOrPut(id) { scope.async { catalog.details(id).getOrNull() } }; while (shortPages.size > PAGES_KEPT) shortPages.remove(shortPages.keys.first())
+        return asked.await().also { if (it == null) shortPages.remove(id) } }
+    /** [next] are made ready, one after the other, as soon as [now] has its own stream: then each begins when the finger lets go of it. */
+    fun readyShorts(now: WatchShort?, next: List<WatchShort>) { val before = ahead; ahead = scope.launch {
+        if (now != null) { launch { shortPage(now.id) }; provider.resolve(now.id, false, video = true, maxVideoHeight = shortLines()) }; before?.cancel()
+        next.forEach { one -> launch { shortPage(one.id) }; provider.resolve(one.id, false, video = true, maxVideoHeight = shortLines()) } } }
+    private var ahead: Job? = null
+    private fun shortLines() = qualityOf(choices.pick(qualityPick(MeteredNetwork.metered(context), true))).maxHeight
     /** With the screen off the next Short plays instead of this one again. */
     fun circles(on: Boolean) { if (shortId == null || on == rounds || choices.on(WatchSwitch.ShortsGoOn)) return; rounds = on; if (on) shortId?.let { keepsRound(it, short = true) } else endsRound() }
     /** A Short's name comes with its page, often after it began. */
@@ -386,7 +419,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         if (answers.isNotEmpty() && answers.all { it.isFailure }) Result.failure(answers.first().exceptionOrNull()!!)
         else Result.success(WatchPage(listOf(WatchShelf("", interleaved(answers.map { it.getOrDefault(emptyList()) }))), "more".takeIf { pages.values.any { it != null } }))
     }
-    private companion object { const val FOLLOWED_ASKED = 8; const val SIZES_COME_MS = 4_000L; const val EACH_CHANNEL = 5; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val FORGETS_MS = 400L; const val COUNTED = 8; const val REFUSED_MS = 10_000L }
+    private companion object { const val FOLLOWED_ASKED = 8; const val POSTS_AT_ONCE = 3; const val POSTS_EACH = 5; const val POSTS_TAB = "EgVwb3N0c_IGBAoCSgA%3D"; const val SIZES_COME_MS = 4_000L; const val EACH_CHANNEL = 5; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val FORGETS_MS = 400L; const val PAGES_KEPT = 24; const val COUNTED = 8; const val REFUSED_MS = 10_000L }
 }
 
 /** How the ids of the phone's own lists begin. */

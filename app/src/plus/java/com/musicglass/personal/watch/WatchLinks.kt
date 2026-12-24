@@ -13,9 +13,8 @@ internal sealed interface WatchLink {
     data class Video(val id: String, val startMs: Long) : WatchLink
     data class List(val id: String) : WatchLink
     data class Channel(val id: String) : WatchLink
-    /** Watch itself, from its own icon, and its settings, from Listen's. */
+    /** Watch itself, from its own icon. */
     data object Home : WatchLink
-    data object Settings : WatchLink
 }
 
 /** A link waiting for Watch: the activity puts it here, and Watch takes it once it shows. */

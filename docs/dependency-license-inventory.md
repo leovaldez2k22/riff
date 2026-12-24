@@ -76,6 +76,7 @@ own extractor behind the `MediaExtractor` API. It needs nothing beyond `media3-e
 | ZXing core (`com.google.zxing:core`), Riff+ only | 3.5.3 | Apache-2.0; [upstream](https://github.com/zxing/zxing); makes and reads the blend code (feature 24, from 0.30.0) |
 | Kyant Backdrop (`io.github.kyant0:backdrop`) and Shapes (`io.github.kyant0:shapes`), both editions, from 0.40.0 | 2.0.1, 1.2.1 | Apache-2.0 (POM); [upstream](https://github.com/Kyant0/AndroidLiquidGlass). Brings JetBrains Compose 1.12.0 wrappers (Apache-2.0) and `org.jetbrains:annotations` 26.1.0 (Apache-2.0). AAR and Gradle module SHA-256 values recorded in verification-metadata.xml match Maven Central's published ones (13 Nov). |
 | CameraX (`androidx.camera:camera-camera2`, `-lifecycle`, `-view`, with `-core` and `-video`), Riff+ only | 1.4.2 | Apache-2.0; [upstream](https://developer.android.com/jetpack/androidx/releases/camera); the blend scanner (feature 24, from 0.30.0) |
+| Lottie for Android (`com.airbnb.android:lottie`, `lottie-compose`), full Riff only | 6.7.1 | Apache-2.0; [upstream](https://github.com/airbnb/lottie-android); plays the like animations YouTube has for some videos (Watch, from 1.0). SHA-256 values in verification-metadata.xml match the files on Maven Central (24 Dec). |
 | Tests only, never in the APK: JUnit, Robolectric, AndroidX Test, Macrobenchmark | 4.13.2, 4.17, 1.5.0, 1.5.0 | EPL-1.0 (JUnit); Apache-2.0 (the rest) |
 
 The build obtains dependencies from Google Maven, Maven Central and JitPack, checked against `gradle/verification-metadata.xml`.

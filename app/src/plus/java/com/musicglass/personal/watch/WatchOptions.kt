@@ -47,17 +47,14 @@ import com.musicglass.personal.HapticCue
 import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.PlaybackModes
 import com.musicglass.personal.R
-import com.musicglass.personal.SPEED_CHIPS
-import com.musicglass.personal.SPEED_MAX
-import com.musicglass.personal.SPEED_MIN
-import com.musicglass.personal.SPEED_STEP
+import com.musicglass.personal.WATCH_SPEED_MAX
+import com.musicglass.personal.WATCH_SPEED_MIN
 import com.musicglass.personal.SleepTimerDialog
 import com.musicglass.personal.SliderHaptics
 import com.musicglass.personal.VideoQuality
 import com.musicglass.personal.White
 import com.musicglass.personal.ownServer
 import com.musicglass.personal.playbackSpeedLabel
-import com.musicglass.personal.playbackSpeedStep
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 
@@ -110,9 +107,9 @@ private fun qualityWords(model: WatchModel, video: WatchVideo, high: Int): Strin
 
 @Composable private fun ColumnScope.Speeds(model: WatchModel) {
     val playback = model.playback; var speed by remember { mutableFloatStateOf(playback.state.speed) }; val name = string(R.string.playback_speed)
-    fun choose(to: Float) { speed = playbackSpeedStep(to); model.pickSpeed(speed) }
+    fun choose(to: Float) { if (to != speed) { speed = to; model.pickSpeed(to) } }
     Text(playbackSpeedLabel(speed), color = White, style = WatchLook.title, modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = WatchLook.gap).testTag("watch_speed_value"))
-    CapsuleSlider(speed, ::choose, SPEED_MIN..SPEED_MAX, Modifier.fillMaxWidth().padding(horizontal = WatchLook.under).testTag("watch_speed_slider"), haptics = SliderHaptics.Intensity, steps = ((SPEED_MAX - SPEED_MIN) / SPEED_STEP).toInt() - 1, label = name, spokenValue = playbackSpeedLabel(speed))
+    CapsuleSlider(speedPlace(speed), { choose(speedAt(it)) }, speedPlace(WATCH_SPEED_MIN)..speedPlace(WATCH_SPEED_MAX), Modifier.fillMaxWidth().padding(horizontal = WatchLook.under).testTag("watch_speed_slider"), haptics = SliderHaptics.Intensity, label = name, spokenValue = playbackSpeedLabel(speed), tint = WatchLook.accent)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).heightIn(min = WatchLook.touch).padding(horizontal = WatchLook.edge), Arrangement.spacedBy(WatchLook.gap, Alignment.CenterHorizontally)) {
-        SPEED_CHIPS.forEach { one -> WatchChip(playbackSpeedLabel(one), speed == one, "watch_speed:$one") { uiHaptic(HapticCue.Selection); choose(one) } } }
+        WATCH_SPEEDS.forEach { one -> WatchChip(playbackSpeedLabel(one), speed == one, "watch_speed:$one") { uiHaptic(HapticCue.Selection); choose(one) } } }
 }

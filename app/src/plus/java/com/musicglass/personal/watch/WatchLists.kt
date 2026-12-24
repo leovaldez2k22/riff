@@ -161,7 +161,7 @@ internal fun dayName(day: java.time.LocalDate, today: java.time.LocalDate): Stri
     else -> { val here = java.util.Locale.getDefault(); if (ago < 7) day.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, here) else day.format(java.time.format.DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(here, if (day.year == today.year) "MMMMd" else "MMMMdy"), here)) }
 }
 
-private enum class SubsOnly(val label: Int) { All(R.string.all), Today(R.string.watch_day_today), Unseen(R.string.watch_subs_unseen), Live(R.string.watch_live) }
+private enum class SubsOnly(val label: Int) { All(R.string.all), Today(R.string.watch_day_today), Unseen(R.string.watch_subs_unseen), Live(R.string.watch_live), Posts(R.string.watch_subs_posts) }
 
 /** The channels at the top; one tapped shows its videos here, and tapped again everyone's come back. */
 @Composable internal fun WatchSubsScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
@@ -171,6 +171,8 @@ private enum class SubsOnly(val label: Int) { All(R.string.all), Today(R.string.
     val channels = if (model.signedIn) theirs.page?.items.orEmpty().filterIsInstance<WatchChannel>() else local.orEmpty()
     val everyone = remember(model, if (model.signedIn) null else local?.map { it.id }) { model.feed("subs:" + if (model.signedIn) "" else local.orEmpty().joinToString(",") { it.id }) { token -> if (model.signedIn) model.catalog.list(WatchList.Subscriptions, token) else newest(model, local.orEmpty()) } }
     val feed = one?.let { id -> remember(model, id) { model.feed("sub:$id") { token -> if (token != null) model.catalog.more(token) else ofChannel(model, id) } } } ?: everyone
+    // YouTube's website leaves posts out of this list, so those who were active last, or the one that was chosen, are asked for theirs.
+    val writers = one?.let(::listOf) ?: feed.page?.videos.orEmpty().mapNotNull { it.channelId }.distinct().take(WRITERS); LaunchedEffect(writers) { model.learnPosts(writers) }
     LaunchedEffect(feed, local == null) { if (model.signedIn || !local.isNullOrEmpty()) feed.start() }
     val list = rememberLazyListState(); LoadsMore(list, feed); TapAgain(nav, list) { feed.start(again = true) }
     val hidden = model.kept(emptySet()) { hidden(model.owner) }
@@ -188,18 +190,26 @@ private enum class SubsOnly(val label: Int) { All(R.string.all), Today(R.string.
         val shown = feed.page?.without(hidden)?.sifted(model.choices.sieve(WatchIn.Subs)); val shorts = shown?.items.orEmpty().filterIsInstance<WatchShort>()
         if (shorts.isNotEmpty() && only == SubsOnly.All) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_subs_shorts")
             LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it, onOpen = nav::openShort) } } }
-        val kept = shown?.videos.orEmpty().filter { when (only) { SubsOnly.All -> true; SubsOnly.Today -> dayOf(it) == WatchDay.Today; SubsOnly.Unseen -> (seen[it.id] ?: it.watched) == 0; SubsOnly.Live -> it.live } }
-        if (kept.isEmpty() && only != SubsOnly.All) item("none") { ContentEmpty(string(R.string.watch_subs_none), Modifier.padding(horizontal = WatchLook.edge)) }
+        val kept = shown?.videos.orEmpty().filter { when (only) { SubsOnly.All -> true; SubsOnly.Today -> dayOf(it) == WatchDay.Today; SubsOnly.Unseen -> (seen[it.id] ?: it.watched) == 0; SubsOnly.Live -> it.live; SubsOnly.Posts -> false } }
+        val posts = if (only == SubsOnly.Today || only == SubsOnly.All || only == SubsOnly.Posts) writers.flatMap { model.postsOf(it) }.filter { it.id !in hidden && it.authorId !in hidden && (only != SubsOnly.Today || dayAt(it.age) == WatchDay.Today) } else emptyList()
+        val all = amid(if (only == SubsOnly.Posts) emptyList() else kept, posts, if (only == SubsOnly.Posts) Long.MAX_VALUE else POSTS_FOR)
+        if (all.isEmpty() && only != SubsOnly.All) item("none") { ContentEmpty(string(R.string.watch_subs_none), Modifier.padding(horizontal = WatchLook.edge)) }
         // YouTube's own order stays; a heading stands where a new day begins.
         var last: WatchDay? = null; val day = mutableListOf<WatchVideo>()
         fun put() { cards(day.toList(), beside) { video -> WatchCard(video, { nav.show(it, model) }, onMenu, { v -> v.openChannel(nav) }) }; day.clear() }
-        kept.forEach { video -> val on = dayOf(video)
+        all.forEach { one -> val on = if (one is WatchVideo) dayOf(one) else dayAt((one as WatchPost).age)
             if (last == null || on > last!!) { put(); last = on; item("day:${on.name}") { WatchHeading(string(on.label), "watch_day:${on.name}") } }
-            day += video }
+            if (one is WatchVideo) day += one else { put(); val post = one as WatchPost; item(post.key) { Box(arrives()) { WatchPostCard(post, model, nav, onMenu) } } } }
         put()
         watchTail(feed)
     } }
 }
+private const val WRITERS = 12
+/** How old a post may be, in minutes, to stand among the videos: a week. */
+private const val POSTS_FOR = 10_080L
+/** [posts] among [videos], each before the first video that is older than it; [videos] keep the order YouTube gave them. */
+internal fun amid(videos: List<WatchVideo>, posts: List<WatchPost>, most: Long): List<WatchItem> { val left = posts.filter { ageOf(it.age) <= most }.distinctBy { it.id }.sortedBy { ageOf(it.age) }.toMutableList()
+    return buildList { videos.forEach { video -> if (!video.live && !video.upcoming) while (left.isNotEmpty() && ageOf(left.first().age) <= ageOf(video.age)) add(left.removeAt(0)); add(video) }; addAll(left) } }
 /** A channel's Videos tab is newest first; one without it is shown as it opens. */
 private suspend fun ofChannel(model: WatchModel, id: String): Result<WatchPage> = model.catalog.channel(id, VIDEOS_TAB).map { it.page }
 private const val VIDEOS_TAB = "EgZ2aWRlb3PyBgQKAjoA"
@@ -213,39 +223,6 @@ private const val MOST_ASKED = 24; private const val EACH = 8
 private val AGE = Regex("(\\d+)\\s+(second|minute|hour|day|week|month|year)")
 /** "3 weeks ago" in minutes, near enough to order by. What cannot be read, such as a premiere, comes first. */
 internal fun ageOf(text: String): Long = AGE.find(text.lowercase())?.destructured?.let { (n, unit) -> n.toLong() * when (unit) { "second" -> 0; "minute" -> 1; "hour" -> 60; "day" -> 1_440; "week" -> 10_080; "month" -> 43_800; else -> 525_600 } } ?: 0L
-
-/** The user's own corner of Watch. Watch later, Liked and playlists belong to the account, so they show signed in. */
-@Composable internal fun WatchYouScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onListen: () -> Unit, onMenu: (WatchVideo) -> Unit) {
-    val places = model.kept(emptyList()) { places(model.owner, RECENT) }; val profile = model.provider.accountProfile.takeIf { model.signedIn }
-    val own = ownPlaylists(model); if (model.signedIn) LaunchedEffect(own) { own.start() }
-    var topics by remember { mutableStateOf(false) }; val phone = model.kept(emptyList()) { if (model.signedIn) emptyList() else lists(model.owner) }
-    val context = androidx.compose.ui.platform.LocalContext.current; val server = remember(context) { com.musicglass.personal.jellyfin.JellyfinAccounts.get(context) }.active?.takeIf { it.token != null }
-    WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_you"), contentPadding = padding) {
-        item("top") { WatchTop(string(R.string.watch_you), "watch_you_title") { WatchToListen("watch_you_listen", onListen); WatchRound(Icons.Rounded.Settings, string(R.string.settings), "watch_open_settings") { nav.open(WatchRoute.Settings()) } } }
-        item("who") { Row(Modifier.fillMaxWidth().padding(WatchLook.edge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.chipEdge)) { WatchFace(profile?.artworkUrl, profile?.name ?: "R", WatchLook.channelFace)
-            Column(Modifier.weight(1f)) { Text(profile?.name?.takeIf { it.isNotBlank() } ?: string(if (model.signedIn) R.string.your_account else R.string.watch_signed_out), color = White, style = WatchLook.heading, modifier = Modifier.testTag("watch_you_name")); if (model.signedIn && model.provider.sessionState == SessionState.Expired) Text(string(R.string.your_youtube_music_session_has_expired_sign), color = WatchLook.dim, style = WatchLook.small) else if (!model.signedIn) Text(string(R.string.watch_signed_out_body), color = WatchLook.dim, style = WatchLook.small)
-            if (model.choices.on(WatchSwitch.Private)) Text(string(R.string.watch_private_on), color = WatchLook.accent, style = WatchLook.small, modifier = Modifier.testTag("watch_private_on")) } } }
-        if (places.isNotEmpty()) item("recent") { WatchHeading(string(R.string.history), "watch_you_history") { nav.open(WatchRoute.History) }
-            LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.badgeEdge)) { items(places, { it.video.key }) { WatchContinueCard(it.video, model::play, onMenu) } } }
-        item("history") { Way(Icons.Rounded.History, string(R.string.history), "watch_open_history") { nav.open(WatchRoute.History) } }
-        item("kept") { Way(Icons.Rounded.Download, string(R.string.watch_downloads), "watch_open_kept") { nav.open(WatchRoute.Server("kept")) } }
-        if (model.signedIn) { item("later") { Way(Icons.Rounded.WatchLater, string(R.string.watch_later), "watch_open_later") { nav.open(WatchRoute.Playlist("WL", string(R.string.watch_later))) } }
-            item("liked") { Way(Icons.Rounded.ThumbUp, string(R.string.watch_liked), "watch_open_liked") { nav.open(WatchRoute.Playlist("LL", string(R.string.watch_liked))) } }
-            val lists = own.lists()
-            if (lists.isNotEmpty()) { item("lists") { WatchHeading(string(R.string.playlists), "watch_you_playlists") { nav.open(WatchRoute.Playlists) } }; items(lists.take(ON_YOU), { it.key }) { WatchPlaylistRow(it) { p -> nav.open(WatchRoute.Playlist(p.id, p.title)) } } }
-        } else { item("later") { Way(Icons.Rounded.WatchLater, string(R.string.watch_later), "watch_open_later") { nav.open(WatchRoute.Playlist(LATER, string(R.string.watch_later))) } }
-            if (phone.isNotEmpty()) { item("lists") { WatchHeading(string(R.string.playlists), "watch_you_playlists") }; items(phone, { it.key }) { WatchPlaylistRow(it) { p -> nav.open(WatchRoute.Playlist(p.id, p.title)) } } } }
-        if (!model.signedIn) item("topics") { Way(Icons.Rounded.Tune, string(R.string.watch_change_topics), "watch_open_topics") { topics = true } }
-        if (server != null) item("server") { Way(Icons.Rounded.Dns, server.server.name, "watch_open_server") { nav.open(WatchRoute.Server()) } }
-    } }
-    if (topics) GlassSheet({ topics = false }) { TopicChoice(model) { topics = false } }
-}
-private const val RECENT = 12
-/** The rest is behind "See all". */
-private const val ON_YOU = 6
-@Composable private fun ownPlaylists(model: WatchModel) = remember(model) { model.feed("playlists") { token -> model.catalog.list(WatchList.Playlists, token) } }
-/** Watch later and Liked have ways of their own. */
-private fun WatchFeed.lists() = page?.items.orEmpty().filterIsInstance<WatchPlaylist>().filter { it.id !in setOf("WL", "LL") }
 
 /** Every playlist of the user on the field Listen has for covers: dragged any way, the middle one named below. */
 @Composable internal fun WatchPlaylistWall(model: WatchModel, nav: WatchNav, padding: PaddingValues) {
@@ -267,5 +244,3 @@ private fun WatchFeed.lists() = page?.items.orEmpty().filterIsInstance<WatchPlay
             Box(Modifier.padding(top = WatchLook.gap)) { PillAction(Icons.Rounded.PlayArrow, string(R.string.watch_open_playlist), "watch_wall_open", light = true) { open(drift.middle) } } } }
     } }
 }
-@Composable private fun Way(icon: ImageVector, label: String, tag: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.menuRow).clickable(role = Role.Button) { uiHaptic(); onClick() }.padding(horizontal = WatchLook.edge).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.edge)) {
-    Icon(icon, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.menuIcon)); Text(label, color = White, style = WatchLook.name, modifier = Modifier.weight(1f)); Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = WatchLook.dim) }

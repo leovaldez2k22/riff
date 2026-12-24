@@ -62,7 +62,7 @@ import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 
 /** What YouTube's machine says the video is about: two lines, and all of it after a tap. */
-@Composable internal fun SummaryCard(summary: String, modifier: Modifier = Modifier) { var whole by remember(summary) { mutableStateOf(false) }
+@Composable internal fun SummaryCard(summary: String, modifier: Modifier = Modifier, open: Boolean = false) { var whole by remember(summary) { mutableStateOf(open) }
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).clickable(onClickLabel = string(if (whole) R.string.watch_read_less else R.string.watch_read_more), role = Role.Button) { uiHaptic(); whole = !whole }
         .animateContentSize(GlassMotion.settle(LocalMotionPolicy.current)).padding(WatchLook.badgeEdge).testTag("watch_summary"), verticalArrangement = Arrangement.spacedBy(WatchLook.headingTop)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Icon(Icons.Rounded.AutoAwesome, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.card))
@@ -70,11 +70,6 @@ import com.musicglass.personal.uiHaptic
         Text(summary, color = White.copy(alpha = .9f), style = if (whole) WatchLook.body else WatchLook.small, maxLines = if (whole) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
         if (whole) Text(string(R.string.watch_summary_note), color = WatchLook.dim, style = WatchLook.small) } }
 
-/** The points a video was given, and where more can be given. */
-@Composable internal fun HypeSheet(video: WatchVideo, hype: String, model: WatchModel, onClose: () -> Unit) { val context = LocalContext.current
-    GlassSheet(onClose) { Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.card).padding(bottom = WatchLook.edge).testTag("watch_hype_sheet"), verticalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
-        Text(hype, color = White, style = WatchLook.heading, modifier = Modifier.semantics { heading() }); Text(string(R.string.watch_hype_body), color = White.copy(alpha = .86f), style = WatchLook.body)
-        WatchMenuRow(Icons.Rounded.OpenInNew, string(R.string.watch_open_youtube), "watch_open_youtube") { onClose(); if (!openInYouTube(context, video.id)) model.notice(string(R.string.watch_no_youtube)) } } } }
 /** YouTube's own app, whichever answers its address; Riff, which answers it too, is passed over. */
 internal fun openInYouTube(context: Context, id: String): Boolean {
     for (address in listOf("vnd.youtube:$id", "https://www.youtube.com/watch?v=$id")) { val open = Intent(Intent.ACTION_VIEW, Uri.parse(address))

@@ -460,7 +460,6 @@
     <string name="watch_transcript">Transcript</string>
     <string name="watch_transcript_none">This video has no captions to read.</string>
     <string name="watch_hype">Hype</string>
-    <string name="watch_hype_body">Hype lifts new videos of smaller channels up a list that YouTube keeps for each country. YouTube only takes hype from its own app, so Riff shows the points and opens the video there.</string>
     <string name="watch_open_youtube">Open in YouTube</string>
     <string name="watch_no_youtube">YouTube is not on this phone</string>
     <string name="watch_learn_more">Learn more</string>
@@ -474,4 +473,29 @@
     <string name="watch_ask_points">What are the main points?</string>
     <string name="watch_ask_who">Who is in this video?</string>
     <string name="watch_ask_more">Suggest related topics</string>
+    <string name="watch_fast_lock">Slide down to keep it</string>
+    <string name="watch_fast_kept">Normal speed</string>
+    <string name="watch_hide_controls">Hide the controls</string>
+    <string name="watch_talk_topics">Topics</string>
+    <string name="watch_topics_by">Summarized by AI. Quality and accuracy may vary.</string>
+    <string name="watch_topics_back">All topics</string>
+    <string name="watch_hype_this">Hype this video</string>
+    <string name="watch_hyped">Hyped</string>
+    <string name="watch_hype_sign_in">Sign in to give this video points.</string>
+    <string name="watch_subs_posts">Posts</string>
+    <string name="watch_you_recents">Recents</string>
+    <string name="watch_you_a_z">A–Z</string>
+    <string name="watch_you_z_a">Z–A</string>
+    <string name="watch_you_order">Sort the library</string>
+    <string name="watch_you_accounts">Accounts</string>
+    <string name="watch_you_switch">Switch account</string>
+    <string name="watch_you_sign_in">Sign in</string>
+    <string name="watch_you_channel">View channel</string>
+    <string name="watch_you_private">Watch privately</string>
+    <string name="watch_you_private_off">Stop watching privately</string>
+    <string name="watch_you_library">Library</string>
+    <string name="watch_you_downloaded">Downloaded</string>
+    <string name="watch_you_next">Play next in queue</string>
+    <string name="watch_you_last">Play last in queue</string>
+    <string name="watch_you_private_list">Private</string>
 </resources>

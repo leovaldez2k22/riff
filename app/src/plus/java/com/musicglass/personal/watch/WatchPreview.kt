@@ -70,15 +70,20 @@ internal fun previewsNow(answer: Int, metered: Boolean, busy: Boolean) = !busy &
 internal fun middleCard(cards: List<Triple<Any, Int, Int>>, start: Int, end: Int): Any? = cards.filter { (_, at, tall) -> at + tall / 2 in start..end }.minByOrNull { (_, at, tall) -> abs(at + tall / 2 - (start + end) / 2) }?.first
 
 private const val REST_MS = 900L
-/** Follows [list]: once it rests, the card in its middle begins to move. [videos] says which keys can. */
+/** The cards that can still be watched: at least half of each is between [start] and [end]. */
+internal fun cardsInSight(cards: List<Triple<Any, Int, Int>>, start: Int, end: Int): List<Any> = cards.filter { (_, at, tall) -> at + tall / 2 in start..end }.map { it.first }
+/** The videos of the cards in sight, and the one in the middle of a list that rests. */
+private data class InSight(val seen: Set<String>, val middle: String?)
+/** Follows [list]: once it rests, the card in its middle begins to move, and goes on through scrolling until it leaves or another takes over. [videos] says which keys can. */
 @Composable internal fun rememberPreview(model: WatchModel, list: LazyListState, busy: Boolean, videos: (Any) -> String?): WatchPreview? {
     val context = LocalContext.current.applicationContext; val scope = rememberCoroutineScope(); val owner = LocalLifecycleOwner.current
     val answer = model.choices.pick(WatchPick.Previews); if (answer == 2 || LocalMotionPolicy.current.reduced) return null
     val preview = remember(model) { WatchPreview(context, model.provider, scope) }; DisposableEffect(preview) { onDispose { preview.close() } }
     val ids by rememberUpdatedState(videos); val held by rememberUpdatedState(busy)
     LaunchedEffect(preview, list, answer) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { try {
-        snapshotFlow { if (list.isScrollInProgress || !previewsNow(answer, MeteredNetwork.metered(context), held)) null else list.layoutInfo.let { all -> middleCard(all.visibleItemsInfo.filter { it.contentType == "card" }.map { it.asCard() }, all.viewportStartOffset + all.beforeContentPadding, all.viewportEndOffset - all.afterContentPadding) }?.let(ids) }
-            .collectLatest { id -> if (id != preview.of) preview.show(null); if (id != null) { delay(REST_MS); preview.show(id) } } } finally { preview.stop() } } }
+        snapshotFlow { if (!previewsNow(answer, MeteredNetwork.metered(context), held)) InSight(emptySet(), null) else list.layoutInfo.let { all -> val cards = all.visibleItemsInfo.filter { it.contentType == "card" }.map { it.asCard() }; val from = all.viewportStartOffset + all.beforeContentPadding; val to = all.viewportEndOffset - all.afterContentPadding
+            InSight(cardsInSight(cards, from, to).mapNotNullTo(HashSet()) { ids(it) }, if (list.isScrollInProgress) null else middleCard(cards, from, to)?.let(ids)) } }
+            .collectLatest { now -> if (preview.of?.let { it !in now.seen } == true) preview.show(null); if (now.middle != null && now.middle != preview.of) { delay(REST_MS); preview.show(now.middle) } } } finally { preview.stop() } } }
     return preview
 }
 private fun LazyListItemInfo.asCard() = Triple(key, offset, size)

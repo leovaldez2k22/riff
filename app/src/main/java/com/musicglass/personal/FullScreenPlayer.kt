@@ -82,6 +82,8 @@ internal class FullScreenControls(
     val scrubbing: Boolean = false,
     /** Moves by that many seconds, back when negative. */
     val skip: (Int) -> Unit = {},
+    /** Puts the controls away. */
+    val hide: () -> Unit = {},
 )
 
 @Composable internal fun FullScreenPlayer(
@@ -128,6 +130,9 @@ internal class FullScreenControls(
 
     var scrubbing by remember { mutableStateOf(false) }
     var scrubMs by remember { mutableLongStateOf(0L) }
+    // Watch: back near where the finger set out, it is held at that very place.
+    var snap by remember { mutableStateOf<SeekSnap?>(null) }
+    fun snapped(to: Long) = snap?.place(to) { uiHaptic(HapticCue.Threshold) } ?: to
     val at = remember(playback) { { if (scrubbing) scrubMs else playback.positionMs } }
     val buffered = remember(playback) { { playback.bufferedMs } }
     val durationMs by remember(playback, isLive) { derivedStateOf { if (isLive) playback.seekableWindowMs.coerceAtLeast(playback.state.durationMs) else playback.state.durationMs } }
@@ -237,7 +242,7 @@ internal class FullScreenControls(
                         // A finger that stays where it came down holds the picture, for a player that does something with that.
                         val waits = slides != null && !held && !moved && !pinched && !panning && !locked && !talkBack
                         val event = if (waits) withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { awaitPointerEvent() } else awaitPointerEvent()
-                        if (event == null) { held = true; slides?.hold(true); continue }
+                        if (event == null) { held = true; slides?.hold(true); commitOverlay { controlsVisible = false }; continue }
                         val pressed = event.changes.count { it.pressed }
                         if (!locked && !talkBack && pressed >= 2 && slides?.pinches != false) {
                             val factor = event.calculateZoom()
@@ -254,7 +259,7 @@ internal class FullScreenControls(
                             val delta = c.position - downPos
                             if (delta.getDistance() > viewConfiguration.touchSlop) moved = true
                             if (panning) { if (moved) { zoom.panBy(c.positionChange()); c.consume() } }
-                            else if (held) Unit
+                            else if (held) slides?.held(delta)
                             else if (moved && slides?.move(downPos, delta, size.toSize()) == true) { slid = true; c.consume() }
                             else if (!slid && delta.y > 0f && abs(delta.y) > abs(delta.x) * 1.3f) draggedDown = delta.y
                         }
@@ -292,7 +297,7 @@ internal class FullScreenControls(
                 }
             })
 
-        slides?.run { Marks() }
+        slides?.run { Marks(!controlsVisible) }
 
         // Growing double-tap total feedback on the left or right third
         if (skipMark != null) skipMark(skipFeedback)
@@ -342,17 +347,18 @@ internal class FullScreenControls(
                     FullScreenTimeline(
                         durationMs = durationMs, isLive = isLive, chapters = chapters, film = film,
                         at = at, buffered = buffered, scrubbing = scrubbing,
-                        onScrubStart = { scrubMs = it; scrubbing = true; interactionTick++ },
-                        onScrubMove = { scrubMs = it; interactionTick++ },
-                        onScrubEnd = { seekClamped(it); scrubbing = false; interactionTick++ },
-                        marks = marks,
+                        onScrubStart = { if (slides != null && !isLive) snap = SeekSnap(playback.positionMs, (durationMs * SNAP_PART).toLong()); scrubMs = snapped(it); scrubbing = true; interactionTick++ },
+                        onScrubMove = { scrubMs = snapped(it); interactionTick++ },
+                        onScrubEnd = { if (snap?.held != true) seekClamped(it); snap = null; scrubbing = false; interactionTick++ },
+                        marks = snap?.takeIf { scrubbing }?.let { marks + BarMark(it.homeMs, it.homeMs, Color.White) } ?: marks,
                     )
                 }
                 if (controls != null) {
                     controls(FullScreenControls(isLive, playing, durationMs, at, speed, liveOffsetMs, { interactionTick++ }, { uiHaptic(); interactionTick++; playback.toggle() },
                         settings = { uiHaptic(); commitOverlay { interactionTick++; settingsOpen = true; chaptersOpen = false } }, chapters = { uiHaptic(); commitOverlay { interactionTick++; chaptersOpen = true; settingsOpen = false } },
                         lock = { uiHaptic(HapticCue.Selection); commitOverlay { locked = true; controlsVisible = false; unlockPrompt = false } }, leave = { uiHaptic(); onClose() }, goLive = { uiHaptic(); interactionTick++; playback.seekToLive() },
-                        busy = { open -> commitOverlay { outputOpen = open; if (open) { settingsOpen = false; chaptersOpen = false }; interactionTick++ } }, timeline = timeline, scrubbing = scrubbing, skip = ::skipBy))
+                        busy = { open -> commitOverlay { outputOpen = open; if (open) { settingsOpen = false; chaptersOpen = false }; interactionTick++ } }, timeline = timeline, scrubbing = scrubbing, skip = ::skipBy,
+                        hide = { uiHaptic(); commitOverlay { controlsVisible = false } }))
                     return@Box
                 }
                 // Top bar: back, title & show, output pill + volume slider, settings

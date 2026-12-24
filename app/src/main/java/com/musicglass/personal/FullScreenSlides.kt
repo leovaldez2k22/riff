@@ -16,12 +16,33 @@ internal interface FullScreenSlides {
     fun end(cancelled: Boolean)
     /** A finger that stays still for a moment; false when it is lifted. */
     fun hold(on: Boolean)
+    /** The finger that holds has moved by [by] since it came down. */
+    fun held(by: Offset) {}
     /** Whether two fingers zoom, whether a video begins filling the screen, and whether reaching it is felt. */
     val pinches: Boolean get() = true
     val fills: Boolean get() = false
     val felt: Boolean get() = true
-    /** What is shown of a slide, over the picture and under the controls. */
-    @Composable fun BoxScope.Marks()
+    /** What is shown of a slide, over the picture and under the controls; [bare] while those are away. */
+    @Composable fun BoxScope.Marks(bare: Boolean)
+}
+
+/** This much of the line, to either side of where a finger set out, leads back to there. */
+internal const val SNAP_PART = .03f
+/**
+ * Where a video was when a finger began to move through it. Once the finger has been away, coming near again holds it at
+ * just that place, so that letting go there changes nothing. [near] is how near, in milliseconds.
+ */
+internal class SeekSnap(val homeMs: Long, private val near: Long) {
+    private var away = false
+    var held = false; private set
+    /** Where a finger that points at [to] leads; [onHeld] each time it has come back. */
+    fun place(to: Long, onHeld: () -> Unit): Long {
+        val far = kotlin.math.abs(to - homeMs)
+        if (!away) { away = far > near * 3 / 2; return to }
+        val was = held; held = far <= if (was) near * 5 / 4 else near
+        if (held && !was) onHeld()
+        return if (held) homeMs else to
+    }
 }
 
 /** A stretch of the timeline in a colour of its own. */

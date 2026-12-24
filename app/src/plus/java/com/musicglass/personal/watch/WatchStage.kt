@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.material.icons.rounded.Close
 import com.musicglass.personal.VideoQuality
 import com.musicglass.personal.ownServer
 import com.musicglass.personal.playbackSpeedLabel
@@ -190,7 +191,7 @@ private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; priv
  * and holding plays faster. Pulled up it opens in full screen, pulled down it shrinks into the bar, where a tap opens it.
  */
 @Composable private fun WatchPicture(video: WatchVideo, model: WatchModel, stage: WatchStage, there: Boolean, onOptions: (WatchOption) -> Unit, modifier: Modifier) {
-    val playback = model.playback; val motion = LocalMotionPolicy.current; val touch = LocalWatchTouch.current
+    val playback = model.playback; val motion = LocalMotionPolicy.current; val touch = LocalWatchTouch.current; val density = LocalDensity.current
     val mine by remember(playback, video.id) { derivedStateOf { playback.state.mediaId == mediaIdOf(video.id) } }
     val wants by remember(playback, video.id) { derivedStateOf { mine && playback.state.wantsPlayback } }
     val status by remember(playback) { derivedStateOf { playback.state.playback.status } }
@@ -210,17 +211,17 @@ private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; priv
     LaunchedEffect(skips) { if (skips > 0) { delay(SKIP_SHOWS_MS); skipped = 0 } }
     var aheads by remember(video.id) { mutableIntStateOf(0) }
     fun skip(by: Long) { skipped = if (skipped > 0 == by > 0) skipped + by else by; skips++; if (by > 0) aheads++; uiHaptic(if (by > 0) HapticCue.Skip else HapticCue.SkipBack); playback.seekTo((playback.positionMs + by).coerceIn(0, (length - 500).coerceAtLeast(0))) }
-    var fast by remember { mutableStateOf(false) }; val film = rememberFrames(model, video, length, controls); val chapters = model.known?.takeIf { it.video.id == video.id }?.chapters.orEmpty()
+    val hold = remember(video.id) { FastHold(with(density) { WatchLook.flick.toPx() }) }; val film = rememberFrames(model, video, length, controls); val chapters = model.known?.takeIf { it.video.id == video.id }?.chapters.orEmpty()
     val came = pictureCame(playback, mediaIdOf(video.id), mine && PlaybackModes.picture)
-    val gestures = Modifier.pullsVideo(stage, model).pointerInput(video.id, length, step, model.open) {
+    val gestures = Modifier.locksFast(hold).pullsVideo(stage, model).pointerInput(video.id, length, step, model.open) {
         if (!model.open) detectTapGestures { uiHaptic(HapticCue.PlayerOpen); touch.from = null; model.open = true }
         else detectTapGestures(onTap = { at -> if (skipped < 0 && at.x < size.width / 3f) skip(-step) else if (skipped > 0 && at.x > size.width * 2 / 3f) skip(step) else { controls = !controls; touched++ } }, onDoubleTap = { at -> if (video.live) Unit else if (at.x < size.width / 3f) skip(-step) else if (at.x > size.width * 2 / 3f) skip(step) else { playback.toggle() } },
-            onLongPress = { if (!video.live && playback.state.playing) { fast = true; uiHaptic(HapticCue.Threshold) } }, onPress = { tryAwaitRelease(); fast = false }) }
+            onLongPress = { if (!video.live && playback.state.playing) { hold.press(); controls = false; uiHaptic(HapticCue.Threshold) } }, onPress = { tryAwaitRelease(); hold.lift() }) }
     Box(modifier.background(Color.Black).testTag("watch_picture").then(gestures)) {
         if (mine && PlaybackModes.watch && !LocalFloats.current && !model.full) NativeSongVideo(playback, Modifier.fillMaxSize(), words = there)
         if (!came) WatchStill(video.id, Modifier.fillMaxSize())
         if (!there) return@Box
-        FastWhile(fast, playback, model.choices.pick(WatchPick.Fast) / 100f)
+        FastWhile(hold, playback, model.choices.pick(WatchPick.Fast) / 100f)
         // On the way to the bar only the picture is left.
         val settled by remember(stage) { derivedStateOf { stage.at >= SETTLED } }
         AnimatedVisibility(controls && settled && model.coming == null, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
@@ -233,7 +234,8 @@ private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; priv
                 Row(Modifier.weight(1f), Arrangement.SpaceEvenly) {
                     FullScreenAudioControls(model.notice, { playback.state.playing }, onInteraction = { touched++ }, onPickerOpenChange = { picking = it }, brief = true, ground = Modifier.clip(CircleShape))
                     Over(if (PlaybackModes.captions) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionDisabled, string(R.string.fs_captions), "watch_captions", Modifier) { touched++; PlaybackModes.captions = !PlaybackModes.captions }
-                    Over(Icons.Rounded.Settings, string(R.string.watch_options), "watch_options", Modifier) { onOptions(WatchOption.All) } } }
+                    Over(Icons.Rounded.Settings, string(R.string.watch_options), "watch_options", Modifier) { onOptions(WatchOption.All) }
+                    Over(Icons.Rounded.Close, string(R.string.watch_hide_controls), "watch_hide_controls", Modifier) { controls = false } } }
                 if (scrub == null) PlayRow(model, Modifier.align(Alignment.Center), WatchLook.bigPlay, WatchLook.badgeRise, { touched++ }, if (video.live || length == 0L) null else { seconds -> uiHaptic(if (seconds > 0) HapticCue.Skip else HapticCue.SkipBack); playback.seekTo((playback.positionMs + seconds * 1000L).coerceIn(0, (length - 500).coerceAtLeast(0))) }) { size -> if (waiting) Box(size) else Box(size.overPicture().clickable(role = Role.Button) {
                     touched++; uiHaptic(if (wants) HapticCue.Pause else HapticCue.Play); if (ended) { playback.seekTo(0); playback.resume() } else if (!mine) model.play(video) else playback.toggle() }.testTag("watch_play"), contentAlignment = Alignment.Center) {
                     Icon(if (ended) Icons.Rounded.Replay else if (wants) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (ended) R.string.watch_replay else if (wants) R.string.pause else R.string.play), tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) } }
@@ -252,11 +254,11 @@ private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; priv
         if (model.failed) Text(string(R.string.watch_could_not_play), color = Color.White, style = WatchLook.small, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.Center).padding(horizontal = WatchLook.touch).padding(top = WatchLook.bigPlay * 2).testTag("watch_failed"))
         if (waiting) CircularProgressIndicator(Modifier.align(Alignment.Center).size(WatchLook.bigPlayIcon), color = Color.White, strokeWidth = WatchLook.line)
-        if (fast) Box(Modifier.align(Alignment.TopCenter).padding(WatchLook.gap).clip(CircleShape).background(WatchLook.badge).padding(horizontal = WatchLook.badgeEdge, vertical = WatchLook.badgePadH)) { Text(string(R.string.watch_fast_x, speedWords(model.choices.pick(WatchPick.Fast))), color = Color.White, style = WatchLook.length) }
+        if (!controls) FastPill(hold, model.choices.pick(WatchPick.Fast), "watch_fast", Modifier.align(Alignment.TopCenter))
         if (mine && model.choices.on(WatchSwitch.Facts)) WatchFacts(playback, video.id, Modifier.align(Alignment.TopStart).padding(top = WatchLook.touch, start = WatchLook.badgeEdge))
         SkipButton(model.skipper, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.badgeEdge, bottom = WatchLook.nav))
         JumpAhead(model, aheads, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.badgeEdge, bottom = if (controls) WatchLook.nav else WatchLook.badgeRise))
-        if (!video.live && length > 0) SeekLine(playback, length, model.skipper?.marks.orEmpty(), chapters, controls, { scrub }, { scrub = it; controls = true; touched++ }, { scrub?.let(playback::seekTo); scrub = null })
+        if (!video.live && length > 0) SeekLine(playback, length, model.skipper?.marks.orEmpty(), chapters, controls, { scrub }, { scrub = it; controls = true; touched++ }, { moved -> if (moved) scrub?.let(playback::seekTo); scrub = null })
     }
 }
 

@@ -75,7 +75,6 @@ import kotlinx.coroutines.withContext
     fun matches(tile:SettingsTile)=query.isBlank() || listOf(string(tile.title),string(tile.keywords)).any {it.contains(query.trim(),ignoreCase=true)}
     ScreenList(model,bottom) {
         item {BackHeading(string(R.string.back),model::back);ScreenTitle(string(R.string.settings))}
-        item {Edition.SettingsSides()}
         item {AccountCard(model,provider,Modifier.bentoEnter(0))}
         item {BentoHeading(string(R.string.settings_quick))}
         item {

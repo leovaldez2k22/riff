@@ -96,36 +96,36 @@ internal fun readAnswer(root: JsonElement?): String = root.every("youChatItemVie
     private companion object { const val SHORTEST = 80 }
 }
 
-/** What stands on the page: the overview when there is one, otherwise the way to it. Nothing where neither can be had. */
-@Composable internal fun Overview(ask: VideoAsk, modifier: Modifier = Modifier, onQuestions: () -> Unit) {
+/** What stands over the questions: the overview when there is one, otherwise the way to it. Nothing where neither can be had. */
+@Composable internal fun Overview(ask: VideoAsk, modifier: Modifier = Modifier) {
     LaunchedEffect(ask) { ask.look() }
     val overview = ask.overview; val words = ask.summary.ifBlank { overview?.answer.orEmpty() }; if (words.isBlank() && !ask.canAsk) return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-        if (words.isNotBlank()) SummaryCard(words) else { val wanted = string(R.string.watch_ask_overview); val waits = overview != null && overview.trouble == null
+        if (words.isNotBlank()) SummaryCard(words, open = true) else { val wanted = string(R.string.watch_ask_overview); val waits = overview != null && overview.trouble == null
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).clickable(!waits, role = Role.Button) { uiHaptic(); ask.sumUp(wanted) }
                 .animateContentSize(GlassMotion.settle(LocalMotionPolicy.current)).padding(WatchLook.badgeEdge).testTag("watch_overview"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
                 if (waits) CircularProgressIndicator(Modifier.size(WatchLook.card), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV) else Icon(Icons.Rounded.AutoAwesome, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.card))
                 Column(Modifier.weight(1f)) { Text(string(R.string.watch_summary), color = White, style = WatchLook.button)
                     Text(if (waits) string(R.string.watch_ask_thinking) else overview?.trouble?.let { it.ifBlank { string(R.string.watch_ask_none) } + " " + string(R.string.watch_ask_again) } ?: string(R.string.watch_overview_get), color = WatchLook.dim, style = WatchLook.small) } } }
-        if (ask.canAsk) Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).background(WatchLook.pill).clickable(role = Role.Button) { uiHaptic(); onQuestions() }.padding(horizontal = WatchLook.edge).testTag("watch_ask_open"), contentAlignment = Alignment.Center) { Text(string(R.string.watch_ask_question), color = White, style = WatchLook.button) }
     }
 }
 
 /** Questions about the video, one under the other, with their answers. */
 @Composable internal fun ColumnScope.AskSheet(ask: VideoAsk, model: WatchModel, pulls: Modifier, onClose: () -> Unit, onSeek: (Int) -> Unit) {
     val list = rememberLazyListState(); val context = LocalContext.current; val straight = model.choices.on(WatchSwitch.Straight)
-    LaunchedEffect(ask.asked) { if (ask.asked.isNotEmpty()) list.animateScrollToItem(ask.asked.lastIndex) }
+    LaunchedEffect(ask.asked) { if (ask.asked.isNotEmpty()) list.animateScrollToItem(ask.asked.lastIndex + 1) }
     SheetHeading(string(R.string.watch_ask_title), "watch_ask_close", pulls, onClose)
     LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watch_ask_list"), list, contentPadding = PaddingValues(horizontal = WatchLook.edge, vertical = WatchLook.gap), verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-        if (ask.asked.isEmpty()) items(FIRST_QUESTIONS.size, { it }) { at -> val question = string(FIRST_QUESTIONS[at])
+        item("overview") { Overview(ask) }
+        if (ask.asked.isEmpty() && ask.canAsk) items(FIRST_QUESTIONS.size, { it }) { at -> val question = string(FIRST_QUESTIONS[at])
             Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).background(WatchLook.pill).clickable(role = Role.Button) { uiHaptic(); ask.put(question) }.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeRise).testTag("watch_ask_first:$at"), contentAlignment = Alignment.Center) { Text(question, color = White, style = WatchLook.button) } }
         itemsIndexed(ask.asked) { at, one -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
             Box(Modifier.align(Alignment.End).padding(start = WatchLook.touch).clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).padding(WatchLook.badgeEdge)) { Text(one.question, color = White, style = WatchLook.body) }
             when { one.answer != null -> SelectionContainer { Text(remember(one) { written(one.answer, emptyList(), onSeek) { openWritten(context, it, straight) } }, color = White.copy(alpha = .92f), style = WatchLook.body, modifier = Modifier.testTag("watch_answer:$at")) }
                 one.trouble != null -> Text(one.trouble.ifBlank { string(R.string.watch_ask_none) }, color = WatchLook.dim, style = WatchLook.body)
                 else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { CircularProgressIndicator(Modifier.size(WatchLook.card), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV); Text(string(R.string.watch_ask_thinking), color = WatchLook.dim, style = WatchLook.body) } } } }
-        item("note") { Text(string(R.string.watch_summary_note), color = WatchLook.dim, style = WatchLook.small) }
+        if (ask.canAsk) item("note") { Text(string(R.string.watch_summary_note), color = WatchLook.dim, style = WatchLook.small) }
     }
-    WriteBar(string(R.string.watch_ask_title), true, "watch_ask_write", faces = false) { question -> if (ask.busy) false else { ask.put(question); true } }
+    if (ask.canAsk) WriteBar(string(R.string.watch_ask_title), true, "watch_ask_write", faces = false) { question -> if (ask.busy) false else { ask.put(question); true } }
 }
 private val FIRST_QUESTIONS = listOf(R.string.watch_ask_points, R.string.watch_ask_who, R.string.watch_ask_more)

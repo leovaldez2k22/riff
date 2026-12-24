@@ -83,7 +83,7 @@ internal enum class WatchSwitch(override val key: String, override val group: Wa
     Continue("continue", WatchGroup.Home, R.string.watch_continue, true, R.string.watch_set_continue_help),
     ContinueFirst("continue_first", WatchGroup.Home, R.string.watch_set_continue_first, false, needs = Continue),
     Places("places", WatchGroup.Home, R.string.watch_set_places, true, R.string.watch_set_places_help),
-    DimSeen("dim_seen", WatchGroup.Home, R.string.watch_set_dim_seen, true),
+    DimSeen("dim_seen", WatchGroup.Home, R.string.watch_set_dim_seen, false),
     ChannelVideos("channel_videos", WatchGroup.Home, R.string.watch_set_channel_videos, false, R.string.watch_set_channel_videos_help),
     Suggestions("suggestions", WatchGroup.Home, R.string.watch_set_suggestions, true, R.string.watch_set_suggestions_help),
     HideLive("hide_live", WatchGroup.Hide, R.string.watch_set_hide_live, false),
@@ -139,8 +139,8 @@ internal enum class WatchPick(override val key: String, override val group: Watc
     QualityMobile("quality_mobile", WatchGroup.Playback, R.string.watch_set_quality_mobile, 1080, QUALITIES),
     ShortsWifi("shorts_wifi", WatchGroup.Shorts, R.string.watch_set_quality_wifi, 1080, QUALITIES, WatchSwitch.ShowShorts),
     ShortsMobile("shorts_mobile", WatchGroup.Shorts, R.string.watch_set_quality_mobile, 1080, QUALITIES, WatchSwitch.ShowShorts),
-    Speed("speed", WatchGroup.Playback, R.string.watch_set_speed, 100, listOf(75, 100, 125, 150, 175, 200)),
-    Fast("fast", WatchGroup.Playback, R.string.watch_set_fast, 200, listOf(150, 200, 250, 300)),
+    Speed("speed", WatchGroup.Playback, R.string.watch_set_speed, 100, listOf(50, 75, 100, 125, 150, 175, 200, 250, 300, 400, 600, 800)),
+    Fast("fast", WatchGroup.Playback, R.string.watch_set_fast, 200, listOf(150, 200, 250, 300, 400, 600, 800)),
     /** 0 always, 1 only on Wi-Fi, 2 never. */
     Previews("previews", WatchGroup.Home, R.string.watch_set_previews, 1, listOf(0, 1, 2)),
     /** Videos a day before Home goes; 0 is no limit. */

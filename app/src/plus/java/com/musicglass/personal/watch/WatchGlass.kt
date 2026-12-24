@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.border
 import android.os.SystemClock
 import androidx.compose.animation.core.animate
@@ -101,7 +104,7 @@ internal fun watchMenuPosition(anchor: IntRect, window: IntSize, panel: IntSize,
 
 /** How low a sheet stands: 0 at its place, 1 out of sight. */
 private class Rising(private val scope: CoroutineScope) {
-    var low by mutableFloatStateOf(1f); var high = 1; private var job: Job? = null
+    var low by mutableFloatStateOf(1f); var high by mutableIntStateOf(1); private var job: Job? = null
     fun by(px: Float): Float { job?.cancel(); val to = (low + px / high).coerceIn(0f, 1f); val used = (to - low) * high; low = to; return used }
     fun to(target: Float, spec: androidx.compose.animation.core.AnimationSpec<Float>, then: () -> Unit = {}) { job?.cancel(); job = scope.launch { animate(low, target, animationSpec = spec) { value, _ -> low = value }; then() } }
 }
@@ -113,10 +116,12 @@ private const val FLICK = 900f
  * A sheet that comes up over the page and follows the finger back down: by its handle and its heading, or by its list once
  * that is at its top. [content] is given what makes its heading pull the sheet.
  */
-@Composable internal fun WatchRise(shown: Boolean, tag: String, onClose: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.(pulls: Modifier) -> Unit) {
+@Composable internal fun WatchRise(shown: Boolean, tag: String, onClose: () -> Unit, modifier: Modifier = Modifier, onHigh: ((Float) -> Unit)? = null, content: @Composable ColumnScope.(pulls: Modifier) -> Unit) {
     val motion = LocalMotionPolicy.current; val scope = rememberCoroutineScope(); val sheet = remember { Rising(scope) }; var here by remember { mutableStateOf(shown) }; val leave by rememberUpdatedState(onClose)
     LaunchedEffect(shown) { if (shown) { here = true; sheet.to(0f, GlassMotion.timed(GlassMotion.sheetMs, motion)) } else if (here) sheet.to(1f, GlassMotion.exit(GlassMotion.sheetMs, motion)) { here = false } }
     if (!here && !shown) return
+    // What stands above it makes room as it comes.
+    if (onHigh != null) DisposableEffect(sheet) { val job = scope.launch { snapshotFlow { (1f - sheet.low) * sheet.high }.collect { onHigh(it) } }; onDispose { job.cancel(); onHigh(0f) } }
     val back = RiffBackHandler(shown, motion.reduced, onClose)
     fun letGo(velocity: Float) { if (sheetLeaves(sheet.low, velocity)) { uiHaptic(HapticCue.Dismiss); leave() } else sheet.to(0f, GlassMotion.settle(motion)) }
     val scrolls = remember(motion) { object : NestedScrollConnection {

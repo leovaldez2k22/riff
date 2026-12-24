@@ -269,6 +269,7 @@ dependencies {
     "plusImplementation"(libs.onnxruntime.android)
     // Saves a downloaded video as one file.
     "plusImplementation"(libs.media3.muxer)
+    "plusImplementation"(libs.lottie.compose)
     // The QR scanner (feature 24's blend codes, Wi-Fi sync pairing): in both editions since 10 December 2026, when the
     // owner asked for Riff to pair with a PC by its QR code too.
     implementation(libs.zxing.core)

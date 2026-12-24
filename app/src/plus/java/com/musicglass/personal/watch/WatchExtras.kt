@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import kotlinx.serialization.json.JsonObjectBuilder
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import androidx.compose.runtime.mutableStateMapOf
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -92,9 +94,23 @@ internal class WatchExtras(private val sponsorBlock: HttpUrl = "https://sponsor.
             if (answer.isSuccessful) readSummary(Json.parseToJsonElement(answer.peekBody(LARGEST).string())).ifBlank { null } else null } } }
         catch (e: CancellationException) { throw e } catch (_: IOException) { null } catch (_: IllegalArgumentException) { null }
 
+    /** What the comments of a video are about. Only YouTube's phone apps are told; [token] is the one that opens the comments. */
+    suspend fun topics(token: String, channelId: String, videoId: String): List<CommentTopic> = post("next", "IOS", IOS_VERSION, IOS_AGENT) { put("continuation", token); putJsonObject("formData") { putJsonObject("commentsFilterFormData") { putJsonObject("commentsTopicParams") { put("channelId", channelId); put("videoId", videoId) } } } }?.let(::readTalkTopics).orEmpty()
+    suspend fun hype(params: String): HypePanel? = YouTubeClient.WEB.let { web -> post("get_panel", web.clientName, web.clientVersion, web.userAgent) { put("panelId", HYPE_PANEL); put("params", params) } }?.let(::readHype)
+    /** The channel a handle belongs to. */
+    suspend fun channelOf(handle: String): String? = YouTubeClient.WEB.let { web -> post("navigation/resolve_url", web.clientName, web.clientVersion, web.userAgent) { put("url", "https://www.youtube.com/@" + handle.removePrefix("@")) } }?.first("browseEndpoint")["browseId"].string?.takeIf { it.startsWith("UC") }
+    /** One of YouTube's drawings that move, as text; from its own place for them and nowhere else. */
+    suspend fun drawing(address: String): String? { val url = address.toHttpUrlOrNull()?.takeIf { it.isHttps && it.host == DRAWINGS && it.encodedPath.endsWith(".json") } ?: return null
+        return try { runInterruptible(Dispatchers.IO) { client.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.peekBody(DRAWING_LARGEST).string() else null } } } catch (e: CancellationException) { throw e } catch (_: IOException) { null } }
+    private suspend fun post(path: String, name: String, version: String, agent: String, fill: JsonObjectBuilder.() -> Unit): JsonElement? = try { runInterruptible(Dispatchers.IO) {
+        val body = buildJsonObject { putJsonObject("context") { putJsonObject("client") { put("clientName", name); put("clientVersion", version); put("hl", java.util.Locale.getDefault().language) } }; fill() }
+        client.newCall(Request.Builder().url(youTube.newBuilder().addPathSegments("youtubei/v1/$path").addQueryParameter("prettyPrint", "false").build()).header("User-Agent", agent).post(body.toString().toRequestBody("application/json".toMediaType())).build()).execute().use { answer ->
+            if (answer.isSuccessful) Json.parseToJsonElement(answer.peekBody(LARGEST).string()) else null } } }
+        catch (e: CancellationException) { throw e } catch (_: IOException) { null } catch (_: IllegalArgumentException) { null }
+
     private suspend fun ask(url: HttpUrl): JsonElement? = try { runInterruptible(Dispatchers.IO) { client.newCall(Request.Builder().url(url).build()).execute().use { answer ->
         if (answer.isSuccessful) Json.parseToJsonElement(answer.peekBody(LARGEST).string()) else null } } }
         catch (e: CancellationException) { throw e } catch (_: IOException) { null } catch (_: IllegalArgumentException) { null }
-    companion object { private const val LARGEST = 4L * 1024 * 1024; val shared by lazy { WatchExtras() } }
+    companion object { private const val LARGEST = 4L * 1024 * 1024; private const val DRAWING_LARGEST = 1024L * 1024; private const val DRAWINGS = "www.gstatic.com"; private const val IOS_VERSION = "20.51.3"; private const val IOS_AGENT = "com.google.ios.youtube/20.51.3 (iPhone16,2; U; CPU iOS 18_1 like Mac OS X;)"; val shared by lazy { WatchExtras() } }
 }
 internal fun prefixOf(videoId: String) = MessageDigest.getInstance("SHA-256").digest(videoId.toByteArray()).take(2).joinToString("") { "%02x".format(it) }

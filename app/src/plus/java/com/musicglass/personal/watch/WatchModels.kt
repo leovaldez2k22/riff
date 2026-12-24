@@ -92,6 +92,8 @@ internal data class WatchPlaylist(
     /** "13 videos", as YouTube writes it. */
     val count: String = "",
     val picture: String? = null,
+    /** The colour of the card that looks out behind its picture. */
+    val stack: Int? = null,
 ) : WatchItem {
     override val key get() = "p:$id"
     /** YouTube's endless mixes, which belong to nobody. */
@@ -166,6 +168,10 @@ internal data class WatchDetails(
     val named: List<WatchNamed> = emptyList(),
     /** What YouTube wants known about it: who pays for the channel, or that it was made by a machine. */
     val notes: List<WatchNote> = emptyList(),
+    /** What the panel about its hype is asked with. */
+    val hypeParams: String? = null,
+    /** The animation its like button has instead of the usual one, a ball for a game or a clapperboard for a film. */
+    val cheer: String? = null,
 )
 @Immutable internal data class WatchNamed(val title: String, val all: List<WatchNamedOne>)
 @Immutable internal data class WatchNamedOne(val name: String, val about: String, val picture: String?)

@@ -34,9 +34,9 @@ Approved by the owner on 22 December 2026 (page 10 of the Watch review). Generat
 | Picture: Remember the quality I pick | On, Off | On |  | Separately for Wi-Fi and mobile data |
 | Picture: Sharpest version first | On, Off | On |  | Uses more data and battery |
 | Picture: Play HDR videos in HDR | On, Off | On |  |  |
-| Speed: Normal speed | 0.75×, 1×, 1.25×, 1.5×, 1.75×, 2× | 1× |  |  |
+| Speed: Normal speed | 0.5× to 8× | 1× |  |  |
 | Speed: Keep the speed I pick | On, Off | Off |  | For every video, until you change it |
-| Speed: While holding the video | 1.5×, 2×, 2.5×, 3× | 2× |  |  |
+| Speed: While holding the video | 1.5× to 8× | 2× |  |  |
 | Speed: Music at normal speed | On, Off | Off |  | Even when your speed is different |
 | Sound: Always the original language | On, Off | On |  | Never an automatic dub |
 | Sound: Even out loud and quiet videos | On, Off | On |  |  |
@@ -74,7 +74,7 @@ Approved by the owner on 22 December 2026 (page 10 of the Watch review). Generat
 | Home: Continue watching | On, Off | On |  | A row of videos you haven’t finished |
 | Home: Continue watching above Shorts | On, Off | Off | ctn |  |
 | Every list: Show how far you got | On, Off | On |  | A line under the picture |
-| Every list: Dim videos you’ve watched | On, Off | On |  |  |
+| Every list: Dim videos you’ve watched | On, Off | Off (owner, 24 December) |  |  |
 | Channels and search: Open channels on Videos | On, Off | Off |  | Instead of their Home |
 | Channels and search: Search suggestions | On, Off | On |  | While you type |
 

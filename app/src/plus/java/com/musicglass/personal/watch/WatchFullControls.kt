@@ -119,6 +119,7 @@ internal fun Modifier.overPicture(): Modifier = clip(CircleShape).background(Wat
         PaneButton(if (PlaybackModes.captions) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionDisabled, string(R.string.fs_captions), "watch_full_captions") { uiHaptic(HapticCue.Selection); on.touched(); PlaybackModes.captions = !PlaybackModes.captions }
         if (!on.isLive && !ownServer(video.id)) AutoplaySwitch(model.choices.on(WatchSwitch.Autoplay), "watch_full_autoplay") { on.touched(); model.choices.set(WatchSwitch.Autoplay, it); model.notice(string(if (it) R.string.watch_autoplay_on else R.string.watch_autoplay_off)) }
         PaneButton(Icons.Rounded.Settings, string(R.string.fs_settings), "fs_settings") { uiHaptic(); model.options = WatchOption.All }
+        PaneButton(Icons.Rounded.Close, string(R.string.watch_hide_controls), "watch_full_hide", onClick = on.hide)
     }
     PlayRow(model, Modifier.align(Alignment.Center).then(away), WatchLook.bigPlay, if (LocalConfiguration.current.screenWidthDp < WatchLook.wideFrom) WatchLook.badgeRise else WatchLook.under, on.touched, if (on.isLive) null else on.skip) { size ->
         Box(size.overPicture().clickable(role = Role.Button, onClick = on.toggle).testTag("fs_play"), contentAlignment = Alignment.Center) { Icon(if (on.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (on.playing) R.string.pause else R.string.play), tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) } }
@@ -131,7 +132,7 @@ internal fun Modifier.overPicture(): Modifier = clip(CircleShape).background(Wat
         }
         on.timeline()
         Row(Modifier.fillMaxWidth().then(away).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-            val cheer = rememberCheer(video.id); val rating = model.mine.rating(details); fun rate(to: Rating) { on.touched(); if (to == Rating.Up && rating != to && model.signedIn) cheer.go(); if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else if (details != null) model.mine.rate(details, if (rating == to) Rating.None else to) }
+            val cheer = rememberCheer(video.id, address = details?.cheer); val rating = model.mine.rating(details); fun rate(to: Rating) { on.touched(); if (to == Rating.Up && rating != to && model.signedIn) cheer.go(); if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else if (details != null) model.mine.rate(details, if (rating == to) Rating.None else to) }
             if (!on.isLive) WatchKeepAction(video, model) { icon, words, tag, onClick -> Mark(icon, words, words, "watch_full_$tag") { on.touched(); onClick() } }
             if (details != null && watchActs) { Mark(Icons.Rounded.ThumbUp, details.likes, string(R.string.watch_like), "watch_full_like", rating == Rating.Up, cheer) { rate(Rating.Up) }; Mark(Icons.Rounded.ThumbDown, "", string(R.string.watch_dislike), "watch_full_dislike", rating == Rating.Down) { rate(Rating.Down) } }
             if (video.live && details?.chat != null) Mark(Icons.AutoMirrored.Rounded.Chat, string(R.string.watch_live_chat), string(R.string.watch_live_chat), "watch_full_chat", talks) { on.touched(); onTalk() }

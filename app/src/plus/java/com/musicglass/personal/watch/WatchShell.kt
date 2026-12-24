@@ -162,7 +162,6 @@ import kotlinx.coroutines.launch
     LaunchedEffect(model) { drainInbox(WatchInbox) { link -> when (link) {
         is WatchLink.Video -> model.play(WatchVideo(link.id, string(R.string.watch_video)), link.startMs)
         WatchLink.Home -> model.open = false
-        WatchLink.Settings -> { model.open = false; nav.open(WatchRoute.Settings()) }
         is WatchLink.List -> { model.open = false; nav.open(WatchRoute.Playlist(link.id, string(R.string.watch_playlist))) }
         is WatchLink.Channel -> { model.open = false; nav.open(WatchRoute.Channel(link.id, "")) } } } }
     LaunchedEffect(model) { snapshotFlow { model.video?.id != null && playback.state.mediaId == mediaIdOf(model.video?.id.orEmpty()) && playback.state.playback.status == PlaybackStatus.Ended }.collect { if (it) model.goOn() } }
@@ -199,7 +198,7 @@ import kotlinx.coroutines.launch
             // A Short's comments come up over the bar, as far as leaves a good part of it to be seen.
             val talk = model.shortTalk; val lastTalk = remember { arrayOfNulls<String>(1) }; if (talk != null) lastTalk[0] = talk
             if (talk != null) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.close)) { model.shortTalk = null })
-            lastTalk[0]?.let { token -> Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(SHORT_TALK)) { WatchRise(talk != null, "watch_talk", { model.shortTalk = null }, Modifier.fillMaxSize()) { pulls -> WatchTalk(token, model, nav, pulls) { model.shortTalk = null } } } }
+            lastTalk[0]?.let { token -> Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(SHORT_TALK)) { WatchRise(talk != null, "watch_talk", { model.shortTalk = null }, Modifier.fillMaxSize(), { model.shortTalkHigh = it }) { pulls -> WatchTalk(token, model, nav, pulls, model.shortAbout) { model.shortTalk = null } } } }
             WatchPlayer(stage, model, nav, videoBack[0]!!, keyboard, onMenu = { menu = it })
             AnimatedVisibility(model.full && model.video != null, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.pressMs, motion))) {
                 val shown = remember { model.video }; val video = model.video ?: shown ?: return@AnimatedVisibility
@@ -216,7 +215,7 @@ import kotlinx.coroutines.launch
     } }
 }
 /** How much of the screen a Short's comments take. */
-private const val SHORT_TALK = .7f
+private const val SHORT_TALK = .64f
 /** Whether the bar is Listen's liquid one, which also folds; otherwise it is the plain row. */
 private fun liquidTabs(motion: MotionPolicy, accessibility: AccessibilitySettings, glass: GlassStyle) = !motion.reduced && !accessibility.solidControls && glass.quality != GlassQuality.Solid
 
@@ -235,7 +234,7 @@ private fun liquidTabs(motion: MotionPolicy, accessibility: AccessibilitySetting
                 is WatchRoute.Channel -> WatchChannelScreen(route, model, nav, padding, onMenu)
                 is WatchRoute.Playlist -> WatchPlaylistScreen(route, model, nav, padding, onMenu)
                 WatchRoute.History -> WatchHistoryScreen(model, nav, padding, onMenu)
-                is WatchRoute.Settings -> if (route.group == null) WatchSettingsScreen(model, nav, padding, onListen) else WatchSettingsGroup(route.group, route.found, model, nav, padding)
+                is WatchRoute.Settings -> SettingsGlass { if (route.group == null) WatchSettingsScreen(model, nav, padding) else WatchSettingsGroup(route.group, route.found, model, nav, padding) }
                 WatchRoute.Playlists -> WatchPlaylistWall(model, nav, padding)
                 is WatchRoute.Short -> WatchShortsScreen(model, nav, padding, onMenu, WatchShort(route.id, route.title))
                 is WatchRoute.Server -> if (route.kind == "kept") WatchKeptScreen(model, nav, padding) else WatchServerScreen(route, model, nav, padding)

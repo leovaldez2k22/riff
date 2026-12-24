@@ -1,5 +1,19 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithCache
+import com.musicglass.personal.riffGlass
+import com.musicglass.personal.riffBackdropSource
+import com.musicglass.personal.rememberRiffBackdrop
+import com.musicglass.personal.rememberGlassStyle
+import com.musicglass.personal.LocalPageBackdrop
+import com.musicglass.personal.LocalGlassStyle
+import com.musicglass.personal.LocalFlatGlass
+import com.musicglass.personal.LocalAccessibilitySettings
+import com.musicglass.personal.GlassRole
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -78,7 +92,6 @@ import com.musicglass.personal.BentoPair
 import com.musicglass.personal.BentoTile
 import com.musicglass.personal.BentoTitle
 import com.musicglass.personal.GlassMotion
-import com.musicglass.personal.GlassSegmented
 import com.musicglass.personal.GlassSheet
 import com.musicglass.personal.GlassSwitch
 import com.musicglass.personal.HapticCue
@@ -109,18 +122,24 @@ private val WatchGroup.color: Color get() = Color(when (this) { WatchGroup.Skipp
     WatchGroup.Comments -> 0xFF7BE0E0; WatchGroup.Likes -> 0xFFA9B8FF; WatchGroup.Downloads -> 0xFF6FD3FF; WatchGroup.Privacy -> 0xFFFF9D7A; WatchGroup.Sides -> 0xFFE58BFF; WatchGroup.Advanced -> 0xFFB8BEC9 })
 private val PartWay.words: Int get() = when (this) { PartWay.Always -> R.string.watch_way_always; PartWay.Once -> R.string.watch_way_once; PartWay.Button -> R.string.watch_way_button; PartWay.Bar -> R.string.watch_way_bar; PartWay.Leave -> R.string.watch_way_leave }
 
-/** Listen's settings or Watch's, at the top of both. */
-@Composable internal fun SettingsOfSides(listen: Boolean, onOther: () -> Unit) = GlassSegmented(listOf(string(R.string.watch_side_listen), string(R.string.watch_side_watch)), if (listen) 0 else 1, { if (it != if (listen) 0 else 1) onOther() }, "settings_side")
+/** The settings are glass as Listen's are (owner, 24 December), over a black page. Glass needs something to bend, so it reads a page with faint light in it that lies hidden under the black one. */
+@Composable internal fun SettingsGlass(content: @Composable () -> Unit) { val backdrop = rememberRiffBackdrop(); val style = rememberGlassStyle(LocalAccessibilitySettings.current)
+    Box(Modifier.fillMaxSize()) { Box(Modifier.matchParentSize().riffBackdropSource(backdrop).drawWithCache { val pools = POOLS.map { (x, y, color) -> val at = Offset(size.width * x, size.height * y); Brush.radialGradient(listOf(Color(color).copy(alpha = POOL_LIGHT), Color.Transparent), at, size.width * POOL_WIDE) }
+        onDrawBehind { drawRect(WatchLook.ground); pools.forEach { drawRect(it) } } }); Box(Modifier.matchParentSize().background(WatchLook.ground))
+        CompositionLocalProvider(LocalPageBackdrop provides backdrop, LocalGlassStyle provides style, LocalFlatGlass provides false, LocalGroundShows provides true) { content() } } }
+private val POOLS = listOf(Triple(.12f, .2f, 0xFF7CC7FF), Triple(.95f, .42f, 0xFFC9A7FF), Triple(.1f, .68f, 0xFFFF7AD1), Triple(.9f, .92f, 0xFF5FE39A))
+private const val POOL_LIGHT = .2f; private const val POOL_WIDE = .62f
+/** A pane of a settings page. */
+@Composable private fun Modifier.settingsPane(corner: Dp) = riffGlass(GlassRole.Card, corner, backdrop = LocalPageBackdrop.current, kyant = true).clip(RoundedCornerShape(corner))
 
 /** The settings that hold [words]: in their name, their help or the heading over them. */
 internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetting> { val sought = words.trim().split(' ').filter { it.isNotBlank() }; if (sought.isEmpty()) return emptyList()
     return WatchGroup.entries.flatMap { group -> group.parts.flatMap { part -> part.rows.filter { row -> val all = listOfNotNull(row.label, row.help, part.label, group.label).joinToString(" ") { text(it) }; sought.all { all.contains(it, ignoreCase = true) } } } } }
 
-@Composable internal fun WatchSettingsScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onListen: () -> Unit) {
-    val choices = model.choices; val quiet = LocalQuietly.current; var sought by rememberSaveable { mutableStateOf("") }; val found = settingsWith(sought) { string(it) }
+@Composable internal fun WatchSettingsScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues) {
+    val choices = model.choices; var sought by rememberSaveable { mutableStateOf("") }; val found = settingsWith(sought) { string(it) }
     WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_settings"), contentPadding = padding) {
         item("top") { WatchTop(string(R.string.settings), "watch_settings_title", nav::back) }
-        if (quiet != null) item("sides") { Box(Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge)) { SettingsOfSides(false) { quiet(AppSide.Listen); onListen() } } }
         item("quick") { Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
             @Composable fun quick(which: WatchSwitch, label: Int, icon: ImageVector) = QuickTile(string(label), icon, choices.on(which), "watch_quick:${which.key}", Modifier.weight(1f), WatchLook.accent, WatchLook.onChosen) { choices.set(which, it) }
             quick(WatchSwitch.Parts, R.string.watch_set_skipping, Icons.Rounded.SkipNext); quick(WatchSwitch.Autoplay, R.string.watch_set_autoplay, Icons.Rounded.PlayArrow)
@@ -221,7 +240,7 @@ private const val MOST_BYTES = 1 shl 20
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { add() }) { field -> if (typed.isEmpty()) Text(name, color = WatchLook.dim, style = WatchLook.name); field() }
         Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(typed.isNotBlank(), role = Role.Button) { add() }.testTag("watch_hide_word_add"), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, name, tint = if (typed.isBlank()) WatchLook.dim else WatchLook.accent) } } }
 
-@Composable private fun Card(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge).watchPane(WatchLook.cardCorner), content = content)
+@Composable private fun Card(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge).settingsPane(WatchLook.cardCorner), content = content)
 @Composable private fun Name(label: String, dot: Color?) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Text(label, color = White, style = WatchLook.name, modifier = Modifier.weight(1f, fill = false)); if (dot != null) Dot(dot) }
 @Composable private fun Turn(label: String, help: String?, on: Boolean, usable: Boolean, tag: String, modifier: Modifier = Modifier, dot: Color? = null, onChange: (Boolean) -> Unit) = Row(modifier.fillMaxWidth().heightIn(min = WatchLook.setRow).alpha(if (usable) 1f else .38f)
     .toggleable(on, enabled = usable, role = Role.Switch) { uiHaptic(if (it) HapticCue.ToggleOn else HapticCue.ToggleOff); onChange(it) }.semantics(mergeDescendants = true) {}.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeRise).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {

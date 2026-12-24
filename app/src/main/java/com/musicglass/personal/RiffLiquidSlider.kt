@@ -44,8 +44,8 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 
-/** Kyant's slider track: grey, filled with Riff's pink up to [fraction]; recorded into [source] for the thumb to bend. */
-@Composable internal fun LiquidSliderTrack(fraction: Float, enabled: Boolean, source: LayerBackdrop) {
+/** Kyant's slider track: grey, filled with [tint] up to [fraction]; recorded into [source] for the thumb to bend. */
+@Composable internal fun LiquidSliderTrack(fraction: Float, enabled: Boolean, source: LayerBackdrop, tint: Color = Pink) {
     Canvas(Modifier.fillMaxWidth().height(RiffLiquidSlider.track).layerBackdrop(source)) {
         val rtl = layoutDirection == LayoutDirection.Rtl
         val radius = CornerRadius(size.height / 2, size.height / 2)
@@ -53,7 +53,7 @@ import com.kyant.backdrop.shadow.Shadow
         val f = fraction.coerceIn(0f, 1f)
         if (f > 0f) {
             val w = size.width * f
-            drawRoundRect(if (enabled) Pink else Pink.copy(alpha = .35f), topLeft = Offset(if (rtl) size.width - w else 0f, 0f), size = Size(w, size.height), cornerRadius = radius)
+            drawRoundRect(if (enabled) tint else tint.copy(alpha = .35f), topLeft = Offset(if (rtl) size.width - w else 0f, 0f), size = Size(w, size.height), cornerRadius = radius)
         }
     }
 }

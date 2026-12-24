@@ -365,4 +365,27 @@ Seen on the Android 12 emulator, signed out: the bar and its folding, opening an
 
 *Not seen:* writing in a live chat and asking YouTube's AI, which need an account (tested with made-up answers only); Radio's last greys, changed after the last look.
 
+**24 December, evening: the owner's 21 points after test build 7.**
+
+- **Seek bar:** near where the video plays, the line snaps back to it with a tick in the hand (`SeekSnap`, 3 % of the line, a quarter more to leave), in the page, in full screen and while sliding over the picture. YouTube's own way is described in [its patent](https://patents.google.com/patent/US10976913B2/en).
+- **Quality.** Two causes. The library measures a size by its height, so "1080p" of a tall video was 606 × 1080; its short side now counts (`wishedPictures`). And Listen's low song quality or data saver capped Watch's pictures at 360p (`ownPicture`). A chosen quality is now held, not lowered by the player.
+- **Shorts** keep their whole picture, above the seek line, over black. The next three are looked up ahead, the first ones already once Home rests, and a Short begins where the finger lets go. Dislikes are shown.
+- **Comments** push the picture up instead of covering it, for Shorts and upright full screen. They are pages beside each other: Top, Topics, Newest, Hype; the card on the page can be swiped the same way.
+- **Topics** come from YouTube's phone apps only: asked without an account, with the token that opens the comments (`WatchExtras.topics`). A video without topics has no such page.
+- **Hype** is drawn by Riff from YouTube's own panel. Its button sends only a command of YouTube's that names hype itself (`hypeCommand`); without one, Riff opens YouTube.
+- **Like animations:** the video's own one (a ball, a clapperboard) where YouTube names one, played by Lottie (new library, full Riff only).
+- **AI overview** is a button behind the likes; its sheet holds the summary and the questions.
+- **Player:** speeds up to 8×; holding shows "2×" and drawing down keeps it; a cross clears the controls; a smaller skip button.
+- **Home:** a preview goes on through scrolling while half of its card is in sight. Watched videos are no longer dimmed by default.
+- **Subs:** YouTube's website sends no posts in this list, so the Posts pages of the twelve channels that were active last are read and put in by age; "Posts" is a filter.
+- **Settings:** glass as in Listen. The page itself stays `#000000`; the glass reads a faint light that is not drawn on the page (`SettingsGlass`). The switch between the two settings pages is gone from both.
+- **You** is laid out as YouTube's: accounts, search and settings on top, the profile with two buttons, History as a row, then the library with its order, filters and stacked pictures. Left out: creating, Premium benefits, badges, clips and the Recap card.
+- **Search:** clearing the field crashed when the same words had been kept twice.
+
+*Found while looking:* a video or Short whose stream was already at hand could begin paused, because the pause for the one before travelled a slower way than the new request and came after it. The gateway now plays once the request was taken. A short flick in Shorts could fall back; a Short gives way after an eighth of its height. Holding for 2× clears the controls, which used to cover the words. Watch's sliders are blue, no longer Listen's pink. With a hardware keyboard, a search could crash the app when the focus went to the field in the same frame as its words changed; Watch's search now uses Compose's newer text field. Listen's search still has the older one.
+
+*Tests:* 502 for Watch, Jellyfin, Listen's pages, settings, the players and the session; Riff Lite compiles; static checks clean. Seen on the emulator signed out (API 31): every point that needs no account, among them 1920 × 1080 shown by the player, snapping from both sides, holding and keeping 2×, comments beside and under the picture, topics and hype, posts in Subs, a preview that goes on while Home moves, both settings pages. A Short began 1.8 to 2.3 seconds after the flick there, on an emulator that draws slowly; not measured on a phone.
+
+*Not seen:* giving hype, posts and "View channel" of an account, and the account's name, which need an account; how the like animations feel; how fast Shorts begin on a phone.
+
 **Still open.** The Riff island (set aside by the owner, 23 December: [assessment](riff-island-assessment-2026-12-23.md)); measuring on slower phones and the Baseline Profile; account changes tried by the owner; the `models-1` release; then the full check, the emulator lanes (API 30, 31, 33, 36), the upgrades from 0.50.1 and from Lite to the full Riff, licences and release notes. By the owner's word (23 December) no full check runs before every feature is final.

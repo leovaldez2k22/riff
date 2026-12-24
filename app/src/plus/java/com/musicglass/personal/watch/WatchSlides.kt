@@ -1,5 +1,9 @@
 package com.musicglass.personal.watch
 
+import kotlin.math.pow
+import kotlin.math.log2
+import com.musicglass.personal.WATCH_SPEED_MIN
+import com.musicglass.personal.WATCH_SPEED_MAX
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,7 +52,13 @@ internal enum class Slide { Brightness, Volume, Place, More, Leave, Speed }
 /** What a slide along one side does; null does nothing. */
 internal val SIDES = listOf(Slide.Brightness, Slide.Volume, Slide.Speed, null)
 /** Speed from [from], in steps of 0.05. */
-internal fun slidSpeed(from: Float, up: Float): Float = ((from + up / WHOLE * 1.5f) * 20).roundToInt().coerceIn(5, 60) / 20f
+internal fun slidSpeed(from: Float, up: Float): Float = ((from + up / WHOLE * 1.5f) * 20).roundToInt().coerceIn((WATCH_SPEED_MIN * 20).roundToInt(), (WATCH_SPEED_MAX * 20).roundToInt()) / 20f
+/** The speeds Watch offers with one tap. */
+internal val WATCH_SPEEDS = listOf(.25f, .5f, .75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f, 4f, 5f, 6f, 8f)
+/** A speed's place on the slider, where doubling it is always the same way, so that the usual ones have room. */
+internal fun speedPlace(speed: Float): Float = log2(speed)
+/** The speed at [place] of the slider: in steps of 0.05 up to twice, and of a quarter after that. */
+internal fun speedAt(place: Float): Float { val speed = 2f.pow(place); val steps = if (speed <= 2f) 20 else 4; return ((speed * steps).roundToInt() / steps.toFloat()).coerceIn(WATCH_SPEED_MIN, WATCH_SPEED_MAX) }
 
 /** What a slide is for, by where it began and which way it went first. */
 internal fun slideOf(x: Float, dx: Float, dy: Float, width: Float, live: Boolean, left: Slide? = Slide.Brightness, right: Slide? = Slide.Volume): Slide? = when {
