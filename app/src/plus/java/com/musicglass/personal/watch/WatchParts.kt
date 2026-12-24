@@ -208,7 +208,7 @@ internal enum class RowKind { Plain, Close, Seen }
         Column(Modifier.weight(1f).padding(top = WatchLook.badgePadV)) {
             Text(shownTitle(video.id, video.title), color = White, style = if (close) WatchLook.rowName else WatchLook.name, maxLines = if (kind == RowKind.Seen || own && !close) 3 else 2, overflow = TextOverflow.Ellipsis)
             if ((!own || close) && video.channel.isNotBlank()) Text(video.channel, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.badgePadH))
-            if (close) { val facts = listOf(video.views, video.age).filter { it.isNotBlank() }.joinToString(" · "); if (facts.isNotEmpty()) Text(facts, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            if (close) { val facts = listOf(cardViews(video.views, video.live), shortAge(video.age)).filter { it.isNotBlank() }.joinToString(" · "); if (facts.isNotEmpty()) Text(facts, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             else CardFacts("", video.views, video.age, video.live, Modifier.padding(top = WatchLook.badgePadH))
         }
         WatchDots("watch_dots:${video.id}", upright = kind == RowKind.Seen) { onMenu(video) }

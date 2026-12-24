@@ -83,6 +83,9 @@ internal object WatchLook {
     val panelCorner = 12.dp
     val rowPicture = 160.dp
     val ownPicture = 176.dp
+    /** How far captions rise over what stands along the lower edge, on the page and in full screen. */
+    val wordsOver = 44.dp
+    val wordsOverFull = 104.dp
     /** The maker's face before the button that follows it. */
     val makerWide = 34.dp
     /** How far the dots of a card stand in from the edge. */

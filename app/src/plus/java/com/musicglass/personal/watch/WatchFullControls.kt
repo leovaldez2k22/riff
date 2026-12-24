@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.RiffShell
+import com.musicglass.personal.VideoWords
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.foundation.layout.height
 import com.musicglass.personal.VideoQuality
@@ -112,7 +114,7 @@ internal fun Modifier.overPicture(): Modifier = clip(CircleShape).background(Wat
  * middle, and below the time with its chapter, the line, and what can be done with the video.
  */
 @Composable internal fun BoxScope.WatchFullControls(on: FullScreenControls, video: WatchVideo, details: WatchDetails?, model: WatchModel, talks: Boolean, more: WatchVideo?, onMore: () -> Unit, onTalk: () -> Unit) {
-    val sheet = model.options != null; LaunchedEffect(sheet) { on.busy(sheet) }
+    val sheet = model.options != null; LaunchedEffect(sheet) { on.busy(sheet) }; WordsRise(WatchLook.wordsOverFull)
     val context = LocalContext.current; val clear by animateFloatAsState(if (on.scrubbing) 0f else 1f, GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current), label = "watch full clear"); val away = Modifier.graphicsLayer { alpha = clear }
     Row(Modifier.align(Alignment.TopCenter).then(away).fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.gap), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
         PaneButton(Icons.Rounded.KeyboardArrowDown, string(R.string.leave_full_screen), "fs_back", plain = true, onClick = on.leave)
@@ -187,3 +189,5 @@ internal fun Modifier.overPicture(): Modifier = clip(CircleShape).background(Wat
 }
 /** In the place of the time while something is sent live. */
 @Composable internal fun LivePane() = Row(Modifier.height(WatchLook.chip).overPicture().padding(horizontal = WatchLook.badgeEdge).testTag("watch_live_pane"), Arrangement.spacedBy(WatchLook.badgePadH), Alignment.CenterVertically) { Box(Modifier.size(WatchLook.gap).background(WatchLook.live, CircleShape)); Text(string(R.string.watch_live), color = Color.White, style = WatchLook.length) }
+/** Lifts the captions for as long as this shows. */
+@Composable internal fun WordsRise(over: Dp) = DisposableEffect(over) { VideoWords.over = over; onDispose { if (VideoWords.over == over) VideoWords.over = RiffShell.none } }

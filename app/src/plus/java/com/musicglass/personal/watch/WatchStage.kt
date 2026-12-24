@@ -244,6 +244,7 @@ private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; priv
         // On the way to the bar only the picture is left.
         val settled by remember(stage) { derivedStateOf { stage.at >= SETTLED } }
         AnimatedVisibility(controls && settled && model.coming == null, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
+            WordsRise(WatchLook.wordsOver)
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .38f))) {
                 // Two halves, so that nothing stands in the middle, where many phones have their camera.
                 Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = WatchLook.badgePadV)) { Row(Modifier.weight(1f), Arrangement.SpaceEvenly) {

@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,6 +37,8 @@ internal object VideoWords {
     var line by mutableStateOf("")
     /** The same in another language, under it. */
     var second by mutableStateOf("")
+    /** What stands along the lower edge of the picture, over which the words then rise. */
+    var over by mutableStateOf(RiffShell.none)
     var look by mutableStateOf(WordsLook())
     /** The language wanted first; empty for the phone's. */
     var language by mutableStateOf("")
@@ -66,10 +69,10 @@ internal fun ExoPlayer.chooseWords(tracks: Tracks = currentTracks) {
 
 @Composable internal fun WordsLine(modifier: Modifier = Modifier) {
     val first = VideoWords.line; val second = VideoWords.second; if (!PlaybackModes.words || first.isEmpty() && second.isEmpty()) return
-    val look = VideoWords.look
+    val look = VideoWords.look; val motion = LocalMotionPolicy.current; val over by animateDpAsState(VideoWords.over, GlassMotion.timed(GlassMotion.selectionMs, motion), label = "words rise")
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         val style = (if (maxWidth > RiffWords.wideFrom) RiffWords.wide else RiffWords.small).here().let { val size = look.size * (maxWidth / RiffWords.tinyUnder).coerceIn(RiffWords.LEAST, 1f); it.copy(fontSize = it.fontSize * size, lineHeight = it.lineHeight * size, shadow = if (look.behind == WordsBehind.Shadow) RiffWords.shadow else null) }
-        Column(Modifier.padding(bottom = RiffWords.rise).widthIn(max = maxWidth * RiffWords.PART).clip(RoundedCornerShape(RiffWords.corner)).background(if (look.behind == WordsBehind.Box) RiffWords.box else Color.Transparent).padding(horizontal = RiffWords.side, vertical = RiffWords.above).testTag("video_words"),
+        Column(Modifier.padding(bottom = RiffWords.rise + over).widthIn(max = maxWidth * RiffWords.PART).clip(RoundedCornerShape(RiffWords.corner)).background(if (look.behind == WordsBehind.Box) RiffWords.box else Color.Transparent).padding(horizontal = RiffWords.side, vertical = RiffWords.above).testTag("video_words"),
             horizontalAlignment = Alignment.CenterHorizontally) {
             if (first.isNotEmpty()) Text(first, color = RiffWords.colours.getOrElse(look.colour) { White }, style = style, textAlign = TextAlign.Center)
             if (second.isNotEmpty()) Text(second, color = White.copy(alpha = RiffWords.SECOND), style = style, textAlign = TextAlign.Center)
