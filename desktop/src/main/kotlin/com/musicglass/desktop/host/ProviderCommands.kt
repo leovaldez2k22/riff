@@ -1,5 +1,6 @@
 package com.musicglass.desktop
 
+import kotlinx.coroutines.Job
 import com.musicglass.data.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -19,17 +20,41 @@ internal class ProviderCommands(private val host: HostContext) {
                 DesktopCommand.RefreshAccountLibrary -> providerLibrary.load(true)
                 is DesktopCommand.SetSearchMode -> setSearchMode(command.mode)
                 is DesktopCommand.LoadPublicFeed -> publicFeeds.load(command)
+                is DesktopCommand.FollowShow -> podcastShelf.follow(command.show,command.on)
+                is DesktopCommand.OpenPodcastShow -> {
+                    mutableState.value=snapshot.copy(podcastShow=command.id?.takeIf(::showId))
+                    if(command.id!=null)handle(DesktopCommand.SetRoute(WorkspaceRoute.Podcasts))
+                }
                 DesktopCommand.LoadEncoreMixes -> encoreMixes.load()
                 is DesktopCommand.LoadHome -> homeFeed.load(command.cursor)
                 is DesktopCommand.RefillHomePicks -> homeFeed.refillPicks(command.seed,command.mixes)
                 is DesktopCommand.SelectHomeMood -> {mutableState.value=snapshot.copy(homeMood=command.mood);homeFeed.load(null)}
                 is DesktopCommand.OpenYouTubeLink -> openLink(command.text)
+                is DesktopCommand.PlayOnline -> onlineCollections.play(command)
+                DesktopCommand.SurpriseMe -> onlineCollections.surprise()
+                is DesktopCommand.SteerRadio -> radioContinuation.refresh(command.mood)
+                is DesktopCommand.PlayStation -> onlineCollections.playStation(command)
+                is DesktopCommand.SavePlaylistFile -> scope.launch(Dispatchers.IO) {
+                    val saved = runCatching { command.target.writeText(if (command.csv) csvFile(command.songs) else m3uFile(command.title, command.songs)) }.isSuccess
+                    enqueue { if (snapshot.running) mutableState.value = snapshot.copy(noticeSerial = snapshot.noticeSerial + 1, notificationMessage = if (saved) "Saved to ${command.target.name}" else "Could not write ${command.target.name}") }
+                }
+                is DesktopCommand.KeepChoice -> mutableState.value = snapshot.copy(choices = snapshot.choices.keeping(command.name, command.value))
+                is DesktopCommand.SaveSmartPlaylist -> smartLists.save(command.rule)
+                is DesktopCommand.DeleteSmartPlaylist -> smartLists.delete(command.id)
+                DesktopCommand.LoadSmartPlaylists -> smartLists.load()
+                is DesktopCommand.SetTellYouTube -> mutableState.value = snapshot.copy(tellYouTube = command.on, tellYouTubeNoticed = true)
+                is DesktopCommand.SetEncoreGoal -> {
+                    mutableState.value = snapshot.copy(encoreGoalHours = command.hours.coerceIn(0, 168))
+                    persistPlaybackSnapshot()
+                }
+                is DesktopCommand.ShowSongHistory -> mutableState.value = snapshot.copy(songHistory = command.song)
                 is DesktopCommand.SetSearchSuggestions -> {
                     suggestionsJob?.cancel()
                     mutableState.value = snapshot.copy(searchSuggestionsEnabled = command.enabled, suggestions = SearchSuggestions())
                     persistPlaybackSnapshot()
                     if (command.enabled && snapshot.searchQuery.isNotBlank()) handle(DesktopCommand.SetSearchQuery(snapshot.searchQuery))
                 }
+                is DesktopCommand.SearchForKind -> searchForKind(command.kind, command.more)
                 is DesktopCommand.SubmitSearch -> {
                     val query = command.query.trim().take(200)
                     if (snapshot.searchMode==SearchMode.Lyrics){search(query);return}
@@ -41,7 +66,7 @@ internal class ProviderCommands(private val host: HostContext) {
                     val account = accounts.token.value.scope
                     mutableState.value = snapshot.copy(recentSearches=SearchHistoryStore.record(snapshot.recentSearches,account,query))
                     persistPlaybackSnapshot()
-                    search(query, immediate = true)
+                    search(query, immediate = true, exact = command.exact)
                 }
                 DesktopCommand.ClearSearchHistory -> {
                     val cleared=snapshot.recentSearches[accounts.token.value.scope].orEmpty()
@@ -71,6 +96,7 @@ internal class ProviderCommands(private val host: HostContext) {
                 is DesktopCommand.BeginMusicSignIn -> {navigate(WorkspaceRoute.SignIn);accountRuntime.begin(command.owner)}
                 DesktopCommand.FinishMusicSignIn -> accountRuntime.finish()
                 DesktopCommand.CancelMusicSignIn -> {accountRuntime.cancel();navigate(WorkspaceRoute.Account)}
+                DesktopCommand.OpenAccountMenu -> navigate(if(snapshot.accountState is AccountState.SignedIn)WorkspaceRoute.Settings else WorkspaceRoute.Account)
                 is DesktopCommand.SwitchSavedAccount -> {
                     if (!accounts.isCurrent(command.expected)) {
                         mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "The account changed. Review it before switching.")
@@ -152,7 +178,7 @@ internal class ProviderCommands(private val host: HostContext) {
                     if (ticket == linkGeneration.get() && accounts.isCurrent(token)) {
                         val entry = QueueEntry(song = song)
                         mutableState.value = snapshot.copy(notificationMessage = null,neverPlayOverride=entry.queueId)
-                        commitQueue(listOf(entry), entry.queueId, if (song.durationMs > 0) target.startMs.coerceAtMost(song.durationMs) else target.startMs, true)
+                        replacingQueue { commitQueue(listOf(entry), entry.queueId, if (song.durationMs > 0) target.startMs.coerceAtMost(song.durationMs) else target.startMs, true) }
                     }
                 }
             } catch (cancel: kotlinx.coroutines.CancellationException) {
@@ -172,10 +198,10 @@ internal class ProviderCommands(private val host: HostContext) {
      * the wait, and leaves alone a search already running or shown for the same words (owner, 21 November 2026: Enter used
      * to throw that away and start over, so a search typed and then entered took twice as long).
      */
-    private fun HostContext.search(text: String, immediate: Boolean = false) {
+    private fun HostContext.search(text: String, immediate: Boolean = false, exact: Boolean = false) {
         if(snapshot.searchMode==SearchMode.Lyrics){searchLyrics(text);return}
         val query = text.take(200)
-        if (immediate && query.isNotBlank() && query == snapshot.searchQuery && (searchJob?.isActive == true ||
+        if (immediate && !exact && query.isNotBlank() && query == snapshot.searchQuery && (searchJob?.isActive == true ||
                 (!snapshot.searchUpdating && snapshot.searchOwner == accounts.token.value.scope && snapshot.searchCards.isNotEmpty())))
             return
         val generation = searchGeneration.incrementAndGet()
@@ -184,10 +210,11 @@ internal class ProviderCommands(private val host: HostContext) {
             searchResults = if (keepRows) snapshot.searchResults else emptyList(),
             searchCards = if (keepRows) snapshot.searchCards else emptyList(),
             searchTopResult = if (keepRows) snapshot.searchTopResult else null,
-            searchUpdating = query.isNotBlank(), suggestions = SearchSuggestions(),
+            searchUpdating = query.isNotBlank(), suggestions = SearchSuggestions(), searchCorrection = null,
             searchStatus = if (query.isBlank()) null else "Searching…")
         searchJob?.cancel()
         suggestionsJob?.cancel()
+        searchForKind(snapshot.searchKind.kind, wait = !immediate)
         if (query.isBlank()) return
         val token = accounts.token.value
         fun current() = generation == searchGeneration.get() && snapshot.searchMode==SearchMode.Catalog && accounts.isCurrent(token)
@@ -208,15 +235,22 @@ internal class ProviderCommands(private val host: HostContext) {
                 if (!immediate) delay(450)
                 local = library?.search(query).orEmpty()
                 enqueue { if (current()) mutableState.value = snapshot.copy(searchResults = local) }
-                val response = if (searchProvider == null) publicCatalogProvider.value.searchResults(query, knownSearchSongs(), snapshot.searchSuggestionsEnabled) else null
+                // 25 December 2026: the answer shows as soon as it is here. It used to wait until every song's cover was
+                // fetched and stored (one stuck cover held the list for 20 s or more), and for the second search.
+                fun show(songs: List<SongItem>, cards: List<ProviderHomeCard>, top: ProviderHomeCard?, done: Boolean, correction: SearchCorrection? = null) = enqueue {
+                    if (current()) mutableState.value = snapshot.copy(searchCorrection = correction, searchResults = (local + songs).distinctBy { it.scope to it.id }, searchCards = cards,
+                        searchTopResult = top, searchStatus = if (done) null else snapshot.searchStatus, searchUpdating = !done, searchOwner = token.scope)
+                }
+                val response = if (searchProvider == null) publicCatalogProvider.value.searchResults(query, knownSearchSongs(), snapshot.searchSuggestionsEnabled, exact) { early ->
+                    show(early.tracks, early.cards, early.topResult, done = false, early.correction)
+                } else null
                 val remote = response?.tracks ?: checkNotNull(searchProvider).invoke(query)
                 if (!current()) return@launch
-                val results = library?.saveProvider(remote) { current() } ?: remote
-                enqueue {
-                    if (current()) {
-                        mutableState.value = snapshot.copy(searchResults = (local + results).distinctBy { it.scope to it.id }, searchCards = response?.cards.orEmpty(),
-                            searchTopResult = response?.topResult, searchStatus = null, searchUpdating = false, searchOwner = token.scope)
-                    }
+                show(remote, response?.cards.orEmpty(), response?.topResult, done = true, response?.correction)
+                // Then the songs' stored covers and details take the place of the plain ones; without them the list stays as it is.
+                val stored = try { library?.saveProvider(remote) { current() } } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (_: Exception) { null }
+                if (stored != null) enqueue {
+                    if (current()) mutableState.value = snapshot.copy(searchResults = (local + stored).distinctBy { it.scope to it.id })
                 }
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel
@@ -227,6 +261,36 @@ internal class ProviderCommands(private val host: HostContext) {
                             searchResults = local, searchCards = emptyList(), searchTopResult = null, searchUpdating = false, searchOwner = token.scope)
                     }
                 }
+            }
+        }
+    }
+
+    private var kindJob: Job? = null
+    /** Tests answer a kind's search themselves. */
+    internal var kindLoader: (suspend (query: String, kind: String, cursor: String?) -> Pair<List<ProviderHomeCard>, String?>)? = null
+    /**
+     * Feature 29: the first rows of [kind] for the words in the box, or with [more] the rows after the ones shown.
+     * [wait] is the pause while words are still being typed.
+     */
+    private fun HostContext.searchForKind(kind: String, more: Boolean = false, wait: Boolean = false) {
+        val query = snapshot.searchQuery.trim().take(200); val shown = snapshot.searchKind
+        if (more) { if (shown.loading || shown.next == null || !shown.answers(kind, query)) return }
+        else kindJob?.cancel()
+        if (kind !in SEARCH_KIND_PARAMS || query.isEmpty()) { mutableState.value = snapshot.copy(searchKind = SearchKindPage(kind = kind.takeIf { it in SEARCH_KIND_PARAMS } ?: "All")); return }
+        if (!more && shown.answers(kind, query) && !shown.failed && shown.cards.isNotEmpty()) return
+        val cursor = shown.next.takeIf { more }
+        val start = if (more) shown.copy(loading = true, failed = false) else SearchKindPage(kind, query, loading = true)
+        mutableState.value = snapshot.copy(searchKind = start)
+        kindJob = scope.launch(Dispatchers.IO) {
+            val answer = try {
+                if (wait) delay(450)
+                kindLoader?.invoke(query, kind, cursor) ?: publicCatalogProvider.value.searchKind(query, kind, cursor)
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (_: Exception) { null }
+            enqueue {
+                val now = snapshot.searchKind
+                if (now.answers(kind, query) && now.loading) mutableState.value = snapshot.copy(searchKind = if (answer == null) now.copy(loading = false, failed = true)
+                    else now.copy(cards = (now.cards + answer.first).distinctBy { it.key() }.take(SEARCH_KIND_LIMIT), loading = false,
+                        next = answer.second.takeIf { it != cursor && answer.first.isNotEmpty() && now.cards.size < SEARCH_KIND_LIMIT }))
             }
         }
     }
@@ -252,22 +316,27 @@ internal class ProviderCommands(private val host: HostContext) {
         if (!stayOnScopedRoute && (navigation.current.route != WorkspaceRoute.Discover || navigation.current.args.catalogRequest != rootRequest)) {
             navigation.push(WorkspaceRoute.Discover, RouteArgs(catalogRequest = rootRequest))
         }
-        mutableState.value = snapshot.copy(catalogPage = shown ?: PageState.Loading, catalogRequest = command,catalogTruncation=if(command.cursor==null)null else snapshot.catalogTruncation,catalogSections=if(command.cursor==null)emptyList()else snapshot.catalogSections,catalogArtwork=if(command.cursor==null)null else snapshot.catalogArtwork)
+        // Problem 4: the title and cover that were just clicked stand on the page while it loads. Another order of the same
+        // page keeps what its header said.
+        val sorting = command.cursor == null && command.sort != null && snapshot.catalogRequest.copy(cursor = null, sort = null) == command.copy(sort = null)
+        val clicked = if (command.cursor == null && !sorting) snapshot.cardFor(command.id) else null
+        mutableState.value = if (command.cursor != null || sorting) snapshot.copy(catalogPage = shown ?: PageState.Loading, catalogRequest = command)
+            else snapshot.copy(catalogPage = PageState.Loading, catalogRequest = command, catalogTruncation = null, catalogSections = emptyList(),
+                catalogArtwork = clicked?.artworkUrl, catalogTitle = clicked?.title.orEmpty(), catalogSubtitle = "", catalogHeaderSongCount = null, catalogFacts = CatalogFacts())
         publishNavigation()
         val entryKey = navigation.current.scrollKey
         catalogJob = scope.launch(Dispatchers.IO) {
             val cache = library?.store?.let(::CatalogCacheRepository)
-            val key = "${command.id}:${command.params.orEmpty()}:${command.radioVideoId.orEmpty()}:${command.query.orEmpty()}"
-            suspend fun load(request: DesktopCommand.BrowseProvider) = catalogGateway?.invoke(request) ?: if(lease!=null)musicCatalog.client(lease).readLibrary(request)else publicCatalogProvider.value.let { provider ->
-                request.query?.let { provider.searchPage(it, request.cursor) }
-                    ?: request.radioVideoId?.let { provider.recommendations(it, request.cursor) }
-                    ?: provider.catalog(request.id, request.cursor, request.params)
-            }
+            val key = "${command.id}:${command.params.orEmpty()}:${command.radioVideoId.orEmpty()}:${command.query.orEmpty()}" + command.sort?.let { ":" + it.takeLast(80) }.orEmpty()
+            suspend fun load(request: DesktopCommand.BrowseProvider) = providerPage(request, lease)
             val albumId = command.id.takeIf { it.startsWith("MPRE") }
             // Lag audit Fix 4: show the saved page at once on initial open, then refresh in the background.
             val initialCached = if (command.cursor == null) runCatching {
                 cache?.get(cacheOwner, key, null)?.let { parseDesktopCatalogPage(Json.parseToJsonElement(it.payload), albumId) }
             }.getOrNull() else null
+            // Problem 7: a long playlist was stored in parts, and only its first part was read back.
+            val savedCards = if (initialCached == null) emptyList() else runCatching { cache?.let { savedPages(it, cacheOwner, key, initialCached, command, albumId) } }
+                .getOrNull() ?: initialCached.cards
             if (initialCached != null && accounts.isCurrent(token)) {
                 enqueue {
                     if (accounts.isCurrent(token) && snapshot.catalogRequest == command && navigation.current.scrollKey == entryKey) {
@@ -276,11 +345,12 @@ internal class ProviderCommands(private val host: HostContext) {
                             catalogSubtitle = initialCached.subtitle,
                             catalogHeaderSongCount = initialCached.headerSongCount,
                             catalogSections = initialCached.sections,
+                            catalogFacts = initialCached.facts,
                         )
                         showCatalogNavigation(
                             token,
                             initialCached.title.ifBlank { "Discover" },
-                            if (initialCached.cards.isEmpty()) PageState.Empty else PageState.Ready(initialCached.cards, initialCached.next, cached = true),
+                            if (savedCards.isEmpty()) PageState.Empty else PageState.Ready(savedCards, initialCached.next.takeIf { savedCards.size == initialCached.cards.size }, cached = true),
                         )
                     }
                 }
@@ -289,6 +359,7 @@ internal class ProviderCommands(private val host: HostContext) {
                 val page = load(command)
                 if (!accounts.isCurrent(token)) return@launch
                 page.raw?.let { runCatching{cache?.put(cacheOwner, key, command.cursor, it, page.next)} }
+                val completing = command.cursor == null && page.next != null && (providerDetailKind(command) in setOf("album", "playlist") || command.id.startsWith(DISCOGRAPHY_ID))
                 enqueue {
                     if (accounts.isCurrent(token) && snapshot.catalogRequest == command && navigation.current.scrollKey == entryKey) {
                         mutableState.value=snapshot.copy(
@@ -296,13 +367,16 @@ internal class ProviderCommands(private val host: HostContext) {
                             catalogSubtitle=page.subtitle,
                             catalogHeaderSongCount=if(command.cursor==null)page.headerSongCount else snapshot.catalogHeaderSongCount,
                             catalogSections=if(command.cursor==null)page.sections else mergeHomeSections(snapshot.catalogSections,page.sections),
+                            catalogFacts=if(command.cursor==null)page.facts.over(snapshot.catalogFacts.takeIf{sorting})else snapshot.catalogFacts,
                         )
-                        showCatalogNavigation(token, page.title.ifBlank { "Discover" },
-                            if (page.cards.isEmpty() && existing.isEmpty()) PageState.Empty else PageState.Ready(existing + page.cards, page.next))
+                        // The saved copy of a long playlist stays whole until the fresh one is as long.
+                        val keepSaved = completing && savedCards.size > page.cards.size && snapshot.catalogPage is PageState.Ready
+                        showCatalogNavigation(token, page.title.ifBlank { if (sorting) snapshot.catalogTitle else "Discover" },
+                            if (keepSaved) snapshot.catalogPage else if (page.cards.isEmpty() && existing.isEmpty()) PageState.Empty else PageState.Ready(existing + page.cards, page.next))
                     }
                 }
-                if (command.cursor == null && page.next != null && providerDetailKind(command) in setOf("album", "playlist"))
-                    completeCollection(command, entryKey, token, page) { request -> load(request).also { more ->
+                if (completing)
+                    completeCollection(command, entryKey, token, page, savedCards.size) { request -> load(request).also { more ->
                         more.raw?.let { runCatching { cache?.put(cacheOwner, key, request.cursor, it, more.next) } } } }
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel
@@ -332,7 +406,7 @@ internal class ProviderCommands(private val host: HostContext) {
      * later page that fails keeps what has loaded and leaves its cursor for Load more (Android fails the whole list).
      */
     private suspend fun HostContext.completeCollection(command: DesktopCommand.BrowseProvider, entryKey: Any, token: AccountToken,
-            first: DesktopCatalogPage, load: suspend (DesktopCommand.BrowseProvider) -> DesktopCatalogPage) {
+            first: DesktopCatalogPage, saved: Int = 0, load: suspend (DesktopCommand.BrowseProvider) -> DesktopCatalogPage) {
         fun identity(card: ProviderHomeCard) = card.setVideoId ?: card.key()
         fun tracks(cards: List<ProviderHomeCard>) = cards.count { it.videoId != null }
         fun current() = accounts.isCurrent(token) && snapshot.catalogRequest == command && navigation.current.scrollKey == entryKey
@@ -341,7 +415,11 @@ internal class ProviderCommands(private val host: HostContext) {
         while (next != null) {
             if (tracks(cards) >= COLLECTION_TRACK_LIMIT) { truncation = COLLECTION_LIMIT_NOTICE; break }
             if (!seen.add(next) || barren >= 2 || pages >= COLLECTION_PAGE_LIMIT) { truncation = COLLECTION_REPEATED_NOTICE; break }
-            val more = try { load(command.copy(cursor = next)) } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (_: Exception) { break }
+            val more = try { load(command.copy(cursor = next)) } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (_: Exception) {
+                // The longer saved copy is still on the page, and better than a shorter fresh one.
+                if (cards.size < saved) return
+                break
+            }
             pages++
             if (!accounts.isCurrent(token)) return
             val albumId = command.id.takeIf { it.startsWith("MPRE") }
@@ -361,7 +439,7 @@ internal class ProviderCommands(private val host: HostContext) {
             barren = if (moreCards.any { identity(it) !in known }) 0 else barren + 1
             cards = cards + moreCards; next = more.next
             val shown = cards; val cursor = next
-            enqueue { if (current()) showCatalogNavigation(token, snapshot.catalogTitle, PageState.Ready(shown, cursor)) }
+            if (shown.size >= saved) enqueue { if (current()) showCatalogNavigation(token, snapshot.catalogTitle, PageState.Ready(shown, cursor)) }
         }
         if (tracks(cards) > COLLECTION_TRACK_LIMIT) truncation = COLLECTION_LIMIT_NOTICE
         var kept = 0
@@ -374,8 +452,22 @@ internal class ProviderCommands(private val host: HostContext) {
             showCatalogNavigation(token, snapshot.catalogTitle, PageState.Ready(final, cursor))
         } }
     }
+    /** The cards of every part of a collection the cache still holds, from [first] on, each part once. */
+    private fun savedPages(cache: CatalogCacheRepository, owner: String, key: String, first: DesktopCatalogPage, command: DesktopCommand.BrowseProvider,
+            albumId: String?): List<ProviderHomeCard> {
+        val cards = ArrayList(first.cards); var next = first.next; val seen = HashSet<String>()
+        if (providerDetailKind(command) !in setOf("album", "playlist") && !command.id.startsWith(DISCOGRAPHY_ID)) return cards
+        while (next != null && seen.add(next) && seen.size < COLLECTION_PAGE_LIMIT && cards.size < COLLECTION_TRACK_LIMIT) {
+            val part = cache.get(owner, key, next)?.let { parseDesktopCatalogPage(Json.parseToJsonElement(it.payload), albumId) } ?: break
+            cards += if (albumId == null) part.cards else part.cards.map { card -> if (card.videoId == null) card else card.copy(
+                subtitle = card.subtitle.ifBlank { first.artistName }, artistId = card.artistId ?: first.artistId, albumId = card.albumId ?: albumId,
+                album = card.album.ifBlank { first.title }, artworkUrl = first.artworkUrl ?: card.artworkUrl) }
+            next = part.next
+        }
+        return cards
+    }
     private fun HostContext.showCatalogNavigation(token: AccountToken, title: String, page: PageState<ProviderHomeCard>) {
-        val saved = CatalogRouteState(token, title, page, snapshot.catalogRequest,snapshot.catalogArtwork,snapshot.catalogSubtitle,snapshot.catalogSections)
+        val saved = CatalogRouteState(token, title, page, snapshot.catalogRequest,snapshot.catalogArtwork,snapshot.catalogSubtitle,snapshot.catalogSections,snapshot.catalogFacts,snapshot.catalogHeaderSongCount)
         navigation.updateArgs { it.copy(catalogState = saved) }
         mutableState.value = snapshot.copy(catalogTitle = title, catalogPage = page, navigationEntry = navigation.current)
     }
@@ -384,6 +476,9 @@ internal class ProviderCommands(private val host: HostContext) {
     private var chartsJob: kotlinx.coroutines.Job? = null
     @Volatile private var exploreFetchedAtMs: Long = 0L
     @Volatile private var chartsFetchedAtMs: Long = 0L
+    /** Tests: scripted charts instead of YouTube's. */
+    internal var chartsLoader: (suspend (String) -> ChartsData)? = null
+    internal var chartListLoader: (suspend (ProviderHomeCard) -> List<ChartEntry>)? = null
 
     internal fun HostContext.shownExplore(nowMs: Long = System.currentTimeMillis()) {
         if ((snapshot.exploreMoods.isEmpty() && snapshot.exploreNewReleases.isEmpty()) ||
@@ -447,6 +542,7 @@ internal class ProviderCommands(private val host: HostContext) {
             }
             moodsDeferred.join()
             releasesDeferred.join()
+            enqueue { if (accounts.isCurrent(token)) mutableState.value = snapshot.copy(exploreFailed = snapshot.exploreMoods.isEmpty() && snapshot.exploreNewReleases.isEmpty()) }
             exploreFetchedAtMs = System.currentTimeMillis()
         }
         if (snapshot.chartsData.isEmpty) loadCharts(snapshot.chartsCountry)
@@ -457,29 +553,38 @@ internal class ProviderCommands(private val host: HostContext) {
         val code = checkedChartsCountry(requestedCountry ?: snapshot.chartsCountry)
         chartsJob?.cancel()
         val token = accounts.token.value
-        val knownParams = snapshot.chartsData.countries.firstOrNull { it.code.equals(code, ignoreCase = true) }?.params
         if (!quiet) {
             mutableState.value = snapshot.copy(
                 chartsData = snapshot.chartsData.copy(
                     countryCode = code,
                     countryName = chartCountryName(code, snapshot.chartsData.countries),
                     loading = true,
+                    failed = false,
                 ),
             )
         }
+        val load = chartsLoader ?: { country -> publicCatalogProvider.value.charts(country) }
+        val list = chartListLoader ?: { card -> publicCatalogProvider.value.chartList(card) }
         chartsJob = scope.launch(Dispatchers.IO) {
-            val loaded = runCatching {
-                val page = publicCatalogProvider.value.catalog(EXPLORE_CHARTS_BROWSE_ID, params = knownParams)
-                page.raw?.let { parseChartsPage(Json.parseToJsonElement(it), code) }
-            }.getOrNull()
-            if (loaded != null) chartsFetchedAtMs = System.currentTimeMillis()
-            enqueue {
-                if (accounts.isCurrent(token) && snapshot.chartsData.countryCode == code) {
-                    mutableState.value = snapshot.copy(
-                        chartsData = loaded ?: snapshot.chartsData.copy(loading = false),
-                    )
-                }
+            suspend fun <T> tried(block: suspend () -> T): T? = try { block() } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (_: Exception) { null }
+            fun publish(change: (ChartsData) -> ChartsData) = enqueue {
+                if (accounts.isCurrent(token) && snapshot.chartsData.countryCode == code) mutableState.value = snapshot.copy(chartsData = change(snapshot.chartsData))
             }
+            val loaded = tried { load(code) }
+            if (loaded == null) {
+                // A quiet refresh that fails keeps what is on screen; a country just chosen must not keep the last one's songs.
+                publish { shown -> if (quiet) shown.copy(loading = false) else ChartsData(code, countries = shown.countries, countryName = shown.countryName, failed = true) }
+                return@launch
+            }
+            chartsFetchedAtMs = System.currentTimeMillis()
+            // The three song lists are playlists of their own, asked for one after the other as they appear on the page.
+            if (!quiet) publish { loaded.copy(loading = loaded.topSongsList != null) }
+            var whole: ChartsData = loaded
+            loaded.topSongsList?.let { card -> tried { list(card) }?.let { whole = whole.copy(topSongs = it) } }
+            if (!quiet) publish { whole }
+            loaded.topVideosList?.let { card -> tried { list(card) }?.let { whole = whole.copy(topVideos = it) } }
+            loaded.trendingList?.let { card -> tried { list(card) }?.let { whole = whole.copy(trending = it) } }
+            publish { whole }
         }
     }
 
@@ -515,3 +620,6 @@ internal fun HostContext.knownSearchSongs(): Set<String> {
     }
     return ids
 }
+
+/** Rows of one kind kept in a search; more than anyone scrolls through. */
+private const val SEARCH_KIND_LIMIT = 600

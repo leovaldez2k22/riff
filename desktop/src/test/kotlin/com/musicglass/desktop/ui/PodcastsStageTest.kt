@@ -61,7 +61,6 @@ class PodcastsStageTest {
             scene.render()
             assertNotNull(findTag(scene, "podcast_stage"))
             assertNotNull(findTag(scene, "stage_front"))
-            assertNotNull(findTag(scene, "film_strip"))
             assertNotNull(findTag(scene, "stage_moment"))
             assertNotNull(findTag(scene, "stage_listen"))
             assertNotNull(findTag(scene, "stage_watch"))

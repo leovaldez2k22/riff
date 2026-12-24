@@ -15,7 +15,7 @@ internal fun HostContext.observeReplayPeaks(source:ReplayPeaks) {
     scope.launch(Dispatchers.IO){combine(state,accounts.token){s,token->val shown=s.asPresented();ReplaySong(shown.currentEntryId,shown.currentTrack.scope,shown.currentTrack.id,shown.currentTrack.durationMs,shown.currentTrack.isLive,token)}
         .distinctUntilChanged().collectLatest {song->
             fun current():Boolean {val s=snapshot.asPresented();return s.running && accounts.isCurrent(song.authority) && s.currentEntryId==song.entry && s.currentTrack.id==song.id && s.currentTrack.scope==song.scope && !s.currentTrack.isLive && s.currentTrack.durationMs==song.duration}
-            if(snapshot.running)enqueue{if(snapshot.running)mutableState.value=snapshot.copy(replayPeak=null)}
+            if(snapshot.running)enqueue{if(snapshot.running)mutableState.value=snapshot.copy(replayPeak=null,playingExtras=null)}
             val id=replayVideoId(song.id)
             if(song.entry==null || id==null || song.live || song.duration<=0)return@collectLatest
             val cached=source.cached(id)
@@ -25,6 +25,7 @@ internal fun HostContext.observeReplayPeaks(source:ReplayPeaks) {
                 }.first{it}
                 source.lookup(id,song.duration)
             }
+            source.extras(id)?.takeIf{!it.empty}?.let{extras->if(current())enqueue{if(current())mutableState.value=snapshot.copy(playingExtras=PlayingExtras(song.entry,song.id,extras))}}
             if(peak!=null && peak in 0 until song.duration && current())enqueue{if(current())mutableState.value=snapshot.copy(replayPeak=ReplayPeakState(song.entry,song.scope,song.id,peak))}
         }
     }

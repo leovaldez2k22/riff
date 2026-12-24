@@ -4,7 +4,7 @@ import com.musicglass.data.PrivacyPreferences
 import com.musicglass.data.encore.*
 import kotlinx.coroutines.flow.*
 
-internal data class EncoreScreenState(val initialized:Boolean,val historyPrivacy:PrivacyPreferences,val encoreSeen:Set<String>)
+internal data class EncoreScreenState(val initialized:Boolean,val historyPrivacy:PrivacyPreferences,val encoreSeen:Set<String>,val goalHours:Int=0)
 internal data class HistorySelectionRow(val key:String,val song:SongItem,val startedMs:Long)
 internal data class HistorySelectionPage(val rows:List<HistorySelectionRow>,val hasMore:Boolean)
 internal data class ScopedHistoryPage(
@@ -22,6 +22,10 @@ internal interface EncoreDataSource {
     suspend fun encoreGenreFacts(names:List<String>):Map<String,List<String>>
     suspend fun encoreHistory(kind:String,key:String):EncoreHistory?
     suspend fun encoreTrack(id:String):SongItem?
+    /** Songs played often once and not in the last two months, most listened first. */
+    suspend fun encoreForgotten():List<EncoreItem> = emptyList()
+    /** The songs of one day, most played first. */
+    suspend fun encoreDay(day:java.time.LocalDate):List<EncoreItem> = emptyList()
     suspend fun encoreArtistPhoto(artist:EncoreItem):String?
     fun observeEncore(period:EncorePeriod):Flow<EncoreSummary?>
 }

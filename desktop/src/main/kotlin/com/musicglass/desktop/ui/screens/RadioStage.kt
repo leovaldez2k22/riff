@@ -78,6 +78,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The building's own name for the top floor. */
@@ -222,20 +223,34 @@ internal fun RadioStage(
     }
 
     val cards = remember(feed) { (feed as? PageState.Ready)?.items.orEmpty().flatMap { it.cards } }
+    // Feature 42: a channel that has not answered, or could not be asked, is not one that is off air.
+    val check = collectHostSlice(ANSWERED_ALL) { it.radioCheck ?: ANSWERED_ALL }.takeIf { it !== ANSWERED_ALL }
+    val notes = remember(check, category) { channelsForRadio(category).mapNotNull { c -> check?.note(c.handle)?.let { c.handle to it } }.toMap() }
     val answers = remember(feed, cards, category) {
         if (feed is PageState.Ready) radioAnswers(cards, category) else emptyMap()
     }
-    val liveFloors = remember(feed, answers, rooms) {
-        if (feed is PageState.Ready) radioFloors(answers, rooms, YOUR_ROOMS) else emptyList()
+    val liveFloors = remember(feed, answers, rooms, notes) {
+        if (feed is PageState.Ready) radioFloors(answers, rooms, YOUR_ROOMS, notes = notes) else emptyList()
     }
     val kept = remember(rooms) { rooms.mapTo(HashSet<String>()) { it.handle } }
 
     var activeRoom by remember { mutableStateOf<RadioStation?>(null) }
+    // Feature 22: while a room is open its listeners are asked again each minute.
+    val host = LocalDesktopHost.current
+    val roomHidden = LocalPageHidden.current
+    var roomNow by remember(activeRoom?.id) { mutableStateOf<StationNow?>(null) }
+    LaunchedEffect(activeRoom?.id, roomHidden, host) {
+        val id = activeRoom?.id
+        if (id != null && host != null && !roomHidden) while (true) {
+            host.stationNow(id)?.let { roomNow = StationNow(it.listeners ?: roomNow?.listeners, it.since ?: roomNow?.since) }
+            delay(LISTENERS_EVERY_MS) // motion: loop
+        }
+    }
     val effectiveRoom = gallery?.room ?: activeRoom?.let { st ->
         RadioRoomViewState(
             station = st,
             artworkUrl = st.large,
-            listenersLabel = if (st.listeners > 0) "${listenersShort(st.listeners)} tuned in" else "Live",
+            listenersLabel = listOfNotNull((roomNow?.listeners ?: st.listeners).let { if (it > 0) "${listenersShort(it)} tuned in" else "Live" }, roomNow?.since).joinToString(" \u00b7 "),
             floorName = st.category,
             kept = st.id in kept,
             playing = playing.id == st.id && playing.playing,
@@ -307,7 +322,7 @@ internal fun RadioStage(
                     RadioWindowEntry(
                         id = "dark:${floor.name}:${dark.channel}",
                         title = dark.name,
-                        subtitle = "Not on air",
+                        subtitle = dark.note,
                         dark = true,
                     )
                 },
@@ -319,6 +334,9 @@ internal fun RadioStage(
     val pillNames = gallery?.pillNames ?: floorsData.map { it.name }.ifEmpty { radioBuildingFloors }
     val playingId = gallery?.playingStationId ?: playing.id.takeIf { playing.live }
 
+    var worldOpen by remember { mutableStateOf(false) }
+    val worldHost = LocalDesktopHost.current
+    if (worldOpen && worldHost != null) WorldRadioDialog(worldHost.worldRadio, dispatch) { worldOpen = false }
     RadioRedesignBuilding(
         sky = sky,
         wallColor = wallColor,
@@ -343,10 +361,14 @@ internal fun RadioStage(
             dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search))
             dispatch(DesktopCommand.SubmitSearch("live music"))
         },
-        onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
+        onWorldRadio = { worldOpen = true },
+        onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
         modifier = modifier,
     )
 }
+
+private val ANSWERED_ALL = RadioCheck(done = true)
+private const val LISTENERS_EVERY_MS = 60_000L
 
 private data class RadioPlaying(val playing: Boolean, val id: String, val live: Boolean)
 
@@ -367,6 +389,7 @@ private fun RadioRedesignBuilding(
     onOpenStation: (RadioStation) -> Unit,
     onRequestFloor: (String) -> Unit,
     onSearchLive: () -> Unit,
+    onWorldRadio: () -> Unit,
     onAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -479,11 +502,19 @@ private fun RadioRedesignBuilding(
                 }
             }
 
-            // Street-level shop ("Find more live stations").
+            // Street-level shop ("Find more live stations"), and feature 57's shop next door.
             item(key = "radio-shop") {
                 RadioStreetShop(
                     clearance = clearance,
                     onClick = onSearchLive,
+                )
+            }
+            item(key = "radio-world-shop") {
+                RadioStreetShop(
+                    clearance = clearance,
+                    onClick = onWorldRadio,
+                    text = "Radio stations of the world",
+                    tag = "radio_world_shop",
                 )
             }
         }
@@ -979,6 +1010,8 @@ private fun RadioWindowCell(
 private fun RadioStreetShop(
     clearance: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit,
+    text: String = "Find more live stations",
+    tag: String = "radio_shop",
 ) {
     val awningShape = RoundedCornerShape(
         topStart = RiffRedesignRadio.awningCorner,
@@ -989,8 +1022,8 @@ private fun RadioStreetShop(
             .fillMaxWidth()
             .padding(start = clearance, end = RiffRedesignShell.edge, top = RiffRedesignRadio.shopTop)
             .height(RiffRedesignRadio.shopHeight)
-            .riffClickable(focusShape = awningShape, role = Role.Button, label = "Find more live stations", onClick = onClick)
-            .testTag("radio_shop"),
+            .riffClickable(focusShape = awningShape, role = Role.Button, label = text, onClick = onClick)
+            .testTag(tag),
     ) {
         Canvas(
             Modifier
@@ -1018,7 +1051,7 @@ private fun RadioStreetShop(
         ) {
             RiffIcon(RiffIcons.Search, tint = RiffRedesignRadio.shopInk, modifier = Modifier.size(RiffRedesignRadio.shopIcon))
             RiffText(
-                text = "Find more live stations",
+                text = text,
                 style = RiffRedesignRadio.shopStyle,
                 color = RiffRedesignRadio.shopInk,
                 tracked = false,

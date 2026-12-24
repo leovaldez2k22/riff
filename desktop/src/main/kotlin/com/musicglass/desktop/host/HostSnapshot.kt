@@ -20,18 +20,16 @@ internal sealed interface DesktopCommand {
     data object OpenSing:Shell
     data class Sing(val action:SingPanelAction,val expected:AccountToken?=null,val expectedKey:String?=null):Shell
     data class WifiSync(val action:com.musicglass.desktop.sync.WifiSyncAction):Shell
-    data class SetVisualizerShown(val enabled:Boolean):Shell
     /** H10: songs the listener hid from the On this PC page. */
     data class SetPcSongHidden(val ids:Set<String>,val hidden:Boolean):Shell
     data class SetReducedMotion(val enabled: Boolean) : Shell
-    /** R4.1: the user's motion pace, `MotionPace.key`. */
-    data class SetMotionPace(val pace: String) : Shell
+    /** 24 December 2026: animations follow Windows, or are always on or off (`Animations.key`). */
+    data class SetAnimations(val choice: String) : Shell
+    /** Windows' own animation switch changed; it counts only while [HostSnapshot.animations] follows it. */
+    data class SystemMotionChanged(val reduced: Boolean) : Shell
     /** R4.6: the sidebar's playlist order, `SidebarSort.key`. */
     data class SetSidebarPlaylistSort(val sort: String) : Shell
     data class SetGlassQuality(val quality: GlassQuality) : Shell
-    data class SetGlassIntensity(val value:Float):Shell
-    data class SetFrostedGlass(val enabled:Boolean):Shell
-    data class SetFrostIntensity(val value:Float):Shell
     data class SetAccent(val key:String,val tint:Boolean=true,val mode:String=AccentMode.Preset.key,val customColor:Long=AccentPreset.Rose.ui):Shell
     data class SetIconStyle(val key:String):Shell
     data class SetPlayerLyricLine(val enabled:Boolean):Shell
@@ -70,6 +68,9 @@ internal sealed interface DesktopCommand {
     data class JumpToReplayPeak(val expected:ReplayPeakState):Playback
     data class SeekTo(val positionMs: Long) : Playback
     data object NextTrack : Playback
+    /** Feature 46: this part of the song plays again and again; null stops it. */
+    data class LoopSongPart(val startMs:Long,val endMs:Long) : Playback
+    data object StopLoop : Playback
     data object PreviousTrack : Playback
     data class Dj(val action:DjAction):Queue
     data object ReshuffleQueue : Queue
@@ -102,6 +103,8 @@ internal sealed interface DesktopCommand {
     data object RefreshSuggestions : Queue
     data object ExtendRadio : Queue
     data class AddFileToQueue(val file: File) : Queue
+    /** 24 December 2026 (feature 5): a file opened with Riff, dropped on it or picked plays at once, after the song that was on. */
+    data class PlayFile(val file: File) : Queue
     data class DismissNotification(val dummy: Unit = Unit) : Shell
     data object LoadAccountLibrary:Provider
     data object RefreshAccountLibrary:Provider
@@ -112,8 +115,26 @@ internal sealed interface DesktopCommand {
     data class RemoveRecentSearch(val query:String):Provider
     data class SetSearchQuery(val query: String) : Provider
     data class SetSearchMode(val mode:SearchMode):Provider
-    data class SubmitSearch(val query:String): Provider
+    data class SubmitSearch(val query:String,/** Feature 9: exactly these words, not what they may have been meant to be. */val exact:Boolean=false): Provider
+    /** Feature 29: the kind to search for ("All", "Albums"…); [more] asks for the rows after the ones shown. */
+    data class SearchForKind(val kind:String,val more:Boolean=false): Provider
     data class OpenYouTubeLink(val text:String): Provider
+    /** Plays an album, playlist or artist of YouTube Music from its cover; [accountScope] when it is the account's own. */
+    /** Plays one of YouTube's own stations and keeps it going: an artist's, or one made from a playlist. */
+    data class SteerRadio(val mood: StationMood): Provider
+    /** Feature 20: a random mood's playlist starts. */
+    data object SurpriseMe: Provider
+    data class PlayStation(val station: SongStation, val title: String, val accountScope: String? = null): Provider
+    data class PlayOnline(val id: String, val title: String, val use: CollectionUse = CollectionUse.Play, val accountScope: String? = null): Provider
+    data class SetEncoreGoal(val hours:Int): Provider
+    data class SetTellYouTube(val on:Boolean): Provider
+    data class SaveSmartPlaylist(val rule:SmartRule): Provider
+    data class DeleteSmartPlaylist(val id:String): Provider
+    data object LoadSmartPlaylists: Provider
+    data class SavePlaylistFile(val target:java.io.File,val title:String,val songs:List<SongItem>,val csv:Boolean): Provider
+    data class KeepChoice(val name:String,val value:String): Provider
+    /** Feature 3: a card with when a song was first heard, its plays and its months; null closes it. */
+    data class ShowSongHistory(val song:SongItem?): Provider
     data class SetSearchSuggestions(val enabled:Boolean): Provider
     data class SetSidebarWidth(val widthDp: Float) : Shell
     data class SetInspectorWidth(val widthDp: Float) : Shell
@@ -156,7 +177,9 @@ internal sealed interface DesktopCommand {
     data object CancelDataTransfer:Library
     data class ExportDesktopBackup(val file:File):Library
     data class RegisterLibraryRoot(val directory:File): Library
-    data class BrowseProvider(val id:String="FEmusic_home",val cursor:String?=null,val params:String?=null,val radioVideoId:String?=null,val query:String?=null,val accountScope:String?=null): Provider
+    data class BrowseProvider(val id:String="FEmusic_home",val cursor:String?=null,val params:String?=null,val radioVideoId:String?=null,val query:String?=null,val accountScope:String?=null,
+        /** YouTube's own token for another order of the same page (Popularity, Recency). */
+        val sort:String?=null): Provider
     /** Reads the open local album or artist again (Try again). */
     data object ReloadLocalCollection: Library
     /** K11: puts [entry] at place [index] of the playlist, counted without it. */
@@ -167,10 +190,25 @@ internal sealed interface DesktopCommand {
     data class DeletePlaylist(val id:String): Library
     data class AddToPlaylist(val id:String,val track:SongItem): Library
     data class RemovePlaylistEntry(val id:String,val entryId:String): Library
+    /** Feature 48: several at once, with one Undo for all of them. */
+    data class RemovePlaylistEntries(val id:String,val entryIds:List<String>): Library
+    /** Feature 36: the folders of On this PC. No file is ever changed. */
+    data class RescanFolder(val id:String): Library
+    data class StopWatchingFolder(val id:String): Library
+    /** Feature 12: several downloads at once, with one Undo. */
+    data class RemoveDownloads(val keys:List<Pair<String,String>>): Library
+    /** Feature 35. */
+    data class KeepDownloaded(val playlist:KeptPlaylist): Library
+    data class StopKeepingDownloaded(val id:String): Library
+    data class SetStartWithWindows(val on:Boolean): Shell
     data object UndoPlaylistEdit:Library
     data class SortPlaylist(val id:String,val sort:com.musicglass.data.TrackSort,val descending:Boolean=false):Library
     data class ReorderPlaylist(val id:String,val entries:List<String>): Library
     data class SetHistoryPrivacy(val preferences:PrivacyPreferences): Library
+    data class SetSkipTalking(val on:Boolean):Shell
+    data class FollowShow(val show:FollowedShow,val on:Boolean):Provider
+    /** Opens a show on the Podcasts page; null says it is open now. */
+    data class OpenPodcastShow(val id:String?):Provider
     data class LoadPublicFeed(val podcasts:Boolean,val category:String="Featured"):Provider
     data object LoadEncoreMixes:Provider
     data class LoadHome(val cursor:String?=null):Provider
@@ -186,6 +224,8 @@ internal sealed interface DesktopCommand {
     data class BeginMusicSignIn(val owner:Long):Provider
     data object FinishMusicSignIn:Provider
     data object CancelMusicSignIn:Provider
+    /** The round picture on a page: Settings when signed in, else straight to signing in. */
+    data object OpenAccountMenu:Provider
     data class SwitchSavedAccount(val scope:String,val expected:AccountToken,val owner:Long=0L):Provider
     data class RemoveSavedAccount(val scope:String):Provider
     data class ConfirmSignOut(val expected:AccountToken):Provider
@@ -275,26 +315,26 @@ internal data class HostSnapshot(
     val protocolMajor: Int = 2,
     val running: Boolean = true,
     val closeToTray: Boolean = false,
+    val startWithWindows: Boolean = false,
+    /** Feature 58: parts of a music video without music are passed over. Off until asked for. */
+    val skipTalking: Boolean = false,
+    val keptPlaylists: List<KeptPlaylist> = emptyList(),
     val showStatsForNerds: Boolean = true,
     val globalShortcutsEnabled: Boolean = false,
     val singEnabled:Boolean=false,
     val sing:SingView=SingView(),
-    val visualizerShown:Boolean=false,
     /** R4.8: the full player is an overlay over the workspace, not a route; Back and Escape close it. */
     val playerOpen:Boolean=false,
     /** R4.9: which panel the full player shows (the artwork never changes). */
     val playerPanel:PlayerPanel=PlayerPanel.Controls,
     val reducedMotion: Boolean = false,
-    /** R4.1: the user's motion pace (`MotionPace.key`); reduce motion still wins. */
-    val motionPace: String = "calm",
+    /** `Animations.key`; [reducedMotion] is what it comes to now. */
+    val animations: String = Animations.System.key,
+    val systemReducedMotion: Boolean = false,
     /** R4.6: the sidebar's playlist order (SidebarSort.key). */
     val sidebarPlaylistSort: String = "original",
     val lyricsBlur:Boolean=true,
     val glassQuality: GlassQuality = GlassQuality.Full,
-    /** R3.4: the phone's 0.30.0 defaults (AccessibilitySettings): glass 150 %, frosted on, frost 10 %. */
-    val glassIntensity: Float = 1.5f,
-    val frostedGlass: Boolean = true,
-    val frostIntensity: Float = 0.10f,
     /** R3.4 / Task 15.2-15.3 accent preset, mode (Preset/MatchArtwork/Custom), custom ARGB, tint, and 16 icon designs. */
     val accent: String = "rose",
     val accentTint: Boolean = true,
@@ -348,6 +388,8 @@ internal data class HostSnapshot(
     val backgroundPanelOpen:Boolean=false,
     val currentTrack: SongItem = EmptyDesktopTrack,
     val replayPeak:ReplayPeakState?=null,
+    val playingExtras:PlayingExtras?=null,
+    val loopPart:LoopPart?=null,
     val isPlaying: Boolean = false,
     val playWhenReady: Boolean = false,
     /** R3.19: a fault stopped playback; the dock shows it in place of the artist and its play button retries. */
@@ -403,6 +445,7 @@ internal data class HostSnapshot(
     val downloads:List<DesktopDownloadItem> = emptyList(),
     val playlistUndoAvailable:Boolean=false,
     val pendingDownloadRemoval:Pair<String,String>?=null,
+    val pendingDownloadRemovals:List<Pair<String,String>> = emptyList(),
     /**
      * Feature 26: the notice an Undo belongs to. The pill offers Undo only beside this message, so a later, unrelated
      * notice never carries an earlier removal's Undo; when the notice goes, the removal stands.
@@ -424,6 +467,17 @@ internal data class HostSnapshot(
     val searchOwner:String?=null,
     val suggestions:SearchSuggestions=SearchSuggestions(),
     val searchSuggestionsEnabled:Boolean=true,
+    val encoreGoalHours:Int=0,
+    /** Feature 54: the account is told what is played; [tellYouTubeNoticed] is that the user was told so. */
+    val tellYouTube:Boolean=true,
+    val tellYouTubeNoticed:Boolean=false,
+    /** What pages were set to (a sort, a filter, the last page), by name; see [KEPT_CHOICES]. */
+    val choices:Map<String,String> = emptyMap(),
+    /** Feature 53: the rules of the smart playlists, and beside them what they hold now. */
+    val smartRules:List<SmartRule> = emptyList(),
+    val smartPlaylists:List<SmartPlaylist> = emptyList(),
+    /** Feature 3: the song whose own history is on screen. */
+    val songHistory:SongItem?=null,
     val recentSearches:Map<String,List<String>> = emptyMap(),
     val sleep:SleepPlan=SleepPlan(),
     val lyricsState:LyricsLoadState=LyricsLoadState.Idle,
@@ -444,9 +498,20 @@ internal data class HostSnapshot(
     val catalogTruncation:String?=null,
     val catalogSections:List<ProviderHomeSection> = emptyList(),
     val catalogTitle:String="Discover",
+    val catalogFacts:CatalogFacts=CatalogFacts(),
+    /** Feature 27: the moods YouTube offers for the radio that plays; empty when it offers none. */
+    val stationMoods:List<StationMood> = emptyList(),
     val podcastFeed:PageState<ProviderHomeSection> = PageState.Empty,
     val radioFeed:PageState<ProviderHomeSection> = PageState.Empty,
-    val radioCategory:String="Featured",
+    val radioCategory:String="All",
+    /** Feature 42: which channels have answered; null when nothing was asked, as in a test's ready page. */
+    val radioCheck:RadioCheck?=null,
+    /** Feature 41: the shows followed on this PC, the last followed first. */
+    val followedShows:List<FollowedShow> = emptyList(),
+    /** Feature 40: what half-heard episodes are called. */
+    val episodeNames:Map<String,EpisodeName> = emptyMap(),
+    /** The show another page asked Podcasts to open. */
+    val podcastShow:String?=null,
     val encoreMixes:List<EncoreMix> = emptyList(),
     val homeFeed:PageState<ProviderHomeSection> = PageState.Empty,
     val homeMoods:List<HomeMood> = emptyList(),
@@ -494,6 +559,10 @@ internal data class HostSnapshot(
     val searchMode:SearchMode=SearchMode.Catalog,
     val lyricsSearchHits:List<LyricsSearchHit> = emptyList(),
     val searchQuery: String = "",
+    val searchKind: SearchKindPage = SearchKindPage(),
+    val searchCorrection: SearchCorrection? = null,
+    /** Problem 47: nothing of the page before a search could be loaded; it used to stay empty without a word. */
+    val exploreFailed: Boolean = false,
     val sidebarWidthDp: Float = 224f,
     val inspectorWidthDp: Float = 360f,
     val isAlwaysOnTop: Boolean = false,

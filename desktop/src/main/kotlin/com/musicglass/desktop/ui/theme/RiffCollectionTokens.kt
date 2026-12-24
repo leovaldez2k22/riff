@@ -94,6 +94,7 @@ internal object RiffStates {
 /** Recovery R4.21: the shared dialog's numbers. */
 internal object RiffDialog {
     val width = 440.dp
+    val wide = 560.dp
     val pad = 28.dp
     val titleSize = 20.sp.scaled()
     val bodySize = 15.sp.scaled()

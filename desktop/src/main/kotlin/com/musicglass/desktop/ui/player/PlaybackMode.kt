@@ -55,12 +55,12 @@ internal fun effectiveVideoSize(choice: VideoQuality): Pair<Int, Int> = choice.m
 
 /** What a key does in the Theater. */
 internal enum class TheaterAction {
-    ToggleControls, PlayPause, SeekBack, SeekForward, Exit, ToggleFill, ToggleCaptions, ToggleSoundOnly, NextSpeed, SleepTimer, VolumeUp, VolumeDown,
+    ToggleControls, PlayPause, SeekBack, SeekForward, Exit, ToggleFill, ToggleSoundOnly, NextSpeed, SleepTimer, VolumeUp, VolumeDown,
 }
 
 /**
  * The Theater's keyboard map, as the phone's gestures are: `Space` plays or pauses, `Left`/`Right` go back 15 s and on
- * 30 s, `Escape` leaves, `F` fills, `C` toggles captions, `M` goes sound only, `T` is the sleep timer, and the up/down
+ * 30 s, `Escape` leaves, `F` fills, `M` goes sound only, `T` is the sleep timer, and the up/down
  * arrows move the volume. Null for every other key, so typing elsewhere is never stolen.
  */
 internal fun theaterAction(key: Key): TheaterAction? = when (key) {
@@ -69,7 +69,6 @@ internal fun theaterAction(key: Key): TheaterAction? = when (key) {
     Key.DirectionRight -> TheaterAction.SeekForward
     Key.Escape -> TheaterAction.Exit
     Key.F -> TheaterAction.ToggleFill
-    Key.C -> TheaterAction.ToggleCaptions
     Key.M -> TheaterAction.ToggleSoundOnly
     Key.T -> TheaterAction.SleepTimer
     Key.DirectionUp -> TheaterAction.VolumeUp

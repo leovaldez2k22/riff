@@ -34,3 +34,6 @@ internal fun enqueueNotice(outcome: EnqueueOutcome): String = when (outcome) {
     EnqueueOutcome.Playing -> "Already playing"
     EnqueueOutcome.Added -> "Playing next"
 }
+
+/** 24 December 2026 (problem 49): while Riff controls a phone, its Queue button was refused without a word. */
+internal const val PHONE_QUEUE = "The queue is on the phone. Open Riff there to see it"

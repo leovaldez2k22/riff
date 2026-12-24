@@ -9,6 +9,7 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.async
 import kotlinx.serialization.json.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -206,13 +207,37 @@ internal class HostContext(
      * whenever it stops, is moved in or is left. [force] bypasses the 10 s gate for pause, skip and close. The snapshot
      * gets the new list in the same actor pass, so the pages' progress bars follow immediately.
      */
+    private val aboutSongs=object:LinkedHashMap<String,SongAbout>(16,.75f,true){override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,SongAbout>?)=size>40}
+    internal suspend fun songAbout(track:SongItem):SongAbout {
+        val id=publicSongId(track)?:return SongAbout()
+        val rights=snapshot.playingExtras?.takeIf{it.trackId==track.id}?.extras?.rights
+        synchronized(aboutSongs){aboutSongs[id]}?.let{return it.copy(rights=rights?:it.rights)}
+        suspend fun <T> part(read:suspend ()->List<T>):List<T>? = try{kotlinx.coroutines.withContext(Dispatchers.IO){read()}}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){null}
+        val (credits,versions)=kotlinx.coroutines.coroutineScope{
+            val credits=async{part{publicCatalogProvider.value.credits(id)}};val versions=async{part{publicCatalogProvider.value.otherVersions(id)}}
+            credits.await() to versions.await()
+        }
+        val about=SongAbout(credits.orEmpty(),rights,versions.orEmpty())
+        if(credits!=null&&versions!=null)synchronized(aboutSongs){aboutSongs[id]=about}
+        return about
+    }
+    internal val longPlaces=LongPlaces(if(enableDataLayer)File(directory,"long-places.json")else null)
+    /** Feature 14: a long mix keeps its place too, at the same moments an episode does. */
+    private fun checkpointLongSong(positionMs:Long?,now:Long) {
+        val track=snapshot.currentTrack
+        if(track.isEpisode||track.durationMs<RESUMED_SONG_MS||track.isLive)return
+        if(longPlaces.note(track,(positionMs?:mutableClock.value.positionAt(now)).coerceAtLeast(0L),track.durationMs))scope.launch(Dispatchers.IO){longPlaces.save()}
+    }
+    private var longCheckpointNanos=0L
     internal fun checkpointEpisode(positionMs:Long?=null, force:Boolean=true) {
+        System.nanoTime().let{t->if(force||t-longCheckpointNanos>=EPISODE_CHECKPOINT_MS*1_000_000L){longCheckpointNanos=t;checkpointLongSong(positionMs,t)}}
         val repo=episodeProgressRepository?:return
         if(!enableDataLayer)return
         val now=System.nanoTime()
         if(!force&&now-episodeCheckpointNanos<EPISODE_CHECKPOINT_MS*1_000_000L)return
         val record=episodeRecordAt(positionMs,now) ?: return
         episodeCheckpointNanos=now
+        podcastShelf.note(snapshot.currentTrack)
         val gen=episodeCheckpointGeneration.get()
         scope.launch(Dispatchers.IO){
             if(episodeCheckpointGeneration.get()!=gen)return@launch
@@ -220,6 +245,9 @@ internal class HostContext(
             enqueue{if(snapshot.running&&episodeCheckpointGeneration.get()==gen)refreshEpisodeProgress()}
         }
     }
+    /** Where an episode goes on from, whichever page started it (24 December 2026, problem 45); 0 for a song or a finished one. */
+    internal fun placeOf(song:SongItem):Long = if(!song.isEpisode)longPlaces.of(song) else song.id.removePrefix("youtube:").let{id->
+        snapshot.episodeProgress.filter{it.episodeId==id}.maxByOrNull{it.updatedMs}?.place()?.resumeMs}?:0L
     /** The checkpoint [checkpointEpisode] would write, or null when there is nothing worth keeping yet. */
     private fun episodeRecordAt(positionMs:Long?, now:Long):EpisodeProgressRecord? {
         val track=snapshot.currentTrack
@@ -236,6 +264,7 @@ internal class HostContext(
     }
     /** Quit's save: the actor has to have the row before the scope is cancelled, so it is written here, in line. */
     private fun saveEpisodeNow() {
+        checkpointLongSong(null,System.nanoTime());longPlaces.save()
         val repo=episodeProgressRepository?:return
         val record=episodeRecordAt(null,System.nanoTime())?:return
         runCatching{repo.save(record)}
@@ -250,6 +279,24 @@ internal class HostContext(
         val authority=library?:return@withContext null
         com.musicglass.data.encore.EncoreRepository(com.musicglass.data.encore.EncoreReadDatabase(authority.store)).use{it.history(historyScopes(),kind,key,java.time.LocalDate.now())}
     }
+    private suspend fun <T> encoreRead(read:(com.musicglass.data.encore.EncoreRepository)->T):T?=kotlinx.coroutines.withContext(Dispatchers.IO){
+        val authority=library?:return@withContext null
+        com.musicglass.data.encore.EncoreRepository(com.musicglass.data.encore.EncoreReadDatabase(authority.store)).use(read)
+    }
+    /** Every song in the listening history; null while there is no library. */
+    suspend fun songUse():Map<String,com.musicglass.data.encore.SongUse>? = try{encoreRead{it.songUse(historyScopes())}}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){null}
+    /** Feature 47: the songs of [artist] that were played, by title: one song can have several ids on YouTube. */
+    suspend fun knownTitles(artist:String):Set<String> = songUse().orEmpty().values.filter{use->com.musicglass.desktop.automix.artistNames(use.artist).any{it.equals(artist,true)}}.mapTo(HashSet()){titleKey(it.title)}
+    suspend fun quickSongs(words:String):List<SongItem> = try{kotlinx.coroutines.withContext(Dispatchers.IO){library?.search(words.take(200)).orEmpty()}}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){emptyList()}
+    suspend fun quickOnline(words:String):SearchSuggestions = if(!snapshot.searchSuggestionsEnabled)SearchSuggestions()else
+        try{publicCatalogProvider.value.suggestions(words.take(100))}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){SearchSuggestions()}
+    /** Feature 4: favourites left alone for two months. A song heard once or twice was never one. */
+    suspend fun encoreForgotten():List<com.musicglass.data.encore.EncoreItem> =
+        encoreRead{it.forgotten(historyScopes(),java.time.LocalDate.now(),limit=60)}.orEmpty().filter{it.plays>=ENCORE_LOVED_PLAYS}.take(ENCORE_LOVED_SHOWN)
+    /** Feature 49: what was played on one day, most played first. */
+    suspend fun encoreDay(day:java.time.LocalDate):List<com.musicglass.data.encore.EncoreItem> = encoreRead{
+        it.top(historyScopes(),com.musicglass.data.encore.EncorePeriod(com.musicglass.data.encore.EncoreRange.Day,day,day.plusDays(1)),
+            com.musicglass.data.encore.EncoreKind.SONG,com.musicglass.data.encore.EncoreSort.Plays,100)}.orEmpty()
     private val encorePhotoTried=java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     suspend fun encoreArtistPhoto(artist:com.musicglass.data.encore.EncoreItem):String?=kotlinx.coroutines.withContext(Dispatchers.IO) {
         val store=library?.store?:return@withContext null
@@ -465,7 +512,7 @@ internal class HostContext(
     internal var savedPositionNanos=0L
     internal val sessionRepository:DesktopSessionRepository? get()=repository
     internal val guard = Any()
-    private val playback = PlaybackController(this)
+    internal val playback = PlaybackController(this)
     private val queue = QueueCommands(this)
     internal fun dropTrack(videoId:String)=queue.dropTrack(videoId)
     internal var scrobbling:DesktopScrobbling?=null
@@ -508,6 +555,17 @@ internal class HostContext(
     private fun streamed(song:SongItem)=song.playbackSource.startsWith("youtube:")&&downloads?.playbackSourceFor(song)==null
     internal val publicFeeds=PublicFeedController(this)
     internal val encoreMixes=EncoreMixController(this)
+    internal val smartLists=SmartPlaylists(this)
+    internal val keptDownloads=KeptDownloads(this)
+    internal val podcastShelf=PodcastShelf(this)
+    private val openDataClient=lazy{OpenData()}
+    internal val openData:OpenData get()=openDataClient.value
+    /** Feature 57. */
+    internal val worldRadio=WorldRadio({openData.read(it)})
+    /** Feature 59. */
+    internal val albumBooklets=lazy{val http=MetadataHttp();AlbumBooklets(File(directory,"album-sleeves"),{MusicBrainzGate.shared.awaitTurn();http.read(it)},{openData.read(it)})}
+    /** Feature 22: null when YouTube did not say. */
+    internal suspend fun stationNow(videoId:String):StationNow? = try{kotlinx.coroutines.withContext(Dispatchers.IO){publicCatalogProvider.value.stationNow(videoId)}}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){null}
     internal val dj=DjController(this,djDecoder)
     internal val cacheStore=DesktopCacheStore(File(directory,"audio-cache/verified-blocks"))
     internal val notInterested=NotInterestedStore(File(directory,"not-interested.json"))
@@ -541,6 +599,8 @@ internal class HostContext(
             val saved=repository?.load()
             saved?.let { restore(it) }
             loadSettings()
+            // 25 December 2026: Riff opens on the page it was closed on. What the page needs is asked for below, once there is a library.
+            keptPage(snapshot.choices)?.takeIf{it!=navigation.current.route&&navigation.size==1&&navigation.current.route==WorkspaceRoute.Home}?.let{navigation.reset(it);publishNavigation()}
             StartupTrace.mark("actor-settings")
             // BOOT-08: opening the library's SQLite file, migrating its schema and rebuilding the trigram FTS index are the
             // slowest start-up steps and do not need the actor thread. They run on Dispatchers.IO while the worker's
@@ -560,7 +620,7 @@ internal class HostContext(
                         mutableState.value=snapshot.copy(libraryTracks=tracks,libraryCount=projection.count,libraryPlaylists=playlists,encore=projection.encore,historyPrivacy=projection.privacy,historyChoicePending=projection.historyChoicePending,scanIssues=scanIssues,downloads=downloads)
                         if((mixSettingsChanged||historyAdvanced)&&snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load()
                     }
-                }}},{message->scanStatusUpdates.trySend(message)})},kotlinx.coroutines.Dispatchers.IO.asExecutor())
+                }}},{message->scanStatusUpdates.trySend(message)},{folders->enqueue{if(snapshot.running)mutableState.value=snapshot.copy(watchedFolders=folders,primaryLibraryFolderName=folders.singleOrNull()?.path?.let{File(it).name})}})},kotlinx.coroutines.Dispatchers.IO.asExecutor())
             else null
             sing.syncPolicy()
             audio(AudioCommand.Handshake(audioBridge.nextId(), AudioProtocol.BUILD_ID, java.security.SecureRandom().nextLong()))
@@ -581,6 +641,7 @@ internal class HostContext(
                 // wiring (downloads, lyrics, legacy imports, the first refresh) continues in this same actor task, so a
                 // command can never observe a half-built data layer.
                 mutableState.value=snapshot.copy(initialized=true,isPlaying=false)
+                if(snapshot.currentRoute!=WorkspaceRoute.Home)publishNavigation(loadContent=true)
                 refreshRadioRooms();refreshEpisodeProgress()
                 downloads=DesktopDownloads(library!!.store,File(directory,"downloads"),{id->downloadProvider.value.openAudio(id,download=true)},completed={track,input->
                     downloadAnalysis.completed(track,com.musicglass.data.DownloadRepository(library!!.store).get(track.scope,track.id)?.sha256,input);downloadedLyrics?.completed()
@@ -846,6 +907,12 @@ internal class HostContext(
         }
         sing.observe()
         replayPeaks?.let(::observeReplayPeaks)
+        observeLoopPart()
+        observeHeardSongs()
+        keptDownloads.start()
+        podcastShelf.start()
+        if(enableDataLayer)observeTalkParts()
+        observeYouTubePlays()
         scope.launch{combine(accounts.state,accounts.token,accountRuntime.state,accountRuntime.savedAccounts){a,t,s,saved->listOf(a,t,s,saved)}.collect{items->
             val account=items[0] as AccountState;val token=items[1] as AccountToken;val signIn=items[2] as MusicSignInView
             @Suppress("UNCHECKED_CAST") val saved=items[3] as List<SavedDesktopAccount>
@@ -855,7 +922,7 @@ internal class HostContext(
                 if(account==AccountState.SignedOut&&snapshot.accountToken?.scope?.startsWith("account_")==true)streamRecoveryPlayIntent=false
                 mutableState.value=snapshot.copy(accountState=account,accountToken=token,musicSignIn=signIn,savedAccounts=saved,sessionBannerDismissed=if(snapshot.accountState!=account||snapshot.accountToken!=token)false else snapshot.sessionBannerDismissed)
                 val feedReady=when(account){AccountState.SignedOut->token.scope==Scopes.GUEST;AccountState.Restoring->false;is AccountState.SignedIn->musicSessions.lease(token)!=null;is AccountState.Expired->true}
-                if(changed&&snapshot.initialized&&feedReady){onLane{syncWorkerMusic()};musicCatalog.close();accountWrites.accountChanged();encoreMixes.accountChanged();if(snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load();homeFeed.accountChanged();publicFeeds.accountChanged();providerLibrary.accountChanged()}
+                if(changed&&snapshot.initialized&&feedReady){onLane{syncWorkerMusic()};musicCatalog.close();accountWrites.accountChanged();encoreMixes.accountChanged();smartLists.accountChanged();if(snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load();homeFeed.accountChanged();publicFeeds.accountChanged();providerLibrary.accountChanged()}
                 if(signIn.phase==MusicSignInPhase.Connected&&snapshot.currentRoute==WorkspaceRoute.SignIn){
                     if(navigation.previousRoute==WorkspaceRoute.Account){navigation.back();publishNavigation()}else navigate(WorkspaceRoute.Account)
                 }
@@ -1394,7 +1461,7 @@ internal class HostContext(
             val genres=com.musicglass.desktop.automix.artistNames(entry.song.artist).flatMap{cachedGenres[it].orEmpty()}
             val vocals=if(entry.queueId in pairIds&&state.lyricsTrackId==entry.song.id&&state.lyricsTrackScope==entry.song.scope)cachedVocals else emptyList()
             val facts=com.musicglass.desktop.automix.TransitionHints(!entry.song.isEpisode,com.musicglass.desktop.automix.classicalGenres(genres),entry.song.album.takeIf{it.length<=512}.orEmpty(),vocals,entry.song.trackNumber,entry.song.isLive,entry.song.isVideo,
-                entry.song.playbackSource.let{it.startsWith("youtube:")||it.startsWith("yt:")||it.startsWith("file:")||File(it).isAbsolute})
+                entry.song.playbackSource.let{it.startsWith("youtube:")||it.startsWith("yt:")||it.startsWith("file:")||File(it).isAbsolute},com.musicglass.desktop.automix.streamedTempoKey(entry.song))
             PreparedSource(entry.queueId,downloads?.playbackSourceFor(entry.song)?:audioTicket(entry.song),0,effectivePlaybackSpeed(state,entry.song),facts,effectivePitchSteps(state,entry.song),singReference(entry.song,state.sourceDescriptors))
         }
     }
@@ -1557,7 +1624,7 @@ internal class HostContext(
         val data=library?:return
         val token=accounts.token.value
         val now=System.currentTimeMillis()
-        val open=entries.filter{it.song.artworkKey==null}.distinctBy{it.song.scope to it.song.id}
+        val open=entries.filter{it.song.artworkKey==null&&stationKeyId(it.song.id)==null}.distinctBy{it.song.scope to it.song.id}
             .filter{entry->coverless[entry.song.scope to entry.song.id]?.let{now-it in 0 until COVERLESS_RECHECK_MS}!=true}
         if(open.isEmpty())return
         scope.launch(Dispatchers.IO){open.forEach{entry->
@@ -1726,6 +1793,20 @@ internal class HostContext(
         }
     }
 
+    internal val onlineCollections = OnlineCollections(this)
+    /** One page of YouTube Music: signed in through [lease], else as anyone sees it. */
+    internal suspend fun providerPage(request: DesktopCommand.BrowseProvider, lease: MusicSessionLease?): DesktopCatalogPage =
+        catalogGateway?.invoke(request) ?: if (lease != null) musicCatalog.client(lease).readLibrary(request) else publicCatalogProvider.value.let { provider ->
+            request.query?.let { provider.searchPage(it, request.cursor) }
+                ?: request.radioVideoId?.let { provider.recommendations(it, request.cursor) }
+                ?: request.id.takeIf { it.startsWith(STATION_ID) }?.let { provider.station(it, request.params, cursor = request.cursor) }
+                ?: provider.catalog(request.id, request.cursor ?: request.sort, request.params)
+        }
+    /** Whether Ctrl+J or Ctrl+Shift+L opened the full player, which the same key then closes again. */
+    internal var keyOpenedPlayer = false
+    internal fun phoneQueueNotice() {
+        mutableState.value = snapshot.copy(noticeSerial = snapshot.noticeSerial + 1, notificationMessage = PHONE_QUEUE)
+    }
     internal fun allowsPlayerPanel(panel: PlayerPanel): Boolean =
         snapshot.remoteTargetPeerId == null || panel == PlayerPanel.Controls || panel == PlayerPanel.Lyrics
 
@@ -1913,6 +1994,7 @@ internal class HostContext(
         // HistoryRepository.clear) for every scope the history knows. The signed-in scope's own checkpoints are
         // cleared here as well, so a scope that had progress but no history rows cannot survive Clear History.
         if (command == DesktopCommand.ClearHistory) {
+            longPlaces.clear();longPlaces.save();podcastShelf.forgetNames()
             episodeCheckpointGeneration.incrementAndGet()
             val repo=episodeProgressRepository
             if(repo!=null) runCatching{historyScopes().forEach{repo.clear(it)}}
@@ -2111,6 +2193,7 @@ internal class HostContext(
             put("unshuffled",JsonArray(value.unshuffledOrder.map(::JsonPrimitive)))
             put("sleep",buildJsonObject{put("mode",value.sleep.mode.name);put("deadline",value.sleep.deadlineMs);put("left",value.sleep.songsLeft);put("fade",value.sleep.fadeMs)})
             put("searchSuggestionsEnabled",value.searchSuggestionsEnabled)
+            put("encoreGoalHours",value.encoreGoalHours)
             put("recentSearches",JsonObject(value.recentSearches.mapValues{JsonArray(it.value.map(::JsonPrimitive))}))
             put("lyricsTranslation",value.lyricsTranslation);put("lyricsRomanMode",value.lyricsRomanMode.name);put("encoreSeen",JsonArray(value.encoreSeen.map(::JsonPrimitive)))
             put("outputDeviceId",value.outputDeviceId);put("episodeRate",value.episodePlaybackRate);put("equalizer",value.equalizerConfig.toJson());value.headphoneProfile?.let{put("headphoneProfile",it.toJson())};put("eq",value.eqPreset);put("boost",value.volumeBoost);put("boostPercent",value.boostPercent);put("normalize",value.normalizationEnabled);put("crossfade",value.crossfadeEnabled);put("blendMode",value.blendMode.wire);put("blendLengthMs",value.blendLengthMs);put("skipAllSilence",value.skipAllSilence);put("skipEndSilence",value.skipEndSilence);put("unmeteredQuality",value.unmeteredQuality.key);put("meteredQuality",value.meteredQuality.key);put("dataSaver",value.dataSaver);put("cacheSizeBytes",value.cacheSizeBytes)
@@ -2179,6 +2262,7 @@ internal class HostContext(
             blendMode=com.musicglass.desktop.automix.BlendMode.entries.firstOrNull{it.wire==json["blendMode"]?.jsonPrimitive?.content}?:com.musicglass.desktop.automix.BlendMode.Crossfade,
             blendLengthMs=json["blendLengthMs"]?.jsonPrimitive?.intOrNull?.takeIf{it in 1000..12000}?:2000,
             searchSuggestionsEnabled=json["searchSuggestionsEnabled"]?.jsonPrimitive?.boolean?:true,
+            encoreGoalHours=json["encoreGoalHours"]?.jsonPrimitive?.intOrNull?.coerceIn(0,168)?:0,
             recentSearches=json["recentSearches"]?.jsonObject?.entries?.take(20)?.associate{(scope,queries)->scope to queries.jsonArray.take(20).map{it.jsonPrimitive.content.take(200)}}?:emptyMap(),
             encoreSeen=json["encoreSeen"]?.jsonArray?.takeLast(256)?.mapNotNull{item->item.jsonPrimitive.content.takeIf{it.matches(Regex("(Day|Week|Month|Year|All):[0-9]{4}-[0-9]{2}-[0-9]{2}"))}}?.toSet()?:emptySet(),
             lyricsTranslation=json["lyricsTranslation"]?.jsonPrimitive?.booleanOrNull?:false,
@@ -2223,3 +2307,7 @@ private const val PREPARED_SONG_AGAIN_MS = 10 * 60_000L
 
 /** One request to change how a song's lyrics are timed or written; a newer one for the same lyrics replaces it. */
 internal class LyricsTurn(val scope:String,val id:String,val document:String?)
+
+/** Plays that make a song one the listener loved, and how many of those the Encore page shows. */
+private const val ENCORE_LOVED_PLAYS=4
+private const val ENCORE_LOVED_SHOWN=20

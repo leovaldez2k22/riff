@@ -83,13 +83,16 @@ internal data class CollectionPageModel(
     val onSeeAllMore: (() -> Unit)? = null,
     val addedLabelsByTrackId: Map<String, String> = emptyMap(),
     val likedTrackIds: Set<String> = emptySet(),
-    val hasVotes: Boolean = false,
     val mosaicCovers: List<SongItem> = emptyList(),
     val toneOverride: Color? = null,
     val playingTrackIdOverride: String? = null,
     val showDescriptionMoreLink: Boolean = false,
     val summaryLine1Override: String? = null,
     val summaryLine2Override: String? = null,
+    /** The songs are on their way: the page stands with its cover and title, and grey rows keep the songs' place. */
+    val loading: Boolean = false,
+    /** What only this kind of list can do, below the rest of its menu. */
+    val extraMenu: List<MenuAction> = emptyList(),
 )
 
 /** Optional deterministic fixture override for offscreen gallery rendering (null in production). */
@@ -102,10 +105,7 @@ internal data class CollectionGalleryOverride(
 internal val LocalCollectionGalleryOverride = staticCompositionLocalOf<CollectionGalleryOverride?> { null }
 
 private enum class CollectionSortOption(val albumLabel: String, val playlistLabel: String) {
-    TopVoted("Top voted", "Top voted"),
     Manual("Album order", "Manual ordering"),
-    Newest("Newest first", "Newest first"),
-    Oldest("Oldest first", "Oldest first"),
     Title("Title", "Title"),
     Artist("Artist", "Artist"),
     Album("Album", "Album"),
@@ -149,9 +149,8 @@ internal fun CollectionPage(
     val counts: Map<String, String> = playCountEnricher?.counts ?: shared?.counts ?: effectivePlayCounts
     val showPlays = playCountEnricher != null || shared != null || effectivePlayCounts.isNotEmpty()
 
-    LaunchedEffect(effectiveModel.tracks, playCountEnricher, shared) {
+    LaunchedEffect(effectiveModel.tracks, playCountEnricher) {
         playCountEnricher?.enqueue(effectiveModel.tracks.map { it.playCountCard() }, dataSaver = false)
-        shared?.let { lookup -> effectiveModel.tracks.forEach { lookup.want(it.playCountCard()) } }
     }
 
     val cover = effectiveModel.artwork ?: effectiveModel.tracks.firstOrNull() ?: EmptyDesktopTrack.copy(dominantColor = effectiveModel.color)
@@ -193,19 +192,22 @@ internal fun CollectionPage(
         playing = windowActive && albumLead != null,
     )
     var search by remember(effectiveModel.kind, effectiveModel.title, initialSearch) { mutableStateOf(initialSearch) }
-    var sortOption by remember(effectiveModel.kind, effectiveModel.title) { mutableStateOf(CollectionSortOption.Manual) }
+    val orderName = "order:" + (effectiveModel.playlistId ?: effectiveModel.remoteBrowseId ?: (effectiveModel.kind + ":" + effectiveModel.title)).take(180)
+    val keptOrder = rememberChoice(orderName, CollectionSortOption.Manual.name) { word -> CollectionSortOption.entries.any { it.name == word } }
+    val sortOption = CollectionSortOption.valueOf(keptOrder.value)
+    var checking by remember { mutableStateOf(false) }
     var sortOpen by remember { mutableStateOf(false) }
     var sortAnchor by remember { mutableStateOf<Rect?>(null) }
     var moreOpen by remember { mutableStateOf(false) }
     var moreAnchor by remember { mutableStateOf<Rect?>(null) }
-    var songMenuTarget by remember { mutableStateOf<Triple<SongItem, Int, Pair<Rect, Rect>>?>(null) }
-    var playlistSong by remember { mutableStateOf<SongItem?>(null) }
+    var songMenuTarget by remember { mutableStateOf<Triple<SongItem, Int, Rect>?>(null) }
     var confirmRemove by remember { mutableStateOf<Pair<SongItem, AccountWriteAction.RemoveFromRemotePlaylist>?>(null) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var showDescription by remember { mutableStateOf(false) }
 
+    val window = LocalDesktopWindow.current
     val accountToken = headerSlice.accountToken
     val albumSavedOnAccount = headerSlice.albumSavedOnAccount
     val isSpecialNonEditable = remoteId in setOf("VLLM", "VLSE") || effectiveModel.playlistId in setOf("VLLM", "VLSE")
@@ -214,7 +216,18 @@ internal fun CollectionPage(
     val partial = effectiveModel.tracks.size.toLong() < effectiveModel.count || effectiveModel.onLoadMore != null
     val hasAddedDates = effectiveModel.addedLabelsByTrackId.isNotEmpty()
 
-    val filtered = remember(effectiveModel.tracks, search, sortOption) {
+    // K11 and feature 44: places are changed only while the list shows its own order, on a list of one's own.
+    val localList = effectiveModel.playlistId?.takeIf { !isAlbum && effectiveModel.ownPlaylist && !isSpecialNonEditable && !partial }
+    fun moveSong(from: Int, to: Int) {
+        if (canEditRemotePlaylist && remoteId != null && accountToken != null) {
+            val entries = effectiveModel.remoteEntries
+            val moved = entries.getOrNull(from) ?: return
+            dispatch(DesktopCommand.AccountWrite(AccountWriteAction.ReorderRemotePlaylist(remoteId, moved, followerAfterMove(entries, from, to), accountToken)))
+        } else if (localList != null) effectiveModel.keys.getOrNull(from)?.let { dispatch(DesktopCommand.MovePlaylistEntry(localList, it, to)) }
+    }
+
+    val columnSort = remember(effectiveModel.kind, effectiveModel.title) { ColumnSort() }
+    val filtered = remember(effectiveModel.tracks, search, sortOption, columnSort.column, columnSort.back) {
         val q = search.trim()
         val matching = if (q.isBlank()) effectiveModel.tracks.withIndex().toList()
         else effectiveModel.tracks.withIndex().filter {
@@ -222,11 +235,11 @@ internal fun CollectionPage(
                 it.value.artist.contains(q, ignoreCase = true) ||
                 it.value.album.contains(q, ignoreCase = true)
         }
-        when (sortOption) {
+        if (columnSort.column != null) columnSort.sorted(matching) { row, on -> songColumn(row.value, on) }
+        else when (sortOption) {
             CollectionSortOption.Title -> matching.sortedBy { it.value.title.lowercase(Locale.ROOT) }
             CollectionSortOption.Artist -> matching.sortedBy { it.value.artist.lowercase(Locale.ROOT) }
             CollectionSortOption.Album -> matching.sortedBy { it.value.album.lowercase(Locale.ROOT) }
-            CollectionSortOption.Oldest -> matching.reversed()
             else -> matching
         }
     }
@@ -239,7 +252,7 @@ internal fun CollectionPage(
         }.joinToString(" \u00b7 ")
     }
     val line2 = remember(effectiveModel) {
-        effectiveModel.summaryLine2Override ?: (
+        effectiveModel.summaryLine2Override ?: if (effectiveModel.loading) "" else (
             collectionSummary(
                 effectiveModel.headerSongCount,
                 effectiveModel.tracks.map { it.durationMs },
@@ -261,6 +274,15 @@ internal fun CollectionPage(
     }
 
     val listState = rememberLazyListState()
+    val ownOrder = sortOption == CollectionSortOption.Manual && columnSort.column == null && search.isBlank()
+    val remoteMovable = canEditRemotePlaylist && effectiveModel.remoteEntries.size == effectiveModel.tracks.size && effectiveModel.remoteEntries.none { it == null }
+    val canMove = ownOrder && effectiveModel.tracks.size > 1 && (if (canEditRemotePlaylist) remoteMovable else localList != null)
+    val latestMove = rememberUpdatedState<(Int, Int) -> Unit> { from, to -> moveSong(from, to) }
+    val mover = remember(listState) { RowMover(listState) { from, to -> latestMove.value(from, to) } }.also {
+        it.count = effectiveModel.tracks.size
+        // While more songs are to load, the place after the last one shown is not the end of the playlist.
+        it.lastSlot = if (partial) effectiveModel.tracks.size - 1 else effectiveModel.tracks.size
+    }.takeIf { canMove }
     val redesignScroll = LocalRedesignScrollOffset.current
     LaunchedEffect(redesignScroll, effectiveModel.title) {
         if (redesignScroll > 0) {
@@ -279,7 +301,7 @@ internal fun CollectionPage(
     val sidebarClearance = LocalSidebarClearance.current
 
     ShareToneWithTopBar(tone)
-    CompositionLocalProvider(LocalPageTint provides tone) {
+    CompositionLocalProvider(LocalPageTint provides tone, LocalColumnSort provides columnSort) {
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
@@ -313,7 +335,7 @@ internal fun CollectionPage(
                         if (first != null) dispatch(DesktopCommand.OpenSongArtist(first))
                     },
                     onShuffle = {
-                        if (effectiveModel.tracks.isNotEmpty()) onPlayCollection(effectiveModel.tracks.shuffled(), 0)
+                        if (effectiveModel.tracks.isNotEmpty()) onPlayCollection(effectiveModel.tracks.fairlyShuffled(), 0)
                     },
                     onPlay = {
                         if (effectiveModel.tracks.isNotEmpty()) onPlayCollection(effectiveModel.tracks, 0)
@@ -341,6 +363,7 @@ internal fun CollectionPage(
                 ) {
                     CollectionSideList(
                         listState = listState,
+                        mover = mover,
                         model = effectiveModel,
                         isAlbum = isAlbum,
                         rows = filtered,
@@ -348,7 +371,7 @@ internal fun CollectionPage(
                         showPlays = showPlays,
                         hasAddedDates = hasAddedDates,
                         search = search,
-                        sortLabel = if (isAlbum) sortOption.albumLabel else sortOption.playlistLabel,
+                        sortLabel = if (columnSort.column != null) "By column" else if (isAlbum) sortOption.albumLabel else sortOption.playlistLabel,
                         activeTrackId = effectiveModel.playingTrackIdOverride ?: headerSlice.currentTrackId,
                         activeTrackScope = if (effectiveModel.playingTrackIdOverride != null) null else headerSlice.currentTrackScope,
                         hoveredRowIndex = galleryOverride?.hoveredRowIndex,
@@ -365,9 +388,7 @@ internal fun CollectionPage(
                                 onPlayCollection(tracks, start)
                             }
                         },
-                        onOpenSongMenu = { song, originalIdx, rowRect, btnRect ->
-                            songMenuTarget = Triple(song, originalIdx, rowRect to btnRect)
-                        },
+                        onOpenSongMenu = { song, originalIdx, at -> songMenuTarget = Triple(song, originalIdx, at) },
                         dispatch = dispatch,
                     )
                 }
@@ -375,7 +396,7 @@ internal fun CollectionPage(
                 // Stacked layout for narrow windows (< 1100 dp): hero over scrollable list.
                 RiffLazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize().testTag("collection_list"),
+                    modifier = Modifier.fillMaxSize().movesRows(mover).testTag("collection_list"),
                     contentPadding = PaddingValues(bottom = RiffRedesignCollection.listBottomClearance),
                 ) {
                     item(key = "stacked-cover") {
@@ -396,7 +417,7 @@ internal fun CollectionPage(
                                 effectiveModel.tracks.firstOrNull()?.let { dispatch(DesktopCommand.OpenSongArtist(it)) }
                             },
                             onShuffle = {
-                                if (effectiveModel.tracks.isNotEmpty()) onPlayCollection(effectiveModel.tracks.shuffled(), 0)
+                                if (effectiveModel.tracks.isNotEmpty()) onPlayCollection(effectiveModel.tracks.fairlyShuffled(), 0)
                             },
                             onPlay = {
                                 if (effectiveModel.tracks.isNotEmpty()) onPlayCollection(effectiveModel.tracks, 0)
@@ -426,7 +447,7 @@ internal fun CollectionPage(
                                 model = effectiveModel,
                                 isAlbum = isAlbum,
                                 search = search,
-                                sortLabel = if (isAlbum) sortOption.albumLabel else sortOption.playlistLabel,
+                                sortLabel = if (columnSort.column != null) "By column" else if (isAlbum) sortOption.albumLabel else sortOption.playlistLabel,
                                 filteredCount = filtered.size,
                                 topPad = RiffDesktop.zero,
                                 onSearchChange = { search = it },
@@ -438,6 +459,9 @@ internal fun CollectionPage(
                                 onDownloadAll = { effectiveModel.tracks.forEach { dispatch(DesktopCommand.DownloadTrack(it)) } },
                             )
                         }
+                    }
+                    if (effectiveModel.loading) item(key = "collection-loading") {
+                        CollectionLoadingRows(Modifier.padding(start = maxOf(sidebarClearance, RiffRedesignShell.edge), end = RiffRedesignShell.edge))
                     }
                     itemsIndexed(
                         filtered,
@@ -452,7 +476,7 @@ internal fun CollectionPage(
                                     index = row.index,
                                     song = song,
                                     model = effectiveModel,
-                                    playCount = if (showPlays) collectionPlayCountLabel(counts, song) else null,
+                                    playCount = if (showPlays) rowPlayCount(counts, song) else null,
                                     showPlays = showPlays,
                                     isNow = playing,
                                     showTopDivider = !playing && !prevPlaying,
@@ -462,14 +486,15 @@ internal fun CollectionPage(
                                             onPlayCollection(tracks, start)
                                         }
                                     },
-                                    onOpenMenu = { rRect, bRect -> songMenuTarget = Triple(song, row.index, rRect to bRect) },
+                                    dispatch = dispatch,
+                                    onOpenMenu = { songMenuTarget = Triple(song, row.index, it) },
                                 )
                             } else {
                                 CollectionPlaylistRow(
                                     index = row.index,
                                     song = song,
                                     model = effectiveModel,
-                                    playCount = if (showPlays) collectionPlayCountLabel(counts, song) else null,
+                                    playCount = if (showPlays) rowPlayCount(counts, song) else null,
                                     addedLabel = effectiveModel.addedLabelsByTrackId[song.id].orEmpty(),
                                     showAdded = false,
                                     compact = true,
@@ -480,7 +505,9 @@ internal fun CollectionPage(
                                             onPlayCollection(tracks, start)
                                         }
                                     },
-                                    onOpenMenu = { rRect, bRect -> songMenuTarget = Triple(song, row.index, rRect to bRect) },
+                                    dispatch = dispatch,
+                                    onOpenMenu = { songMenuTarget = Triple(song, row.index, it) },
+                                    mover = mover,
                                 )
                             }
                         }
@@ -488,77 +515,31 @@ internal fun CollectionPage(
                 }
             }
 
-            playlistSong?.let { song -> PlaylistChooser(song, { playlistSong = null }, dispatch) }
-
-            // Song context menu (06-album-menu.png).
+            // The song menu, the same as everywhere; a list of one's own adds where the song stands and Remove.
             val openSongMenu = songMenuTarget
-            if (openSongMenu != null) {
-                val (song, origIdx, anchors) = openSongMenu
-                val (rowRect, btnRect) = anchors
-                val host = LocalDesktopHost.current
-                val removeRemote = if (canEditRemotePlaylist) {
-                    removeFromRemotePlaylistAction(song, effectiveModel, origIdx, host?.snapshot) { ask ->
-                        confirmRemove = song to ask
-                    }.firstOrNull()
-                } else null
-                val showRemoveLocal = !isAlbum && effectiveModel.ownPlaylist && !isSpecialNonEditable && effectiveModel.playlistId != null
-                val songDownloaded = host?.snapshot?.let { isSongDownloaded(it, song) } == true
-                CollectionMenuDimmer(onDismiss = { songMenuTarget = null })
-                CollectionSongMenuPopup(
-                    song = song,
-                    rowRect = rowRect,
-                    btnRect = btnRect,
-                    showRemove = removeRemote != null || showRemoveLocal,
-                    downloaded = songDownloaded,
-                    // K11 (23 December 2026): places are changed only while the list shows its own order.
-                    place = if (showRemoveLocal && !partial && sortOption == CollectionSortOption.Manual) origIdx to effectiveModel.tracks.size else null,
-                    onMove = { to ->
-                        songMenuTarget = null
-                        effectiveModel.keys.getOrNull(origIdx)?.let { entry ->
-                            dispatch(DesktopCommand.MovePlaylistEntry(checkNotNull(effectiveModel.playlistId), entry, to))
+            RiffSongMenu(openSongMenu?.first, openSongMenu?.third, dispatch, more = {
+                val held = remember { arrayOfNulls<Triple<SongItem, Int, Rect>>(1) }
+                if (openSongMenu != null) held[0] = openSongMenu
+                val target = held[0]
+                if (target == null) emptyList() else {
+                    val (song, at, _) = target
+                    val host = LocalDesktopHost.current
+                    val local = effectiveModel.playlistId?.takeIf { !isAlbum && effectiveModel.ownPlaylist && !isSpecialNonEditable }
+                    buildList {
+                        if (mover != null) {
+                            val last = mover.lastSlot - 1
+                            fun move(id: String, label: String, icon: ImageVector, to: Int) = add(MenuAction(id, label, icon) { moveSong(at, to) })
+                            if (at > 1) move("move-top", "Move to top", RiffIcons.ArrowUp, 0)
+                            if (at > 0) move("move-up", "Move up", RiffIcons.ArrowUp, at - 1)
+                            if (at < last) move("move-down", "Move down", RiffIcons.ArrowDown, at + 1)
                         }
-                    },
-                    onDismiss = { songMenuTarget = null },
-                    onDownload = {
-                        songMenuTarget = null
-                        if (songDownloaded) dispatch(DesktopCommand.RemoveDownload(com.musicglass.data.Scopes.GUEST, song.id))
-                        else dispatch(DesktopCommand.DownloadTrack(song))
-                    },
-                    onAddToPlaylist = {
-                        songMenuTarget = null
-                        playlistSong = song
-                    },
-                    onAddToQueue = {
-                        songMenuTarget = null
-                        dispatch(DesktopCommand.AddTrackToQueue(song))
-                    },
-                    onStartRadio = {
-                        songMenuTarget = null
-                        dispatch(DesktopCommand.BrowseProvider(radioVideoId = song.accountVideoId() ?: song.id))
-                    },
-                    onGoToArtist = {
-                        songMenuTarget = null
-                        dispatch(DesktopCommand.OpenSongArtist(song))
-                    },
-                    onSendToPhone = {
-                        songMenuTarget = null
-                        dispatch(DesktopCommand.SendToPhone(listOf(song)))
-                    },
-                    onHistoryInEncore = {
-                        songMenuTarget = null
-                        dispatch(DesktopCommand.OpenHistory())
-                    },
-                    onRemoveFromPlaylist = {
-                        songMenuTarget = null
-                        if (removeRemote != null) {
-                            removeRemote.run()
-                        } else if (showRemoveLocal && effectiveModel.playlistId != null) {
-                            val entryId = effectiveModel.keys.getOrNull(origIdx) ?: song.id
-                            dispatch(DesktopCommand.RemovePlaylistEntry(effectiveModel.playlistId, entryId))
-                        }
-                    },
-                )
-            }
+                        if (canEditRemotePlaylist) addAll(removeFromRemotePlaylistAction(song, effectiveModel, at, host?.snapshot) { ask -> confirmRemove = song to ask })
+                        else if (local != null) add(MenuAction("remove-local", "Remove from playlist", RiffIcons.Trash) {
+                            dispatch(DesktopCommand.RemovePlaylistEntry(local, effectiveModel.keys.getOrNull(at) ?: song.id))
+                        })
+                    }
+                }
+            }) { songMenuTarget = null }
 
             // Sort menu popup (07-playlist-sort.png).
             if (sortOpen) {
@@ -566,15 +547,23 @@ internal fun CollectionPage(
                 CollectionSortMenuPopup(
                     isAlbum = isAlbum,
                     selected = sortOption,
-                    hasVotes = effectiveModel.hasVotes,
-                    hasDates = hasAddedDates,
                     anchor = sortAnchor,
                     onSelect = { opt ->
-                        sortOption = opt
+                        keptOrder.value = opt.name
+                        columnSort.clear()
                         sortOpen = false
                     },
                     onDismiss = { sortOpen = false },
                 )
+            }
+
+            // Feature 35: a list of this PC by its own id, any other by its YouTube Music id.
+            val keepId = if (isAlbum) null else effectiveModel.playlistId?.takeIf { effectiveModel.ownPlaylist && remoteId == null } ?: remoteId
+            val kept = collectHostSlice<KeptPlaylist?>("kept:$keepId", null) { s -> s.keptPlaylists.firstOrNull { it.id == keepId } }
+            var keeping by remember(keepId) { mutableStateOf(false) }
+            if (keeping && keepId != null) KeepDownloadedDialog(effectiveModel.title, kept, { keeping = false }, { keeping = false; dispatch(DesktopCommand.StopKeepingDownloaded(keepId)) }) { limit ->
+                keeping = false
+                dispatch(DesktopCommand.KeepDownloaded(KeptPlaylist(keepId, effectiveModel.title, limit, accountToken?.scope.takeIf { remoteId != null }, onThisPc = remoteId == null)))
             }
 
             // Collection top-right More menu (07-playlist-menu.png).
@@ -587,6 +576,11 @@ internal fun CollectionPage(
                     albumSaved = albumSavedOnAccount,
                     anchor = moreAnchor,
                     onDismiss = { moreOpen = false },
+                    // Feature 8: a station made from the whole list; Riff's own lists have none on YouTube Music.
+                    onStartRadio = playlistStation(remoteId)?.let { station -> {
+                        moreOpen = false
+                        dispatch(DesktopCommand.PlayStation(station, "${effectiveModel.title} radio", accountToken?.scope))
+                    } },
                     onSendToPhone = {
                         moreOpen = false
                         dispatch(DesktopCommand.SendToPhone(effectiveModel.tracks))
@@ -597,6 +591,10 @@ internal fun CollectionPage(
                             dispatch(DesktopCommand.AccountWrite(AccountWriteAction.SetAlbumSaved(remoteId, !albumSavedOnAccount, accountToken)))
                         }
                     },
+                    onCheck = if (isAlbum || effectiveModel.tracks.isEmpty()) null else { { moreOpen = false; checking = true } },
+                    onSaveFile = if (isAlbum || effectiveModel.tracks.isEmpty()) null else { csv -> moreOpen = false; savePlaylistFile(window, effectiveModel.title, effectiveModel.tracks, csv, dispatch) },
+                    extra = effectiveModel.extraMenu + if (keepId == null || effectiveModel.tracks.none(::canDownloadSong)) emptyList() else
+                        listOf(MenuAction("keep-downloaded", if (kept == null) "Keep downloaded" else "Kept downloaded, up to ${downloadSizeText(kept.limitBytes)}", RiffIcons.Download) { moreOpen = false; keeping = true }),
                     onRename = {
                         moreOpen = false
                         renaming = true
@@ -606,6 +604,16 @@ internal fun CollectionPage(
                         deleting = true
                     },
                 )
+            }
+
+            if (checking) PlaylistCheckDialog(effectiveModel.tracks, partial, canEditRemotePlaylist, canRemove = { at ->
+                if (canEditRemotePlaylist) effectiveModel.remoteEntries.getOrNull(at) != null && effectiveModel.tracks[at].accountVideoId() != null
+                else effectiveModel.playlistId != null && effectiveModel.ownPlaylist && !isSpecialNonEditable && effectiveModel.keys.getOrNull(at) != null
+            }, onDismiss = { checking = false }) { rows ->
+                checking = false
+                if (canEditRemotePlaylist && remoteId != null && accountToken != null) dispatch(DesktopCommand.AccountWrite(AccountWriteAction.RemoveManyFromRemotePlaylist(remoteId,
+                    rows.map { checkNotNull(effectiveModel.remoteEntries[it]) to checkNotNull(effectiveModel.tracks[it].accountVideoId()) }, accountToken)))
+                else effectiveModel.playlistId?.let { dispatch(DesktopCommand.RemovePlaylistEntries(it, rows.map(effectiveModel.keys::get))) }
             }
 
             // Full description popup.
@@ -934,12 +942,13 @@ private fun CollectionSideList(
     onOpenDescription: () -> Unit,
     onDownloadAll: () -> Unit,
     onPlayAt: (Int) -> Unit,
-    onOpenSongMenu: (SongItem, Int, Rect, Rect) -> Unit,
+    onOpenSongMenu: (SongItem, Int, Rect) -> Unit,
     dispatch: HostCommandSink,
+    mover: RowMover? = null,
 ) {
     RiffLazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().movesRows(mover),
         contentPadding = PaddingValues(bottom = RiffRedesignCollection.listBottomClearance),
     ) {
         item(key = "side-header") {
@@ -977,30 +986,35 @@ private fun CollectionSideList(
                     index = row.index,
                     song = song,
                     model = model,
-                    playCount = if (showPlays) collectionPlayCountLabel(counts, song) else null,
+                    playCount = if (showPlays) rowPlayCount(counts, song) else null,
                     showPlays = showPlays,
                     isNow = isNow,
                     showTopDivider = !isNow && !prevIsNow,
                     forceHovered = hoveredRowIndex == pos,
                     onPlay = { onPlayAt(pos) },
-                    onOpenMenu = { rowRect, btnRect -> onOpenSongMenu(song, row.index, rowRect, btnRect) },
+                    dispatch = dispatch,
+                                onOpenMenu = { onOpenSongMenu(song, row.index, it) },
                 )
             } else {
                 CollectionPlaylistRow(
                     index = row.index,
                     song = song,
                     model = model,
-                    playCount = if (showPlays) collectionPlayCountLabel(counts, song) else null,
+                    playCount = if (showPlays) rowPlayCount(counts, song) else null,
                     addedLabel = model.addedLabelsByTrackId[song.id].orEmpty(),
                     showAdded = hasAddedDates && !compact,
                     compact = compact,
                     isNow = isNow,
                     showTopDivider = !isNow && !prevIsNow,
                     onPlay = { onPlayAt(pos) },
-                    onOpenMenu = { rowRect, btnRect -> onOpenSongMenu(song, row.index, rowRect, btnRect) },
+                    dispatch = dispatch,
+                                onOpenMenu = { onOpenSongMenu(song, row.index, it) },
+                    mover = mover,
                 )
             }
         }
+
+        if (model.loading) item(key = "collection-loading") { CollectionLoadingRows() }
 
         model.notice?.let { notice ->
             softItem(key = "collection-notice") {
@@ -1103,6 +1117,8 @@ private fun CollectionSideHeaderControls(
             }
             Spacer(Modifier.height(RiffRedesignCollection.dlTop))
         }
+
+        if (isAlbum) AlbumBookletLink(model)
 
         // Download all songs outlined pill (.dl).
         if (model.tracks.isNotEmpty()) {
@@ -1224,7 +1240,8 @@ private fun CollectionAlbumRow(
     showTopDivider: Boolean,
     forceHovered: Boolean,
     onPlay: () -> Unit,
-    onOpenMenu: (Rect, Rect) -> Unit,
+    dispatch: HostCommandSink,
+    onOpenMenu: (Rect) -> Unit,
 ) {
     val accent = LocalAccent.current
     val interaction = remember { MutableInteractionSource() }
@@ -1235,8 +1252,6 @@ private fun CollectionAlbumRow(
             (snapshot.currentTrack.id == song.id && snapshot.isCurrentTrackSaved)
     }
     val liked = likedFromHost || song.id in model.likedTrackIds
-    val rowAt = rememberPlacedBounds()
-    val btnAt = rememberPlacedBounds()
 
     val rowShape = RoundedCornerShape(RiffRedesignCollection.rowCorner)
     val rowBg = when {
@@ -1248,18 +1263,15 @@ private fun CollectionAlbumRow(
     val singleAlbumArtist = remember(model.tracks) {
         model.tracks.map { it.artist.trim() }.filter { it.isNotEmpty() }.distinct().singleOrNull()
     }
-    val subLine = when {
-        !playCount.isNullOrBlank() -> playCount
-        song.artist.isNotBlank() && !(singleAlbumArtist != null && song.artist.trim().equals(singleAlbumArtist, ignoreCase = true)) -> song.artist
-        else -> ""
-    }
+    val sameSinger = singleAlbumArtist != null && song.artist.trim().equals(singleAlbumArtist, ignoreCase = true)
+    // A guest singer is named, and a link; the album's own singer already stands above the list.
+    val singersShown = song.singers.size > 1 || (song.artist.isNotBlank() && !sameSinger && playCount.isNullOrBlank())
 
+    SongRowFrame(song, dispatch, onPlay, key = model.keys.getOrNull(index) ?: songSelectionKey(song), shape = rowShape, onMenu = onOpenMenu) { row ->
     Row(
         Modifier
             .fillMaxWidth()
             .height(RiffRedesignCollection.albumRowHeight)
-            .placedBounds(rowAt)
-            .opensMenu { at -> onOpenMenu(rowAt.inWindow(), at) }
             .drawBehind {
                 if (showTopDivider && !hovered) {
                     drawLine(
@@ -1271,11 +1283,9 @@ private fun CollectionAlbumRow(
                 }
             }
             .clip(rowShape)
-            .background(rowBg)
+            .background(row.background(rowBg))
             .hoverable(interaction)
-            .riffSelectableSong(model.keys.getOrNull(index) ?: songSelectionKey(song)) {
-                if (song.available) onPlay()
-            }
+            .then(row.touch)
             .padding(horizontal = RiffRedesignCollection.rowPadX)
             .testTag("collection_row:$index"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1314,15 +1324,12 @@ private fun CollectionAlbumRow(
                 tracked = false,
                 maxLines = 1,
             )
-            if (subLine.isNotBlank() || showPlays) {
-                RiffText(
-                    text = subLine,
-                    style = RiffRedesignCollection.rowMetaStyle,
-                    color = RiffColors.white.copy(alpha = RiffRedesignCollection.rowMetaAlpha),
-                    tracked = false,
-                    maxLines = 1,
-                    modifier = Modifier.testTag("collection_plays:${song.id}"),
-                )
+            val metaColor = RiffColors.white.copy(alpha = RiffRedesignCollection.rowMetaAlpha)
+            if (singersShown) SongLine(song, dispatch, RiffRedesignCollection.rowMetaStyle, metaColor, Modifier.testTag("collection_plays:${song.id}"), playCount)
+            else if (song.explicit || !playCount.isNullOrBlank() || showPlays) Row(verticalAlignment = Alignment.CenterVertically) {
+                if (song.explicit) { ExplicitMark(); Spacer(Modifier.width(RiffRedesignArtist.songSubGap)) }
+                RiffText(playCount.orEmpty(), style = RiffRedesignCollection.rowMetaStyle, color = metaColor, tracked = false, maxLines = 1,
+                    modifier = Modifier.testTag("collection_plays:${song.id}"))
             }
         }
 
@@ -1334,24 +1341,9 @@ private fun CollectionAlbumRow(
             modifier = Modifier.padding(start = RiffRedesignCollection.albumLenStart, end = RiffRedesignCollection.albumLenEnd),
         )
 
-        Box(
-            Modifier
-                .size(RiffRedesignCollection.moreSize)
-                .placedBounds(btnAt)
-                .clip(CircleShape)
-                .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More for ${song.title}") {
-                    onOpenMenu(rowAt.inWindow(), btnAt.inWindow())
-                }
-                .testTag("collection_row_more:$index"),
-            contentAlignment = Alignment.Center,
-        ) {
-            RiffIcon(
-                RiffIcons.More,
-                tint = RiffColors.white.copy(alpha = RiffRedesignCollection.rowMoreAlpha),
-                modifier = Modifier.size(RiffRedesignCollection.moreIcon),
-            )
-        }
+        SongRowMore(row, RiffRedesignCollection.moreSize, RiffRedesignCollection.moreIcon, RiffColors.white.copy(alpha = RiffRedesignCollection.rowMoreAlpha), Modifier.testTag("collection_row_more:$index"))
     }
+}
 }
 
 @Composable
@@ -1384,11 +1376,11 @@ private fun CollectionPlaylistColumns(showAdded: Boolean, compact: Boolean) {
             if (compact) Modifier.padding(start = RiffRedesignCollection.playlistColTitleStart).weight(1.4f)
             else Modifier.padding(start = RiffRedesignCollection.playlistColTitleStart).width(RiffRedesignCollection.playlistColTitleWidth),
         ) {
-            RiffText("TITLE", style = RiffRedesignCollection.colsHeaderStyle, color = headerColor, tracked = false)
+            ColumnTitle("TITLE", SongColumn.Title, RiffRedesignCollection.colsHeaderStyle, headerColor)
         }
         if (!compact) {
             Box(Modifier.weight(RiffRedesignShell.fullFraction)) {
-                RiffText("ALBUM", style = RiffRedesignCollection.colsHeaderStyle, color = headerColor, tracked = false)
+                ColumnTitle("ALBUM", SongColumn.Album, RiffRedesignCollection.colsHeaderStyle, headerColor)
             }
         }
         if (showAdded) {
@@ -1397,7 +1389,7 @@ private fun CollectionPlaylistColumns(showAdded: Boolean, compact: Boolean) {
             }
         }
         Box(Modifier.width(RiffRedesignCollection.playlistColLenWidth), contentAlignment = Alignment.CenterEnd) {
-            RiffText("TIME", style = RiffRedesignCollection.colsHeaderStyle, color = headerColor, tracked = false)
+            ColumnTitle("TIME", SongColumn.Time, RiffRedesignCollection.colsHeaderStyle, headerColor)
         }
         Spacer(Modifier.width(RiffRedesignCollection.moreSize))
     }
@@ -1415,13 +1407,13 @@ private fun CollectionPlaylistRow(
     isNow: Boolean,
     showTopDivider: Boolean,
     onPlay: () -> Unit,
-    onOpenMenu: (Rect, Rect) -> Unit,
+    dispatch: HostCommandSink,
+    onOpenMenu: (Rect) -> Unit,
+    mover: RowMover? = null,
 ) {
     val accent = LocalAccent.current
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val rowAt = rememberPlacedBounds()
-    val btnAt = rememberPlacedBounds()
 
     val rowShape = RoundedCornerShape(RiffRedesignCollection.rowCorner)
     val coverShape = RoundedCornerShape(RiffRedesignCollection.playlistCoverCorner)
@@ -1431,15 +1423,13 @@ private fun CollectionPlaylistRow(
         hovered -> RiffColors.white.copy(alpha = RiffRedesignCollection.rowHoverBgAlpha)
         else -> Color.Transparent
     }
-    val subLine = listOfNotNull(song.artist.takeIf { it.isNotBlank() }, playCount?.takeIf { it.isNotBlank() })
-        .joinToString(" \u00b7 ")
 
+    SongRowFrame(song, dispatch, onPlay, key = model.keys.getOrNull(index) ?: songSelectionKey(song), shape = rowShape, onMenu = onOpenMenu) { row ->
     Row(
         Modifier
             .fillMaxWidth()
             .height(RiffRedesignCollection.playlistRowHeight)
-            .placedBounds(rowAt)
-            .opensMenu { at -> onOpenMenu(rowAt.inWindow(), at) }
+            .showsMove(mover, index, accent)
             .drawBehind {
                 if (showTopDivider && !hovered) {
                     drawLine(
@@ -1451,11 +1441,9 @@ private fun CollectionPlaylistRow(
                 }
             }
             .clip(rowShape)
-            .background(rowBg)
+            .background(row.background(rowBg))
             .hoverable(interaction)
-            .riffSelectableSong(model.keys.getOrNull(index) ?: songSelectionKey(song)) {
-                if (song.available) onPlay()
-            }
+            .then(row.touch)
             .padding(horizontal = RiffRedesignCollection.rowPadX)
             .testTag("collection_row:$index"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1490,21 +1478,12 @@ private fun CollectionPlaylistRow(
                 tracked = false,
                 maxLines = 1,
             )
-            if (subLine.isNotBlank()) {
-                RiffText(
-                    text = subLine,
-                    style = RiffRedesignCollection.playlistArtistStyle,
-                    color = cellColor,
-                    tracked = false,
-                    maxLines = 1,
-                    modifier = Modifier.testTag("collection_plays:${song.id}"),
-                )
-            }
+            if (song.artist.isNotBlank() || !playCount.isNullOrBlank()) SongLine(song, dispatch, RiffRedesignCollection.playlistArtistStyle, cellColor, Modifier.testTag("collection_plays:${song.id}"), playCount)
         }
 
         if (!compact) {
             Box(Modifier.weight(RiffRedesignShell.fullFraction)) {
-                RiffText(song.album, style = RiffRedesignCollection.rowMetaStyle, color = cellColor, tracked = false, maxLines = 1)
+                SongAlbumLink(song, dispatch, RiffRedesignCollection.rowMetaStyle, cellColor)
             }
         }
 
@@ -1515,27 +1494,13 @@ private fun CollectionPlaylistRow(
         }
 
         Box(Modifier.width(RiffRedesignCollection.playlistColLenWidth), contentAlignment = Alignment.CenterEnd) {
-            RiffText(formatDuration(song.durationMs), style = RiffRedesignCollection.rowMetaStyle, color = cellColor, tracked = false, maxLines = 1)
+            if (hovered && mover != null) RowMoveHandle(mover, index, song.title, Modifier.fillMaxHeight())
+            else RiffText(formatDuration(song.durationMs), style = RiffRedesignCollection.rowMetaStyle, color = cellColor, tracked = false, maxLines = 1)
         }
 
-        Box(
-            Modifier
-                .size(RiffRedesignCollection.moreSize)
-                .placedBounds(btnAt)
-                .clip(CircleShape)
-                .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More for ${song.title}") {
-                    onOpenMenu(rowAt.inWindow(), btnAt.inWindow())
-                }
-                .testTag("collection_row_more:$index"),
-            contentAlignment = Alignment.Center,
-        ) {
-            RiffIcon(
-                RiffIcons.More,
-                tint = RiffColors.white.copy(alpha = RiffRedesignCollection.rowMoreAlpha),
-                modifier = Modifier.size(RiffRedesignCollection.moreIcon),
-            )
-        }
+        SongRowMore(row, RiffRedesignCollection.moreSize, RiffRedesignCollection.moreIcon, RiffColors.white.copy(alpha = RiffRedesignCollection.rowMoreAlpha), Modifier.testTag("collection_row_more:$index"))
     }
+}
 }
 
 @Composable
@@ -1577,7 +1542,7 @@ private fun CollectionBottomShelf(
             horizontalArrangement = Arrangement.spacedBy(RiffRedesignCollection.shelfCardGap),
         ) {
             tiles.forEach { tile ->
-                Column(
+                CardMenu(if (tile.account) ProviderHomeCard(tile.title, tile.detail, null, browseId = tile.key, kind = CatalogKind.Album) else null, com.musicglass.data.Scopes.GUEST) { Column(
                     Modifier
                         .width(RiffRedesignCollection.shelfCardSize)
                         .riffClickable(focusShape = cardShape, role = Role.Button, label = tile.title) { onOpenTile(tile) },
@@ -1604,7 +1569,7 @@ private fun CollectionBottomShelf(
                             maxLines = 1,
                         )
                     }
-                }
+                } }
             }
         }
     }
@@ -1626,93 +1591,9 @@ private fun CollectionMenuDimmer(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun CollectionSongMenuPopup(
-    song: SongItem,
-    rowRect: Rect,
-    btnRect: Rect,
-    showRemove: Boolean,
-    downloaded: Boolean = false,
-    place: Pair<Int, Int>? = null,
-    onMove: (Int) -> Unit = {},
-    onDismiss: () -> Unit,
-    onDownload: () -> Unit,
-    onAddToPlaylist: () -> Unit,
-    onAddToQueue: () -> Unit,
-    onStartRadio: () -> Unit,
-    onGoToArtist: () -> Unit,
-    onSendToPhone: () -> Unit,
-    onHistoryInEncore: () -> Unit,
-    onRemoveFromPlaylist: () -> Unit,
-) {
-    val density = LocalDensity.current
-    val overlapY = with(density) { RiffRedesignCollection.menuOverlapAboveRowBottom.roundToPx() }
-    val rightInset = with(density) { RiffRedesignCollection.songMenuRightInset.roundToPx() }
-    val provider = remember(rowRect, btnRect, overlapY, rightInset) {
-        object : PopupPositionProvider {
-            override fun calculatePosition(
-                anchorBounds: IntRect,
-                windowSize: IntSize,
-                layoutDirection: LayoutDirection,
-                popupContentSize: IntSize,
-            ): IntOffset {
-                val x = (btnRect.right.toInt() - rightInset - popupContentSize.width)
-                    .coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
-                val below = rowRect.bottom.toInt() - overlapY
-                val y = if (below + popupContentSize.height <= windowSize.height - 100) below
-                else (rowRect.top.toInt() - popupContentSize.height + overlapY)
-                    .coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0))
-                return IntOffset(x, y)
-            }
-        }
-    }
-    val shape = RoundedCornerShape(RiffRedesignCollection.menuCorner)
-    Popup(
-        popupPositionProvider = provider,
-        onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true),
-    ) {
-        Column(
-            Modifier
-                .comesAndGoes(MENU_FROM_ROW)
-                .width(RiffRedesignCollection.songMenuWidth)
-                .riffGlass(
-                    role = RiffGlassRole.Popup,
-                    shape = shape,
-                    tint = RiffRedesignCollection.menuSurface.copy(alpha = RiffRedesignCollection.menuBgAlpha),
-                )
-                .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignCollection.menuRimAlpha), shape)
-                .padding(vertical = RiffRedesignCollection.menuPadY)
-                .testTag("collection_song_menu"),
-        ) {
-            CollectionMenuRow(if (downloaded) RiffIcons.Trash else RiffIcons.Download, if (downloaded) "Remove download" else "Download song", onClick = onDownload)
-            CollectionMenuRow(RiffIcons.Library, "Add to playlist", onClick = onAddToPlaylist)
-            CollectionMenuRow(RiffIcons.Queue, "Play next", onClick = onAddToQueue)
-            CollectionMenuRow(RiffIcons.Radio, "Start radio", onClick = onStartRadio)
-            CollectionMenuDivider()
-            CollectionMenuRow(RiffIcons.Account, "Go to artist", onClick = onGoToArtist)
-            CollectionMenuRow(RiffIcons.Phone, "Send to phone", onClick = onSendToPhone)
-            CollectionMenuRow(RiffIcons.EncoreBars, "History in Encore", onClick = onHistoryInEncore)
-            if (place != null && place.second > 1) {
-                val (at, size) = place
-                CollectionMenuDivider()
-                if (at > 1) CollectionMenuRow(RiffIcons.ArrowUp, "Move to top", onClick = { onMove(0) })
-                if (at > 0) CollectionMenuRow(RiffIcons.ArrowUp, "Move up", onClick = { onMove(at - 1) })
-                if (at < size - 1) CollectionMenuRow(RiffIcons.ArrowDown, "Move down", onClick = { onMove(at + 1) })
-            }
-            if (showRemove) {
-                CollectionMenuDivider()
-                CollectionMenuRow(RiffIcons.Trash, "Remove from playlist", danger = true, onClick = onRemoveFromPlaylist)
-            }
-        }
-    }
-}
-
-@Composable
 private fun CollectionSortMenuPopup(
     isAlbum: Boolean,
     selected: CollectionSortOption,
-    hasVotes: Boolean,
-    hasDates: Boolean,
     anchor: Rect?,
     onSelect: (CollectionSortOption) -> Unit,
     onDismiss: () -> Unit,
@@ -1764,24 +1645,8 @@ private fun CollectionSortMenuPopup(
         ) {
             options.forEach { opt ->
                 val label = if (isAlbum) opt.albumLabel else opt.playlistLabel
-                val disabledReason = when {
-                    opt == CollectionSortOption.TopVoted && !hasVotes -> "Voting not available for this playlist"
-                    (opt == CollectionSortOption.Newest || opt == CollectionSortOption.Oldest) && !hasDates -> "No dates on this playlist"
-                    else -> null
-                }
-                val isSelected = opt == selected && disabledReason == null
-                if (disabledReason != null) {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(RiffRedesignCollection.menuRowHeight)
-                            .padding(horizontal = RiffRedesignCollection.menuRowPadX),
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        RiffText(label, style = RiffRedesignCollection.menuItemStyle, color = RiffRedesignCollection.menuDisabledColor, tracked = false, maxLines = 1)
-                        RiffText(disabledReason, style = RiffRedesignCollection.menuSubStyle, color = RiffRedesignCollection.menuDisabledColor, tracked = false, maxLines = 1)
-                    }
-                } else {
+                val isSelected = opt == selected
+                run {
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -1816,8 +1681,12 @@ private fun CollectionMoreMenuPopup(
     albumSaved: Boolean,
     anchor: Rect?,
     onDismiss: () -> Unit,
+    onStartRadio: (() -> Unit)?,
     onSendToPhone: () -> Unit,
     onSaveAlbum: () -> Unit,
+    onCheck: (() -> Unit)?,
+    onSaveFile: ((csv: Boolean) -> Unit)?,
+    extra: List<MenuAction>,
     onRename: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -1859,6 +1728,7 @@ private fun CollectionMoreMenuPopup(
                 .padding(vertical = RiffRedesignCollection.menuPadY)
                 .testTag("collection_more_menu"),
         ) {
+            if (onStartRadio != null) CollectionMenuRow(RiffIcons.Radio, "Start radio", onClick = onStartRadio)
             CollectionMenuRow(RiffIcons.Phone, "Send to phone", onClick = onSendToPhone)
             if (isAlbum && canSaveAlbum) {
                 CollectionMenuDivider()
@@ -1868,6 +1738,13 @@ private fun CollectionMoreMenuPopup(
                     onClick = onSaveAlbum,
                 )
             }
+            if (onCheck != null) CollectionMenuRow(RiffIcons.Search, "Check for repeats", onClick = onCheck)
+            if (onSaveFile != null) {
+                CollectionMenuRow(RiffIcons.Open, "Save to a file (M3U)") { onSaveFile(false) }
+                CollectionMenuRow(RiffIcons.Open, "Save to a file (CSV)") { onSaveFile(true) }
+            }
+            if (extra.isNotEmpty()) CollectionMenuDivider()
+            extra.forEach { action -> CollectionMenuRow(action.icon ?: RiffIcons.More, action.label, onClick = { onDismiss(); action.run() }) }
             if (!isAlbum && canEditPlaylist) {
                 CollectionMenuDivider()
                 CollectionMenuRow(RiffIcons.Edit, "Rename playlist", onClick = onRename)
@@ -1951,6 +1828,14 @@ internal fun playFromRow(tracks: List<SongItem>, index: Int): Pair<List<SongItem
     return tracks.filter { it.available } to tracks.take(index).count { it.available }
 }
 
+/** Feature 21: Windows asks where; the file is written away from the window's thread. */
+private fun savePlaylistFile(window: java.awt.Window?, title: String, songs: List<SongItem>, csv: Boolean, dispatch: HostCommandSink) {
+    java.awt.EventQueue.invokeLater {
+        val target = chooseDesktopSaveFile(window, "Save the playlist", playlistFileName(title, if (csv) ".csv" else ".m3u8")) ?: return@invokeLater
+        dispatch(DesktopCommand.SavePlaylistFile(target, title, songs, csv))
+    }
+}
+
 /** T6.4: the anonymous YouTube id a row's play count is filed under; null for a local file. */
 internal fun collectionPlayCountKey(song: SongItem): String? =
     song.accountVideoId() ?: song.id.removePrefix("youtube:").takeIf { it.matches(PLAYABLE_ID) }
@@ -1958,6 +1843,14 @@ internal fun collectionPlayCountKey(song: SongItem): String? =
 /** T6.4: the formatted public play count for a row, if the enricher (or a caller's map) has resolved it. */
 internal fun collectionPlayCountLabel(counts: Map<String, String>, song: SongItem): String? =
     collectionPlayCountKey(song)?.let { counts[it] }?.takeIf(String::isNotBlank)
+
+/** Problem 6: a row asks for its play count when it comes on screen; every song of a long playlist used to be asked for at once. */
+@Composable
+private fun rowPlayCount(counts: Map<String, String>, song: SongItem): String? {
+    val lookup = LocalPlayCounts.current
+    LaunchedEffect(lookup, song.id) { lookup?.want(song.playCountCard()) }
+    return collectionPlayCountLabel(counts, song)
+}
 
 /** The card `PlayCountEnricher` reads for a row: only the anonymous YouTube identity and its album. */
 private fun SongItem.playCountCard(): ProviderHomeCard = ProviderHomeCard(

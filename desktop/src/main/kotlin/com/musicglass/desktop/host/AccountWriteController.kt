@@ -35,11 +35,15 @@ internal sealed interface AccountWriteAction {
     data class ConfirmCopy(val expected:AccountToken):AccountWriteAction
     data class NotInterested(val entry:NotInterestedEntry,val feedbackToken:String?=null,val expected:AccountToken?=null):AccountWriteAction
     data class UndoNotInterested(val key:String,val expected:AccountToken?=null):AccountWriteAction
+    /** 24 December 2026 (problem 37): with an account, a new playlist is made on YouTube Music. */
+    data class CreateRemotePlaylist(val title:String,val expected:AccountToken):AccountWriteAction
     data class RenameRemotePlaylist(val playlistId:String,val title:String,val expected:AccountToken):AccountWriteAction
     data class DeleteRemotePlaylist(val playlistId:String,val expected:AccountToken):AccountWriteAction
     data class ReorderRemotePlaylist(val playlistId:String,val setVideoId:String,val successorSetVideoId:String?,val expected:AccountToken):AccountWriteAction
     data class AddBackToRemotePlaylist(val playlistId:String,val videoId:String,val expected:AccountToken):AccountWriteAction
     data class RemoveFromRemotePlaylist(val playlistId:String,val setVideoId:String,val videoId:String,val expected:AccountToken):AccountWriteAction
+    /** Feature 48: the ticked rows of the check-up, one after the other; [entries] are (row, song) ids. */
+    data class RemoveManyFromRemotePlaylist(val playlistId:String,val entries:List<Pair<String,String>>,val expected:AccountToken):AccountWriteAction
     data class SetAlbumSaved(val browseId:String,val saved:Boolean,val expected:AccountToken,val playlistId:String?=null):AccountWriteAction
     data object Dismiss:AccountWriteAction
 }
@@ -102,10 +106,12 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
         if(action is AccountWriteAction.Like){like(action);return}
         if(action is AccountWriteAction.NotInterested){markNotInterested(action);return}
         if(action is AccountWriteAction.UndoNotInterested){undoNotInterested(action);return}
+        if(action is AccountWriteAction.CreateRemotePlaylist){createRemotePlaylist(action);return}
         if(action is AccountWriteAction.RenameRemotePlaylist){renameRemotePlaylist(action);return}
         if(action is AccountWriteAction.DeleteRemotePlaylist){deleteRemotePlaylist(action);return}
         if(action is AccountWriteAction.ReorderRemotePlaylist){reorderRemotePlaylist(action);return}
         if(action is AccountWriteAction.RemoveFromRemotePlaylist){removeFromRemotePlaylist(action);return}
+        if(action is AccountWriteAction.RemoveManyFromRemotePlaylist){removeManyFromRemotePlaylist(action);return}
         if(action is AccountWriteAction.AddBackToRemotePlaylist){addBackToRemotePlaylist(action);return}
         if(action is AccountWriteAction.SetAlbumSaved){setAlbumSaved(action);return}
         if(action==AccountWriteAction.Dismiss){generation++;job?.cancel();host.mutableState.value=host.snapshot.copy(accountWrite=AccountWriteView());return}
@@ -239,6 +245,19 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
         likeJobs+=work; work.invokeOnCompletion{likeJobs-=work}
     }
 
+    private fun createRemotePlaylist(action:AccountWriteAction.CreateRemotePlaylist){
+        val captured=lease(action.expected);val title=action.title.trim()
+        require(title.isNotEmpty()&&title.length<=150){"Use a playlist name up to 150 characters"}
+        fun say(words:String)=host.enqueue{if(current(captured))host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage=words)}
+        host.scope.launch(Dispatchers.IO){
+            try{
+                val made=service(captured).createPlaylist(title)
+                if(made.isSuccess){host.enqueue{if(current(captured))host.providerLibrary.mutated()};say("Created $title on YouTube Music")}
+                else say("YouTube Music did not create $title")
+            }catch(c:CancellationException){throw c}
+            catch(e:Exception){if(e is MusicSessionRefused&&current(captured))host.accountRuntime.checkSession(captured.token,forced=true);say("YouTube Music could not create the playlist. Try again")}
+        }
+    }
     private fun renameRemotePlaylist(action:AccountWriteAction.RenameRemotePlaylist){
         val captured=lease(action.expected)
         val newTitle=action.title.trim()
@@ -324,6 +343,31 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
             }
         }
         likeJobs+=work; work.invokeOnCompletion{likeJobs-=work}
+    }
+
+    private fun removeManyFromRemotePlaylist(action:AccountWriteAction.RemoveManyFromRemotePlaylist){
+        fun say(message:String){host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage=message)}
+        val captured=runCatching{lease(action.expected)}.getOrNull()?:run{say("Reconnect the account to edit this playlist.");return}
+        require(action.entries.size in 1..5000)
+        say("Removing ${counted(action.entries.size,"song")}\u2026")
+        val work=host.scope.launch(Dispatchers.IO){
+            val gone=ArrayList<Pair<String,String>>()
+            // The first refusal ends it: what could not be removed stays on the page.
+            try{for(entry in action.entries){if(!service(captured).removePlaylistSong(action.playlistId,entry.first,entry.second).success)break;gone+=entry}}
+            catch(c:CancellationException){throw c}
+            catch(e:Exception){if(e is MusicSessionRefused&&current(captured))host.accountRuntime.checkSession(captured.token,forced=true)}
+            if(gone.isNotEmpty())playlistMembersCache.remove(action.playlistId)
+            host.enqueue{
+                if(!current(captured))return@enqueue
+                val rows=gone.mapTo(HashSet()){it.first};val page=host.snapshot.catalogPage
+                if(rows.isNotEmpty()){
+                    if(host.snapshot.catalogRequest.id==action.playlistId&&page is PageState.Ready)host.mutableState.value=host.snapshot.copy(catalogPage=page.copy(items=page.items.filterNot{it.setVideoId in rows}))
+                    host.providerLibrary.mutated()
+                }
+                say(if(gone.size==action.entries.size)"${counted(gone.size,"song")} removed from the playlist" else "${gone.size} of ${counted(action.entries.size,"song")} removed. YouTube Music did not take the rest.")
+            }
+        }
+        likeJobs+=work;work.invokeOnCompletion{likeJobs-=work}
     }
 
     /** Android's Undo for a removal: the song goes back, at the end of the playlist (one occurrence, read back if unknown). */

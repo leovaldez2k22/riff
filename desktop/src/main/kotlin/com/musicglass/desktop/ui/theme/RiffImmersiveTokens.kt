@@ -128,6 +128,11 @@ internal object RiffImmersive {
     val replayMark = androidx.compose.ui.unit.DpSize(2.dp, 10.dp)
     val replayMarkCorner = 1.dp
     const val replayMarkAlpha = .9f
+    /** Feature 25: the tallest point of the replay curve above the seek line. */
+    val replayCurve = 14.dp
+    const val replayCurveAlpha = .34f
+    /** Feature 37: the gap between two songs of a long mix on the seek line. */
+    val partGap = 2.dp
     const val replayPillWash = .12f
     /** Shuffle and repeat: white at 50 % when off; on, full white with a 4 dp dot under them. */
     const val toggleOffAlpha = .5f

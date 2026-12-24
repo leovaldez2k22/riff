@@ -43,35 +43,6 @@ class WaveBLivingAndAnimatedTest {
     @get:Rule internal val hosts = DesktopHostTestFixture()
     @get:Rule val folder = TemporaryFolder()
 
-    // --- UI-18 -----------------------------------------------------------------------------------------------
-
-    @Test fun visualizerStripReadsLevelsOnlyInDrawAcrossFiftyUpdates() = withOffscreenUi { ui ->
-        val levels = mutableStateOf(FloatArray(24), neverEqualPolicy())
-        var compositions = 0
-        RecompositionProbes.listener = { region -> if (region == "visualizer") compositions++ }
-        val scene = ImageComposeScene(800, 200, Density(1f), ui) {
-            RiffTheme(true) { VisualizerBars(levels, still = false) }
-        }
-        try {
-            fun render() {
-                Snapshot.sendApplyNotifications()
-                scene.render(System.nanoTime()).close()
-            }
-            render()
-            val before = compositions
-            repeat(50) { frame ->
-                val values = levels.value
-                for (band in values.indices) values[band] = ((frame + band) % 24) / 24f
-                levels.value = values
-                render()
-            }
-            assertEquals(before, compositions, "50 level updates must redraw without recomposing the strip")
-        } finally {
-            RecompositionProbes.listener = null
-            scene.close()
-        }
-    }
-
     // --- UI-09 / UI-10 ----------------------------------------------------------------------------------------
 
     @Test fun equalMeshContentsShareOneCrossfadeIdentity() {

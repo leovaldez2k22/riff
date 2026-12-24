@@ -93,7 +93,7 @@ internal fun LaunchPromptPanel(notes: List<ReleaseNotes>, close: () -> Unit) {
     ) {
         if (notes.isEmpty()) {
             RiffText("Paste a YouTube Music link into Search", style = RiffText.sectionHeading, maxLines = 2)
-            RiffText("Press Ctrl+K to open Search, then paste a song, album or playlist link.", color = RiffColors.muted, maxLines = 3)
+            RiffText("Press Ctrl+K and paste a song, album or playlist link.", color = RiffColors.muted, maxLines = 3)
         } else {
             RiffLazyColumn(Modifier.weight(1f, fill = false), wrapHeight = true) {
                 item { WhatsNew(notes) }

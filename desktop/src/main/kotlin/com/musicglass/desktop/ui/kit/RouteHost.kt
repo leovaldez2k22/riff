@@ -85,7 +85,7 @@ internal fun keptPageUnchanged(route:WorkspaceRoute,a:HostSnapshot,b:HostSnapsho
     WorkspaceRoute.Podcasts -> a.podcastFeed==b.podcastFeed&&a.podcastGenre==b.podcastGenre&&a.accountState==b.accountState
     WorkspaceRoute.Radio -> a.radioFeed==b.radioFeed&&a.radioCategory==b.radioCategory&&a.accountState==b.accountState
     WorkspaceRoute.Library -> a.accountLibrary==b.accountLibrary&&a.accountState==b.accountState&&a.initialized==b.initialized&&a.downloads==b.downloads&&a.savedPodcasts==b.savedPodcasts
-    WorkspaceRoute.Search -> a.searchQuery==b.searchQuery&&a.suggestions==b.suggestions&&a.searchStatus==b.searchStatus&&a.searchTopResult==b.searchTopResult&&a.searchCards==b.searchCards&&a.searchMode==b.searchMode&&a.exploreMoods==b.exploreMoods&&a.exploreNewReleases==b.exploreNewReleases&&a.chartsData==b.chartsData&&a.accountState==b.accountState
+    WorkspaceRoute.Search -> a.searchQuery==b.searchQuery&&a.suggestions==b.suggestions&&a.searchStatus==b.searchStatus&&a.searchTopResult==b.searchTopResult&&a.searchCards==b.searchCards&&a.searchKind==b.searchKind&&a.searchCorrection==b.searchCorrection&&a.exploreFailed==b.exploreFailed&&a.searchMode==b.searchMode&&a.exploreMoods==b.exploreMoods&&a.exploreNewReleases==b.exploreNewReleases&&a.chartsData==b.chartsData&&a.accountState==b.accountState
     // The pages kept after a visit take nothing while they are hidden, and the live state when they are shown.
     in KEPT_VISITED_ROUTES -> true
     else -> false

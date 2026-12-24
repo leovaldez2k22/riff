@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 
 private const val SMOKE_TEST_EXIT_GRACE_MS = 1_000L
@@ -81,6 +82,7 @@ fun main(rawArgs: Array<String>) {
     val dataArgument=args.indexOf("--data-dir")
     if(dataArgument>=0)System.setProperty("riff.data.dir",java.io.File(args.getOrElse(dataArgument+1){error("Missing data directory")}).canonicalPath)
     val launchValues=args.filterIndexed { index,value -> (dataArgument<0 || (index!=dataArgument && index!=dataArgument+1)) && !value.startsWith("--") }
+    val startsQuietly=com.musicglass.desktop.os.WindowsStartup.ARGUMENT in args
     // Task 11.1: the preview's data folder moves to the release channel's before anything opens it.
     if(System.getProperty("riff.data.dir")==null) {
         val local=System.getenv("LOCALAPPDATA");val home=System.getProperty("user.home")
@@ -167,6 +169,16 @@ fun main(rawArgs: Array<String>) {
             // PLAN.md Task 3.3: built off the UI thread by the host, not on each recomposition.
             val desktopCatalog by host.catalog.collectAsState()
             LaunchedEffect(hostSnapshot.running) { if(!hostSnapshot.running) exitApplication() }
+            // 24 December 2026: animations follow Windows, and a screen reader started after Riff is told about once.
+            LaunchedEffect(host) {
+                var told = !ScreenReaderBridge.missing; var animated = true
+                while (true) {
+                    val (now, reader) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ScreenReaderBridge.windowsAnimates() to (!told && ScreenReaderBridge.screenReaderRunning()) }
+                    if (now != animated) { animated = now; host.dispatch(DesktopCommand.SystemMotionChanged(!now)) }
+                    if (reader) { told = true; host.dispatch(DesktopCommand.OsCapabilityNotice("A screen reader is running. Restart Riff so it can read the app")) }
+                    kotlinx.coroutines.delay(30_000) // motion: loop, asking Windows again, not an animation
+                }
+            }
             val windowStateManager = remember { DesktopWindowStateManager() }
             // BOOT-02: both values were read once, before the window, by the background bootstrap.
             val restoredState = bootstrap.windowState
@@ -233,7 +245,8 @@ fun main(rawArgs: Array<String>) {
             val windowState = rememberWindowState(
                 placement = if (restoredState.isMaximized) WindowPlacement.Maximized else WindowPlacement.Floating,
                 position = initialPosition,
-                size = DpSize(restoredState.mainWidth.dp, restoredState.mainHeight.dp)
+                size = DpSize(restoredState.mainWidth.dp, restoredState.mainHeight.dp),
+                isMinimized = startsQuietly,
             )
 
             // Where the window goes back to when a picture leaves full screen (see setWindowFullScreen).
@@ -323,16 +336,27 @@ fun main(rawArgs: Array<String>) {
                     deferOsHooks=true)
             }
             DisposableEffect(Unit) { onDispose { osCoordinator.close() } }
+            // Feature 45: written once the start is over; only the installed app has a program to point at.
+            LaunchedEffect(host) {
+                host.state.first { it.initialized }
+                kotlinx.coroutines.delay(8_000) // motion: loop
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.musicglass.desktop.os.installedRiff()?.let { exe ->
+                        com.musicglass.desktop.os.WindowsJumpList.show(exe)
+                        if (host.snapshot.startWithWindows) com.musicglass.desktop.os.WindowsStartup.keep(exe)
+                    }
+                }
+            }
             LaunchedEffect(host) {
                 host.state.first { it.initialized }
                 StartupTrace.mark("initialized")
                 fun acceptLaunch(values:List<String>) {
-                    values.forEach { value -> if(parseYouTubeLink(value)!=null)host.dispatch(DesktopCommand.OpenYouTubeLink(value)) else host.dispatch(DesktopCommand.AddFileToQueue(java.io.File(value))) }
+                    values.forEach { value -> val task=com.musicglass.desktop.os.JumpTask.of(value);if(task!=null)host.dispatch(task.command) else if(parseYouTubeLink(value)!=null)host.dispatch(DesktopCommand.OpenYouTubeLink(value)) else host.dispatch(desktopDroppedFile(java.io.File(value))) }
                 }
                 acceptLaunch(launchValues)
                 instance.incoming.collect { values ->
                     acceptLaunch(values)
-                    windowVisible=true;restoreGeneration++;windowState.isMinimized=false;host.dispatch(DesktopCommand.ShowMain)
+                    if(values.isEmpty()||values.any{com.musicglass.desktop.os.JumpTask.of(it)?.opensWindow!=false}){windowVisible=true;restoreGeneration++;windowState.isMinimized=false;host.dispatch(DesktopCommand.ShowMain)}
                 }
             }
 
@@ -430,7 +454,7 @@ fun main(rawArgs: Array<String>) {
                 LaunchedEffect(hostSnapshot.windowMode) {
                     val mode=hostSnapshot.windowMode
                     val leaving=appliedWindowMode
-                    val modeMotion=MotionPolicy(hostSnapshot.reducedMotion,motionPaceFrom(hostSnapshot.motionPace).factor)
+                    val modeMotion=MotionPolicy(hostSnapshot.reducedMotion,1f)
                     if(leaving!=null&&leaving!=mode&&!modeMotion.reduced)fadeMode(modeFade,0f,GlassMotion.leaving(GlassMotion.pressMs,modeMotion))
                     if(leaving!=null&&leaving!=WindowMode.Main&&leaving!=mode){
                         val at=windowState.position as? WindowPosition.Absolute
@@ -493,17 +517,29 @@ fun main(rawArgs: Array<String>) {
                 val controlsBounds = remember { java.util.concurrent.atomic.AtomicReference(java.awt.Rectangle()) }
                 var nativeChrome by remember { mutableStateOf<WindowsChrome?>(null) }
 
+                val taskbarButtons = remember { java.util.concurrent.atomic.AtomicReference<com.musicglass.desktop.os.WindowsTaskbarButtons?>(null) }
+                LaunchedEffect(host, nativeChrome) {
+                    if (nativeChrome != null) host.state.map { com.musicglass.desktop.os.taskbarState(it) }.distinctUntilChanged().collect { taskbarButtons.get()?.show(it) }
+                }
                 DisposableEffect(window) {
                     // Cover areas the native window exposes before Compose paints its next resized frame.
                     window.background = java.awt.Color.BLACK
                     window.contentPane.background = java.awt.Color.BLACK
                     var disposed = false
                     var chrome: WindowsChrome? = null
+                    val taskbar = taskbarButtons
                     javax.swing.SwingUtilities.invokeLater {
                         if (!disposed && window.isDisplayable && System.getProperty("os.name").startsWith("Windows")) {
                             chrome = WindowsChrome(window,osCoordinator::onAppCommand,onMaximizeClick={
                                 windowState.placement = if (windowState.placement == WindowPlacement.Maximized) WindowPlacement.Floating else WindowPlacement.Maximized
-                            }).also {
+                            },onMessage={message,wide->taskbar.get()?.handle(message,wide)==true}).also {
+                                // Feature 32: under Riff's small picture on the taskbar.
+                                taskbar.set(com.musicglass.desktop.os.WindowsTaskbarButtons(com.sun.jna.Native.getWindowPointer(window)) { button -> when (button) {
+                                    com.musicglass.desktop.os.TaskbarButton.Previous -> host.dispatch(DesktopCommand.PreviousTrack)
+                                    com.musicglass.desktop.os.TaskbarButton.Play -> host.dispatch(DesktopCommand.TogglePlayPause)
+                                    com.musicglass.desktop.os.TaskbarButton.Next -> host.dispatch(DesktopCommand.NextTrack)
+                                    com.musicglass.desktop.os.TaskbarButton.Like -> ShortcutRegistry.execute("save", host.state.value, 0L, host::dispatch)
+                                } })
                                 it.maximizeBounds = maximizeBounds.get()
                                 it.captionBounds = captionBounds.get()
                                 it.controlsBounds = controlsBounds.get()
@@ -514,7 +550,7 @@ fun main(rawArgs: Array<String>) {
                             osCoordinator.bind(com.sun.jna.Pointer.nativeValue(com.sun.jna.Native.getWindowPointer(window)))
                         }
                     }
-                    onDispose { disposed = true; chrome?.close(); nativeChrome = null }
+                    onDispose { disposed = true; chrome?.close(); taskbar.getAndSet(null)?.close(); nativeChrome = null }
                 }
                 // A picture's full screen: the window fills the screen, and returns to where it was.
                 // Owner's bug round, 10 December 2026 (MI1): WindowPlacement.Fullscreen is AWT's exclusive full screen
@@ -580,13 +616,17 @@ fun main(rawArgs: Array<String>) {
                 val searchFocusRequester = remember { FocusRequester() }
                 var searchFocusGeneration by remember { mutableIntStateOf(0) }
                 val typing=remember {TypingState()}
+                val lyricsFind=remember {LyricsFindRequests()}
                 val topBarTone=remember {TopBarTone()}
                 var showShortcuts by remember {mutableStateOf(false)}
+                var showCommands by remember {mutableStateOf(false)}
                 var lastAudibleVolume by remember {mutableFloatStateOf(.8f)}
                 SideEffect {windowKeyHandler.set {event->
                     val shortcut=ShortcutRegistry.match(event,typing.active)
                     if(shortcut==null)false else if(shortcut.id=="help"&&showShortcuts){showShortcuts=false;true}
                     else if(shortcut.id=="escape"&&showShortcuts){showShortcuts=false;true}
+                    else if((shortcut.id=="escape"||shortcut.id=="commands")&&showCommands){showCommands=false;true}
+                    else if(shortcut.id=="search"&&!showCommands&&!showShortcuts&&lyricsFind.ask())true
                     else if(shortcut.id=="mute") {
                         val activeVolume = host.snapshot.remotePhoneOutput()?.now?.volume?.takeIf { it >= 0f } ?: host.snapshot.volume
                         if(activeVolume>0f){lastAudibleVolume=activeVolume;host.dispatch(DesktopCommand.SetVolume(0f))}
@@ -594,9 +634,10 @@ fun main(rawArgs: Array<String>) {
                         true
                     }else ShortcutRegistry.execute(shortcut.id,host.snapshot,host.clock.value.positionAt(System.nanoTime()),host::dispatch,
                         onSearch={host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search));searchFocusGeneration++},
+                        onCommands={if(host.snapshot.windowMode==WindowMode.Main)showCommands=true else {host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search));searchFocusGeneration++}},
                         onQuit=quit,onHelp={showShortcuts=true},onOpen={java.awt.EventQueue.invokeLater {
                             val picker=java.awt.FileDialog(window,"Import audio",java.awt.FileDialog.LOAD)
-                            try {picker.isMultipleMode=true;picker.isVisible=true;picker.files.forEach {host.dispatch(DesktopCommand.AddFileToQueue(it))}}finally {picker.dispose()}
+                            try {picker.isMultipleMode=true;picker.isVisible=true;picker.files.forEach {host.dispatch(desktopDroppedFile(it))}}finally {picker.dispose()}
                         }})
                 }}
 
@@ -617,8 +658,10 @@ fun main(rawArgs: Array<String>) {
                                     }
                                 }
                                 if (!transferable.isDataFlavorSupported(java.awt.datatransfer.DataFlavor.javaFileListFlavor)) {
-                                    val image=blendTransferImage(transferable)
-                                    host.dispatch(DesktopCommand.Blend(if(image==null)BlendAction.ImageProblem else BlendAction.Read(image)))
+                                    // 24 December 2026 (problem 50): a dragged YouTube link opened Blend with an error.
+                                    val link=droppedLink(transferable)
+                                    val image=if(link==null)blendTransferImage(transferable)else null
+                                    host.dispatch(if(link!=null)DesktopCommand.OpenYouTubeLink(link)else DesktopCommand.Blend(if(image==null)BlendAction.ImageProblem else BlendAction.Read(image)))
                                 }
                                 evt.dropComplete(true)
                             } catch (_: Exception) {
@@ -686,13 +729,14 @@ fun main(rawArgs: Array<String>) {
                     LocalWindowVisible provides windowActive,
                     LocalUiRefreshRate provides lyricsRefreshRate,
                     LocalTypingState provides typing,
+                    LocalLyricsFind provides lyricsFind,
                     LocalDesktopHost provides host,
                     LocalDesktopWindow provides window,
                     LocalWindowFullScreen provides setWindowFullScreen,
                     LocalPlayCounts provides playCounts,
                     LocalPageWarmUp provides pageWarmUp,
                     LocalDesktopCatalog provides (catalogStill ?: desktopCatalog),
-                    LocalGlassStyle provides desktopGlassStyle(hostSnapshot.glassQuality,hostSnapshot.glassIntensity,frosted=hostSnapshot.frostedGlass,frost=hostSnapshot.frostIntensity),
+                    LocalGlassStyle provides desktopGlassStyle(hostSnapshot.glassQuality),
                     LocalAccent provides liveAccent,
                     LocalTopBarTone provides topBarTone,
                     // Lag audit (11 December 2026): one callback for the window's life, reading the state when it is
@@ -704,7 +748,7 @@ fun main(rawArgs: Array<String>) {
                         showStartupOverlay = true
                     } },
                 ) {
-                    RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized, motionPaceFrom(hostSnapshot.motionPace)) {
+                    RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized) {
                     val overhang by remember { derivedStateOf(structuralEqualityPolicy()) {
                         windowState.size; windowState.position
                         maximizedOverhang(window, windowState.placement == WindowPlacement.Maximized)
@@ -793,6 +837,7 @@ fun main(rawArgs: Array<String>) {
                         )
                         }
                         RiffShortcutHelp(expanded = showShortcuts) { showShortcuts = false }
+                        if (showCommands) CommandBox(host.snapshot, host::quickSongs, host::quickOnline, host::dispatch) { showCommands = false }
                         if (canShowLaunchPrompt && (releaseCards.isNotEmpty() || showLinksTip)) {
                             LaunchPrompt(releaseCards) {
                                 if (releaseCards.isNotEmpty()) {

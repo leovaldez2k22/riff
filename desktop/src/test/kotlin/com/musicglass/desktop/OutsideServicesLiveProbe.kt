@@ -1,0 +1,42 @@
+package com.musicglass.desktop
+
+import java.nio.file.Files
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The real services of step 13, asked a handful of times and decoded without a speaker. Runs only when RIFF_OUTSIDE_PROBE is set. */
+class OutsideServicesLiveProbe {
+    @Test fun `stations are found and decoded, sleeves and talk parts are read`() {
+        if (System.getenv("RIFF_OUTSIDE_PROBE") == null) return
+        val data = OpenData(); val radio = WorldRadio(data::read)
+        runBlocking {
+            println("PROBE countries=${radio.countries().size} servers=${StationServers.all()}")
+            var heard = 0; var tried = 0
+            for (query in listOf(StationQuery(), StationQuery("IN"), StationQuery("GB", "Rock"), StationQuery(genre = "Jazz"))) {
+                val list = radio.stations(query)
+                println("PROBE $query -> ${list.size} ${list.groupingBy { it.codec }.eachCount()}")
+                for (station in list.take(4)) {
+                    tried++; val from = System.nanoTime()
+                    val said = runCatching {
+                        FfmpegPcmDecoder(StationByteSource(java.net.URI(radio.address(station.id)), stallMs = 12_000)).use { decoder ->
+                            val pcm = FloatArray(4_096 * 2); var frames = 0L; var loud = 0f; var ready = 0L
+                            while (frames < 48_000 * 5) { val n = decoder.read(pcm, 4_096); check(n > 0) { "ended after $frames" }; if (ready == 0L) ready = (System.nanoTime() - from) / 1_000_000; frames += n; loud = maxOf(loud, pcm.maxOf { kotlin.math.abs(it) }) }
+                            heard++; "ok first=${ready}ms all=${(System.nanoTime() - from) / 1_000_000}ms peak=$loud kind=${decoder.sourceKind}"
+                        }
+                    }.getOrElse { "FAILED ${it::class.simpleName} ${it.message?.take(90)}" }
+                    println("PROBE   ${station.codec} ${station.bitrate} ${station.name.take(30)}: $said")
+                }
+            }
+            println("PROBE heard $heard of $tried")
+            val folder = Files.createTempDirectory("sleeves").toFile(); val http = MetadataHttp()
+            val books = AlbumBooklets(folder, { MusicBrainzGate.shared.awaitTurn(); http.read(it) }, data::read)
+            for ((title, artist, tracks) in listOf(Triple("Parachutes", "Coldplay", 10), Triple("The Dark Side of the Moon", "Pink Floyd", 10), Triple("Random Access Memories", "Daft Punk", 13), Triple("Discovery", "Daft Punk", 14),
+                Triple("Abbey Road (Remastered)", "The Beatles", 17), Triple("folklore", "Taylor Swift", 16), Triple("After Hours", "The Weeknd", 14), Triple("OK Computer", "Radiohead", 12)))
+                println("PROBE sleeve $title: " + runCatching { books.find(title, artist, tracks).groupingBy { it.kind }.eachCount().toString() }.getOrElse { "FAILED ${it.message}" })
+            println("PROBE talk " + runCatching { data.read(talkPartsAddress("dQw4w9WgXcQ"))?.let { talkParts(it, "dQw4w9WgXcQ", 212_000) } }.getOrElse { "FAILED ${it.message}" })
+            assertTrue(heard > 0); folder.deleteRecursively()
+        }
+        data.close()
+    }
+}

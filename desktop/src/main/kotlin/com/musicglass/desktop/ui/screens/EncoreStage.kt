@@ -28,7 +28,11 @@ import kotlinx.coroutines.withContext
     var historyStart by remember { mutableStateOf<LocalDate?>(null) }
     var summary by remember { mutableStateOf<EncoreSummary?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var goalHours by remember { mutableIntStateOf(0) }
+    // Read again when Encore's own numbers change, so a song played now leaves the row.
+    val loved by produceState(emptyList<EncoreItem>(), source, summary?.plays, state.initialized) {
+        value = try { source.encoreForgotten() } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (_: Exception) { emptyList() }
+    }
+    var openDay by remember { mutableStateOf<LocalDate?>(null) }
     val period=remember(range,anchor,historyStart){EncorePeriod.containing(range,anchor,first,historyStart)}
     LaunchedEffect(source,period,state.initialized,state.historyPrivacy){
         summary=null;error=null
@@ -101,12 +105,15 @@ import kotlinx.coroutines.withContext
                 if (tracks.isNotEmpty()) dispatch(DesktopCommand.CreatePlaylistFromTracks("Encore top ${tracks.size}", tracks))
             }
         },
-        goalHours = goalHours,
-        onGoalHours = { goalHours = it },
+        goalHours = state.goalHours,
+        onGoalHours = { dispatch(DesktopCommand.SetEncoreGoal(it)) },
+        loved = loved,
+        onOpenDay = { openDay = it },
         genresOn = state.historyPrivacy.genreLookup,
         genreProgress = genreProgress,
         modifier = modifier,
         onOpenCloseup = onOpenCloseup,
         externalCloseupOpen = externalCloseupOpen,
     )
+    openDay?.let { day -> EncoreDayDialog(day, source, dispatch) { openDay = null } }
 }

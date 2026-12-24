@@ -41,6 +41,10 @@ internal fun selectRows(order:List<String>,selected:Set<String>,anchor:String?,c
         val present=keys.toHashSet();order=keys;if(!retainMissing)set(picks.filter{it in present});if(anchor !in present)anchor=null
         val keep=keys.toHashSet()+selected;songs.keys.retainAll(keep)
     }
+    /** Rows of a page with several shelves say so as they are shown; the order they came in is the order of a range. */
+    private var learned:LinkedHashSet<String>?=null
+    fun learns(){if(learned==null)learned=LinkedHashSet(order)}
+    fun seen(key:String){val all=learned?:return;if(all.add(key))order=all.toList()}
     fun rememberSongs(values:Map<String,SongItem>){songs.putAll(values)}
     fun resolve(keys:List<String>)=keys.mapNotNull(songs::get)
     fun click(key:String,control:Boolean,shift:Boolean){
@@ -66,12 +70,15 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
 
 @Composable internal fun RiffTrackSelectionScope(order:List<String>,songs:Map<String,SongItem> = emptyMap(),listKey:Any?=Unit,
     resolve:(suspend (List<String>)->List<SongItem>)?=null,retainMissing:Boolean=true,dispatch:HostCommandSink?=null,
-    accountToken:AccountToken?=null,modifier:Modifier=Modifier,content:@Composable ()->Unit) {
+    accountToken:AccountToken?=null,learns:Boolean=false,modifier:Modifier=Modifier,content:@Composable ()->Unit) {
     val host=LocalDesktopHost.current
     val token=accountToken?:host?.accounts?.token?.collectAsState()?.value?:remember{AccountToken("guest",0,"offscreen")}
-    val selection=remember(listKey,token){RowSelection(order)}
-    SideEffect{selection.update(order,retainMissing);selection.rememberSongs(songs)}
+    val selection=remember(listKey,token){RowSelection(order).also{if(learns)it.learns()}}
+    SideEffect{if(!learns)selection.update(order,retainMissing);selection.rememberSongs(songs)}
     DisposableEffect(selection){onDispose{selection.clear()}}
+    // A main section stays built when another is opened; what was picked there goes.
+    val hidden=LocalPageHidden.current
+    LaunchedEffect(hidden){if(hidden)selection.clear()}
     val scope=rememberCoroutineScope();val focus=LocalFocusManager.current
     var rootFocused by remember(selection){mutableStateOf(false)}
     var busy by remember(selection){mutableStateOf(false)}
@@ -108,11 +115,14 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
                 event.isCtrlPressed&&event.isShiftPressed&&event.key==Key.B->{act("never");true}
                 event.isCtrlPressed&&event.key==Key.D->{act("download");true}
                 event.isCtrlPressed&&event.key==Key.P&&selection.selected.isNotEmpty()->{choosing=true;true}
-                event.key==Key.Spacebar->{(selection.focusedKey?:order.firstOrNull())?.let(selection::toggle);true}
+                // Problem 52: a click leaves its row active, and Space then ticked that row instead of pausing. Space picks
+                // once something is picked, and with Ctrl; otherwise it stays the player's key.
+                event.key==Key.Spacebar&&(event.isCtrlPressed||selection.selected.isNotEmpty())->{(selection.focusedKey?:selection.order.firstOrNull())?.let(selection::toggle);true}
+                event.key==Key.Spacebar&&!event.isShiftPressed&&!event.isAltPressed&&sink!=null->{sink(DesktopCommand.TogglePlayPause);true}
                 event.key in listOf(Key.DirectionUp,Key.DirectionDown)&&!event.isCtrlPressed&&!event.isAltPressed->{val down=event.key==Key.DirectionDown;selection.move(if(down)1 else -1,event.isShiftPressed);focus.moveFocus(if(down)FocusDirection.Down else FocusDirection.Up);true}
                 else->false
             }
-        }.onFocusChanged{rootFocused=it.isFocused}.focusable()){
+        }.then(if(learns)Modifier else Modifier.onFocusChanged{rootFocused=it.isFocused}.focusable())){
             Box(Modifier.fillMaxSize()){content()}
             if(selection.selected.isNotEmpty())Popup(alignment=Alignment.BottomCenter,properties=PopupProperties(focusable=false)){
                 SelectionActionBar(selection.picks.size,busy,message,{selection.clear()},{act("next")},{act("download")},{choosing=true},{act("never")},onAccountPlaylist=if(signedIn)({act("account")})else null,
@@ -166,17 +176,17 @@ internal fun songClick(selection:RowSelection,key:String,control:Boolean,shift:B
         else->onActivate()
     }
 }
-internal fun Modifier.riffSelectableSong(key:String,onActivate:()->Unit):Modifier=composed {
+internal fun Modifier.riffSelectableSong(key:String,label:String?=null,focusShape:androidx.compose.ui.graphics.Shape?=null,onActivate:()->Unit):Modifier=composed {
     val selection=LocalRowSelection.current
     var control by remember{mutableStateOf(false)};var shift by remember{mutableStateOf(false)}
     val focus=remember{FocusRequester()}
     LaunchedEffect(selection?.focusedKey){if(selection?.focusedKey==key)focus.requestFocus()}
     // Owner, 20 November: the phone's way. A click plays; holding a song starts picking; while anything is picked a click
     // ticks or unticks it. Ctrl and Shift clicks still pick ranges, as a desktop list should.
-    if(selection==null)riffClickable(onClick=onActivate)
+    if(selection==null)riffClickable(label=label,focusShape=focusShape,onClick=onActivate)
     else focusRequester(focus).onFocusChanged{selection.focus(key,it.isFocused)}
         .onPointerEvent(PointerEventType.Press){event->control=event.keyboardModifiers.isCtrlPressed;shift=event.keyboardModifiers.isShiftPressed}
         .onPreviewKeyEvent{event->if(event.type==KeyEventType.KeyDown&&event.key==Key.Enter&&!event.isCtrlPressed){onActivate();true}else false}
         .semantics{selected=key in selection.selected;customActions=listOf(CustomAccessibilityAction(if(key in selection.selected)"Unselect"else"Select"){selection.toggle(key);true})}
-        .riffClickable(onLongClick={selection.toggle(key)}){songClick(selection,key,control,shift,onActivate)}
+        .riffClickable(label=label,focusShape=focusShape,onLongClick={selection.toggle(key)}){songClick(selection,key,control,shift,onActivate)}
 }

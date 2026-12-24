@@ -38,10 +38,12 @@ class SeekLyricUiTest {
             scene.sendPointerEvent(PointerEventType.Move,Offset(start.x+60f,start.y),buttons=PointerButtons(isPrimaryPressed=true))
             frames()
             assertEquals(1,tagged("seek_lyric").size,"the drag shows one line")
-            assertTrue("Second line" in scene.renderedText(),"the lyric at the drag position")
+            assertTrue(scene.renderedText().any{"Second line" in it},"the lyric at the drag position")
             scene.sendPointerEvent(PointerEventType.Release,Offset(start.x+60f,start.y),buttons=PointerButtons())
+            // Feature 10: while the pointer stays on the line it still says what is there; off the line, nothing.
+            scene.sendPointerEvent(PointerEventType.Move,Offset(start.x+60f,230f),buttons=PointerButtons())
             frames()
-            assertTrue(tagged("seek_lyric").isEmpty(),"the label goes when the drag ends")
+            assertTrue(tagged("seek_lyric").isEmpty(),"the label goes when the pointer leaves")
             assertTrue(seeked!=null,"the release seeks")
         }finally{scene.close()}
         assertTrue(java.awt.Window.getWindows().isEmpty())

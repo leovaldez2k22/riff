@@ -176,11 +176,11 @@ class WaveAHostAndSyncTest {
             audioExecutor = java.util.concurrent.Executor { it.run() },
             enableDataLayer = false,
             searchProvider = { emptyList() },
-            preloadedSettings = SettingsLoad.Loaded(DesktopSettings(glassIntensity = 1.25f)),
+            preloadedSettings = SettingsLoad.Loaded(DesktopSettings(boostPercent = 175)),
         )
         try {
             executor.runAll()
-            assertEquals(1.25f, context.snapshot.glassIntensity, "the bootstrap's settings reached the host")
+            assertEquals(175, context.snapshot.boostPercent, "the bootstrap's settings reached the host")
             // A second settingsStore.load() would have found no file (Missing) and written one.
             assertFalse(File(dir, SettingsStore.FILE_NAME).exists(), "settings.json must not be read or written again")
         } finally {

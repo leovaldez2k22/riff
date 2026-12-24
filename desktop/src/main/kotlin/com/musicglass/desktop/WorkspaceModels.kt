@@ -146,12 +146,15 @@ internal data class SongItem(
     val isEpisode:Boolean=false,
     val isLive:Boolean=false,
     val isVideo:Boolean=false,
-    val trackNumber:Int?=null
+    val trackNumber:Int?=null,
+    /** Every singer YouTube names, when there are several; [artist] stays the first, so counts and lookups do not change. */
+    val singers:List<Singer> = emptyList(),
+    val explicit:Boolean=false
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is SongItem) return false
-        return id == other.id && title == other.title && artist == other.artist && album == other.album && durationMs == other.durationMs && dominantColor == other.dominantColor && deckMesh.contentEquals(other.deckMesh) && lyrics == other.lyrics && scope == other.scope && sourcePath == other.sourcePath && artworkKey == other.artworkKey && albumId == other.albumId && artistId == other.artistId && available == other.available && artworkUrl == other.artworkUrl && isEpisode==other.isEpisode && isLive==other.isLive && isVideo==other.isVideo && trackNumber==other.trackNumber
+        return id == other.id && title == other.title && artist == other.artist && album == other.album && durationMs == other.durationMs && dominantColor == other.dominantColor && deckMesh.contentEquals(other.deckMesh) && lyrics == other.lyrics && scope == other.scope && sourcePath == other.sourcePath && artworkKey == other.artworkKey && albumId == other.albumId && artistId == other.artistId && available == other.available && artworkUrl == other.artworkUrl && isEpisode==other.isEpisode && isLive==other.isLive && isVideo==other.isVideo && trackNumber==other.trackNumber && singers==other.singers && explicit==other.explicit
     }
     val playbackSource: String get() = sourcePath ?: id
     /** Cached once: [deckMesh] is compared by pixels, never by array identity. */

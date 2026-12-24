@@ -14,6 +14,7 @@ import com.sun.jna.win32.W32APIOptions
  */
 internal object ScreenReaderBridge {
     private const val SPI_GETSCREENREADER = 0x0046
+    private const val SPI_GETCLIENTAREAANIMATION = 0x1042
     private const val BRIDGE_PROPERTY = "javax.accessibility.assistive_technologies"
     private const val BRIDGE = "com.sun.java.accessibility.AccessBridge"
     private val KNOWN_SCREEN_READERS = setOf(
@@ -42,6 +43,17 @@ internal object ScreenReaderBridge {
         val flag = user32.SystemParametersInfoW(SPI_GETSCREENREADER, 0, out, 0) && out[0] != 0
         flag && hasRunningScreenReaderProcess()
     }.getOrDefault(false)
+
+    /** Windows' "Animation effects" switch; true when it cannot be read. */
+    fun windowsAnimates(): Boolean = runCatching {
+        if (!System.getProperty("os.name").orEmpty().startsWith("Windows")) return true
+        val out = IntArray(1)
+        val user32 = Native.load("user32", User32::class.java, W32APIOptions.DEFAULT_OPTIONS)
+        !user32.SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, out, 0) || out[0] != 0
+    }.getOrDefault(true)
+
+    /** Riff was started without the bridge a screen reader needs; it can only be loaded at the start. */
+    val missing: Boolean get() = System.getProperty(BRIDGE_PROPERTY).isNullOrEmpty()
 
     /** Call before anything starts the UI toolkit. An explicit -D setting is left as it is. */
     fun configure(running: Boolean = screenReaderRunning()) {

@@ -1,12 +1,9 @@
 package com.musicglass.desktop
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import kotlinx.coroutines.delay
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -62,20 +59,16 @@ internal fun PlayingBars(
     // window for as long as its page was open.
     val audible = collectHostSlice(true) { it.playWhenReady && it.windowMode == WindowMode.Main && !it.playerOpen }
     val moving = audible && !motion.reduced && !LocalPageHidden.current
-    val phase: State<Float>? = if (moving) {
-        rememberInfiniteTransition(label = "playing bars").animateFloat(
-            initialValue = RiffOpacity.transparent,
-            targetValue = RiffOpacity.opaque,
-            animationSpec = infiniteRepeatable(
-                animation = tween(RiffRedesignShell.playingBarCycleMs, easing = LinearEasing), // motion: music-timed
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "playing bars phase",
-        )
-    } else null
+    // Problem 10: twelve steps a second look the same as one at every refresh, and each step draws the window once.
+    val phase = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(moving) {
+        while (moving) {
+            delay(PLAYING_BARS_STEP_MS) // motion: music-timed
+            phase.floatValue = (phase.floatValue + PLAYING_BARS_STEP_MS.toFloat() / RiffRedesignShell.playingBarCycleMs) % 1f
+        }
+    }
     // They settle to their resting heights from where they were, instead of jumping there.
     val life = animateFloatAsState(if (moving) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, motion), label = "playing bars settle")
-    val lastPhase = remember { floatArrayOf(0f) }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -96,12 +89,11 @@ internal fun PlayingBars(
                     height = RiffRedesignShell.playingBarMaxHeight,
                 )
                 .drawBehind {
-                    phase?.let { lastPhase[0] = it.value }
                     val width = RiffRedesignShell.playingBarWidth.toPx()
                     val step = width + RiffRedesignShell.playingBarGap.toPx()
                     val corner = CornerRadius(RiffRedesignShell.playingBarCorner.toPx())
                     bars.forEachIndexed { index, rest ->
-                        val angle = ((lastPhase[0] + RiffRedesignShell.playingBarPhaseOffsets[index]) % RiffOpacity.opaque) * 2.0 * PI
+                        val angle = ((phase.floatValue + RiffRedesignShell.playingBarPhaseOffsets[index]) % RiffOpacity.opaque) * 2.0 * PI
                         val wave = ((sin(angle) + 1.0) * 0.5).toFloat()
                         val dancing = RiffRedesignShell.playingBarMinFraction +
                             (RiffOpacity.opaque - RiffRedesignShell.playingBarMinFraction) * wave
@@ -112,6 +104,8 @@ internal fun PlayingBars(
         )
     }
 }
+
+private const val PLAYING_BARS_STEP_MS = 80L
 
 internal enum class SongRowVariant {
     /** 60 dp row, 48 dp cover (Home Quick picks, Search, See all). */

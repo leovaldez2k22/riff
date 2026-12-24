@@ -89,7 +89,7 @@ class EpisodePlayerUiTest {
             for (tag in listOf("fs_back", "fs_settings", "fs_back15", "fs_fwd30", "fs_play", "fs_volume", "fs_speed", "fs_lock", "room_full_close"))
                 assertTrue(has(tag), "Theater has $tag")
             click("fs_settings")
-            assertTrue(has("fs_settings_panel") && has("fs_captions"), "settings slide in, with captions inside")
+            assertTrue(has("fs_settings_panel") && !has("fs_captions"), "settings slide in; captions come back when they work")
             click("fs_settings_close")
             click("fs_fwd30")
             assertEquals(DesktopCommand.SeekTo(630_000L), sent.last())

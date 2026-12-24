@@ -4,6 +4,10 @@ import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import kotlinx.coroutines.CancellationException
 import java.util.Locale
@@ -30,10 +34,50 @@ internal fun backgroundSections(value:SongBackground):List<BackgroundSection> = 
             else actual?.invoke(track.title,track.artist,lang) ?: SongBackground(BackgroundStatus.Unavailable)
         } catch(c:CancellationException) {throw c} catch(_:Exception) {SongBackground(BackgroundStatus.Unavailable)}
     }
+    // Features 26 and 38: YouTube Music's own credits and the other versions, above what MusicBrainz and Wikipedia say.
+    val about by produceState<SongAbout?>(null,track.id,token) {
+        value=null
+        value=try {host?.songAbout(track)} catch(c:CancellationException) {throw c} catch(_:Exception) {null}
+    }
     Column(Modifier.fillMaxSize().riffVerticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(RiffSpace.rowGap)) {
         RiffText("About this song",style=RiffText.sectionHeading,maxLines=2)
         RiffText("${track.title} · ${track.artist}",maxLines=3,color=RiffColors.muted)
+        about?.let {AboutTop(it,track,host!!::dispatch)}
         BackgroundContent(found,openLink= openLink,onRetry=if(actual==null)null else ({attempt++}))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable internal fun AboutTop(about:SongAbout,track:SongItem,dispatch:HostCommandSink) {
+    about.shownCredits(track.artist).forEach {credit->
+        RiffText(credit.role,color=RiffColors.muted)
+        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+            credit.names.forEachIndexed {i,name->
+                RowLink(if(i<credit.names.lastIndex)"$name," else name,"Search for $name",RiffText.body,RiffColors.white) {
+                    dispatch(DesktopCommand.CloseSongBackground);dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search))
+                    dispatch(DesktopCommand.SetSearchQuery(name));dispatch(DesktopCommand.SubmitSearch(name,exact=true))
+                }
+            }
+        }
+    }
+    about.rights?.let {RiffText(it.line(),color=RiffColors.muted,maxLines=3)}
+    if(about.versions.isNotEmpty()) {
+        RiffText("Other versions",style=RiffText.rowTitle)
+        Column(Modifier.fillMaxWidth()) {about.versions.take(8).forEach {song->VersionRow(song,dispatch)}}
+    }
+}
+@Composable private fun VersionRow(song:SongItem,dispatch:HostCommandSink) {
+    val shape=androidx.compose.foundation.shape.RoundedCornerShape(RiffRedesignShell.songRowCorner)
+    SongRowFrame(song,dispatch,onPlay={dispatch(DesktopCommand.PlayTrack(song))},label="Play ${song.title}") {row->
+        Row(Modifier.fillMaxWidth().clip(shape).background(row.background(Color.Transparent),shape).then(row.touch).padding(RiffSpace.tight),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+            Box(Modifier.size(RiffSpace.touch).clip(androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.artwork)).trackArtwork(song))
+            Column(Modifier.weight(1f)) {
+                RiffText(song.title,style=RiffText.body)
+                SongLine(song,dispatch,RiffText.subtitle,RiffColors.muted)
+            }
+            SongRowMore(row,RiffSpace.touch,RiffSpace.icon,RiffColors.white)
+        }
     }
 }
 

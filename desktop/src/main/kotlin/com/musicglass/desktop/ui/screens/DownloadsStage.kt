@@ -10,6 +10,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -119,6 +120,8 @@ internal data class DownloadsExtraState(
     val coverGridSongs: List<SongItem> = emptyList(),
     val driveFreeText: String? = null,
     val driveUsedFraction: Float? = null,
+    /** The day each song was last played; null: what the app knows ([HeardSongs]). */
+    val heardDays: Map<String, Long>? = null,
 )
 
 /** Optional deterministic metadata override for offscreen gallery fixtures (null in production). */
@@ -147,6 +150,7 @@ internal fun DownloadsStage(
     pending: Pair<String, String>?,
     folder: String,
     dispatch: HostCommandSink,
+    pendingMany: List<Pair<String, String>> = emptyList(),
     modifier: Modifier = Modifier,
     initialChip: String = "All",
     initialSearch: String = "",
@@ -173,17 +177,18 @@ internal fun DownloadsStage(
         )
     }
     var search by remember(initialSearch) { mutableStateOf(initialSearch) }
-    var sort by remember { mutableStateOf(DownloadsSort.Recent) }
+    val keptSort = rememberChoice("downloads-order", DownloadsSort.Recent.name) { word -> DownloadsSort.entries.any { it.name == word } }
+    val sort = DownloadsSort.valueOf(keptSort.value)
     // Not keyed on the rows: they change about once a megabyte while something downloads, which closed the open menu.
     var menuItem by remember(effectiveExtra.initialMenuRowIndex) { mutableStateOf<DesktopDownloadItem?>(null) }
-    var playlistSong by remember { mutableStateOf<SongItem?>(null) }
     var menuAnchor by remember { mutableStateOf<Rect?>(null) }
     var headerMoreOpen by remember { mutableStateOf(false) }
     var confirmRemoveAll by remember { mutableStateOf(false) }
     var headerMoreAnchor by remember { mutableStateOf<Rect?>(null) }
 
-    val base = remember(rows, pending) {
-        rows.filter { (it.job.scope to it.job.trackId) != pending }
+    val base = remember(rows, pending, pendingMany) {
+        val leaving = pendingMany.toHashSet()
+        rows.filter { (it.job.scope to it.job.trackId).let { key -> key != pending && key !in leaving } }
     }
     val removedTitle = remember(rows, pending, effectiveExtra.undoRemovedTitle) {
         effectiveExtra.undoRemovedTitle ?: pending?.let { p ->
@@ -194,15 +199,25 @@ internal fun DownloadsStage(
 
     val moving = remember(base) { base.filter { it.job.state != DownloadState.Complete } }
     val readyAll = remember(base) { base.filter { it.job.state == DownloadState.Complete } }
+    // Feature 12: what takes room and was not played for three months.
+    val heardDays = effectiveExtra.heardDays ?: HeardSongs.lastDay
+    val forgotten = remember(readyAll, heardDays) { forgottenDownloads(readyAll, heardDays, java.time.LocalDate.now().toEpochDay()) }
+    var clearing by remember { mutableStateOf(false) }
+    val forgottenLine = if (forgotten.isEmpty()) null else ForgottenLine("${downloadSizeText(forgotten.sumOf { it.job.bytes })} not played for 3 months") { clearing = true }
 
-    val filteredReady = remember(readyAll, search, sort) {
+    val columnSort = remember { ColumnSort() }
+    val filteredReady = remember(readyAll, search, sort, columnSort.column, columnSort.back) {
         val q = search.trim()
         val matching = if (q.isEmpty()) readyAll else readyAll.filter {
             it.song.title.contains(q, ignoreCase = true) ||
                 it.song.artist.contains(q, ignoreCase = true) ||
                 it.song.album.contains(q, ignoreCase = true)
         }
-        when (sort) {
+        if (columnSort.column != null) columnSort.sorted(matching) { item, on -> when (on) {
+            SongColumn.Size -> item.job.bytes
+            SongColumn.Date -> item.job.updatedMs
+            else -> songColumn(item.song, on)
+        } } else when (sort) {
             DownloadsSort.Recent -> matching.sortedByDescending { it.job.updatedMs }
             DownloadsSort.Title -> matching.sortedBy { it.song.title.lowercase(Locale.ROOT) }
             DownloadsSort.Largest -> matching.sortedByDescending { it.job.bytes }
@@ -291,7 +306,7 @@ internal fun DownloadsStage(
     val playReadySongs: (Boolean) -> Unit = { shuffle ->
         val songs = readyAll.map { it.song }.ifEmpty { base.map { it.song } }
         if (songs.isNotEmpty()) {
-            val list = if (shuffle) songs.shuffled() else songs
+            val list = if (shuffle) songs.fairlyShuffled() else songs
             dispatch(DesktopCommand.PlayCollection(list, 0))
         }
     }
@@ -311,7 +326,7 @@ internal fun DownloadsStage(
         if (rows.none { it.job.scope == open.scope && it.job.trackId == open.trackId }) menuItem = null
     }
 
-    BoxWithConstraints(
+    CompositionLocalProvider(LocalColumnSort provides columnSort) { BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .downloadsToneBackground()
@@ -378,7 +393,7 @@ internal fun DownloadsStage(
                     onSearchChange = { search = it },
                     onToggleSort = {
                         val entries = DownloadsSort.entries
-                        sort = entries[(entries.indexOf(sort) + 1) % entries.size]
+                        keptSort.value = entries[(entries.indexOf(sort) + 1) % entries.size].name; columnSort.clear()
                     },
                     onClearFilters = { search = ""; kind = DownloadsKind.Songs },
                     onBrowseHome = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Home)) },
@@ -398,6 +413,7 @@ internal fun DownloadsStage(
                         if (menuAnchor == null) menuAnchor = anchor
                     },
                     dispatch = dispatch,
+                    forgotten = forgottenLine,
                 )
 
                 // Undo toast centred over the right pane, above the player bar.
@@ -464,7 +480,7 @@ internal fun DownloadsStage(
                         onSearchChange = { search = it },
                         onToggleSort = {
                             val entries = DownloadsSort.entries
-                            sort = entries[(entries.indexOf(sort) + 1) % entries.size]
+                            keptSort.value = entries[(entries.indexOf(sort) + 1) % entries.size].name; columnSort.clear()
                         },
                         onClearFilters = { search = ""; kind = DownloadsKind.Songs },
                         onBrowseHome = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Home)) },
@@ -481,6 +497,7 @@ internal fun DownloadsStage(
                             menuItem = item
                         },
                         dispatch = dispatch,
+                        forgotten = forgottenLine,
                     )
                 }
                 if (removedTitle != null && (pending != null || effectiveExtra.undoRemovedTitle != null)) {
@@ -495,54 +512,17 @@ internal fun DownloadsStage(
             }
         }
 
-        // Song context menu (13-downloads.html .dimmer + .menu).
-        val activeMenu = menuItem
-        if (activeMenu != null) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = RiffRedesignDownloads.menuDimmerAlpha))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { menuItem = null },
-                    )
-                    .testTag("downloads_menu_dimmer"),
-            )
-            DownloadsSongMenuPopup(
-                item = activeMenu,
-                anchor = menuAnchor,
-                folder = folder,
-                onDismiss = { menuItem = null },
-                onAddToQueue = {
-                    menuItem = null
-                    dispatch(DesktopCommand.AddTrackToQueue(activeMenu.song))
-                },
-                onAddToPlaylist = {
-                    menuItem = null
-                    playlistSong = activeMenu.song
-                },
-                onGoToAlbum = {
-                    menuItem = null
-                    dispatch(DesktopCommand.OpenSongAlbum(activeMenu.song))
-                },
-                onGoToArtist = {
-                    menuItem = null
-                    dispatch(DesktopCommand.OpenSongArtist(activeMenu.song))
-                },
-                onShowInFolder = {
-                    menuItem = null
-                    val target = activeMenu.song.playbackSource.takeIf { File(it).exists() } ?: folder
-                    openFolderInExplorer(target)
-                },
-                onRemoveDownload = {
-                    menuItem = null
-                    dispatch(DesktopCommand.RemoveDownload(activeMenu.job.scope, activeMenu.job.trackId))
-                },
-            )
-        }
-
-        playlistSong?.let { song -> PlaylistChooser(song, { playlistSong = null }, dispatch) }
+        // The song menu, the same as everywhere, and where the file is.
+        RiffSongMenu(menuItem?.song, menuAnchor, dispatch, more = {
+            val held = remember { arrayOfNulls<DesktopDownloadItem>(1) }
+            menuItem?.let { held[0] = it }
+            held[0]?.let { item ->
+                listOf(MenuAction("remove-download", "Remove download", RiffIcons.Trash) { dispatch(DesktopCommand.RemoveDownload(item.job.scope, item.job.trackId)) },
+                    MenuAction("show-in-folder", "Show in folder", RiffIcons.Folder) {
+                    openFolderInExplorer(item.song.playbackSource.takeIf { File(it).exists() } ?: folder)
+                })
+            }.orEmpty()
+        }) { menuItem = null }
 
         // Cover header More popup (.cmore).
         if (headerMoreOpen) {
@@ -565,6 +545,10 @@ internal fun DownloadsStage(
             }
             RiffMenuPopup(actions, buttonAnchor = headerMoreAnchor, expanded = true, onDismiss = { headerMoreOpen = false })
         }
+        if (clearing) ForgottenDownloadsDialog(forgotten, heardDays, { clearing = false }) { rows ->
+            clearing = false
+            dispatch(DesktopCommand.RemoveDownloads(rows.map { it.job.scope to it.job.trackId }))
+        }
         if (confirmRemoveAll) {
             val count = base.size
             RiffGlassDialog(
@@ -575,6 +559,34 @@ internal fun DownloadsStage(
                 onConfirm = { confirmRemoveAll = false; dispatch(DesktopCommand.RemoveAllDownloads) },
                 onDismiss = { confirmRemoveAll = false },
             )
+        }
+    } }
+}
+
+/** The line that offers to clear room, and what opens the list. */
+internal class ForgottenLine(val words: String, val open: () -> Unit)
+
+/** Feature 12: every song is ticked at first; the notice that follows can undo it. */
+@Composable
+internal fun ForgottenDownloadsDialog(rows: List<DesktopDownloadItem>, heardDays: Map<String, Long>, onDismiss: () -> Unit, onRemove: (List<DesktopDownloadItem>) -> Unit) {
+    var left by remember { mutableStateOf(emptySet<String>()) }
+    val ticked = rows.filter { it.job.trackId !in left }
+    val today = remember { java.time.LocalDate.now().toEpochDay() }
+    RiffGlassPopup(true, onDismiss, anchor = null, veil = true, width = RiffDialog.width, paneTitle = "Not played lately") {
+        Column(Modifier.fillMaxWidth().padding(RiffDialog.pad).testTag("forgotten_downloads"), verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
+            RiffText("Not played for 3 months", style = RiffText.sectionHeading)
+            RiffText("Removing them frees ${downloadSizeText(ticked.sumOf { it.job.bytes })}. They stay in your library and can be downloaded again.", color = RiffColors.muted, maxLines = 3)
+            RiffLazyColumn(Modifier.fillMaxWidth().heightIn(max = CommandBoxTokens.listHeight), wrapHeight = true) {
+                items(rows, key = { it.job.scope + it.job.trackId }) { row ->
+                    val months = ((today - (heardDays[row.job.trackId] ?: today)) / 30).toInt()
+                    RiffSwitchRow(row.song.title, row.job.trackId !in left, { on -> left = if (on) left - row.job.trackId else left + row.job.trackId },
+                        description = listOf(row.song.artist, downloadSizeText(row.job.bytes), "last played ${counted(months, "month")} ago").filter(String::isNotBlank).joinToString(" \u00b7 "))
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RiffSpace.item, Alignment.End)) {
+                RiffButton("Cancel", onDismiss, emphasis = ButtonEmphasis.Quiet)
+                RiffButton("Remove ${counted(ticked.size, "song")}", { onRemove(ticked) }, enabled = ticked.isNotEmpty(), emphasis = ButtonEmphasis.Primary)
+            }
         }
     }
 }
@@ -936,6 +948,7 @@ private fun DownloadsRightPane(
     onOpenRowMenu: (DesktopDownloadItem, Rect) -> Unit,
     onCaptureInitialAnchor: (Rect) -> Unit,
     dispatch: HostCommandSink,
+    forgotten: ForgottenLine? = null,
 ) {
     if (isEmpty) {
         DownloadsEmptySide(
@@ -976,6 +989,7 @@ private fun DownloadsRightPane(
 
         item(key = "kinds") {
             Spacer(Modifier.height(if (moving.isNotEmpty()) RiffRedesignDownloads.kindsTop else RiffDesktop.zero))
+            forgotten?.let { RiffButton(it.words, it.open, Modifier.padding(bottom = RiffSpace.block).testTag("downloads_forgotten")) }
             DownloadsKindPills(
                 selected = kind,
                 songCount = songCount,
@@ -1018,6 +1032,7 @@ private fun DownloadsRightPane(
                         captureInitialAnchor = initialMenuRowIndex == index,
                         compact = sideWidth < RiffRedesignDownloads.compactTableBreakpoint,
                         onPlay = { onPlaySongAt(index) },
+                        dispatch = dispatch,
                         onOpenMenu = { anchor -> onOpenRowMenu(item, anchor) },
                         onInitialAnchor = onCaptureInitialAnchor,
                     )
@@ -1086,6 +1101,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.downloadsStackedBody(
     onPlayCollection: (DownloadedCollectionCard) -> Unit,
     onOpenRowMenu: (DesktopDownloadItem, Rect) -> Unit,
     dispatch: HostCommandSink,
+    forgotten: ForgottenLine? = null,
 ) {
     if (isEmpty) {
         item(key = "stacked-empty") {
@@ -1106,6 +1122,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.downloadsStackedBody(
                 )
                 Spacer(Modifier.height(RiffRedesignDownloads.kindsTop))
             }
+            forgotten?.let { RiffButton(it.words, it.open, Modifier.padding(bottom = RiffSpace.block).testTag("downloads_forgotten")) }
             DownloadsKindPills(
                 selected = kind,
                 songCount = songCount,
@@ -1140,7 +1157,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.downloadsStackedBody(
                     captureInitialAnchor = false,
                     compact = true,
                     onPlay = { onPlaySongAt(index) },
-                    onOpenMenu = { anchor -> onOpenRowMenu(item, anchor) },
+                    dispatch = dispatch,
+                        onOpenMenu = { anchor -> onOpenRowMenu(item, anchor) },
                     onInitialAnchor = {},
                 )
             }
@@ -1608,18 +1626,18 @@ private fun DownloadsTableHeader(compact: Boolean) {
             if (compact) Modifier.padding(start = RiffRedesignDownloads.colTitleStart).weight(1.4f)
             else Modifier.padding(start = RiffRedesignDownloads.colTitleStart).width(RiffRedesignDownloads.colTitleWidth),
         ) {
-            RiffText("TITLE", style = RiffRedesignDownloads.colsHeaderStyle, color = headerColor, tracked = false)
+            ColumnTitle("TITLE", SongColumn.Title, RiffRedesignDownloads.colsHeaderStyle, headerColor)
         }
         if (!compact) {
             Box(Modifier.weight(RiffRedesignShell.fullFraction)) {
-                RiffText("ALBUM", style = RiffRedesignDownloads.colsHeaderStyle, color = headerColor, tracked = false)
+                ColumnTitle("ALBUM", SongColumn.Album, RiffRedesignDownloads.colsHeaderStyle, headerColor)
             }
         }
         Box(Modifier.width(RiffRedesignDownloads.colSizeWidth)) {
-            RiffText("SIZE", style = RiffRedesignDownloads.colsHeaderStyle, color = headerColor, tracked = false)
+            ColumnTitle("SIZE", SongColumn.Size, RiffRedesignDownloads.colsHeaderStyle, headerColor)
         }
         Box(Modifier.width(RiffRedesignDownloads.colDateWidth)) {
-            RiffText("DOWNLOADED", style = RiffRedesignDownloads.colsHeaderStyle, color = headerColor, tracked = false)
+            ColumnTitle("DOWNLOADED", SongColumn.Date, RiffRedesignDownloads.colsHeaderStyle, headerColor)
         }
         Spacer(Modifier.width(RiffRedesignDownloads.colMoreWidth))
     }
@@ -1636,6 +1654,7 @@ private fun DownloadsSongRow(
     captureInitialAnchor: Boolean,
     compact: Boolean,
     onPlay: () -> Unit,
+    dispatch: HostCommandSink,
     onOpenMenu: (Rect) -> Unit,
     onInitialAnchor: (Rect) -> Unit,
 ) {
@@ -1643,7 +1662,6 @@ private fun DownloadsSongRow(
     val song = item.song
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val moreAt = rememberPlacedBounds()
     val rowShape = RoundedCornerShape(RiffRedesignDownloads.rowCorner)
     val coverShape = RoundedCornerShape(RiffRedesignDownloads.coverCorner)
     val cellColor = RiffColors.white.copy(alpha = RiffRedesignDownloads.rowArtistAlpha)
@@ -1653,6 +1671,7 @@ private fun DownloadsSongRow(
         else -> Color.Transparent
     }
 
+    SongRowFrame(song, dispatch, onPlay, label = "Play ${song.title}", shape = rowShape, onMenu = onOpenMenu) { row ->
     Row(
         Modifier
             .fillMaxWidth()
@@ -1668,10 +1687,9 @@ private fun DownloadsSongRow(
                 }
             }
             .clip(rowShape)
-            .background(rowBg)
+            .background(row.background(rowBg))
             .hoverable(interaction)
-            .riffClickable(focusShape = rowShape, role = Role.Button, label = "Play ${song.title}", onClick = onPlay)
-            .opensMenu(onOpenMenu)
+            .then(row.touch)
             .padding(horizontal = RiffRedesignDownloads.rowPadX)
             .testTag("download_row"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1724,19 +1742,13 @@ private fun DownloadsSongRow(
                         modifier = Modifier.size(RiffRedesignDownloads.okBadgeIcon),
                     )
                 }
-                RiffText(
-                    text = song.artist,
-                    style = RiffRedesignDownloads.rowArtistStyle,
-                    color = cellColor,
-                    tracked = false,
-                    maxLines = 1,
-                )
+                SongLine(song, dispatch, RiffRedesignDownloads.rowArtistStyle, cellColor)
             }
         }
 
         if (!compact) {
             Box(Modifier.weight(RiffRedesignShell.fullFraction)) {
-                RiffText(song.album, style = RiffRedesignDownloads.rowCellStyle, color = cellColor, tracked = false, maxLines = 1)
+                SongAlbumLink(song, dispatch, RiffRedesignDownloads.rowCellStyle, cellColor)
             }
         }
 
@@ -1748,26 +1760,12 @@ private fun DownloadsSongRow(
             RiffText(dateLabel, style = RiffRedesignDownloads.rowCellStyle, color = cellColor, tracked = false, maxLines = 1)
         }
 
-        Box(
-            Modifier
-                .size(RiffRedesignDownloads.colMoreWidth)
-                .placedBounds(moreAt)
-                .then(if (captureInitialAnchor) Modifier.onGloballyPositioned { onInitialAnchor(it.boundsInWindow()) } else Modifier)
-                .clip(CircleShape)
-                .background(if (menuOpen) RiffColors.white.copy(alpha = RiffRedesignDownloads.rowMoreOpenAlpha) else Color.Transparent)
-                .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More for ${song.title}") {
-                    onOpenMenu(moreAt.inWindow())
-                }
-                .testTag("downloads_row_more:$index"),
-            contentAlignment = Alignment.Center,
-        ) {
-            RiffIcon(
-                RiffIcons.More,
-                tint = RiffColors.white.copy(alpha = RiffRedesignDownloads.rowMoreAlpha),
-                modifier = Modifier.size(RiffRedesignDownloads.moreIcon),
-            )
-        }
+        SongRowMore(row, RiffRedesignDownloads.colMoreWidth, RiffRedesignDownloads.moreIcon, RiffColors.white.copy(alpha = RiffRedesignDownloads.rowMoreAlpha), Modifier
+            .then(if (captureInitialAnchor) Modifier.onGloballyPositioned { onInitialAnchor(it.boundsInWindow()) } else Modifier)
+            .clip(CircleShape).background(if (menuOpen) RiffColors.white.copy(alpha = RiffRedesignDownloads.rowMoreOpenAlpha) else Color.Transparent)
+            .testTag("downloads_row_more:$index"))
     }
+}
 }
 
 @Composable
@@ -2007,82 +2005,6 @@ private fun DownloadsNoMatchState(
             ) {
                 RiffText("Clear filters", style = RiffRedesignDownloads.pauseAllStyle, color = RiffColors.white, tracked = false)
             }
-        }
-    }
-}
-
-@Composable
-private fun DownloadsSongMenuPopup(
-    item: DesktopDownloadItem,
-    anchor: Rect?,
-    folder: String,
-    onDismiss: () -> Unit,
-    onAddToQueue: () -> Unit,
-    onAddToPlaylist: () -> Unit,
-    onGoToAlbum: () -> Unit,
-    onGoToArtist: () -> Unit,
-    onShowInFolder: () -> Unit,
-    onRemoveDownload: () -> Unit,
-) {
-    val density = LocalDensity.current
-    val gapY = with(density) { RiffRedesignDownloads.menuGapAboveButton.roundToPx() }
-    val rightShift = with(density) { RiffRedesignDownloads.menuOffsetFromRight.roundToPx() }
-    val provider = remember(anchor, gapY, rightShift) {
-        object : PopupPositionProvider {
-            override fun calculatePosition(
-                anchorBounds: IntRect,
-                windowSize: IntSize,
-                layoutDirection: LayoutDirection,
-                popupContentSize: IntSize,
-            ): IntOffset {
-                val a = anchor
-                val x = if (a != null) {
-                    (a.right.toInt() - rightShift - popupContentSize.width).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
-                } else {
-                    ((windowSize.width - popupContentSize.width) / 2).coerceAtLeast(0)
-                }
-                val y = if (a != null) {
-                    val above = a.top.toInt() - popupContentSize.height - gapY
-                    if (above >= 0) above
-                    else (a.bottom.toInt() + gapY).coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0))
-                } else {
-                    ((windowSize.height - popupContentSize.height) / 2).coerceAtLeast(0)
-                }
-                return IntOffset(x, y)
-            }
-        }
-    }
-    val shape = RoundedCornerShape(RiffRedesignDownloads.menuCorner)
-    Popup(
-        popupPositionProvider = provider,
-        onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true),
-    ) {
-        Column(
-            Modifier
-                .comesAndGoes(MENU_FROM_END)
-                .width(RiffRedesignDownloads.menuWidth)
-                .riffGlass(
-                    role = RiffGlassRole.Popup,
-                    shape = shape,
-                    tint = RiffRedesignDownloads.menuSurface.copy(alpha = RiffRedesignDownloads.menuBgAlpha),
-                )
-                .border(
-                    RiffRedesignShell.hairline,
-                    RiffColors.white.copy(alpha = RiffRedesignDownloads.menuRimAlpha),
-                    shape,
-                )
-                .padding(vertical = RiffRedesignDownloads.menuPadY)
-                .testTag("downloads_song_menu"),
-        ) {
-            DownloadsMenuRow(RiffIcons.Queue, "Play next", onClick = onAddToQueue)
-            DownloadsMenuRow(RiffIcons.Library, "Add to playlist", onClick = onAddToPlaylist)
-            DownloadsMenuDivider()
-            DownloadsMenuRow(RiffIcons.AlbumDisc, "Go to album", onClick = onGoToAlbum)
-            DownloadsMenuRow(RiffIcons.Account, "Go to artist", onClick = onGoToArtist)
-            DownloadsMenuRow(RiffIcons.Folder, "Show in folder", onClick = onShowInFolder)
-            DownloadsMenuDivider()
-            DownloadsMenuRow(RiffIcons.Trash, "Remove download", danger = true, onClick = onRemoveDownload)
         }
     }
 }

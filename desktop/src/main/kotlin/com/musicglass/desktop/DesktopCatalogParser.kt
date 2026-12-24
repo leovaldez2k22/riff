@@ -19,7 +19,11 @@ internal data class ProviderHomeCard(val title: String, val subtitle: String,
      */
     val isMusic:Boolean = !musicVideo && kind == CatalogKind.Song,
     /** 0.50.0 Phase 2.3 (T4.3): YouTube's own count/year/badges for this row; null when it said none of them. */
-    val facts:CardFacts?=null)
+    val facts:CardFacts?=null,
+    /** Every singer of a song that names more than one (problem 44, feature 34). */
+    val singers:List<Singer> = emptyList(),
+    /** YouTube Music shows the row greyed out: the song cannot be played now (trial of 25 December 2026: three of three were unavailable). */
+    val unavailable:Boolean=false)
 /** Feature 8: where a shelf's "See all" leads: YouTube's browse id, and its params for grids of albums, singles or videos. */
 internal data class ProviderMoreEndpoint(val browseId: String, val params: String? = null)
 internal data class ProviderHomeSection(val title: String, val cards: List<ProviderHomeCard>,
@@ -188,9 +192,11 @@ internal fun parseCatalogCards(root: JsonElement,albumTracks:Boolean=false): Lis
                             catalogValue(item["playlistItemData"],"playlistSetVideoId")?:catalogValue(item,"setVideoId"),playlistEntryAddedAt(item),
                             notInterestedToken(item["menu"]),catalogDurationMs(item),(if(albumTracks)catalogText(item["index"]).toIntOrNull()?.takeIf{it in 1..1000000}else null)?:(item["trackNumber"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 1..1000000 },
                             songId=video?.takeIf{videoType=="MUSIC_VIDEO_TYPE_OMV"}?.let{v->creditsSongId(item["menu"])?.takeIf{it!=v}},
-                            facts=cardFacts(item))
+                            facts=cardFacts(item),singers=if(video!=null&&kind==CatalogKind.Song)catalogSingers(bylines)else emptyList(),
+                            unavailable=(item["musicItemRendererDisplayPolicy"] as? JsonPrimitive)?.contentOrNull=="MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT")
                         // An episode's own kind of row names its length and show (the phone's episodeCard).
-                        result[card.key()] = if (item === node["musicMultiRowListItemRenderer"]) episodeCard(card, item) else card
+                        // A playlist can hold a song twice; only the rows' own ids tell the two apart.
+                        result[card.rowKey()] = if (item === node["musicMultiRowListItemRenderer"]) episodeCard(card, item) else card
                     }
                 }
                 node.entries.filterNot {it.key=="counterpart"}.forEach {visit(it.value)}
@@ -220,12 +226,25 @@ private fun catalogArtistRun(node:JsonElement?):JsonObject? = when(node) {
     is JsonArray -> node.firstNotNullOfOrNull(::catalogArtistRun)
     else -> null
 }
+/** The singers of the first line that names any, when it names several. */
+private fun catalogSingers(lines:List<JsonElement?>):List<Singer> {
+    fun names(node:JsonElement?):List<Singer> = when(node) {
+        is JsonObject -> if(node["text"] is JsonPrimitive) catalogValue(node["navigationEndpoint"],"browseId")?.takeIf{it.startsWith("UC")}?.let{listOf(Singer(node["text"]?.textOrNull.orEmpty().trim(),it))}.orEmpty()
+            else node.values.flatMap(::names)
+        is JsonArray -> node.flatMap(::names)
+        else -> emptyList()
+    }
+    return lines.asSequence().map(::names).firstOrNull{it.isNotEmpty()}.orEmpty().filter{it.name.isNotBlank()}.distinct().takeIf{it.size in 2..12}.orEmpty()
+}
 private val rowLength=Regex("""(?:(\d{1,2}):)?(\d{1,2}):(\d{2})""")
 /** Q18-093: a row's length, from its fixed column ("3:45", "1:02:03") or a queue row's lengthText. */
 internal fun catalogDurationMs(item:JsonObject):Long? {
     val fixed=(item["fixedColumns"] as? JsonArray)?.mapNotNull {
         catalogText(((it as? JsonObject)?.get("musicResponsiveListItemFixedColumnRenderer") as? JsonObject)?.get("text")) }.orEmpty()
-    return (fixed+catalogText(item["lengthText"])).firstNotNullOfOrNull { text ->
+    // A Songs search puts the length last in the second line instead ("Radiohead • OK Computer • 5:00").
+    val second=((((item["flexColumns"] as? JsonArray)?.getOrNull(1) as? JsonObject)?.get("musicResponsiveListItemFlexColumnRenderer") as? JsonObject)?.get("text") as? JsonObject)
+        ?.get("runs")?.let{it as? JsonArray}?.lastOrNull()?.let{(it as? JsonObject)?.get("text")?.textOrNull}
+    return (fixed+catalogText(item["lengthText"])+second.orEmpty()).firstNotNullOfOrNull { text ->
         rowLength.matchEntire(text.trim())?.destructured?.let { (h,m,s) -> ((h.toLongOrNull()?:0)*3600+m.toLong()*60+s.toLong())*1000 }
     }
 }
@@ -249,6 +268,7 @@ private fun catalogLockupCreator(node: JsonElement?): Pair<String,String>? = whe
 }
 
 
+internal fun ProviderHomeCard.rowKey()=setVideoId?.takeIf{videoId!=null}?.let{"$videoId:$it"}?:key()
 internal fun ProviderHomeCard.key()=videoId?:browseId?:"$title:$subtitle"
 /** An album, playlist or other collection (not a song) gets a stand-in cover when its picture is missing (owner, 10 December 2026). */
 internal fun ProviderHomeCard.collectionFallbackKey():String?=if(videoId==null)key() else null
@@ -310,7 +330,40 @@ internal data class DesktopCatalogPage(val cards:List<ProviderHomeCard>,val next
     /** 0.50.0 Phase 2.3 (T4.3): an album's songs in YouTube's own order, for `RecordDetails`. Empty elsewhere. */
     val albumTracks:List<ProviderHomeCard> = emptyList(),
     /** 0.50.0 Phase 2.3 (T4.3): an artist page's audience, views and station; null on every other page. */
-    val artist:ArtistHeader?=null)
+    val artist:ArtistHeader?=null,
+    /** What the page's header says about the album, artist or playlist, in its own words. */
+    val description:String="",
+    /** The other orders this page can be asked for. */
+    val sorts:List<ProviderSort> = emptyList(),
+    /** A station's moods ("Popular", "1980s"), each a station of its own. */
+    val moodsOfStation:List<StationMood> = emptyList())
+/** A mood YouTube offers above a station's songs. */
+internal data class StationMood(val label:String,val station:SongStation,val selected:Boolean=false)
+
+/** The album's or artist's own text: in the header, or on the artist's "About" shelf. */
+internal fun pageDescription(root:JsonElement,header:JsonObject?):String {
+    fun words(node:JsonElement?):String=((node as? JsonObject)?.get("musicDescriptionShelfRenderer") as? JsonObject)?.let{catalogText(it["description"])}?:catalogText(node)
+    return words(header?.get("description")).ifBlank{catalogText(catalogRenderer(root,"musicDescriptionShelfRenderer")?.get("description"))}.trim()
+}
+/** `musicSortFilterButtonRenderer`: Default, Recency, Popularity and Alphabetical order, each with its own token. */
+internal fun pageSorts(root:JsonElement):List<ProviderSort> {
+    val options=(catalogRenderer(catalogRenderer(root,"musicSortFilterButtonRenderer")?.get("menu"),"musicMultiSelectMenuRenderer")?.get("options") as? JsonArray)?:return emptyList()
+    return options.mapNotNull{option->
+        val item=(option as? JsonObject)?.get("musicMultiSelectMenuItemRenderer") as? JsonObject?:return@mapNotNull null
+        val token=catalogRenderer(item,"reloadContinuationData")?.get("continuation")?.textOrNull?:return@mapNotNull null
+        catalogText(item["title"]).takeIf(String::isNotBlank)?.let{ProviderSort(it,token)}
+    }
+}
+/** The moods above a station's songs; its "Save" chip leads nowhere and is left out. */
+internal fun stationMoods(root:JsonElement):List<StationMood> {
+    val chips=((catalogRenderer(root,"subHeaderChipCloud")?.get("chipCloudRenderer") as? JsonObject)?.get("chips") as? JsonArray)?:return emptyList()
+    return chips.mapNotNull{chip->
+        val item=(chip as? JsonObject)?.get("chipCloudChipRenderer") as? JsonObject?:return@mapNotNull null
+        val watch=catalogRenderer(catalogRenderer(item["navigationEndpoint"],"fetchContentsCommand"),"watchEndpoint")?:return@mapNotNull null
+        val list=watch["playlistId"]?.textOrNull?:return@mapNotNull null
+        StationMood(catalogText(item["text"]),SongStation(list,watch["params"]?.textOrNull),item["isSelected"]?.textOrNull=="true").takeIf{it.label.isNotBlank()}
+    }
+}
 
 private val ALBUM_YEAR=Regex("""\d{4}""")
 private fun albumSubtitleArtist(text:String):String=text.split('\u2022','\u00b7').map(String::trim)
@@ -430,7 +483,8 @@ internal fun parseDesktopCatalogPage(root:JsonElement,albumId:String?=null):Desk
         } else it.withLikedMusicArt()
     }.map{if(artistPage&&it.videoId!=null&&it.subtitle.isBlank())it.copy(subtitle=headerTitle)else it}
     return DesktopCatalogPage(parsedCards,catalogContinuation(collection?:root),headerTitle,raw=root.toString(),sections=parseHomeSectionsWithStraplines(root).map{section->section.copy(cards=section.cards.map{it.withLikedMusicArt()})},moods=parseHomeMoods(root),artworkUrl=headerArtwork,subtitle=headerSubtitle,editable=catalogRenderer(root,"musicEditablePlaylistDetailHeaderRenderer")!=null||catalogValue(root,"isEditable")=="true"||catalogRenderer(root,"playlistEditEndpoint")!=null,headerSongCount=collectionHeaderSongCount(root),artistName=headerArtistName,artistId=headerArtistId,
-        albumTracks=if(albumId!=null)parsedCards.filter{it.kind in setOf(CatalogKind.Song,CatalogKind.Episode)}else emptyList(),artist=artistHeader(root))
+        albumTracks=if(albumId!=null)parsedCards.filter{it.kind in setOf(CatalogKind.Song,CatalogKind.Episode)}else emptyList(),artist=artistHeader(root),
+        description=if(header!=null)pageDescription(root,header) else "",sorts=pageSorts(root),moodsOfStation=stationMoods(root))
         .let{if(albumId!=null)it.albumAudioTracks() else it}
 }
 
@@ -440,7 +494,9 @@ internal fun playableSearchTracks(cards: List<ProviderHomeCard>): List<SongItem>
         && it.videoId?.matches(Regex("[A-Za-z0-9_-]{11}")) == true }
     .distinctBy { it.videoId }.map { it.song() }
 
-internal data class DesktopSearchResult(val cards: List<ProviderHomeCard>, val topResult: ProviderHomeCard? = null) {
+internal data class DesktopSearchResult(val cards: List<ProviderHomeCard>, val topResult: ProviderHomeCard? = null,
+    /** Feature 9: what YouTube Music says about the spelling; null when it says nothing. */
+    val correction: SearchCorrection? = null) {
     val tracks get() = playableSearchTracks(cards)
 }
 /** Confidence comes from the provider's dedicated shelf, never a local title heuristic. */
@@ -455,7 +511,7 @@ internal fun parseDesktopSearchResult(root: JsonElement): DesktopSearchResult {
     val artist=top?.takeIf{it.kind==CatalogKind.Artist}
     val named=if(artist==null)cards else cards.map{card->
         if(card.videoId!=null&&card.subtitle.isBlank()&&card.key() in inCard)card.copy(subtitle=artist.title,artistId=card.artistId?:artist.browseId)else card}
-    return DesktopSearchResult(named,top)
+    return DesktopSearchResult(named,top,searchCorrection(root))
 }
 
 /** A row's "Song credits" link is MPTC plus the id of the song's audio track, whichever id the row plays (as the phone's). */

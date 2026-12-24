@@ -48,13 +48,6 @@ import androidx.compose.ui.zIndex
 import com.musicglass.data.PageState
 import com.musicglass.data.Scopes
 
-/** Sub-kind pill on a Mood or Genre browse page. */
-internal data class BrowseSubKind(
-    val label: String,
-    val browseId: String? = null,
-    val params: String? = null,
-)
-
 /** One card in a Mood or Genre cover shelf. */
 internal data class BrowseCardItem(
     val id: String,
@@ -130,7 +123,6 @@ internal data class BrowseScreenState(
     val tagline: String = "",
     val tone: Color,
     val fanArtworkUrls: List<String> = emptyList(),
-    val subKinds: List<BrowseSubKind> = emptyList(),
     val shelves: List<BrowseShelf> = emptyList(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
@@ -170,7 +162,6 @@ internal fun browseScreenStateFromHost(
         tagline = catalog.subtitle,
         tone = tone,
         fanArtworkUrls = fanArts,
-        subKinds = emptyList(),
         shelves = shelves,
         isLoading = catalog.page is PageState.Loading && shelves.isEmpty(),
         errorMessage = (catalog.page as? PageState.Failed)?.message,
@@ -245,7 +236,6 @@ internal fun BrowseStage(
         }
     }
 
-    var selectedSubKind by remember(state.title) { mutableStateOf(state.subKinds.firstOrNull()?.label ?: "All") }
 
     val allSongs = remember(state.shelves, state.owner) {
         state.shelves.flatMap { shelf ->
@@ -260,7 +250,7 @@ internal fun BrowseStage(
     val playMix: (Boolean) -> Unit = { shuffle ->
         when {
             allSongs.isNotEmpty() -> {
-                val queue = if (shuffle) allSongs.shuffled() else allSongs
+                val queue = if (shuffle) allSongs.fairlyShuffled() else allSongs
                 dispatch(DesktopCommand.PlayCollection(queue, 0))
             }
             else -> {
@@ -300,29 +290,6 @@ internal fun BrowseStage(
                 onPlayMix = { playMix(false) },
                 onShuffle = { playMix(true) },
             )
-        }
-
-        if (state.subKinds.isNotEmpty()) {
-            softItem(key = "browse-pills") {
-                BrowseSubKindPills(
-                    pills = state.subKinds,
-                    selected = selectedSubKind,
-                    onSelect = { pill ->
-                        selectedSubKind = pill.label
-                        if (pill.browseId != null) {
-                            dispatch(
-                                DesktopCommand.OpenBrowse(
-                                    browseId = pill.browseId,
-                                    params = pill.params,
-                                    title = pill.label,
-                                    kind = if (state.isGenre) "genre" else "mood",
-                                    toneArgb = state.tone.value.toLong(),
-                                ),
-                            )
-                        }
-                    },
-                )
-            }
         }
 
         when {
@@ -375,6 +342,7 @@ internal fun BrowseStage(
                                         },
                                     )
                                     BrowseCoversRow(
+                                        dispatch = dispatch,
                                         shelf = shelf,
                                         owner = state.owner,
                                         onOpen = openCard,
@@ -391,6 +359,7 @@ internal fun BrowseStage(
                                         },
                                     )
                                     BrowseSongsGrid(
+                                        dispatch = dispatch,
                                         items = shelf.items,
                                         owner = state.owner,
                                         onPlayAt = { idx ->
@@ -620,58 +589,6 @@ private fun BrowseFanCard(
 }
 
 @Composable
-private fun BrowseSubKindPills(
-    pills: List<BrowseSubKind>,
-    selected: String,
-    onSelect: (BrowseSubKind) -> Unit,
-) {
-    val shape = RoundedCornerShape(RiffRedesignBrowse.pillCorner)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = RiffRedesignBrowse.pillsTop)
-            .horizontalScroll(rememberScrollState())
-            .testTag("browse_pills"),
-        horizontalArrangement = Arrangement.spacedBy(RiffRedesignBrowse.pillsGap),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        pills.forEach { pill ->
-            val on = pill.label == selected
-            Box(
-                Modifier
-                    .height(RiffRedesignBrowse.pillHeight)
-                    .clip(shape)
-                    .background(if (on) RiffColors.white else Color.Black.copy(alpha = RiffRedesignBrowse.pillBgAlpha), shape)
-                    .then(
-                        if (!on) {
-                            Modifier.border(
-                                RiffRedesignShell.hairline,
-                                RiffColors.white.copy(alpha = RiffRedesignBrowse.pillRimAlpha),
-                                shape,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .riffClickable(focusShape = shape, role = Role.Tab, label = pill.label) { onSelect(pill) }
-                    .semantics { this.selected = on }
-                    .padding(horizontal = RiffRedesignBrowse.pillPadX)
-                    .testTag("browse_pill:${pill.label}"),
-                contentAlignment = Alignment.Center,
-            ) {
-                RiffText(
-                    text = pill.label,
-                    style = RiffRedesignBrowse.pillStyle,
-                    color = if (on) Color.Black else RiffColors.white,
-                    tracked = false,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun BrowseShelfHeader(
     title: String,
     onSeeAll: (() -> Unit)? = null,
@@ -741,6 +658,7 @@ private fun BrowseCoversRow(
     shelf: BrowseShelf.Covers,
     owner: String,
     onOpen: (BrowseCardItem) -> Unit,
+    dispatch: HostCommandSink,
 ) {
     val size = if (shelf.compact) RiffRedesignBrowse.cardCompactSize else RiffRedesignBrowse.cardLargeSize
     Row(
@@ -758,6 +676,7 @@ private fun BrowseCoversRow(
                 owner = owner,
                 forceHovered = idx == shelf.hoveredIndex,
                 onClick = { onOpen(item) },
+                onPlay = item.card?.let { coverPlay(it, owner, dispatch) },
             )
         }
     }
@@ -771,6 +690,7 @@ private fun BrowseCoverCard(
     owner: String,
     forceHovered: Boolean,
     onClick: () -> Unit,
+    onPlay: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pointerHovered by interaction.collectIsHoveredAsState()
@@ -780,6 +700,7 @@ private fun BrowseCoverCard(
         EmptyDesktopTrack.copy(id = item.id, title = item.title, artworkUrl = item.artworkUrl, scope = owner)
     }
 
+    CardMenu(item.card, owner) {
     Column(
         Modifier
             .width(cardSize)
@@ -796,14 +717,16 @@ private fun BrowseCoverCard(
         ) {
             // Owner, 11 December 2026: a missing cover shows one of the 20 stand-ins, as elsewhere (CoverFallback.kt).
             Box(Modifier.fillMaxSize().trackArtwork(track, requestPixels = 512, fallbackKey = item.id.takeIf { !round }))
-            if (hovered && !round) {
+            // Feature 30: the circle plays; it was only drawn.
+            if (hovered && (!round || onPlay != null) && (onPlay != null || forceHovered)) {
                 Box(
                     Modifier
                         .align(Alignment.BottomEnd)
                         .padding(RiffRedesignBrowse.cardPlayInset)
                         .size(RiffRedesignBrowse.cardPlaySize)
                         .clip(CircleShape)
-                        .background(RiffColors.white, CircleShape),
+                        .background(RiffColors.white, CircleShape)
+                        .then(if (onPlay != null) Modifier.riffClickable(focusShape = CircleShape, role = Role.Button, label = "Play ${item.title}", hover = HoverKind.None, onClick = onPlay) else Modifier),
                     contentAlignment = Alignment.Center,
                 ) {
                     RiffIcon(RiffIcons.Play, tint = Color.Black, modifier = Modifier.size(RiffRedesignBrowse.cardPlayIcon))
@@ -834,12 +757,14 @@ private fun BrowseCoverCard(
         }
     }
 }
+}
 
 @Composable
 private fun BrowseSongsGrid(
     items: List<BrowseSongItem>,
     owner: String,
     onPlayAt: (Int) -> Unit,
+    dispatch: HostCommandSink,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("browse_songs_grid")) {
         val cols = when {
@@ -862,6 +787,7 @@ private fun BrowseSongsGrid(
                                 item = item,
                                 owner = owner,
                                 onPlay = { onPlayAt(idx) },
+                                dispatch = dispatch,
                                 modifier = Modifier.weight(RiffRedesignShell.fullFraction),
                             )
                         } else {
@@ -879,12 +805,9 @@ private fun BrowseSongRow(
     item: BrowseSongItem,
     owner: String,
     onPlay: () -> Unit,
+    dispatch: HostCommandSink,
     modifier: Modifier = Modifier,
 ) {
-    // H12: the ⋮ button opens the song menu; it used to add the song to the queue without a word.
-    var menuRequests by remember { mutableStateOf(0) }
-    var menuAnchor by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    val moreAt = rememberPlacedBounds()
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val rowShape = RoundedCornerShape(RiffRedesignBrowse.songRowCorner)
@@ -900,19 +823,15 @@ private fun BrowseSongRow(
         )
     }
 
-    Box(modifier) {
-    RiffSongContextMenu(song, openRequests = menuRequests, requestAnchor = menuAnchor) {
+    SongRowFrame(song, dispatch, onPlay, modifier, label = "${item.title}, ${item.artist}", shape = rowShape) { row ->
     Row(
         Modifier
             .fillMaxWidth()
             .height(RiffRedesignBrowse.songRowHeight)
             .clip(rowShape)
-            .then(
-                if (hovered) Modifier.background(RiffColors.white.copy(alpha = RiffRedesignBrowse.songRowHoverAlpha), rowShape)
-                else Modifier,
-            )
+            .background(row.background(if (hovered) RiffColors.white.copy(alpha = RiffRedesignBrowse.songRowHoverAlpha) else Color.Transparent))
             .hoverable(interaction)
-            .riffClickable(focusShape = rowShape, role = Role.Button, label = "${item.title}, ${item.artist}", onClick = onPlay)
+            .then(row.touch)
             .padding(horizontal = RiffRedesignBrowse.songRowPadX)
             .testTag("browse_song:${item.title}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -935,16 +854,7 @@ private fun BrowseSongRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (item.artist.isNotBlank()) {
-                RiffText(
-                    text = item.artist,
-                    style = RiffRedesignBrowse.songArtistStyle,
-                    color = RiffColors.white.copy(alpha = RiffRedesignBrowse.songArtistAlpha),
-                    tracked = false,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            if (item.artist.isNotBlank()) SongLine(song, dispatch, RiffRedesignBrowse.songArtistStyle, RiffColors.white.copy(alpha = RiffRedesignBrowse.songArtistAlpha))
         }
         if (item.durationLabel.isNotBlank()) {
             RiffText(
@@ -955,21 +865,7 @@ private fun BrowseSongRow(
                 maxLines = 1,
             )
         }
-        Box(
-            Modifier
-                .size(RiffRedesignBrowse.songMoreSize)
-                .placedBounds(moreAt)
-                .clip(CircleShape)
-                .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More for ${item.title}") { menuAnchor = moreAt.inWindow(); menuRequests++ },
-            contentAlignment = Alignment.Center,
-        ) {
-            RiffIcon(
-                RiffIcons.More,
-                tint = RiffColors.white.copy(alpha = RiffRedesignBrowse.songLenAlpha),
-                modifier = Modifier.size(RiffRedesignBrowse.songMoreIcon),
-            )
-        }
-    }
+        SongRowMore(row, RiffRedesignBrowse.songMoreSize, RiffRedesignBrowse.songMoreIcon, RiffColors.white.copy(alpha = RiffRedesignBrowse.songLenAlpha))
     }
     }
 }

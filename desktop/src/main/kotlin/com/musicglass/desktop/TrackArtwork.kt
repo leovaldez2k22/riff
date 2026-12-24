@@ -256,3 +256,10 @@ internal suspend fun obtainDecoded(repository:ArtworkRepository,record:TrackReco
     }
     return null
 }
+
+/** The picture size to ask for: the next power of two, 2048 at most. */
+internal fun artworkRequestPixels(physicalSize:Float):Int {
+    var result=64
+    while(result<physicalSize&&result<2048)result*=2
+    return result
+}

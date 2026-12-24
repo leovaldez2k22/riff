@@ -314,10 +314,10 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         networkFetches.incrementAndGet()
         var uri=initial
         repeat(5){
-            val host=uri.host?.lowercase().orEmpty();require(uri.scheme=="https"&&uri.userInfo==null&&listOf("ytimg.com","ggpht.com","googleusercontent.com","gstatic.com","music.youtube.com").any{host==it||host.endsWith(".$it")}){"Unsupported artwork host"}
+            val host=uri.host?.lowercase().orEmpty();require(uri.scheme=="https"&&uri.userInfo==null&&listOf("ytimg.com","ggpht.com","googleusercontent.com","gstatic.com","music.youtube.com","coverartarchive.org","archive.org").any{host==it||host.endsWith(".$it")}){"Unsupported artwork host"}
             val exchange=http.sendAsync(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(20)).GET().build(),HttpResponse.BodyHandler<ByteArray>{BoundedMediaBody(16L*1024*1024)})
             val response=try{withinProviderDeadline(25_000){exchange.await()}}catch(error:Throwable){exchange.cancel(true);throw error}
-            if(response.statusCode() in 300..399){uri=uri.resolve(response.headers().firstValue("Location").orElseThrow());return@repeat}
+            if(response.statusCode() in 300..399){uri=uri.resolve(response.headers().firstValue("Location").orElseThrow()).let{next->if(next.scheme=="http"&&isArchiveHost(next.host))URI("https"+next.toString().removePrefix("http"))else next};return@repeat}
             check(response.statusCode()==200){"Cover request failed (${response.statusCode()})"};return response.body()
         }
         error("Cover redirect limit exceeded")

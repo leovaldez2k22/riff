@@ -65,6 +65,12 @@ internal object GlassMotion {
 }
 
 /** Settings → Appearance → Motion. Quick restores the pace Riff had before Feature 35. */
+/** Settings, Look: one choice for every animation (it replaced "Calm transitions" and "Reduce motion"). */
+internal enum class Animations(val key: String, val label: String) {
+    System("system", "As Windows"), On("on", "On"), Off("off", "Off");
+    fun reduced(system: Boolean): Boolean = when (this) { System -> system; On -> false; Off -> true }
+    companion object { fun of(key: String?): Animations = entries.firstOrNull { it.key == key } ?: System }
+}
 internal enum class MotionPace(val key: String, val factor: Float) { Calm("calm", 1f), Quick("quick", .7f) }
 
 internal fun motionPaceFrom(key: String?): MotionPace = MotionPace.entries.firstOrNull { it.key == key } ?: MotionPace.Calm

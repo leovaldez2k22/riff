@@ -67,7 +67,8 @@ internal data class CatalogRouteState(
     val title: String,
     val page: PageState<ProviderHomeCard>,
     val request: DesktopCommand.BrowseProvider,
-    val artwork:String?=null,val subtitle:String="",val sections:List<ProviderHomeSection> = emptyList()
+    val artwork:String?=null,val subtitle:String="",val sections:List<ProviderHomeSection> = emptyList(),
+    val facts:CatalogFacts=CatalogFacts(),val headerSongCount:Int?=null
 )
 
 /** How the page being shown was reached (R4.5): a sidebar destination, a push into a detail, or Back. */
@@ -190,13 +191,15 @@ internal fun HostContext.publishNavigation(loadContent: Boolean = false) {
         navigationEntry = entry.copy(move = navigation.lastMove),
         navigationKeys = navigation.retainedKeys,
         canNavigateBack = navigation.canBack,
+        choices = if (entry.route in KEPT_PAGES) snapshot.choices.keeping(PAGE_CHOICE, entry.route.name) else snapshot.choices,
         canNavigateForward = navigation.canForward,
         activeAlbumId = entry.args.albumId,
         activeArtistId = entry.args.artistId,
         activePlaylistId = entry.args.playlistId,
         catalogArtwork=if(restoreCatalog)savedCatalog?.artwork else snapshot.catalogArtwork,
         catalogSubtitle=if(restoreCatalog)savedCatalog?.subtitle.orEmpty()else snapshot.catalogSubtitle,
-        catalogHeaderSongCount=if(restoreCatalog)null else snapshot.catalogHeaderSongCount,
+        catalogFacts=if(restoreCatalog)savedCatalog?.facts?:CatalogFacts()else snapshot.catalogFacts,
+        catalogHeaderSongCount=if(restoreCatalog)savedCatalog?.headerSongCount else snapshot.catalogHeaderSongCount,
         catalogTruncation=if(restoreCatalog)null else snapshot.catalogTruncation,
         catalogSections=if(restoreCatalog)savedCatalog?.sections.orEmpty()else snapshot.catalogSections,
         catalogTitle = if (restoreCatalog) savedCatalog?.title ?: "Discover" else snapshot.catalogTitle,
@@ -206,11 +209,11 @@ internal fun HostContext.publishNavigation(loadContent: Boolean = false) {
     if (loadContent) when (entry.route) {
         WorkspaceRoute.AlbumDetail -> entry.args.albumId?.let { loadCollection("album", it) }
         WorkspaceRoute.ArtistDetail -> entry.args.artistId?.let { loadCollection("artist", it) }
-        WorkspaceRoute.PlaylistDetail -> entry.args.playlistId?.let { library?.selectPlaylist(it) }
+        WorkspaceRoute.PlaylistDetail -> entry.args.playlistId?.let { if (isSmartPlaylist(it)) smartLists.load() else library?.selectPlaylist(it) }
         WorkspaceRoute.Home -> homeFeed.shown()
-        WorkspaceRoute.Podcasts -> publicFeeds.shown(true, snapshot.podcastGenre)
+        WorkspaceRoute.Podcasts -> { publicFeeds.shown(true, snapshot.podcastGenre); podcastShelf.check() }
         WorkspaceRoute.Radio -> publicFeeds.shown(false, snapshot.radioCategory)
-        WorkspaceRoute.Library -> providerLibrary.shown()
+        WorkspaceRoute.Library -> { providerLibrary.shown(); smartLists.load() }
         WorkspaceRoute.Charts -> with(providerCommands) { shownCharts() }
         WorkspaceRoute.Search -> with(providerCommands) { shownExplore() }
         WorkspaceRoute.Discover -> {

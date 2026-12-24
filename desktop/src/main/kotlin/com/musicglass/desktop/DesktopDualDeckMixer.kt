@@ -259,6 +259,7 @@ internal class DesktopDualDeckMixer(
         val normalize=normalizationEnabled
         val boost=dsp.gain.coerceAtLeast(1f)
         owner.prepare(a,b,mode){analysed->
+            owner.noteTempos(analysed,first.tempoKey,second.tempoKey)
             // Decoder tags can become available after the asynchronous deck was created.
             if(!smartEligible(a,b))return@prepare
             // Automix plan 1.11: continuous same-album tracks play gapless without a blend.
@@ -1003,7 +1004,7 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
     /** T9.1/T9.6: whether the playing deck reads a live stream, so the live-edge jump knows an edge exists. */
     internal fun isLive():Boolean=deckA?.sourceKind=="live"
     /** A live station's queue entry: its source is a `riff-live:` ticket, known before its decoder opens. */
-    private fun isLiveEntry(entry:String):Boolean=liveTicketId(sources[entry]?:entry)!=null
+    private fun isLiveEntry(entry:String):Boolean=(sources[entry]?:entry).let{liveTicketId(it)!=null||stationTicketId(it)!=null}
     fun getTimelineEpoch() = epoch.get()
     fun getDurationMs() = deckA?.durationMs ?: 0L
     fun getCodecName() = deckA?.codecName ?: "none"

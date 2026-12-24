@@ -1,6 +1,13 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -887,7 +894,19 @@ internal fun RedesignPlayerVolumeRow(
                     contentDescription = "Volume"
                     stateDescription = "${(shown * 100).roundToInt()} percent"
                     progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f)
-                },
+                    setProgress { set(it); true }
+                }
+                .riffFocusRing(RiffRadius.pill)
+                .onPreviewKeyEvent { event ->
+                    val by = when (event.key) {
+                        Key.DirectionRight, Key.DirectionUp -> RiffPlayerBar.WHEEL_STEP
+                        Key.DirectionLeft, Key.DirectionDown -> -RiffPlayerBar.WHEEL_STEP
+                        else -> return@onPreviewKeyEvent false
+                    }
+                    if (event.type == KeyEventType.KeyDown) set(shown + by)
+                    true
+                }
+                .focusable(),
             contentAlignment = Alignment.CenterStart,
         ) {
             LiquidSliderFace(
@@ -1041,6 +1060,10 @@ internal fun FullPlayerRedesignMoreOverlay(
                 PlayerMenuRow("Add to playlist", RiffIcons.Add, hovered = hoveredItem == "Add to playlist") {
                     onDismissMenu(); menuAddingTo = true
                 }
+                if (gallery == null && remoteName == null && videoId != null && !song.isEpisode && !song.isLive) PlayerMenuRow("Start radio", RiffIcons.Radio) {
+                    onDismissMenu()
+                    dispatch(DesktopCommand.PlayStation(songStation(videoId), "${song.title} radio", song.scope))
+                }
                 // Owner, 9 December 2026 ("add the ability to stream videos in Riff"): a YouTube song's video, watched
                 // in the video player while the sound plays on.
                 if (gallery == null && !song.isEpisode && !song.isLive && song.scope !in setOf(com.musicglass.data.Scopes.LOCAL, com.musicglass.data.Scopes.GUEST) && song.id.isNotBlank()) {
@@ -1142,8 +1165,8 @@ internal fun FullPlayerRedesignMoreOverlay(
                     )
                 }
                 PlayerMenuRow("History in Encore", RiffIcons.EncoreBars) {
-                    onDismissMenu(); onNavigateAway()
-                    dispatch(DesktopCommand.OpenHistory())
+                    onDismissMenu()
+                    dispatch(DesktopCommand.ShowSongHistory(song))
                 }
             }
 

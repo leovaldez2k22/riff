@@ -50,7 +50,7 @@ class PlayerPanelsTest {
                     Box(Modifier.fillMaxSize()) {
                         RiffFullPlayer(
                             state = FullPlayerState(song, true, false, .6f, false, RepeatMode.Off, false, true,
-                                false, null, "This PC", null),
+                                null, "This PC", null),
                             position = remember { mutableStateOf(0L) }, progress = 1f, onClose = {}, dispatch = {},
                             onSeek = {}, onTogglePlay = {}, onNext = {}, onPrevious = {}, onToggleShuffle = {},
                             onToggleRepeat = {}, onVolume = {}, onLike = {}, onLyrics = { panels += PlayerPanel.Lyrics; panel = PlayerPanel.Lyrics },

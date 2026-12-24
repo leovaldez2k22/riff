@@ -135,7 +135,37 @@ internal data class RadioStation(
 
 /** One floor: the stations on air, loudest first, and the channels of the list that are not. */
 @Immutable internal data class RadioFloor(val name: String, val stations: List<RadioStation>, val dark: List<DarkWindow> = emptyList())
-@Immutable internal data class DarkWindow(val name: String, val channel: String, val kept: RadioRoomRecord? = null)
+@Immutable internal data class DarkWindow(val name: String, val channel: String, val kept: RadioRoomRecord? = null, val note: String = OFF_AIR)
+internal const val OFF_AIR = "Not on air"
+internal const val NOT_CHECKED = "Could not check"
+internal const val STILL_ASKING = "Checking"
+/**
+ * Feature 42: which channels have answered, by handle. A channel that could not be asked says so; before, it looked like
+ * one that is off air.
+ */
+@Immutable internal data class RadioCheck(val answered: Set<String> = emptySet(), val failed: Set<String> = emptySet(), val done: Boolean = false) {
+    fun note(handle: String): String? = when { handle in answered -> null; handle in failed || done -> NOT_CHECKED; else -> STILL_ASKING }
+}
+
+/** Feature 22: a live station's listeners and since when it plays, both as YouTube says them now. */
+@Immutable internal data class StationNow(val listeners: Long? = null, val since: String? = null)
+private val STARTED_ON = Regex("""(?:streaming|live)\s+on\s+([A-Za-z]{3})[a-z]*\s+\d{1,2},\s*(\d{4})""", RegexOption.IGNORE_CASE)
+private val STARTED_AGO = Regex("""(\d+\s+\w+)\s+ago""", RegexOption.IGNORE_CASE)
+/** "Started streaming on Aug 3, 2025" as "On air since August"; the year only when it is not this one. */
+internal fun onAirSince(words: String, year: Int = java.time.LocalDate.now().year): String? {
+    STARTED_ON.find(words)?.let { found ->
+        val month = java.time.Month.entries.firstOrNull { it.name.startsWith(found.groupValues[1].uppercase()) } ?: return null
+        val name = month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)
+        return "On air since " + if (found.groupValues[2].toInt() == year) name else "$name ${found.groupValues[2]}"
+    }
+    return STARTED_AGO.find(words)?.let { "On air for ${it.groupValues[1]}" }
+}
+internal fun stationNow(root: kotlinx.serialization.json.JsonElement): StationNow? {
+    val count = catalogRenderer(root, "videoViewCountRenderer")
+    val listeners = count?.takeIf { (it["isLive"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true" }?.get("originalViewCount")?.textOrNull?.toLongOrNull()
+    val since = catalogText(catalogRenderer(root, "updateDateTextAction")?.get("dateText")).takeIf(String::isNotBlank)?.let(::onAirSince)
+    return StationNow(listeners, since).takeIf { it.listeners != null || it.since != null }
+}
 
 /** Words that put a stream on a floor whatever its channel is listed under, the first one found deciding. */
 private val floorWords: List<Pair<Regex, String>> = listOf(
@@ -215,7 +245,7 @@ internal fun RadioStation.kept(scope: String, at: Long = System.currentTimeMilli
  * sent; a channel that has not answered is neither lit nor dark. A floor with nothing lit and nothing dark is left out.
  */
 internal fun radioFloors(answers: Map<String, List<RadioStation>>, kept: List<RadioRoomRecord>, yours: String,
-    channels: List<RadioChannel> = radioChannels): List<RadioFloor> {
+    channels: List<RadioChannel> = radioChannels, notes: Map<String, String> = emptyMap()): List<RadioFloor> {
     val known = channels.mapTo(HashSet()) { it.handle }
     val all = (channels.flatMap { answers[it.handle].orEmpty() } +
         answers.filterKeys { it !in known }.values.flatten()).distinctBy { it.id }
@@ -224,7 +254,8 @@ internal fun radioFloors(answers: Map<String, List<RadioStation>>, kept: List<Ra
         rooms.filter { (room, station) -> station == null && answers[room.handle] != null }.map { (room) -> DarkWindow(room.title, room.handle, room) })
     return listOf(top).filter { it.stations.isNotEmpty() || it.dark.isNotEmpty() } + radioFloorOrder.mapNotNull { floor ->
         RadioFloor(floor, all.filter { it.category == floor }.sortedByDescending { it.listeners },
-            channels.filter { it.category == floor && answers[it.handle]?.isEmpty() == true }.map { DarkWindow(it.name, it.handle) })
+            channels.filter { it.category == floor && answers[it.handle].isNullOrEmpty() && (it.handle in notes || answers[it.handle] != null) }
+                .map { DarkWindow(it.name, it.handle, note = notes[it.handle] ?: OFF_AIR) })
             .takeIf { it.stations.isNotEmpty() || it.dark.isNotEmpty() }
     }
 }
@@ -263,9 +294,11 @@ internal fun extraBehindLiveMs(liveOffsetMs: Long): Long = (liveOffsetMs - LIVE_
 internal fun shouldGoLive(liveOffsetMs: Long): Boolean = extraBehindLiveMs(liveOffsetMs) > GO_LIVE_THRESHOLD_MS
 
 /** What a channel has under "Live", from YouTube itself: the list alone, as its page has it (phone YouTubeLyricsRequest.kt). */
-internal fun channelStreamsBody(channelId: String): kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.buildJsonObject {
-    put("browseId", kotlinx.serialization.json.JsonPrimitive(channelId))
-    put("params", kotlinx.serialization.json.JsonPrimitive("EgdzdHJlYW1z8gYECgJ6AA%3D%3D"))
+internal fun channelStreamsBody(channelId: String): kotlinx.serialization.json.JsonObject =
+    youtubeWebBody("browseId" to channelId, "params" to "EgdzdHJlYW1z8gYECgJ6AA%3D%3D")
+internal fun stationNowBody(videoId: String): kotlinx.serialization.json.JsonObject = youtubeWebBody("videoId" to videoId)
+private fun youtubeWebBody(vararg fields: Pair<String, String>): kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.buildJsonObject {
+    fields.forEach { (name, value) -> put(name, kotlinx.serialization.json.JsonPrimitive(value)) }
     put("context", kotlinx.serialization.json.buildJsonObject {
         put("client", kotlinx.serialization.json.buildJsonObject {
             put("clientName", kotlinx.serialization.json.JsonPrimitive("WEB"))

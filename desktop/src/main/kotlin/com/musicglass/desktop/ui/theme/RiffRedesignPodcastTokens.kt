@@ -203,6 +203,7 @@ internal object RiffRedesignPodcasts {
     const val showAboutAlpha = 0.88f
     val showBodyTop = 40.dp
     val showBodyGap = 48.dp
+    val noPad = 0.dp
     val newestWidth = 720.dp
     val newestPicHeight = 405.dp
     val newestCorner = 20.dp

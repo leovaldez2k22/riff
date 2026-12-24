@@ -141,20 +141,20 @@ class SearchResultsTest {
         assertTrue(r.text("Levitating").isEmpty(), "the top card scrolled out of view")
     }
 
-    /** Owner's bug round, 10 December 2026: SE1 (an empty category says so and narrows nothing) and SE2 (the field
-     *  and the pills stay put while the results scroll). */
-    @Test fun anEmptyCategoryLeavesTheResultsAndTheHeaderStaysPut() = withResults { r ->
+    /** Feature 29 (25 December 2026): a kind asks YouTube Music; one without rows says so, and the pills stay put. */
+    @Test fun aKindIsAskedForAndAnEmptyOneSaysSo() = withResults(
+        SearchScreenState("dua", DesktopCatalog(), SearchSuggestions(), emptyList(), null, top, cards, kindPage = SearchKindPage("Videos", "dua"),
+            correction = SearchCorrection("dua lipa", "dua lippa", suggested = false)),
+    ) { r ->
         r.settle()
         val pillsTop = r.nodes().first { it.config.getOrNull(SemanticsProperties.TestTag) == "redesign_search_pills" }.boundsInRoot.top
-        val videos = r.text("Videos").first()
-        r.click(videos)
-        r.settle(24)
         assertTrue(r.text("No videos for \"dua\"").isNotEmpty(), "the notice: ${r.scene.renderedText()}")
-        assertTrue(r.text("Levitating").isNotEmpty(), "the results stay")
-        r.click(r.text("Albums").first())
-        r.settle(24)
-        assertTrue(r.text("Future Nostalgia").isNotEmpty(), "Albums still comes to the top")
-        assertTrue(r.text("Sort: Relevance").isEmpty(), "the page was not narrowed to one kind: ${r.scene.renderedText()}")
+        assertTrue(r.text("Search instead for".let { "\u00b7  $it" }).isNotEmpty(), "the spelling line: ${r.scene.renderedText()}")
+        r.click(r.text("dua lippa").single()); r.settle()
+        assertTrue("SubmitSearch" in r.calls, "${r.calls}")
+        r.click(r.text("Albums").first()); r.settle(24)
+        assertTrue("SearchForKind" in r.calls, "${r.calls}")
+        assertTrue(r.text("Future Nostalgia").isNotEmpty(), "the albums the mixed answer held stand in: ${r.scene.renderedText()}")
         val after = r.nodes().first { it.config.getOrNull(SemanticsProperties.TestTag) == "redesign_search_pills" }.boundsInRoot.top
         assertEquals(pillsTop, after, "the pills did not scroll")
     }

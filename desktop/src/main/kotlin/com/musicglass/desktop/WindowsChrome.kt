@@ -18,6 +18,7 @@ internal class WindowsChrome(
     private val window: Window,
     private val onAppCommand: (Int)->Boolean = {false},
     private val onMaximizeClick: ()->Unit = {},
+    private val onMessage: (Int,Long)->Boolean = {_,_->false},
 ) : AutoCloseable {
     private interface Api : StdCallLibrary {
         fun GetWindowLongPtrW(hwnd:Pointer,index:Int):Pointer?
@@ -70,6 +71,7 @@ internal class WindowsChrome(
     }
     private val proc=object : Proc {
         override fun invoke(hwnd:Pointer,msg:Int,wp:Pointer?,lp:Pointer?):Pointer? {
+            if(onMessage(msg,Pointer.nativeValue(wp)))return Pointer.NULL
             if(msg==WM_APPCOMMAND && onAppCommand(((Pointer.nativeValue(lp) ushr 16) and 0xfff).toInt()))return Pointer.createConstant(1)
             val hit=Pointer.nativeValue(wp).toInt()
             if(msg==0x210 && hit and 0xffff==1) javax.swing.SwingUtilities.invokeLater { refreshChildren() }

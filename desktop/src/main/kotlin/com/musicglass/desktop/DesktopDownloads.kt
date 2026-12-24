@@ -112,6 +112,13 @@ internal class DesktopDownloads(
         wake.trySend(Unit)
         Unit
     }
+    /** Many at once, in one save (feature 12). */
+    fun removeMany(keys:List<Pair<String,String>>)=synchronized(guard){
+        store.transaction(durable=true){keys.forEach{(scope,id)->repository.get(scope,id)?.let{job->repository.change(job.copy(state=DownloadState.Removing),setOf(job.state))}}}
+        if(active?.first in keys)active?.second?.cancel()
+        wake.trySend(Unit)
+        Unit
+    }
     fun remove(scope:String,id:String)=synchronized(guard){
         val job=repository.get(scope,id)?:return@synchronized
         repository.change(job.copy(state=DownloadState.Removing),setOf(job.state))

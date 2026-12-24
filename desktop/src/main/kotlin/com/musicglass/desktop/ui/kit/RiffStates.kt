@@ -164,3 +164,14 @@ internal fun CollectionSkeleton(modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** Grey rows where a collection's songs will stand, under a header that is already there (problem 4). */
+@Composable
+internal fun CollectionLoadingRows(modifier: Modifier = Modifier, rows: Int = 8) {
+    val phase = rememberPagePhase("collection shimmer")
+    CompositionLocalProvider(LocalShimmer provides phase) {
+        Column(modifier.riffLoading("Loading").fillMaxWidth().padding(top = RiffSpace.item), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+            repeat(rows) { RiffPlaceholder(RoundedCornerShape(RiffRadius.artwork), Modifier.fillMaxWidth().height(RiffLibrary.row)) }
+        }
+    }
+}

@@ -98,20 +98,27 @@ internal fun replayNetworkAvailable():Boolean=runCatching {
 
 internal class ReplayPeaks(private val http:ReplayNextHttp=ReplayNextHttp(),private val online:()->Boolean=::replayNetworkAvailable,
     private val nowMs:()->Long={System.nanoTime()/1000000}):AutoCloseable {
-    private data class Answer(val peak:Long?,val at:Long)
+    private data class Answer(val peak:Long?,val at:Long,val extras:SongExtras=SongExtras())
     private val answers=object:LinkedHashMap<String,Answer>(16,.75f,true){override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,Answer>?)=size>64}
     private val guard=Mutex()
     @Volatile private var closed=false
-    fun cached(id:String):Pair<Long?,Boolean> = synchronized(answers){answers[id]?.let{it.peak to (it.peak!=null || nowMs()-it.at<REPLAY_MISS_RETRY_MS)}?: (null to false)}
+    fun cached(id:String):Pair<Long?,Boolean> = synchronized(answers){answers[id]?.let{it.peak to (it.peak!=null || !it.extras.empty || nowMs()-it.at<REPLAY_MISS_RETRY_MS)}?: (null to false)}
+    /** What the same answer said besides; null until it was asked for. */
+    fun extras(id:String):SongExtras? = synchronized(answers){answers[id]?.extras}
     suspend fun lookup(id:String,durationMs:Long):Long?=guard.withLock {
         if(closed || !REPLAY_VIDEO_ID.matches(id) || durationMs<=0)return@withLock null
         cached(id).let{(peak,known)->if(known)return@withLock peak}
         if(!online())return@withLock null
         val body=try{http.read(id)}catch(cancel:CancellationException){throw cancel}catch(_:Exception){null}
         currentCoroutineContext().ensureActive()
-        val peak=withContext(Dispatchers.Default){body?.let{runCatching{parseReplayHeatmap(Json.parseToJsonElement(it),id,durationMs)}.getOrNull()}?.let(::replayPeakMs)}
+        val (peak,extras)=withContext(Dispatchers.Default){
+            val root=body?.let{runCatching{Json.parseToJsonElement(it)}.getOrNull()}
+            val heat=root?.let{runCatching{parseReplayHeatmap(it,id,durationMs)}.getOrNull()}
+            val text=root?.let{runCatching{uploadText(it)}.getOrNull()}.orEmpty()
+            heat?.let(::replayPeakMs) to SongExtras(heat?.let(::replayCurve).orEmpty(),mixParts(text,durationMs),uploadRights(text))
+        }
         currentCoroutineContext().ensureActive()
-        if(!closed)synchronized(answers){answers[id]=Answer(peak,nowMs())}
+        if(!closed)synchronized(answers){answers[id]=Answer(peak,nowMs(),extras)}
         peak
     }
     override fun close(){closed=true;http.close();synchronized(answers){answers.clear()}}

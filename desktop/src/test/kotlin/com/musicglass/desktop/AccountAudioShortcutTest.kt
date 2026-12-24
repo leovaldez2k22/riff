@@ -12,7 +12,8 @@ class AccountAudioShortcutTest {
 
     @Test fun afterAFailedAccountLookupSongsOpenSignedOutFirst() {
         var clock = 0L
-        val shortcut = AccountAudioShortcut(holdMs = 1_000, now = { clock })
+        val behind = mutableListOf<() -> Unit>()
+        val shortcut = AccountAudioShortcut(holdMs = 1_000, now = { clock }, behind = { behind += it })
         val bytes = emptyAccountBytes()
         val calls = mutableListOf<String>()
         val failing = { calls += "in"; throw noStream }
@@ -23,7 +24,14 @@ class AccountAudioShortcutTest {
         assertEquals(listOf("out"), calls, "the account isn't asked while the signed-out lookup works")
         calls.clear(); clock = 2_000
         assertSame(bytes, shortcut.open({ calls += "in"; bytes }) { calls += "out"; bytes })
-        assertEquals(listOf("in"), calls, "the account is asked again once the hold ends")
+        // Problem 2 (25 December 2026): the song no longer waits for the account when the hold ends.
+        assertEquals(listOf("out"), calls, "the song plays signed out")
+        assertSame(bytes, shortcut.open({ calls += "in"; bytes }) { calls += "out"; bytes })
+        assertEquals(1, behind.size, "the account is asked once, behind the song")
+        behind.single()()
+        assertEquals(listOf("out", "out", "in"), calls)
+        calls.clear(); shortcut.open({ calls += "in"; bytes }) { calls += "out"; bytes }
+        assertEquals(listOf("in"), calls, "and used again once it answers")
     }
 
     @Test fun anAccountOnlySongStillTriesTheAccount() {
@@ -43,7 +51,7 @@ class AccountAudioShortcutTest {
         val next = AccountAudioShortcut(holdMs = 1_000, now = { clock }, store = store)
         assertEquals(true, next.signedOutFirst(), "a new session reads the hold")
         clock = 2_000
-        assertEquals(false, AccountAudioShortcut(holdMs = 1_000, now = { clock }, store = store).signedOutFirst(), "an ended hold is not kept")
+        assertEquals(true, AccountAudioShortcut(holdMs = 1_000, now = { clock }, store = store).signedOutFirst(), "songs open signed out until the account answers again")
         store.writeText("99999999999999")
         assertEquals(false, AccountAudioShortcut(holdMs = 1_000, now = { clock }, store = store).signedOutFirst(), "a hold longer than allowed is ignored")
     }

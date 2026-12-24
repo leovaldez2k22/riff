@@ -24,7 +24,9 @@ internal data class ProviderRadio(val videoId: String?, val playlistId: String, 
 
 /** An artist page's own facts: they have no place on an album or a playlist. */
 @Immutable
-internal data class ArtistHeader(val audience: String = "", val views: String = "", val radio: ProviderRadio? = null)
+internal data class ArtistHeader(val audience: String = "", val views: String = "", val radio: ProviderRadio? = null,
+    /** "63.6M" */
+    val subscribers: String = "")
 
 private val shortCount = Regex("""^(\d+(?:[.,\u00A0\u202F]\d+)*)\s?([KMB]?)\+?\b""", RegexOption.IGNORE_CASE)
 private val countWords = setOf("plays", "play", "views", "view", "streams", "stream", "listens", "listen", "subscribers", "subscriber", "monthly audience", "watching", "")
@@ -90,7 +92,8 @@ internal fun artistHeader(root: JsonElement): ArtistHeader? {
     val radio = playlistId?.let {
         ProviderRadio(watch?.get("videoId")?.textOrNull?.takeIf { id -> id.matches(PLAYABLE_ID) }, it, watch?.get("params")?.textOrNull)
     }
-    return ArtistHeader(catalogText(header["monthlyListenerCount"]), catalogText(catalogRenderer(root, "musicDescriptionShelfRenderer")?.get("subheader")), radio)
+    return ArtistHeader(catalogText(header["monthlyListenerCount"]), catalogText(catalogRenderer(root, "musicDescriptionShelfRenderer")?.get("subheader")), radio,
+        catalogText(catalogRenderer(header["subscriptionButton"], "subscribeButtonRenderer")?.get("subscriberCountText")))
 }
 
 /** An artist page put in the order of 0.46.0. Told apart by what the cards are, so it works in every language. */

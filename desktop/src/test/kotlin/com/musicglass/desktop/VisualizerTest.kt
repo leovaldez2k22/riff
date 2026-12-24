@@ -58,10 +58,6 @@ class VisualizerTest {
    assertTrue(frames.zipWithNext().all{(a,b)->b.first-a.first>=33_000_000L})
   }
  }
- @Test fun hiddenMinimizedAndReducedMotionNeverEnableTheTap(){
-  for(shown in listOf(false,true))for(visible in listOf(false,true))for(reduced in listOf(false,true))assertEquals(shown&&visible&&!reduced,visualizerRuns(shown,visible,reduced))
-  assertEquals(visualizerStill(),visualizerStill());assertEquals(24,visualizerStill().size)
- }
  @Test fun commandAndFixedSizeFrameRoundTripAndRejectBadValues(){
   val cmd=AudioCommand.SetVisualizer(1,2,true);val c=ByteArrayOutputStream();AudioIpcTransport.writeCommand(DataOutputStream(c),cmd);assertEquals(cmd,AudioIpcTransport.readCommand(DataInputStream(ByteArrayInputStream(c.toByteArray()))))
   val frame=AudioEvent.VisualizerFrame(1,3,2,List(24){it/24f});val b=ByteArrayOutputStream();AudioIpcTransport.writeEvent(DataOutputStream(b),frame);assertEquals(125,b.size());assertEquals(frame,AudioIpcTransport.readEvent(DataInputStream(ByteArrayInputStream(b.toByteArray()))))

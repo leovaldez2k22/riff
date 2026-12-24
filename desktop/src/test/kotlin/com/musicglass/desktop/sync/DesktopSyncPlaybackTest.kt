@@ -540,7 +540,6 @@ class DesktopSyncPlaybackTest {
             repeatMode = RepeatMode.Off,
             sing = false,
             saved = false,
-            visualizerShown = false,
             sleepText = null,
             outputName = "Pixel Vol",
             lyricLine = null,

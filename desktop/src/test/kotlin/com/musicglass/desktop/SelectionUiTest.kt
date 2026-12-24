@@ -25,7 +25,8 @@ class SelectionUiTest {
         suspend fun frames(){repeat(5){Snapshot.sendApplyNotifications();scene.render(frame++*16_000_000L).close();yield()}}
         suspend fun key(value:Key,ctrl:Boolean=false,shift:Boolean=false){scene.sendKeyEvent(KeyEvent(value,KeyEventType.KeyDown,isCtrlPressed=ctrl,isShiftPressed=shift));scene.sendKeyEvent(KeyEvent(value,KeyEventType.KeyUp,isCtrlPressed=ctrl,isShiftPressed=shift));frames()}
         try{
-            frames();key(Key.Tab);key(Key.Spacebar);assertEquals(listOf("row:0"),selection.picks)
+            frames();key(Key.Tab);key(Key.Spacebar);assertEquals<List<DesktopCommand>>(listOf(DesktopCommand.TogglePlayPause),commands,"Space plays or pauses until songs are picked");commands.clear()
+            key(Key.Spacebar,ctrl=true);assertEquals(listOf("row:0"),selection.picks)
             key(Key.DirectionUp,ctrl=true);assertEquals(1,volumeShortcuts);assertEquals("row:0",selection.focusedKey)
             key(Key.DirectionDown,shift=true);assertEquals(listOf("row:0","row:1"),selection.picks)
             key(Key.DirectionDown);key(Key.Spacebar);assertEquals(listOf("row:0","row:1","row:2"),selection.picks)

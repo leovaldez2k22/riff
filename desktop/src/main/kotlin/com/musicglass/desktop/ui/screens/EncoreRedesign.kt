@@ -54,7 +54,16 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -260,13 +269,16 @@ internal fun EncoreRedesignPage(
     modifier: Modifier = Modifier,
     onOpenCloseup: ((EncoreCloseupRequest?) -> Unit)? = null,
     externalCloseupOpen: Boolean = false,
+    loved: List<EncoreItem> = emptyList(),
+    onOpenDay: (LocalDate) -> Unit = {},
 ) {
     val gallery = LocalEncoreGalleryOverride.current
     val scroll = rememberScrollState()
 
     var settingsOpen by remember { mutableStateOf(false) }
     var chosenKind by remember { mutableStateOf(EncoreKind.ALBUM) }
-    var chosenSort by remember { mutableStateOf(EncoreSort.Minutes) }
+    val keptSort = rememberChoice("encore-order", EncoreSort.Minutes.name) { word -> EncoreSort.entries.any { it.name == word } }
+    val chosenSort = EncoreSort.valueOf(keptSort.value)
     var seeAllTop by remember { mutableStateOf(false) }
     var closeupItem by remember { mutableStateOf<EncoreGalleryCloseup?>(null) }
     var closeupSource by remember { mutableStateOf<EncoreItem?>(null) }
@@ -408,14 +420,21 @@ internal fun EncoreRedesignPage(
                             chosenKind = chosenKind,
                             chosenSort = chosenSort,
                             onToggleSort = {
-                                chosenSort = if (chosenSort == EncoreSort.Minutes) EncoreSort.Plays else EncoreSort.Minutes
+                                keptSort.value = (if (chosenSort == EncoreSort.Minutes) EncoreSort.Plays else EncoreSort.Minutes).name
                             },
                             seeAll = seeAllTop,
                             onToggleSeeAll = { seeAllTop = !seeAllTop },
                             gallery = gallery,
                             wide = wide,
                             onOpenItem = onOpenItem,
+                            onOpenDay = onOpenDay,
                         )
+                    }
+
+                    // Feature 4: what was loved and then left alone.
+                    if (focus == null && loved.isNotEmpty()) {
+                        Spacer(Modifier.height(RiffRedesignEncore.bandGap * 2))
+                        EncoreLovedPanel(loved, onOpenItem, onPlayTopSongs)
                     }
 
                     // Band 5: End (Memories + Coins + Next coin + Now play it back)
@@ -998,7 +1017,17 @@ private fun EncoreRedesignHeap(
                         detectTapGestures {
                             cv.item?.let { onTapItem(it, cv.index + 1) }
                         }
-                    },
+                    }
+                    // Problem 48: Tab reaches a cover, Enter or Space opens it, and a screen reader says whose it is.
+                    .then(cv.item?.let { item -> Modifier
+                        .onKeyEvent { event ->
+                            val opens = event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.Spacebar
+                            if (opens && event.type == KeyEventType.KeyDown) onTapItem(item, cv.index + 1)
+                            opens
+                        }
+                        .riffFocusRing(shape).focusable()
+                        .semantics { role = Role.Button; contentDescription = listOf(item.title, item.subtitle).filter(String::isNotBlank).joinToString(", "); onClick { onTapItem(item, cv.index + 1); true } }
+                    } ?: Modifier),
             ) {
                 EncoreCoverBox(artworkKey = cv.artworkKey, artworkUrl = cv.artworkUrl, modifier = Modifier.fillMaxSize())
             }
@@ -1218,6 +1247,14 @@ private fun EncoreMiddleBand(
                 Box(
                     Modifier
                         .size(RiffRedesignEncore.clockSize)
+                        // Problem 48: the arrow keys turn the clock an hour at a time.
+                        .onKeyEvent { event ->
+                            val step = when (event.key) { Key.DirectionRight, Key.DirectionUp -> 1; Key.DirectionLeft, Key.DirectionDown -> -1; else -> 0 }
+                            if (step != 0 && event.type == KeyEventType.KeyDown) pickedHour.value = Math.floorMod((pickedHour.value ?: peak) + step, 24)
+                            step != 0
+                        }
+                        .riffFocusRing(CircleShape).focusable()
+                        .semantics { contentDescription = "Your hour"; stateDescription = "$heading. $sub" }
                         .pointerInput(pickedHour) {
                             fun pick(at: Offset) {
                                 val r = size.width / 2f
@@ -1543,6 +1580,7 @@ private fun EncoreListBand(
     gallery: EncoreGalleryOverride?,
     wide: Boolean,
     onOpenItem: (EncoreItem) -> Unit,
+    onOpenDay: (LocalDate) -> Unit,
 ) {
     val accent = LocalAccent.current
     val liveItems = remember(summary, chosenKind, chosenSort) {
@@ -1829,7 +1867,9 @@ private fun EncoreListBand(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
                                             enabled = active,
-                                            onClick = { selectedDay = day },
+                                            role = Role.Button,
+                                            onClickLabel = "Open $monthName $day",
+                                            onClick = { selectedDay = day; if (gallery == null) onOpenDay(monthDate.withDayOfMonth(day)) },
                                         ),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -1944,7 +1984,9 @@ private fun EncoreEndBand(
                 val corner = RoundedCornerShape(RiffRedesignEncore.oldCorner)
                 memories.take(5).forEachIndexed { idx, mem ->
                     val sz = RiffRedesignEncore.oldSizes.getOrElse(idx) { RiffRedesignEncore.oldSizes.first() }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    val item = if (gallery == null) summary?.onThisDay?.getOrNull(idx) else null
+                    Column(if (item == null) Modifier else Modifier.riffClickable(focusShape = corner, role = Role.Button, label = "Play ${item.title}") { onOpenItem(item) },
+                        horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(
                             Modifier
                                 .size(sz)
@@ -2339,7 +2381,7 @@ internal fun EncoreCloseupOverlay(
 }
 
 @Composable
-private fun EncoreDarkPanel(
+internal fun EncoreDarkPanel(
     modifier: Modifier = Modifier,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
@@ -2398,7 +2440,7 @@ private fun encoreRangeWord(range: EncoreRange): String = when (range) {
     EncoreRange.All -> "history"
 }
 
-private fun encoreShortTime(ms: Long): String {
+internal fun encoreShortTime(ms: Long): String {
     val totalMin = (ms / 60_000L).toInt().coerceAtLeast(0)
     val h = totalMin / 60
     val m = totalMin % 60

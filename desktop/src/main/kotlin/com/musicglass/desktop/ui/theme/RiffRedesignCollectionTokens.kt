@@ -103,6 +103,8 @@ internal object RiffRedesignCollection {
     val moreIcon = 22.dp
     const val rowDividerAlpha = 0.10f
     const val rowNowBgAlpha = 0.08f
+    /** A picked song, in the accent. */
+    const val rowPickedAlpha = 0.20f
     const val rowHoverBgAlpha = 0.05f
     const val albumMarkAlpha = 0.70f
     const val albumNoAlpha = 0.65f

@@ -270,6 +270,9 @@ fun encoreRanked(current: List<EncoreItem>, previous: List<EncoreItem>): List<En
 private fun encoreRankId(item:EncoreItem)=if(item.kind==EncoreKind.ARTIST)"artist:"+item.title.lowercase(Locale.ROOT)else item.key
 private fun encoreGroup(kind:String)=if(kind==EncoreKind.ARTIST)"lower(title)"else"key"
 
+/** One song's place in the listening history. */
+data class SongUse(val title: String, val artist: String, val plays: Int, val listenedMs: Long, val firstDay: LocalDate, val lastDay: LocalDate)
+
 /**
  * Reads Encore for one owner's plays and their phone's own files ([scopes]). [genres] gives an artist's genres when
  * the optional lookup (12.4) is on; null hides genres.
@@ -579,6 +582,11 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
             "GROUP BY ${encoreGroup(kind)} HAVING SUM(listened_ms)>CAST(? AS INTEGER))", (scopes + kind + year + nextYear + mine.toString()).toTypedArray()) { c -> if (c.moveToFirst()) c.getInt(0) + 1 else null }
         head.copy(bars = bars, rankThisYear = rank)
     }
+
+    /** Every song ever played, by its id: how often, how long, and on which days first and last. */
+    fun songUse(scopes: List<String>): Map<String, SongUse> =
+        db.readableDatabase.read("SELECT key,MAX(title),MAX(subtitle),SUM(plays),SUM(listened_ms),MIN(first_day),MAX(last_day) FROM encore_lifetime WHERE ${scopeIn(scopes)} AND kind='song' GROUP BY key",
+            scopes.toTypedArray()) { c -> buildMap { while (c.moveToNext()) put(c.getString(0), SongUse(c.getString(1), c.getString(2), c.getInt(3), c.getLong(4), LocalDate.parse(c.getString(5)), LocalDate.parse(c.getString(6)))) } }
 
     /** Today's listening and top song, for the Library card. */
     fun quick(scopes: List<String>, period: EncorePeriod): Pair<Long, EncoreItem?> =

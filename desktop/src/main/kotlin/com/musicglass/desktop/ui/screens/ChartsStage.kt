@@ -55,7 +55,16 @@ internal data class ChartsScreenState(
     val playingTrackId: String = "",
 )
 
-private val CHARTS_JUMP_PILLS = listOf("Top songs", "Top music videos", "Top artists", "Trending")
+private const val MORE_CHARTS = "More charts"
+
+/** The sections this country has, in the page's order; before the first answer, the usual ones. */
+private fun chartSections(charts: ChartsData): List<String> = buildList {
+    if (charts.topSongs.isNotEmpty()) add(charts.topSongsTitle)
+    if (charts.topVideos.isNotEmpty()) add("Top music videos")
+    if (charts.topArtists.isNotEmpty()) add("Top artists")
+    if (charts.trending.isNotEmpty()) add("Trending")
+    if (charts.lists.isNotEmpty()) add(MORE_CHARTS)
+}.ifEmpty { listOf("Top 100", "Top music videos", "Top artists", "Trending") }
 
 /**
  * Redesign v2 Charts page (`LOCKED.md` "Charts", `11-charts.html`):
@@ -79,12 +88,12 @@ internal fun ChartsStage(
     val motion = LocalMotionPolicy.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    var activePill by remember { mutableStateOf(CHARTS_JUMP_PILLS.first()) }
+    var activePill by remember { mutableStateOf<String?>(null) }
     var countryMenuOpen by remember { mutableStateOf(false) }
     var countryAnchor by remember { mutableStateOf<Rect?>(null) }
 
     LaunchedEffect(charts.countryCode) {
-        if (charts.isEmpty && !charts.loading) {
+        if (charts.isEmpty && !charts.loading && !charts.failed) {
             dispatch(DesktopCommand.LoadCharts(charts.countryCode))
         }
     }
@@ -95,14 +104,7 @@ internal fun ChartsStage(
     }
     ProvidePageGround(PageGroundSpec.DarkGlow)
 
-    val sectionOrder = remember(charts) {
-        buildList {
-            if (charts.topSongs.isNotEmpty()) add("Top songs")
-            if (charts.topVideos.isNotEmpty()) add("Top music videos")
-            if (charts.topArtists.isNotEmpty()) add("Top artists")
-            if (charts.trending.isNotEmpty()) add("Trending")
-        }
-    }
+    val sectionOrder = remember(charts) { chartSections(charts) }
 
     fun jumpToSection(label: String) {
         activePill = label
@@ -129,18 +131,32 @@ internal fun ChartsStage(
                     accountName = state.accountName,
                     avatarKey = state.avatarKey,
                     countryMenuOpen = countryMenuOpen,
-                    activePill = activePill,
+                    activePill = activePill?.takeIf { it in sectionOrder } ?: sectionOrder.first(),
+                    pills = sectionOrder,
                     onToggleCountryMenu = { countryMenuOpen = !countryMenuOpen },
                     onCountryAnchor = { countryAnchor = it },
                     onSelectPill = ::jumpToSection,
-                    onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
+                    onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
                 )
+            }
+
+            if (charts.failed) {
+                item(key = "charts-failed") {
+                    RiffFailedState("the charts for ${charts.countryName}", false,
+                        { dispatch(DesktopCommand.LoadCharts(charts.countryCode)) }, {}, Modifier.padding(top = RiffRedesignShell.shelfGap).testTag("charts_failed"))
+                }
+            } else if (charts.isEmpty) {
+                item(key = "charts-loading") {
+                    RiffText("Loading the charts\u2026", color = RiffColors.muted, modifier = Modifier.padding(top = RiffRedesignShell.shelfGap))
+                }
             }
 
             if (charts.topSongs.isNotEmpty()) {
                 item(key = "charts-top-songs") {
                     Spacer(Modifier.height(RiffRedesignShell.shelfGap))
                     ChartsTopSongsSection(
+                        title = charts.topSongsTitle,
+                        onSeeAll = charts.topSongsList?.let { list -> { openSearchCard(list, dispatch, owner) } },
                         entries = charts.topSongs,
                         owner = owner,
                         dispatch = dispatch,
@@ -152,6 +168,7 @@ internal fun ChartsStage(
                 item(key = "charts-top-videos") {
                     Spacer(Modifier.height(RiffRedesignShell.shelfGap))
                     ChartsTopVideosSection(
+                        onSeeAll = charts.topVideosList?.let { list -> { openSearchCard(list, dispatch, owner) } },
                         entries = charts.topVideos,
                         owner = owner,
                         dispatch = dispatch,
@@ -174,10 +191,18 @@ internal fun ChartsStage(
                 item(key = "charts-trending") {
                     Spacer(Modifier.height(RiffRedesignShell.shelfGap))
                     ChartsTrendingSection(
+                        onSeeAll = charts.trendingList?.let { list -> { openSearchCard(list, dispatch, owner) } },
                         entries = charts.trending,
                         owner = owner,
                         dispatch = dispatch,
                     )
+                }
+            }
+
+            if (charts.lists.isNotEmpty()) {
+                item(key = "charts-lists") {
+                    Spacer(Modifier.height(RiffRedesignShell.shelfGap))
+                    ChartsListsSection(charts.lists, charts.countryName, owner, dispatch)
                 }
             }
 
@@ -231,6 +256,7 @@ private fun ChartsHeader(
     avatarKey: String?,
     countryMenuOpen: Boolean,
     activePill: String,
+    pills: List<String>,
     onToggleCountryMenu: () -> Unit,
     onCountryAnchor: (Rect) -> Unit,
     onSelectPill: (String) -> Unit,
@@ -351,7 +377,7 @@ private fun ChartsHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RiffRedesignCharts.pillsGap),
         ) {
-            CHARTS_JUMP_PILLS.forEach { label ->
+            pills.forEach { label ->
                 val active = label == activePill
                 Box(
                     Modifier
@@ -387,6 +413,8 @@ private fun ChartsHeader(
 
 @Composable
 private fun ChartsTopSongsSection(
+    title: String,
+    onSeeAll: (() -> Unit)?,
     entries: List<ChartEntry>,
     owner: String,
     dispatch: HostCommandSink,
@@ -399,8 +427,12 @@ private fun ChartsTopSongsSection(
 
     Column(Modifier.fillMaxWidth()) {
         ShelfHeading(
-            title = "Top songs",
+            title = title,
             trailing = {
+                if (onSeeAll != null) {
+                    ChartsPlainSeeAll(title, onSeeAll)
+                    Spacer(Modifier.width(RiffSpace.item))
+                }
                 RoundPillButton(
                     label = "Play all",
                     icon = RiffIcons.Play,
@@ -470,8 +502,6 @@ private fun ChartsNumberOneCard(
     modifier: Modifier = Modifier,
 ) {
     val accent = LocalAccent.current
-    val host = LocalDesktopHost.current
-    var menuOpen by remember { mutableStateOf(false) }
     val track = remember(entry.card, owner) { entry.card.song(owner) }
     val rawColour by rememberArtworkColour(track)
     val tone = remember(rawColour) {
@@ -489,8 +519,14 @@ private fun ChartsNumberOneCard(
         ).joinToString(" \u00b7 ")
     }
 
+    var menuRequests by remember { mutableStateOf(0) }
+    var menuAnchor by remember { mutableStateOf<Rect?>(null) }
+    val moreAt = rememberPlacedBounds()
+    Box(modifier) {
+    RiffProviderCardContextMenu(entry.card, owner = owner, openRequests = menuRequests, requestAnchor = menuAnchor) {
     Box(
-        modifier = modifier
+        modifier = Modifier
+            .fillMaxWidth()
             .height(RiffRedesignCharts.heroHeight)
             .clip(shape)
             .background(tone)
@@ -581,43 +617,21 @@ private fun ChartsNumberOneCard(
                     RiffIcon(RiffIcons.Play, tint = RiffColors.ink, modifier = Modifier.size(RiffRedesignCharts.heroPlayIcon))
                     RiffText("Play", style = RiffRedesignSearch.bestPlayStyle, color = RiffColors.ink, tracked = false)
                 }
-                Box {
-                    Box(
-                        Modifier
-                            .size(RiffRedesignCharts.heroRoundSize)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = RiffRedesignCharts.heroRoundFillAlpha))
-                            .riffClickable(
-                                focusShape = CircleShape,
-                                role = Role.Button,
-                                label = "More for ${entry.card.title}",
-                            ) { if (host != null) menuOpen = true }
-                            .semantics { contentDescription = "More for ${entry.card.title}" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        RiffIcon(RiffIcons.More, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignCharts.heroRoundIcon))
-                    }
-                    if (menuOpen && host != null && entry.card.videoId != null) {
-                        val snapshot = host.snapshot
-                        val actions = songActions(
-                            track,
-                            ActionContext(
-                                host::dispatch,
-                                neverPlay = snapshot.neverPlayEntries,
-                                accountToken = snapshot.accountToken,
-                                accountConnected = canLikeOnAccount(track, snapshot),
-                                accountLiked = snapshot.accountLikes[track.accountVideoId()],
-                                saved = if (snapshot.currentTrack.id == track.id && snapshot.currentTrack.scope == track.scope) {
-                                    snapshot.isCurrentTrackSaved
-                                } else null,
-                                downloaded = isSongDownloaded(snapshot, track),
-                            ),
-                        )
-                        if (actions.isNotEmpty()) RiffMenuPopup(actions, expanded = true, onDismiss = { menuOpen = false })
-                    }
+                Box(
+                    Modifier
+                        .size(RiffRedesignCharts.heroRoundSize)
+                        .placedBounds(moreAt)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = RiffRedesignCharts.heroRoundFillAlpha))
+                        .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More for ${entry.card.title}") { menuAnchor = moreAt.inWindow(); menuRequests++ },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RiffIcon(RiffIcons.More, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignCharts.heroRoundIcon))
                 }
             }
         }
+    }
+    }
     }
 }
 
@@ -633,17 +647,15 @@ private fun ChartsSongRow(
     val shape = RoundedCornerShape(RiffRedesignCharts.rowCorner)
     val coverShape = RoundedCornerShape(RiffRedesignCharts.coverCorner)
     val song = remember(entry.card, owner) { entry.card.song(owner) }
-    RiffSongContextMenu(song) {
+    SongRowFrame(song, dispatch, { openSearchCard(entry.card, dispatch, owner) }, label = entry.card.title, shape = shape) { row ->
     Row(
         Modifier
             .fillMaxWidth()
             .height(RiffRedesignCharts.rowHeight)
             .clip(shape)
-            .background(if (hovered) RiffColors.white.copy(alpha = RiffRedesignCharts.hoverRowAlpha) else Color.Transparent)
+            .background(row.background(if (hovered) RiffColors.white.copy(alpha = RiffRedesignCharts.hoverRowAlpha) else Color.Transparent))
             .hoverable(interaction)
-            .riffClickable(focusShape = shape, role = Role.Button, label = entry.card.title) {
-                openSearchCard(entry.card, dispatch, owner)
-            }
+            .then(row.touch)
             .testTag("charts_row:${entry.rank}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RiffRedesignCharts.rowGap),
@@ -681,14 +693,12 @@ private fun ChartsSongRow(
         }
         Column(Modifier.weight(RiffRedesignShell.fullFraction)) {
             RiffText(entry.card.title, style = RiffRedesignShell.rowTitleStyle, color = RiffColors.white, tracked = false, maxLines = 1)
-            val line = withPlayCount(entry.card.subtitle, rememberPlayCount(entry.card))
-            if (line.isNotBlank()) {
-                RiffText(line, style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false, maxLines = 1)
-            }
+            SongLine(song, dispatch, RiffRedesignShell.rowSubStyle, RiffColors.muted, extra = rememberPlayCount(entry.card))
         }
         entry.statText?.takeIf { it.isNotBlank() }?.let { stat ->
             RiffText(stat, style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false, maxLines = 1)
         }
+        SongRowMore(row, RiffRedesignSearch.resultsSongMoreSize, RiffRedesignSearch.resultsSongMoreIcon, RiffColors.muted)
     }
     }
 }
@@ -705,6 +715,7 @@ private fun ChartsPlainSeeAll(section: String, onClick: () -> Unit) {
 
 @Composable
 private fun ChartsTopVideosSection(
+    onSeeAll: (() -> Unit)?,
     entries: List<ChartEntry>,
     owner: String,
     dispatch: HostCommandSink,
@@ -714,11 +725,7 @@ private fun ChartsTopVideosSection(
     Column(Modifier.fillMaxWidth()) {
         ShelfHeading(
             title = "Top music videos",
-            trailing = {
-                ChartsPlainSeeAll("Top music videos") {
-                    dispatch(DesktopCommand.OpenSeeAll("Top music videos", "charts", EXPLORE_CHARTS_BROWSE_ID, kind = "videos"))
-                }
-            },
+            trailing = { if (onSeeAll != null) ChartsPlainSeeAll("Top music videos", onSeeAll) },
         )
         RiffLazyRow(
             modifier = Modifier.fillMaxWidth(),
@@ -795,12 +802,7 @@ private fun ChartsTopArtistsSection(
 ) {
     Column(Modifier.fillMaxWidth()) {
         ShelfHeading(
-            title = "Top artists",
-            trailing = {
-                ChartsPlainSeeAll("Top artists") {
-                    dispatch(DesktopCommand.OpenSeeAll("Top artists", "charts", EXPLORE_CHARTS_BROWSE_ID, kind = "artists"))
-                }
-            },
+            title = "Top artists", // all forty are in the row already
         )
         RiffLazyRow(
             modifier = Modifier.fillMaxWidth(),
@@ -866,6 +868,7 @@ private fun ChartsTopArtistsSection(
 
 @Composable
 private fun ChartsTrendingSection(
+    onSeeAll: (() -> Unit)?,
     entries: List<ChartEntry>,
     owner: String,
     dispatch: HostCommandSink,
@@ -877,11 +880,7 @@ private fun ChartsTrendingSection(
     Column(Modifier.fillMaxWidth()) {
         ShelfHeading(
             title = "Trending",
-            trailing = {
-                ChartsPlainSeeAll("Trending") {
-                    dispatch(DesktopCommand.OpenSeeAll("Trending", "charts", EXPLORE_CHARTS_BROWSE_ID, kind = "songs"))
-                }
-            },
+            trailing = { if (onSeeAll != null) ChartsPlainSeeAll("Trending", onSeeAll) },
         )
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (maxWidth < RiffRedesignCharts.stackBreakpoint) {
@@ -900,6 +899,26 @@ private fun ChartsTrendingSection(
                     Column(Modifier.weight(RiffRedesignShell.fullFraction)) {
                         right.forEach { ChartsSongRow(it, showMovement, owner, dispatch) }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** The country's other chart playlists, by genre or by language, as square covers. */
+@Composable
+private fun ChartsListsSection(lists: List<ProviderHomeCard>, country: String, owner: String, dispatch: HostCommandSink) {
+    val shape = RoundedCornerShape(RiffRedesignCharts.videoCorner)
+    Column(Modifier.fillMaxWidth()) {
+        ShelfHeading(title = MORE_CHARTS)
+        RiffLazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RiffRedesignCharts.videoGap)) {
+            items(lists, key = { "list:${it.browseId}" }) { card ->
+                Column(Modifier.width(RiffRedesignCharts.videoHeight).riffClickable(focusShape = shape, role = Role.Button, label = card.title) {
+                    openSearchCard(card, dispatch, owner)
+                }) {
+                    Box(Modifier.size(RiffRedesignCharts.videoHeight).clip(shape).background(RiffPageColour.slot).trackArtwork(card.song(owner), requestPixels = 512))
+                    Spacer(Modifier.height(RiffRedesignCharts.videoTitleTop))
+                    RiffText(chartListName(card.title, country), style = RiffRedesignShell.rowTitleStyle, color = RiffColors.white, tracked = false, maxLines = 2)
                 }
             }
         }

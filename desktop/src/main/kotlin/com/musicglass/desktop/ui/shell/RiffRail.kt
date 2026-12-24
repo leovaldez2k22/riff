@@ -63,6 +63,7 @@ internal fun RiffRailAndSearch(
     requestStartFocus: Boolean = true,
 ) {
     recompositionProbe("sidebar")
+    var dropped by remember { mutableStateOf<List<SongItem>>(emptyList()) }
     val firstEntryFocus = remember { FocusRequester() }
     LaunchedEffect(requestStartFocus) {
         if (!requestStartFocus) return@LaunchedEffect
@@ -86,6 +87,7 @@ internal fun RiffRailAndSearch(
         RiffRail(
             activeSection = activeSection,
             onNavigate = onNavigate,
+            onDropSongs = { dropped = it },
             modifier = Modifier.offset(x = RiffRedesignShell.railLeft, y = railTop),
             firstEntryFocus = firstEntryFocus,
         )
@@ -95,6 +97,8 @@ internal fun RiffRailAndSearch(
             modifier = Modifier.offset(x = RiffRedesignShell.railLeft, y = searchTop),
         )
     }
+    // Feature 34: songs dropped on Library ask for the playlist.
+    if (dropped.isNotEmpty()) LocalDesktopHost.current?.let { SongsPlaylistChooser(dropped, { dropped = emptyList() }, it::dispatch) }
 }
 
 /**
@@ -107,6 +111,7 @@ internal fun RiffRail(
     onNavigate: (WorkspaceRoute) -> Unit,
     modifier: Modifier = Modifier,
     firstEntryFocus: FocusRequester? = null,
+    onDropSongs: ((List<SongItem>) -> Unit)? = null,
 ) {
     val railShape = RoundedCornerShape(RiffRedesignShell.railCorner)
     val selectedIndex = RAIL_TABS.indexOfFirst { it.first == activeSection }
@@ -145,7 +150,8 @@ internal fun RiffRail(
                             .fillMaxWidth()
                             .height(RiffRedesignShell.railTabHeight)
                             .then(if (index == 0 && firstEntryFocus != null) Modifier.focusRequester(firstEntryFocus) else Modifier)
-                            .onGloballyPositioned { tabBounds[index] = it.boundsInParent() },
+                            .onGloballyPositioned { tabBounds[index] = it.boundsInParent() }
+                            .then(if (section == RailSection.Library && onDropSongs != null) Modifier.riffSongDropTarget("Add to a playlist", onDropSongs) else Modifier),
                         onClick = { onNavigate(route) },
                     )
                 }
@@ -331,7 +337,7 @@ internal fun RiffSearchButton(
 
     // Place positioning modifier outside RiffTooltip so TooltipArea anchors to the button itself rather than (0, 0).
     Box(modifier) {
-        RiffTooltip("Search", "Ctrl+K") {
+        RiffTooltip("Search", "Ctrl+F") {
             RiffGlassSurface(
                 role = RiffGlassRole.Dock,
                 modifier = Modifier

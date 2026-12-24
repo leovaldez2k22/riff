@@ -25,11 +25,19 @@ internal class PlaybackController(private val host: HostContext) {
                 is DesktopCommand.SetPlaying -> { if (command.isPlaying) FirstPlayTrace.asked(); setPlaying(command.isPlaying) }
                 DesktopCommand.TogglePlayPause -> { if (!snapshot.playWhenReady) FirstPlayTrace.asked(); setPlaying(!snapshot.playWhenReady) }
                 is DesktopCommand.JumpToReplayPeak -> if(snapshot.replayTarget()==command.expected)seek(command.expected.positionMs)
-                is DesktopCommand.SeekTo -> seek(command.positionMs)
-                DesktopCommand.NextTrack -> advance(true)
+                is DesktopCommand.SeekTo -> {
+                    // Moving out of the repeated part ends the repeat; inside it nothing changes.
+                    if (snapshot.loopPart?.let { command.positionMs !in it.startMs until it.endMs } == true) mutableState.value = snapshot.copy(loopPart = null)
+                    seek(command.positionMs)
+                }
+                is DesktopCommand.LoopSongPart -> loopPart(command.startMs, command.endMs)
+                DesktopCommand.StopLoop -> if (snapshot.loopPart == null) Unit else
+                    mutableState.value = snapshot.copy(loopPart = null, noticeSerial = snapshot.noticeSerial + 1, notificationMessage = "Repeat stopped")
+                // Feature 37: in a long mix whose songs are known, Next goes to the next of them.
+                DesktopCommand.NextTrack -> { val next = nextInMix(); if (next != null) goToPart(next) else advance(true) }
                 // Owner, 27 November 2026, as the phone (Q18-063): on the first song Previous starts it again instead of stopping.
                 // Owner, 10 December 2026: it goes back a song only in the first 10 s; from 10 s on it restarts the song.
-                DesktopCommand.PreviousTrack -> if (liveSnapshot.asPresented().currentTrack.isLive) { if (hasPreviousEntry()) advance(false) } else if (liveSnapshot.asPresented().playbackPositionMs >= PREVIOUS_RESTARTS_FROM_MS || !hasPreviousEntry()) handle(DesktopCommand.SeekTo(0)) else advance(false)
+                DesktopCommand.PreviousTrack -> { val before = previousInMix(); if (before != null) goToPart(before) else if (liveSnapshot.asPresented().currentTrack.isLive) { if (hasPreviousEntry()) advance(false) } else if (liveSnapshot.asPresented().playbackPositionMs >= PREVIOUS_RESTARTS_FROM_MS || !hasPreviousEntry()) handle(DesktopCommand.SeekTo(0)) else advance(false) }
                 is DesktopCommand.PlayPlaylist -> {
                     val data = checkNotNull(library) { "Library unavailable" }
                     val owner=snapshot.libraryPlaylists.firstOrNull{it.id==command.id}?.scope?:Scopes.LOCAL
@@ -65,12 +73,15 @@ internal class PlaybackController(private val host: HostContext) {
                     val selected=entries[start].queueId
                     mutableState.value=snapshot.copy(neverPlayOverride=selected, queueSourcePlaylistId=null)
                     queueOrder.loaded(snapshot.isShuffle,entries.map{it.queueId}.takeIf{snapshot.isShuffle})
-                    val order=if(snapshot.isShuffle)queueOrder.reshuffle(entries.map{it.queueId},selected)else entries.map{it.queueId}
+                    val order=if(snapshot.isShuffle)queueOrder.reshuffle(entries.map{it.queueId},selected,entryFreshness(entries))else entries.map{it.queueId}
                     mutableState.value=snapshot.copy(unshuffledOrder=entries.map{it.queueId})
                     val byId=entries.associateBy{it.queueId}
                     val ordered = order.map(byId::getValue)
                     radioContinuation.onQueueReplaced(ordered)
-                    commitQueue(ordered,selected,0,true)
+                    val place=placeOf(entries[start].song)
+                    commitQueue(ordered,selected,place,true)
+                    // Feature 14: a long mix goes on where it stopped, and says so.
+                    if(place>0&&!entries[start].song.isEpisode)mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Carried on from ${formatDuration(place)}. Press 0 to start over")
                     }
                 }
                 is DesktopCommand.ApplySyncHandoff -> if (command.tracks.isNotEmpty()) {
@@ -314,6 +325,33 @@ internal class PlaybackController(private val host: HostContext) {
         }
     }
 
+    private fun mixPartsNow(): List<Chapter> = host.snapshot.seekLine().parts
+    private fun nextInMix(): Chapter? = mixPartsNow().let { parts -> if (parts.isEmpty()) null else host.liveSnapshot.asPresented().playbackPositionMs.let { now -> parts.firstOrNull { it.startMs > now + 500 } } }
+    /** The song playing in the mix from its start, or the one before it when it has only just begun; null at the first. */
+    private fun previousInMix(): Chapter? {
+        val parts = mixPartsNow(); if (parts.isEmpty()) return null
+        val now = host.liveSnapshot.asPresented().playbackPositionMs
+        val at = chapterAt(parts, now)
+        return if (at < 0) null else if (now - parts[at].startMs >= PREVIOUS_RESTARTS_FROM_MS) parts[at] else parts.getOrNull(at - 1)
+    }
+    private fun goToPart(part: Chapter) = with(host) {
+        seek(part.startMs)
+        val parts = mixPartsNow()
+        mutableState.value = snapshot.copy(loopPart = null, noticeSerial = snapshot.noticeSerial + 1,
+            notificationMessage = "${part.title} \u00b7 ${parts.indexOf(part) + 1} of ${parts.size}")
+    }
+    private fun HostContext.loopPart(from: Long, to: Long) {
+        val shown = snapshot.asPresented(); val entry = shown.currentEntryId ?: return
+        if (shown.currentTrack.isLive || shown.currentTrack.durationMs <= 0 || snapshot.remoteTargetPeerId != null) return
+        // Close to the end the next song would already be on its way.
+        val last = shown.currentTrack.durationMs - LOOP_END_MARGIN_MS - if (snapshot.crossfadeEnabled) snapshot.blendLengthMs else 0
+        val start = from.coerceAtLeast(0L); val end = to.coerceAtMost(last)
+        val fits = end - start >= LOOP_SHORTEST_MS
+        mutableState.value = snapshot.copy(loopPart = if (fits) LoopPart(entry, start, end) else null, noticeSerial = snapshot.noticeSerial + 1,
+            notificationMessage = if (fits) "Repeating ${formatDuration(start)} to ${formatDuration(end)}. Esc stops it" else "That part is too short to repeat, or too close to the end")
+        if (fits && liveSnapshot.asPresented().playbackPositionMs !in start until end) seek(start)
+    }
+
     private fun HostContext.hasPreviousEntry(): Boolean =
         snapshot.repeatMode == RepeatMode.All || snapshot.queueEntries.indexOfFirst { it.queueId == snapshot.asPresented().currentEntryId } > 0
 
@@ -355,6 +393,22 @@ internal class PlaybackController(private val host: HostContext) {
                 if (!snapshot.running) return@enqueue
                 lastEpoch = maxOf(lastEpoch, epoch)
                 if (refused) syncAudioQueue(snapshot.playWhenReady)
+            }
+        }
+    }
+}
+
+private const val LOOP_END_MARGIN_MS = 1_500L
+
+/** Goes back to the start of the repeated part whenever its end is reached, and forgets it when another song plays. */
+internal fun HostContext.observeLoopPart() {
+    scope.launch(Dispatchers.IO) {
+        kotlinx.coroutines.flow.combine(state, clock) { s, c -> Triple(s.loopPart, s.asPresented().currentEntryId, c) }.collect { (loop, entry, clock) ->
+            if (loop == null) return@collect
+            if (entry != loop.entryId) enqueue { if (snapshot.running && snapshot.loopPart == loop) mutableState.value = snapshot.copy(loopPart = null) }
+            else if (clock.asPresented().let { it.playing && it.entryId == loop.entryId && it.positionMs >= loop.endMs }) enqueue {
+                if (snapshot.running && snapshot.loopPart == loop && liveSnapshot.asPresented().playbackPositionMs >= loop.endMs)
+                    playback.handle(DesktopCommand.SeekTo(loop.startMs))
             }
         }
     }

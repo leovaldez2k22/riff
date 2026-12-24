@@ -139,6 +139,13 @@ internal data class PodcastShowViewState(
     val episodes: List<PodcastEpisodeRowData>,
     val groundTop: Color = RiffRedesignPodcasts.defaultShowTop,
     val groundMid: Color = RiffRedesignPodcasts.defaultShowMid,
+    /** Feature 33: the orders YouTube offers and the one shown; feature 41: whether this PC follows the show, null where it cannot. */
+    val orders: List<String> = emptyList(),
+    val order: String = SHOW_LATEST,
+    val followed: Boolean? = null,
+    val more: Boolean = false,
+    val busy: Boolean = false,
+    val failed: Boolean = false,
 )
 
 /** Optional gallery override for deterministic offscreen renders (`03-podcasts-top`, `scroll`, `show`). */
@@ -147,8 +154,6 @@ internal data class PodcastGalleryOverride(
     val stageShowIconUrl: String? = null,
     val stageHeardFraction: Float = 0f,
     val stageMetaOverride: String? = null,
-    val filmFrameUrls: List<String> = emptyList(),
-    val filmChapterFractions: List<Float> = emptyList(),
     val momentTimeText: String = "",
     val momentRestText: String = "",
     val carryOn: List<PodcastEpisodeRowData> = emptyList(),
@@ -206,43 +211,63 @@ internal fun PodcastsStage(
     val newest = remember(episodes) { newestPerShow(episodes) }
 
     var front by remember(newest) { mutableIntStateOf(0) }
-    var look by remember(newest, front) { mutableLongStateOf(0L) }
     var activeShowId by remember { mutableStateOf<String?>(null) }
+    val host = LocalDesktopHost.current
+    val pageScope = rememberCoroutineScope()
+    val followedShows = collectHostSlice(emptyList<FollowedShow>()) { it.followedShows }
+    val names = collectHostSlice(emptyMap<String, EpisodeName>()) { it.episodeNames }
+    val wantedShow = collectHostSlice("") { it.podcastShow.orEmpty() }
+    LaunchedEffect(wantedShow) {
+        if (wantedShow.isNotEmpty()) { activeShowId = wantedShow; dispatch(DesktopCommand.OpenPodcastShow(null)) }
+    }
+    val showState = remember(activeShowId, host) { activeShowId?.let { id -> host?.let { ShowPageState(id, it.podcastShelf::show) } } }
+    LaunchedEffect(showState) { showState?.open() }
 
     val frontEpisode = newest.getOrNull(front.mod(newest.size.coerceAtLeast(1)))
     val frontSong = remember(frontEpisode, owner) { frontEpisode?.card()?.song(owner) ?: EmptyDesktopTrack }
     val frontColor by rememberArtworkColour(frontSong)
 
     val showView = gallery?.showPage ?: activeShowId?.let { id ->
-        val showEps = showEpisodes(episodes, id, episodes.firstOrNull { it.showId == id }?.show.orEmpty())
-        val first = showEps.firstOrNull()
-        val longest = showEps.maxOfOrNull { it.seconds }?.coerceAtLeast(1) ?: 1
-        if (first != null) {
-            PodcastShowViewState(
-                title = first.show.ifBlank { "Show" },
-                byline = "",
-                about = first.about,
-                coverUrl = first.picture,
-                newestTitle = first.title,
-                newestMeta = listOf("Newest", episodeSpan(first.seconds).takeIf { first.seconds > 0 }, first.age)
-                    .filterNotNull().filter { it.isNotBlank() }.joinToString(" \u00b7 "),
-                newestArtUrl = first.picture,
-                newestHeardFraction = places[first.id]?.part ?: 0f,
-                newestEpisode = first,
-                episodes = showEps.drop(1).map { ep ->
-                    PodcastEpisodeRowData(
-                        id = ep.id,
-                        title = ep.title,
-                        subtitle = listOf(episodeSpan(ep.seconds).takeIf { ep.seconds > 0 }, ep.age)
-                            .filterNotNull().filter { it.isNotBlank() }.joinToString(" \u00b7 "),
-                        artworkUrl = ep.picture,
-                        heardFraction = places[ep.id]?.part ?: 0f,
-                        lengthShare = lengthShare(ep.seconds, longest),
-                        episode = ep,
-                    )
-                },
-            )
-        } else null
+        // The whole show once it has answered (feature 33); until then, or when it cannot, what the feed already has.
+        val whole = showState?.first
+        val order = showState?.order ?: SHOW_LATEST
+        val fromFeed = if (whole == null) showEpisodes(episodes, id, episodes.firstOrNull { it.showId == id }?.show.orEmpty()) else emptyList()
+        val known = followedShows.firstOrNull { it.id == id }
+        val card = if (whole == null && fromFeed.isEmpty() && known == null) readySections.firstNotNullOfOrNull { s -> s.cards.firstOrNull { it.browseId == id } } else null
+        val first = whole?.episodes?.firstOrNull() ?: fromFeed.firstOrNull()
+        val listed = if (whole == null) fromFeed.drop(1) else showState?.episodes.orEmpty().let { if (order == SHOW_LATEST) it.drop(1) else it }
+        val longest = (listOfNotNull(first) + listed).maxOfOrNull { it.seconds }?.coerceAtLeast(1) ?: 1
+        PodcastShowViewState(
+            title = listOf(whole?.title, first?.show, known?.title, card?.title).firstOrNull { !it.isNullOrBlank() } ?: "Show",
+            byline = whole?.byline ?: known?.byline.orEmpty(),
+            about = whole?.about ?: first?.about.orEmpty(),
+            coverUrl = whole?.picture ?: known?.picture ?: card?.artworkUrl ?: first?.picture,
+            newestTitle = first?.title.orEmpty(),
+            newestMeta = first?.let {
+                listOf("Newest", episodeSpan(it.seconds).takeIf { _ -> it.seconds > 0 }, it.age).filterNotNull().filter { w -> w.isNotBlank() }.joinToString(" \u00b7 ")
+            }.orEmpty(),
+            newestArtUrl = first?.picture,
+            newestHeardFraction = first?.let { places[it.id]?.part } ?: 0f,
+            newestEpisode = first,
+            episodes = listed.map { ep ->
+                PodcastEpisodeRowData(
+                    id = ep.id,
+                    title = ep.title,
+                    subtitle = listOf(episodeSpan(ep.seconds).takeIf { ep.seconds > 0 }, ep.age, ep.views.takeIf { order == "Popular" })
+                        .filterNotNull().filter { it.isNotBlank() }.joinToString(" \u00b7 "),
+                    artworkUrl = ep.picture,
+                    heardFraction = places[ep.id]?.part ?: 0f,
+                    lengthShare = lengthShare(ep.seconds, longest),
+                    episode = ep,
+                )
+            },
+            orders = whole?.orders.orEmpty().map { it.label },
+            order = order,
+            followed = if (host == null || !showId(id)) null else known != null,
+            more = showState?.next != null,
+            busy = showState?.busy == true,
+            failed = showState?.failed == true,
+        )
     }
 
     val stageTopColor = gallery?.groundTop ?: if (frontEpisode != null) lerp(frontColor, RiffRedesignPodcasts.groundFloor, RiffRedesignPodcasts.groundTopBlend) else RiffRedesignPodcasts.defaultStageTop
@@ -269,7 +294,8 @@ internal fun PodcastsStage(
 
     fun startEpisode(episode: Episode, fromMs: Long? = null, asVideo: Boolean = false) {
         dispatch(DesktopCommand.PlayTrack(episode.card().song(owner).copy(isVideo = asVideo)))
-        if (fromMs != null && fromMs > 0L) dispatch(DesktopCommand.SeekTo(fromMs))
+        // Without a place of its own the host goes on where this episode was left ([HostContext.placeOf]).
+        if (fromMs != null) dispatch(DesktopCommand.SeekTo(fromMs))
         // Owner, 9 December 2026: Watch opens the video player; before, the episode only played under the page.
         if (asVideo) dispatch(DesktopCommand.OpenVideoPlayer)
     }
@@ -279,6 +305,15 @@ internal fun PodcastsStage(
             state = showView,
             owner = owner,
             onBack = { activeShowId = null },
+            onOrder = { label -> showState?.let { s -> pageScope.launch { s.order(label) } } },
+            onMore = { showState?.let { s -> pageScope.launch { s.more() } } },
+            onRetry = { showState?.let { s -> pageScope.launch { s.again() } } },
+            onFollow = {
+                activeShowId?.let { id ->
+                    val show = showState?.first?.followed() ?: followedShows.firstOrNull { it.id == id } ?: FollowedShow(id, showView.title, showView.byline, showView.coverUrl)
+                    dispatch(DesktopCommand.FollowShow(show, showView.followed != true))
+                }
+            },
             onListen = { ep -> startEpisode(ep, places[ep.id]?.resumeMs, asVideo = false) },
             onWatch = { ep -> startEpisode(ep, places[ep.id]?.resumeMs, asVideo = true) },
             modifier = modifier,
@@ -295,8 +330,8 @@ internal fun PodcastsStage(
         }
     }
 
-    val carryOnItems = remember(gallery, episodes, places) {
-        gallery?.carryOn ?: carryOn(places, episodes).take(3).map { place ->
+    val carryOnItems = remember(gallery, episodes, places, names) {
+        gallery?.carryOn ?: carryOn(places, episodes, names).map { place ->
             PodcastEpisodeRowData(
                 id = place.episode.id,
                 title = place.title,
@@ -304,6 +339,20 @@ internal fun PodcastsStage(
                 artworkUrl = place.episode.picture,
                 heardFraction = place.part,
                 episode = place.episode,
+            )
+        }
+    }
+
+    var wholeCarryOn by remember { mutableStateOf(false) }
+    val newFromFollowed = remember(gallery, followedShows, places) {
+        if (gallery != null) emptyList() else newestFollowed(followedShows, 9).map { (ep, day) ->
+            PodcastEpisodeRowData(
+                id = ep.id,
+                title = ep.title,
+                subtitle = listOf(ep.show, day?.let { episodeDayWords(it) }.orEmpty(), if (ep.seconds > 0) episodeSpan(ep.seconds) else "").filter { it.isNotBlank() }.joinToString(" \u00b7 "),
+                artworkUrl = ep.thumbnail,
+                heardFraction = places[ep.id]?.part ?: 0f,
+                episode = ep,
             )
         }
     }
@@ -335,7 +384,7 @@ internal fun PodcastsStage(
                 account = gallery?.account ?: account,
                 accountName = gallery?.accountName ?: accountName,
                 avatarKey = avatarKey,
-                onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
+                onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
             )
         }
 
@@ -387,7 +436,7 @@ internal fun PodcastsStage(
             }
         }
 
-        // 3D Episode Stage + Film strip + Moment controls.
+        // 3D Episode Stage + Moment controls.
         if (newest.isNotEmpty() && frontEpisode != null) {
             softItem(key = "podcasts-film-stage") {
                 val place = places[frontEpisode.id]
@@ -411,32 +460,17 @@ internal fun PodcastsStage(
                         Box(Modifier.align(Alignment.CenterEnd)) { RiffPageArrow(true, "Next episode") { front = (front + 1).mod(newest.size) } }
                     }
                     }
-                    PodcastFilmStrip(
-                        episode = frontEpisode,
-                        chapters = parts,
-                        chapterFractionsOverride = gallery?.filmChapterFractions,
-                        frameUrlsOverride = gallery?.filmFrameUrls,
-                        look = look,
-                        owner = owner,
-                        onLook = { look = it },
-                        onSeek = { ms ->
-                            look = ms
-                            startEpisode(frontEpisode, ms, asVideo = false)
-                        },
-                    )
                     PodcastInsideControls(
                         episode = frontEpisode,
                         chapters = parts,
-                        look = look,
                         place = place,
                         momentTimeOverride = gallery?.momentTimeText,
                         momentRestOverride = gallery?.momentRestText,
                         onFromStart = {
-                            look = 0L
                             startEpisode(frontEpisode, 0L, asVideo = false)
                         },
-                        onWatch = { startEpisode(frontEpisode, look.takeIf { it > 0L } ?: place?.resumeMs, asVideo = true) },
-                        onListen = { startEpisode(frontEpisode, look.takeIf { it > 0L } ?: place?.resumeMs, asVideo = false) },
+                        onWatch = { startEpisode(frontEpisode, place?.resumeMs, asVideo = true) },
+                        onListen = { startEpisode(frontEpisode, place?.resumeMs, asVideo = false) },
                     )
                 }
             }
@@ -446,9 +480,27 @@ internal fun PodcastsStage(
         if (carryOnItems.isNotEmpty()) {
             softItem(key = "podcasts-carry-on") {
                 Column(Modifier.fillMaxWidth().padding(top = RiffRedesignPodcasts.shelfTop).testTag("carry_on")) {
-                    PodcastShelfHead("Carry on")
+                    PodcastShelfHead("Carry on", if (carryOnItems.size <= CARRY_ON_SHOWN) null else ({
+                        val words = if (wholeCarryOn) "Show less" else "Show all ${carryOnItems.size}"
+                        RiffText(words, style = RiffRedesignPodcasts.erowSubStyle, color = RiffColors.muted, tracked = false,
+                            modifier = Modifier.riffClickable(role = Role.Button, label = words) { wholeCarryOn = !wholeCarryOn }.testTag("carry_on_all"))
+                    }))
                     PodcastEpisodeRowsGrid(
-                        items = carryOnItems,
+                        items = if (wholeCarryOn) carryOnItems else carryOnItems.take(CARRY_ON_SHOWN),
+                        owner = owner,
+                        onClick = { item -> item.episode?.let { startEpisode(it, places[it.id]?.resumeMs) } },
+                    )
+                }
+            }
+        }
+
+        // Feature 41: the shows followed on this PC, newest episodes first.
+        if (newFromFollowed.isNotEmpty()) {
+            softItem(key = "podcasts-followed") {
+                Column(Modifier.fillMaxWidth().padding(top = RiffRedesignPodcasts.shelfTop).testTag("followed_shows")) {
+                    PodcastShelfHead("New from shows you follow")
+                    PodcastEpisodeRowsGrid(
+                        items = newFromFollowed,
                         owner = owner,
                         onClick = { item -> item.episode?.let { startEpisode(it, places[it.id]?.resumeMs) } },
                     )
@@ -488,7 +540,8 @@ internal fun PodcastsStage(
                     // a podcast tile does everywhere else.
                     onOpenShow = { tile ->
                         if (tile.id.isBlank()) return@PodcastShowsFlowSection
-                        if (episodes.any { it.showId == tile.id }) activeShowId = tile.id
+                        // Feature 33: with YouTube Music at hand every show opens here, whole.
+                        if (host != null && showId(tile.id) || episodes.any { it.showId == tile.id }) activeShowId = tile.id
                         else dispatch(DesktopCommand.BrowseProvider(tile.id, accountScope = owner.takeIf { it.startsWith("account_") }))
                     },
                 )
@@ -530,7 +583,7 @@ internal fun PodcastsStage(
                                 else {
                                     val card = section.cards.firstOrNull { it.title == item.title }
                                     card?.browseId?.let { id ->
-                                        dispatch(DesktopCommand.BrowseProvider(id, accountScope = owner.takeIf { it.startsWith("account_") }))
+                                        if (host != null && showId(id)) activeShowId = id else dispatch(DesktopCommand.BrowseProvider(id, accountScope = owner.takeIf { it.startsWith("account_") }))
                                     }
                                 }
                             },
@@ -820,166 +873,9 @@ private fun PodcastEpisodeCarousel(
 }
 
 @Composable
-private fun PodcastFilmStrip(
-    episode: Episode,
-    chapters: List<Chapter>,
-    chapterFractionsOverride: List<Float>?,
-    frameUrlsOverride: List<String>?,
-    look: Long,
-    owner: String,
-    onLook: (Long) -> Unit,
-    onSeek: (Long) -> Unit,
-) {
-    val accent = LocalAccent.current
-    val density = LocalDensity.current
-    val bleedPx = with(density) { RiffRedesignPodcasts.filmBleedX.roundToPx() }
-    var widthPx by remember { mutableFloatStateOf(1f) }
-    var draggedTo by remember { mutableLongStateOf(look) }
-    val length = episode.lengthMs
-    val fallbackSong = remember(episode, owner) { episode.card().song(owner) }
-    val chapterFractions = remember(chapters, length, chapterFractionsOverride) {
-        chapterFractionsOverride ?: if (length > 0L) {
-            chapters.drop(1).map { (it.startMs.toFloat() / length).coerceIn(0f, 1f) }
-        } else emptyList()
-    }
-
-    Box(
-        Modifier
-            .padding(top = RiffRedesignPodcasts.filmTop)
-            .layout { measurable, constraints ->
-                val expandedWidth = (constraints.maxWidth + bleedPx * 2).coerceAtLeast(0)
-                val placeable = measurable.measure(
-                    constraints.copy(minWidth = expandedWidth, maxWidth = expandedWidth),
-                )
-                layout(constraints.maxWidth, placeable.height) {
-                    placeable.place(-bleedPx, 0)
-                }
-            }
-            .height(RiffRedesignPodcasts.filmHeight)
-            .clip(RoundedCornerShape(RiffDesktop.zero))
-            .background(RiffRedesignPodcasts.filmBg)
-            .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
-            .pointerInput(episode.id, length) {
-                detectHorizontalDragGestures(
-                    onDragStart = { draggedTo = look },
-                    onDragEnd = { if (length > 0L) onSeek(draggedTo.coerceIn(0L, (length - 1000L).coerceAtLeast(0L))) },
-                    onHorizontalDrag = { change, amount ->
-                        change.consume()
-                        if (length > 0L) {
-                            draggedTo = (draggedTo + (amount / widthPx * length).toLong()).coerceIn(0L, length)
-                            onLook(draggedTo)
-                        }
-                    },
-                )
-            }
-            .pointerInput(episode.id, length) {
-                detectTapGestures { offset ->
-                    if (length > 0L) onSeek((offset.x / widthPx * length).toLong().coerceIn(0L, length))
-                }
-            }
-            .testTag("film_strip"),
-    ) {
-        // Film frames row.
-        val frames = frameUrlsOverride?.takeIf { it.isNotEmpty() }
-        if (frames == null) {
-            // Lag audit (11 December 2026): with no chapter frames, all 18 frames are the episode's cover, so it is loaded
-            // once at the frame's size and drawn 18 times in one canvas instead of by 18 cover loaders.
-            val cover = rememberTrackArtworkBitmap(fallbackSong, requestPixels = RiffRedesignPodcasts.filmFallbackPixels)
-            Canvas(
-                Modifier
-                    .align(Alignment.TopStart)
-                    .fillMaxWidth()
-                    .padding(top = RiffRedesignPodcasts.filmHolesBand)
-                    .height(RiffRedesignPodcasts.filmFrameHeight),
-            ) {
-                val frameW = RiffRedesignPodcasts.filmFrameWidth.toPx()
-                val frameH = RiffRedesignPodcasts.filmFrameHeight.toPx()
-                val step = frameW + RiffRedesignPodcasts.filmFrameGap.toPx()
-                val start = RiffRedesignPodcasts.filmFrameStartOffset.toPx()
-                val dim = Color.Black.copy(alpha = RiffRedesignPodcasts.filmFrameDimAlpha)
-                val image = cover
-                // The cover is cropped to the frame's shape from its centre, as trackArtwork does.
-                val srcSize = image?.let { img ->
-                    val scale = maxOf(frameW / img.width, frameH / img.height)
-                    androidx.compose.ui.unit.IntSize((frameW / scale).toInt().coerceIn(1, img.width), (frameH / scale).toInt().coerceIn(1, img.height))
-                }
-                val srcOffset = if (image != null && srcSize != null)
-                    androidx.compose.ui.unit.IntOffset((image.width - srcSize.width) / 2, (image.height - srcSize.height) / 2) else null
-                repeat(RiffRedesignPodcasts.filmFallbackFrames) { index ->
-                    val left = start + index * step
-                    if (left > size.width) return@repeat
-                    if (image != null && srcSize != null && srcOffset != null) {
-                        drawImage(image, srcOffset, srcSize, androidx.compose.ui.unit.IntOffset(left.toInt(), 0),
-                            androidx.compose.ui.unit.IntSize(frameW.toInt(), frameH.toInt()))
-                    } else {
-                        drawRect(RiffPageColour.slot, androidx.compose.ui.geometry.Offset(left, 0f), androidx.compose.ui.geometry.Size(frameW, frameH))
-                    }
-                    drawRect(dim, androidx.compose.ui.geometry.Offset(left, 0f), androidx.compose.ui.geometry.Size(frameW, frameH))
-                }
-            }
-        } else Row(
-            Modifier
-                .align(Alignment.TopStart)
-                .wrapContentWidth(unbounded = true, align = Alignment.Start)
-                .offset(x = RiffRedesignPodcasts.filmFrameStartOffset, y = RiffRedesignPodcasts.filmHolesBand),
-            horizontalArrangement = Arrangement.spacedBy(RiffRedesignPodcasts.filmFrameGap),
-        ) {
-            repeat(frames.size) { i ->
-                val track = remember(frames, i, fallbackSong, owner) {
-                    val url = frames.getOrNull(i)
-                    if (url != null) EmptyDesktopTrack.copy(id = "film-$i", title = "Frame $i", artworkUrl = url, scope = owner)
-                    else fallbackSong
-                }
-                Box(Modifier.size(RiffRedesignPodcasts.filmFrameWidth, RiffRedesignPodcasts.filmFrameHeight)) {
-                    Box(Modifier.fillMaxSize().trackArtwork(track, requestPixels = 256))
-                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = RiffRedesignPodcasts.filmFrameDimAlpha)))
-                }
-            }
-        }
-
-        // Dimmed past half.
-        Box(
-            Modifier
-                .align(Alignment.TopStart)
-                .padding(top = RiffRedesignPodcasts.filmHolesBand)
-                .fillMaxWidth(RiffRedesignPodcasts.halfFraction)
-                .height(RiffRedesignPodcasts.filmFrameHeight)
-                .background(Color.Black.copy(alpha = RiffRedesignPodcasts.filmPastDimAlpha)),
-        )
-
-        // Top/bottom sprocket holes, chapter ticks, and center pink needle.
-        Canvas(Modifier.fillMaxSize()) {
-            val holeColor = RiffColors.white.copy(alpha = RiffRedesignPodcasts.filmHoleAlpha)
-            val pitch = RiffRedesignPodcasts.filmHolePitch.toPx()
-            val holeW = RiffRedesignPodcasts.filmHoleWidth.toPx()
-            val holeH = RiffRedesignPodcasts.filmHoleHeight.toPx()
-            val holeOffX = RiffRedesignPodcasts.filmHoleOffsetX.toPx()
-            val holeOffY = RiffRedesignPodcasts.filmHoleOffsetY.toPx()
-            val topBand = RiffRedesignPodcasts.filmHolesBand.toPx()
-            var x = holeOffX
-            while (x < size.width) {
-                drawRect(holeColor, Offset(x, holeOffY), Size(holeW, holeH))
-                drawRect(holeColor, Offset(x, size.height - topBand + holeOffY), Size(holeW, holeH))
-                x += pitch
-            }
-            val chapW = RiffRedesignPodcasts.filmChapterWidth.toPx()
-            chapterFractions.forEach { f ->
-                drawRect(RiffColors.white, Offset(f * size.width, RiffOpacity.transparent), Size(chapW, topBand))
-            }
-            val mid = size.width / 2f
-            val glowW = RiffRedesignPodcasts.filmNeedleGlowWidth.toPx()
-            val needleW = RiffRedesignPodcasts.filmNeedleWidth.toPx()
-            drawRect(accent.copy(alpha = RiffRedesignPodcasts.filmNeedleGlowAlpha), Offset(mid - glowW / 2f, RiffOpacity.transparent), Size(glowW, size.height))
-            drawRect(accent, Offset(mid - needleW / 2f, RiffOpacity.transparent), Size(needleW, size.height))
-        }
-    }
-}
-
-@Composable
 private fun PodcastInsideControls(
     episode: Episode,
     chapters: List<Chapter>,
-    look: Long,
     place: EpisodePlace?,
     momentTimeOverride: String?,
     momentRestOverride: String?,
@@ -987,7 +883,7 @@ private fun PodcastInsideControls(
     onWatch: () -> Unit,
     onListen: () -> Unit,
 ) {
-    val activeMs = look.takeIf { it > 0L } ?: place?.placeMs ?: 0L
+    val activeMs = place?.placeMs ?: 0L
     val timeText = momentTimeOverride ?: episodeClock(activeMs)
     val restText = momentRestOverride ?: run {
         val chap = chapterFor(chapters, activeMs)?.title
@@ -1509,6 +1405,10 @@ private fun PodcastRedesignShowPage(
     onListen: (Episode) -> Unit,
     onWatch: (Episode) -> Unit,
     modifier: Modifier = Modifier,
+    onOrder: (String) -> Unit = {},
+    onMore: () -> Unit = {},
+    onRetry: () -> Unit = {},
+    onFollow: () -> Unit = {},
 ) {
     val accent = LocalAccent.current
     val listState = rememberRiffLazyListState()
@@ -1590,6 +1490,10 @@ private fun PodcastRedesignShowPage(
                                     .clickable(role = Role.Button, onClickLabel = "Toggle description") { bioExpanded = !bioExpanded },
                             )
                         }
+                        state.followed?.let { followed ->
+                            Spacer(Modifier.height(RiffRedesignPodcasts.showAboutTop))
+                            PodcastPill(if (followed) "Following" else "Follow", on = followed, role = Role.Switch, tag = "show_follow", onClick = onFollow)
+                        }
                     }
                 }
             }
@@ -1633,8 +1537,21 @@ private fun PodcastRedesignShowPage(
                 }
                 val listBlock: @Composable (Modifier) -> Unit = { mod ->
                     Column(mod) {
-                        PodcastShelfHead("Episodes")
-                        state.episodes.forEach { epRow ->
+                        PodcastShelfHead("Episodes", if (state.orders.size < 2) null else ({
+                            Row(horizontalArrangement = Arrangement.spacedBy(RiffRedesignPodcasts.pillsGap)) {
+                                state.orders.forEach { label ->
+                                    PodcastPill(label, on = label == state.order, role = Role.Tab, tag = "show_order:$label") { onOrder(label) }
+                                }
+                            }
+                        }))
+                        if (state.failed && state.episodes.isEmpty()) {
+                            RiffText("Could not load the whole show", style = RiffRedesignPodcasts.erowSubStyle, color = RiffColors.muted, tracked = false)
+                            Spacer(Modifier.height(RiffRedesignPodcasts.pillsGap))
+                            PodcastPill("Try again", on = false, role = Role.Button, tag = "show_retry", onClick = onRetry)
+                        } else if (state.busy && state.episodes.isEmpty()) {
+                            RiffText("Loading episodes…", style = RiffRedesignPodcasts.erowSubStyle, color = RiffColors.muted, tracked = false)
+                        }
+                        state.episodes.take(SHOW_BESIDE).forEach { epRow ->
                             PodcastEpisodeRow(
                                 item = epRow,
                                 owner = owner,
@@ -1653,7 +1570,7 @@ private fun PodcastRedesignShowPage(
                         horizontalArrangement = Arrangement.spacedBy(RiffRedesignPodcasts.showBodyGap),
                         verticalAlignment = Alignment.Top,
                     ) {
-                        newestBlock(Modifier.width(RiffRedesignPodcasts.newestWidth))
+                        if (state.newestTitle.isBlank()) Spacer(Modifier.width(RiffRedesignPodcasts.newestWidth)) else newestBlock(Modifier.width(RiffRedesignPodcasts.newestWidth))
                         listBlock(Modifier.weight(RiffRedesignShell.fullFraction))
                     }
                 } else {
@@ -1661,8 +1578,30 @@ private fun PodcastRedesignShowPage(
                         Modifier.fillMaxWidth().padding(top = RiffRedesignPodcasts.showBodyTop),
                         verticalArrangement = Arrangement.spacedBy(RiffRedesignPodcasts.showBodyGap),
                     ) {
-                        newestBlock(Modifier.fillMaxWidth())
+                        if (state.newestTitle.isNotBlank()) newestBlock(Modifier.fillMaxWidth())
                         listBlock(Modifier.fillMaxWidth())
+                    }
+                }
+            }
+
+            // A show can have hundreds of episodes: only the ones beside the newest are always built.
+            val rest = Modifier.fillMaxWidth().padding(start = if (wide) RiffRedesignPodcasts.newestWidth + RiffRedesignPodcasts.showBodyGap else RiffRedesignPodcasts.noPad)
+            items(state.episodes.drop(SHOW_BESIDE), key = { "show:" + it.id }) { epRow ->
+                PodcastEpisodeRow(
+                    item = epRow,
+                    owner = owner,
+                    showLengthBar = true,
+                    rowHeight = RiffRedesignPodcasts.erowShowHeight,
+                    onClick = { epRow.episode?.let(onListen) },
+                    modifier = rest.testTag("show_episode"),
+                )
+            }
+            if (state.more && state.episodes.isNotEmpty()) {
+                item(key = "show-more") {
+                    LaunchedEffect(state.episodes.size, state.failed) { if (!state.failed) onMore() }
+                    Box(rest.height(RiffRedesignPodcasts.headHeight), contentAlignment = Alignment.CenterStart) {
+                        if (state.failed) PodcastPill("Try again", on = false, role = Role.Button, tag = "show_retry", onClick = onRetry)
+                        else RiffText("Loading more episodes…", style = RiffRedesignPodcasts.erowSubStyle, color = RiffColors.muted, tracked = false)
                     }
                 }
             }
@@ -1682,6 +1621,30 @@ private fun PodcastRedesignShowPage(
         ) {
             RiffIcon(RiffIcons.ChevronLeft, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignPodcasts.showBackIcon))
         }
+    }
+}
+
+/** How many half-heard episodes show before "Show all", and how many episodes of a show stand beside its newest one. */
+private const val CARRY_ON_SHOWN = 3
+private const val SHOW_BESIDE = 6
+
+/** The page's round choice, as its genre pills are drawn. */
+@Composable
+private fun PodcastPill(label: String, on: Boolean, role: Role, tag: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(RiffRedesignPodcasts.pillCorner)
+    Box(
+        Modifier
+            .height(RiffRedesignPodcasts.pillHeight)
+            .clip(shape)
+            .background(if (on) RiffColors.white else RiffRedesignPodcasts.buttonSurface, shape)
+            .then(if (on) Modifier else Modifier.border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignPodcasts.pillRimAlpha), shape))
+            .riffClickable(focusShape = shape, role = role, label = label, onClick = onClick)
+            .semantics { selected = on }
+            .padding(horizontal = RiffRedesignPodcasts.pillPadX)
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        RiffText(label, style = RiffRedesignPodcasts.pillStyle, color = if (on) Color.Black else RiffColors.white, tracked = false, maxLines = 1)
     }
 }
 

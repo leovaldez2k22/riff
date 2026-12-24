@@ -62,7 +62,7 @@ internal object RiffPlayerBar {
     val volumeChromeHeight = 60.dp
     val volumeSliderMin = 40.dp
     /** The right-hand group's least width, so the five icons keep their order when the window is thin. */
-    val rightMin = 216.dp
+    val rightMin = 256.dp
     val volumeCloseDelayMs = 250
     /** Owner fix 5: the drag lyric floats above the whole bar to clear the play circle. */
     val lyricBubbleHeight = 30.dp

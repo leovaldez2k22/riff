@@ -137,7 +137,9 @@ internal object AudioWorkerMain {
                 val account=accountAudioTicket(source)
                 val live=liveTicketId(source)
                 // Desktop live streams: their own HLS reader feeds the same decoder; the song branches below are unchanged.
-                if(live!=null) FfmpegPcmDecoder(kotlinx.coroutines.runBlocking { provider.openLive(live) })
+                val station=stationTicketId(source)
+                if(station!=null) FfmpegPcmDecoder(kotlinx.coroutines.runBlocking { provider.openStation(station) })
+                else if(live!=null) FfmpegPcmDecoder(kotlinx.coroutines.runBlocking { provider.openLive(live) })
                 // Owner, 12 December 2026: a song already on disk (kept by the signed-out lookup) plays from there at once.
                 else if(account!=null) timedDecoder(runCatching{kotlinx.coroutines.runBlocking{provider.openCached(account.second)}}.getOrNull()?:accountShortcut.open(
                     signedIn={ sessions.open(account.first,account.second) },
@@ -229,13 +231,17 @@ internal class AccountAudioShortcut(private val holdMs:Long=ACCOUNT_SIGNED_OUT_H
      * Owner, 12 December 2026 ("starting a song for the first time ... is pretty poor"): kept on disk, so a new session
      * does not try the account's ~30 clients again (seconds) before its first song plays signed out.
      */
-    private val store:File?=null) {
+    private val store:File?=null,
+    /** Runs the account's lookup behind the song that plays. */
+    private val behind:(()->Unit)->Unit={task->accountAsker.schedule(task,ACCOUNT_ASK_DELAY_MS,java.util.concurrent.TimeUnit.MILLISECONDS)}) {
     @Volatile private var signedOutUntil=runCatching{store?.takeIf{it.isFile}?.readText()?.trim()?.toLong()}.getOrNull()?.takeIf{it<=now()+holdMs}?:0L
     private fun remember(until:Long){signedOutUntil=until;runCatching{store?.let{it.parentFile?.mkdirs();it.writeText(until.toString())}}}
-    fun signedOutFirst()=now()<signedOutUntil
+    private val asking=java.util.concurrent.atomic.AtomicBoolean()
+    /** Once the account's lookup has failed, songs open signed out first for as long as it goes on failing. */
+    fun signedOutFirst()=signedOutUntil!=0L
     fun open(signedIn:()->CachedByteSource,signedOut:()->CachedByteSource):CachedByteSource {
         var signedOutFailed=false
-        if(signedOutFirst()) try { return signedOut() } catch(failure:kotlinx.coroutines.CancellationException) { throw failure } catch(_:Exception) { signedOutFailed=true }
+        if(signedOutFirst()) try { return signedOut().also{askAgain(signedIn)} } catch(failure:kotlinx.coroutines.CancellationException) { throw failure } catch(_:Exception) { signedOutFailed=true }
         val started=System.nanoTime()
         return try { signedIn().also { if(signedOutUntil!=0L)remember(0L) } } catch(failure:AccountAudioSourceFailure) {
             val chain=generateSequence<Throwable>(failure){it.cause}.toList()
@@ -246,7 +252,22 @@ internal class AccountAudioShortcut(private val holdMs:Long=ACCOUNT_SIGNED_OUT_H
             signedOut()
         }
     }
+    /**
+     * Problem 2 (25 December 2026): when the hold ended, the next song waited seconds while the account's ~30 clients were
+     * tried again, about every 12 hours. The song now plays signed out as before and the account is asked behind it; when
+     * it answers, later songs open with it.
+     */
+    private fun askAgain(signedIn:()->CachedByteSource) {
+        if(now()<signedOutUntil||!asking.compareAndSet(false,true))return
+        // Kept first, so a session that ends in the middle does not ask at every song.
+        remember(now()+holdMs)
+        try { behind { try { signedIn().close();remember(0L) } catch(_:Exception) { } finally { asking.set(false) } } } catch(_:Exception) { asking.set(false) }
+    }
 }
+
+/** The account is asked once the song that plays has had time to start. */
+private val accountAsker by lazy{java.util.concurrent.Executors.newSingleThreadScheduledExecutor{Thread(it,"RiffAccountAudioCheck").apply{isDaemon=true;priority=Thread.MIN_PRIORITY}}}
+private const val ACCOUNT_ASK_DELAY_MS=8_000L
 
 /** How long songs open signed out first after the account's lookup failed (owner, 12 December 2026: kept across sessions). */
 internal const val ACCOUNT_SIGNED_OUT_HOLD_MS=12*60*60_000L

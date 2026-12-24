@@ -46,6 +46,9 @@ internal class DesktopAutomixAnalysis(
     )
     private val store = AnalysisStore(File(directory, "envelopes"), version = ANALYSIS_VERSION_MODEL, keys = true)
     internal val structureStore = SongStructureStore(File(directory, "structure"))
+    private val streamed = StreamedTempos(directory)
+    /** Feature 7: keeps what [pair] says about the tempo of two streamed songs, under their keys. */
+    fun noteTempos(pair: AnalysedPair, outgoing: String, incoming: String) { streamed.note(outgoing, pair.outgoing.envelope, true); streamed.note(incoming, pair.incoming.envelope, false) }
     private val structureReader = DesktopSongStructureReader(decoderFactory)
     private val failedAttempts = ConcurrentHashMap<String, Pair<Int, Long>>()
     private var work: Future<*>? = null

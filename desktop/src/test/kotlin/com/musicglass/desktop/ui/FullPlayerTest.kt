@@ -61,7 +61,7 @@ class FullPlayerTest {
         val closed = mutableListOf<Boolean>()
         val position = mutableStateOf(42_000L)
         val state = snapshot?.let { fullPlayerState(it, lyric) } ?: FullPlayerState(track, true, false, .6f, false, RepeatMode.Off, false, true,
-            visualizerShown = false, sleepText = null, outputName = "This PC", lyricLine = lyric,
+            sleepText = null, outputName = "This PC", lyricLine = lyric,
             showStatsForNerds = showStatsForNerds)
         val scene = ImageComposeScene(width, height, Density(1f), ui) {
             RiffTheme(false) {

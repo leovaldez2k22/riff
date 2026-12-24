@@ -72,6 +72,7 @@ class HistoryAuthorityTest {
     }
     @Test fun alternatingScopesApplyRetentionIndependently()=withStore{store->
         val history=HistoryRepository(store);val old=System.currentTimeMillis()-100L*86400000
+        listOf(Scopes.LOCAL,Scopes.GUEST).forEach{store.setPrivacy(it,PrivacyPreferences(retentionDays=90))}
         repeat(100){index->
             history.record(ListeningSpan(Scopes.LOCAL,"local-$index","local-play","a",old+index,1))
             history.record(ListeningSpan(Scopes.GUEST,"guest-$index","guest-play","a",old+index,1))

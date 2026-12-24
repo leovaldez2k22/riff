@@ -8,13 +8,13 @@ import androidx.compose.ui.input.key.Key
 class ShortcutRegistryTest {
     @Test fun registryHasUniqueChordsAndTypingNeverTriggersPlaybackOrArrows() {
         assertEquals(ShortcutRegistry.all.size,ShortcutRegistry.all.map{it.keys}.toSet().size)
-        assertEquals(30,ShortcutRegistry.all.size)
+        assertEquals(40,ShortcutRegistry.all.size)
         for(row in ShortcutRegistry.all) {
             assertEquals(row,ShortcutRegistry.find(row.keys,false))
             assertEquals(if(row.whenTyping)row else null,ShortcutRegistry.find(row.keys,true))
         }
         assertNull(ShortcutRegistry.find(KeyCombo(Key.Spacebar),true));assertNull(ShortcutRegistry.find(KeyCombo(Key.DirectionLeft),true))
-        assertEquals("Ctrl+K",ShortcutRegistry.describe(ShortcutRegistry.all.first{it.id=="search"}))
+        assertEquals("Ctrl+K",ShortcutRegistry.describe(ShortcutRegistry.all.first{it.id=="commands"}))
     }
     @Test fun f5RefreshesThePageAndSaysSo() {
         assertEquals("refresh",ShortcutRegistry.find(KeyCombo(Key.F5),false)?.id)
@@ -29,12 +29,12 @@ class ShortcutRegistryTest {
         assertEquals(listOf<DesktopCommand>(DesktopCommand.RefreshPage,DesktopCommand.RefreshPage),commands)
     }
     @Test fun searchHasItsPhoneAliasesAndOneHelpRow() {
-        assertEquals("search-find",ShortcutRegistry.find(KeyCombo(Key.F,ctrl=true),false)?.id)
-        assertEquals("search-find",ShortcutRegistry.find(KeyCombo(Key.F,ctrl=true),true)?.id,"Ctrl+F also works while typing")
+        assertEquals("search",ShortcutRegistry.find(KeyCombo(Key.F,ctrl=true),false)?.id)
+        assertEquals("search",ShortcutRegistry.find(KeyCombo(Key.F,ctrl=true),true)?.id,"Ctrl+F also works while typing")
         assertEquals("search-slash",ShortcutRegistry.find(KeyCombo(Key.Slash),false)?.id)
         assertNull(ShortcutRegistry.find(KeyCombo(Key.Slash),true),"slash is a typed character")
         val search=ShortcutRegistry.helpRows().single{it.first=="Search"}
-        assertEquals("Ctrl+K, Ctrl+F, /",search.second)
+        assertEquals("Ctrl+F, /",search.second)
     }
     @Test fun offsetShortcutsAreScopedRelativeAndUnavailableWithoutLyrics() {
         val track=FixtureTracks.cinnamonGirl
@@ -61,11 +61,11 @@ class ShortcutRegistryTest {
 }
 class SongActionsTest {
     @get:Rule internal val hosts=DesktopHostTestFixture()
-    @Test fun actionsHaveRealHostCommandsAndNoPlayNextOrAccountWrite() {
+    @Test fun actionsHaveRealHostCommandsAndOneQueueAction() {
         val commands=mutableListOf<DesktopCommand>();var choose=false
         val song=FixtureTracks.cinnamonGirl.copy(id="youtube:Ab-_12345cd")
         val actions=songActions(song,ActionContext({commands.add(it)},"entry",4,{choose=true},false))
-        assertTrue(actions.none{it.label.equals("Play next",true)})
+        assertEquals(listOf("Play next"),actions.filter{it.id=="queue"}.map{it.label},"one queue action")
         actions.forEach{it.run()}
         assertTrue(choose)
         assertTrue(commands.contains(DesktopCommand.PlayQueueEntry("entry",4)))

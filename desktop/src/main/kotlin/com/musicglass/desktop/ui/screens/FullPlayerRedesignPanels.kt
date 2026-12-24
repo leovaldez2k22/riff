@@ -1,11 +1,13 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
+import androidx.compose.ui.input.key.Key
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -340,6 +342,18 @@ internal fun FullPlayerRedesignLyricsPanel(
     var shareAnchor by remember(key) { mutableIntStateOf(-1) }
     var shareSelection by remember(key) { mutableStateOf<IntRange?>(null) }
 
+    // Feature 17: Ctrl+F opens the box; Enter goes from match to match.
+    val finds = LocalLyricsFind.current
+    DisposableEffect(finds) { finds.shown(); onDispose { finds.gone() } }
+    var findOpen by remember(track.scope, track.id) { mutableStateOf(false) }
+    var findText by remember(track.scope, track.id) { mutableStateOf("") }
+    var findAt by remember(findText, lyrics) { mutableIntStateOf(0) }
+    val askedAtFirst = remember(finds) { finds.asked }
+    LaunchedEffect(finds.asked) { if (finds.asked != askedAtFirst) findOpen = true }
+    val matches = remember(lyrics, findText, findOpen, activeLanguage) { if (findOpen) lyricMatches(lyrics, findText, activeLanguage) else emptyList() }
+    val matchLine = matches.getOrNull(findAt) ?: -1
+    val copyText = rememberLyricsCopy(dispatch)
+
     val shareableIndices = remember(lyrics) { lyrics.indices.filter { lyricShareText(lyrics[it]) != null } }
     val shareable = remember(lyrics) { shareableIndices.map { lyrics[it] } }
 
@@ -380,6 +394,14 @@ internal fun FullPlayerRedesignLyricsPanel(
     LaunchedEffect(focusIndex, follow.following, motion.reduced, sharing, gallery) {
         if (gallery == null && follow.following && !sharing && focusIndex in lyrics.indices) {
             val target = (focusIndex - 2).coerceAtLeast(0)
+            if (motion.reduced) listState.scrollToItem(target) else listState.animateScrollToItem(target)
+        }
+    }
+
+    LaunchedEffect(matchLine, findText) {
+        if (matchLine in lyrics.indices) {
+            follow.onUserScroll()
+            val target = (matchLine - 2).coerceAtLeast(0)
             if (motion.reduced) listState.scrollToItem(target) else listState.animateScrollToItem(target)
         }
     }
@@ -465,6 +487,16 @@ internal fun FullPlayerRedesignLyricsPanel(
                     semanticLabel = lyricsTimingLabel(loaded?.offsetMs ?: 0L),
                     onClick = { timingOpen = true },
                 )
+                if (sharing) {
+                    // Feature 16: the chosen lines as text, or the whole song when none is chosen.
+                    RedesignChipSep()
+                    RedesignPanelChip(
+                        label = if (shareSelection == null) "Copy all" else "Copy",
+                        icon = RiffIcons.Copy,
+                        semanticLabel = if (shareSelection == null) "Copy all lyrics as text" else "Copy the chosen lines as text",
+                        onClick = { copyText(lyricsText(shareable, shareSelection)); sharing = false; shareSelection = null; shareAnchor = -1 },
+                    )
+                }
                 RedesignChipSep()
                 RedesignPanelChip(
                     label = if (sharing && shareSelection != null) "Send" else "Share",
@@ -484,6 +516,13 @@ internal fun FullPlayerRedesignLyricsPanel(
                 )
             }
         }
+
+        if (findOpen) LyricsFindBox(
+            findText, { findText = it }, findAt.coerceIn(0, (matches.size - 1).coerceAtLeast(0)), matches.size,
+            onStep = { step -> if (matches.isNotEmpty()) findAt = (findAt + step).mod(matches.size) },
+            onClose = { findOpen = false; findText = ""; follow.onResume() },
+            modifier = Modifier.align(Alignment.TopStart).zIndex(1f).padding(start = bodyStartEnd, top = bodyTop),
+        )
 
         // Lyrics body (Track 13 perf: avoid full-screen CompositingStrategy.Offscreen DstIn FBO on every frame).
         Box(
@@ -611,6 +650,7 @@ internal fun FullPlayerRedesignLyricsPanel(
                                     } else {
                                         val distance = if (focusIndex >= 0) index - focusIndex else 0
                                         val lineAlpha = when {
+                                            index == matchLine -> RiffOpacity.opaque
                                             sharing && !isChosen -> RiffRedesignPlayer.lyricsD2Alpha
                                             !timed -> RiffOpacity.opaque
                                             isActive -> RiffOpacity.opaque
@@ -626,7 +666,7 @@ internal fun FullPlayerRedesignLyricsPanel(
                                                 .padding(bottom = RiffRedesignPlayer.lyricsLineGap)
                                                 .clip(chosenShape)
                                                 .background(
-                                                    if (isChosen) LocalAccent.current.copy(alpha = RiffLyricCard.chosenAlpha)
+                                                    if (isChosen || index == matchLine) LocalAccent.current.copy(alpha = RiffLyricCard.chosenAlpha)
                                                     else Color.Transparent,
                                                     chosenShape,
                                                 )
@@ -792,6 +832,7 @@ private data class RedesignQueueSlice(
     val currentTrack: SongItem,
     val queueRevision: Long,
     val lastRemovedQueueItem: Pair<Int, QueueEntry>?,
+    val stationMoods: List<StationMood> = emptyList(),
 )
 
 private val QUEUE_12H_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
@@ -810,6 +851,7 @@ internal fun FullPlayerRedesignQueuePanel(
     position: State<Long>,
     dispatch: HostCommandSink,
     compact: Boolean = false,
+    onDjOrder: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val gallery = LocalFullPlayerGalleryOverride.current
@@ -835,6 +877,7 @@ internal fun FullPlayerRedesignQueuePanel(
                     currentTrack = s.currentTrack,
                     queueRevision = s.queueRevision,
                     lastRemovedQueueItem = s.lastRemovedQueueItem,
+                    stationMoods = s.stationMoods,
                 )
             }.distinctUntilChanged()
         }.collectAsState(
@@ -855,6 +898,7 @@ internal fun FullPlayerRedesignQueuePanel(
                     currentTrack = s.currentTrack,
                     queueRevision = s.queueRevision,
                     lastRemovedQueueItem = s.lastRemovedQueueItem,
+                    stationMoods = s.stationMoods,
                 )
             },
         ).value
@@ -940,6 +984,10 @@ internal fun FullPlayerRedesignQueuePanel(
                 semanticLabel = if (repeatOn) "Repeat on" else "Repeat",
                 onClick = { dispatch(DesktopCommand.ToggleRepeat) },
             )
+            if (!isRemote) {
+                RedesignChipSep()
+                QueueMoreChip(sentEntries, slice?.queueSourceName, dispatch, onDjOrder)
+            }
         }
 
         // Queue body (matches Lyrics panel: avoid full-height CompositingStrategy.Offscreen DstIn FBO on every frame).
@@ -1223,6 +1271,7 @@ internal fun FullPlayerRedesignQueuePanel(
                                             draggable = false,
                                             onPlay = { dispatch(DesktopCommand.PlayQueueEntry(entry.queueId, rev)) },
                                             onRemove = { dispatch(DesktopCommand.RemoveQueueEntry(entry.queueId)) },
+                                            song = entry.song,
                                         )
                                     }
                                 }
@@ -1250,6 +1299,13 @@ internal fun FullPlayerRedesignQueuePanel(
                                             forceHovered = false,
                                             onPlay = { dispatch(DesktopCommand.PlayQueueEntry(entry.queueId, rev)) },
                                             onRemove = { dispatch(DesktopCommand.RemoveQueueEntry(entry.queueId)) },
+                                            song = entry.song,
+                                            onMove = { by ->
+                                                val live = latestEntries
+                                                val from = live.indexOfFirst { it.queueId == entry.queueId }
+                                                val to = (from + by).coerceIn((latestCurrentIndex + 1).coerceAtLeast(0), live.lastIndex.coerceAtLeast(latestCurrentIndex + 1))
+                                                if (from >= 0 && to != from) dispatch(DesktopCommand.MoveQueueEntryToPosition(entry.queueId, to, latestRevision))
+                                            },
                                             modifier = Modifier.animateItem(
                                                 fadeInSpec = GlassMotion.timed(GlassMotion.selectionMs, rowMotion),
                                                 placementSpec = GlassMotion.settle(rowMotion),
@@ -1267,6 +1323,7 @@ internal fun FullPlayerRedesignQueuePanel(
                                             subtitle = "Songs like this, after the album",
                                             onNewBatch = { dispatch(DesktopCommand.RefreshSuggestions) },
                                         )
+                                        StationMoodChips(slice?.stationMoods.orEmpty(), dispatch)
                                     }
                                     val autoSize = RiffRedesignPlayer.queueCoverSizes.last()
                                     itemsIndexed(autoplayEntries, key = { _, e -> e.queueId }) { _, entry ->
@@ -1292,6 +1349,13 @@ internal fun FullPlayerRedesignQueuePanel(
                                                 forceHovered = false,
                                                 onPlay = { dispatch(DesktopCommand.PlayQueueEntry(entry.queueId, rev)) },
                                                 onRemove = { dispatch(DesktopCommand.RemoveQueueEntry(entry.queueId)) },
+                                                song = entry.song,
+                                                onMove = { by ->
+                                                    val live = latestEntries
+                                                    val from = live.indexOfFirst { it.queueId == entry.queueId }
+                                                    val to = (from + by).coerceIn((latestCurrentIndex + 1).coerceAtLeast(0), live.lastIndex.coerceAtLeast(latestCurrentIndex + 1))
+                                                    if (from >= 0 && to != from) dispatch(DesktopCommand.MoveQueueEntryToPosition(entry.queueId, to, latestRevision))
+                                                },
                                                 modifier = Modifier.animateItem(
                                                     fadeInSpec = GlassMotion.timed(GlassMotion.selectionMs, rowMotion),
                                                     placementSpec = GlassMotion.settle(rowMotion),
@@ -1310,6 +1374,39 @@ internal fun FullPlayerRedesignQueuePanel(
                 }
             }
         }
+    }
+}
+
+/** What else can be done with the whole queue: a DJ's order (feature 6), and keeping it as a playlist (feature 11). */
+@Composable
+private fun QueueMoreChip(entries: List<QueueEntry>, source: String?, dispatch: HostCommandSink, onDjOrder: () -> Unit) {
+    val placed = rememberPlacedBounds()
+    var open by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf(false) }
+    val songs = remember(entries) { entries.map { it.song }.filterNot { it.isLive } }
+    Box(Modifier.placedBounds(placed)) {
+        RedesignPanelChip(label = "More", icon = RiffIcons.More, semanticLabel = "More for the queue", onClick = { open = true })
+        RiffMenuPopup(
+            listOf(
+                MenuAction("dj-order", "DJ order", RiffIcons.EncoreBars, enabled = songs.size > 2) { dispatch(DesktopCommand.Dj(DjAction.Open)); onDjOrder() },
+                MenuAction("save-queue", "Save as a playlist", RiffIcons.Add, enabled = songs.isNotEmpty()) { naming = true },
+            ),
+            showDisabled = true, buttonAnchor = if (open) placed.inWindow() else null, expanded = open, onDismiss = { open = false },
+        )
+    }
+    if (naming) NameDialog("Save the queue as a playlist", source ?: "Queue, ${java.time.LocalDate.now().format(QUEUE_DAY_FORMAT)}", { naming = false }) { name ->
+        naming = false; dispatch(DesktopCommand.CreatePlaylistFromTracks(name, songs))
+    }
+}
+private val QUEUE_DAY_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM", Locale.US)
+
+/** Feature 27: other directions for the radio, as YouTube Music names them for the song that plays. */
+@Composable
+private fun StationMoodChips(moods: List<StationMood>, dispatch: HostCommandSink) {
+    if (moods.size < 2) return
+    Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = RiffRedesignPlayer.queueRowPadX).padding(bottom = RiffSpace.item).testTag("station_moods"),
+        horizontalArrangement = Arrangement.spacedBy(RiffSpace.chipGap)) {
+        moods.forEach { mood -> RiffChip(mood.label, mood.selected, { if (!mood.selected) dispatch(DesktopCommand.SteerRadio(mood)) }) }
     }
 }
 
@@ -1722,6 +1819,9 @@ private fun RedesignQueueItemRow(
     onRowBounds: ((Rect) -> Unit)? = null,
     onHandleBounds: ((Rect) -> Unit)? = null,
     onRemoveBounds: ((Rect?) -> Unit)? = null,
+    song: SongItem? = null,
+    /** Moves the row by so many places; null where it has no place to move to. */
+    onMove: ((Int) -> Unit)? = null,
 ) {
     var pointerHovered by remember { mutableStateOf(false) }
     val hovered = forceHovered || pointerHovered
@@ -1736,8 +1836,18 @@ private fun RedesignQueueItemRow(
         EmptyDesktopTrack.copy(id = "qrow:$title", title = title, artworkUrl = artworkUrl)
     }
 
+    val keys = Modifier.onPreviewKeyEvent { event ->
+        when {
+            event.type != KeyEventType.KeyDown -> false
+            event.key == Key.Delete -> { onRemove(); true }
+            event.isAltPressed && event.key == Key.DirectionUp && onMove != null -> { onMove(-1); true }
+            event.isAltPressed && event.key == Key.DirectionDown && onMove != null -> { onMove(1); true }
+            else -> false
+        }
+    }
+    val row = @Composable {
     Row(
-        modifier
+        Modifier
             .fillMaxWidth()
             .then(if (onRowBounds != null) Modifier.onGloballyPositioned { onRowBounds(it.boundsInWindow()) } else Modifier)
             .clip(rowShape)
@@ -1869,6 +1979,17 @@ private fun RedesignQueueItemRow(
         } else {
             Spacer(Modifier.size(RiffRedesignPlayer.queueIconSlot))
         }
+    }
+    }
+    Box(modifier.then(keys)) {
+        if (song == null || isDragged) row()
+        else RiffSongContextMenu(song, extraActions = buildList {
+            if (onMove != null) {
+                add(MenuAction("move-up", "Move up", RiffIcons.ArrowUp, "Alt+Up") { onMove(-1) })
+                add(MenuAction("move-down", "Move down", RiffIcons.ArrowDown, "Alt+Down") { onMove(1) })
+            }
+            add(MenuAction("remove", "Remove from queue", RiffIcons.Close, "Delete") { onRemove() })
+        }, content = row)
     }
 }
 

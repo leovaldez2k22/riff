@@ -37,9 +37,6 @@ import java.nio.file.StandardCopyOption
 internal data class DesktopSettings(
     val djMode:com.musicglass.desktop.automix.DjMode=com.musicglass.desktop.automix.DjMode.Steady,
     val glassQuality: GlassQuality = GlassQuality.Full,
-    val glassIntensity:Float=1.5f,
-    val frostedGlass:Boolean=true,
-    val frostIntensity:Float=0.10f,
     val accent:String="rose",
     val accentTint:Boolean=true,
     val accentMode:String=AccentMode.Preset.key,
@@ -54,15 +51,16 @@ internal data class DesktopSettings(
     /** Owner, 19 November 2026: the window's background, the artwork wash or the darker glow. */
     val shellBackground:String=ShellBackground.Wash.key,
     val singEnabled:Boolean=false,
-    val visualizerShown:Boolean=false,
     val reducedMotion: Boolean = false,
-    /** R4.1: Calm or Quick, the user's motion pace (MotionPace.key); reduce motion still wins. */
-    val motionPace: String = "calm",
+    /** `Animations.key`; [reducedMotion] keeps what it came to, for the start-up picture. */
+    val animations: String = Animations.System.key,
     /** R4.6: the sidebar playlist order (SidebarSort.key). */
     val sidebarPlaylistSort: String = "original",
     val lyricsBlur:Boolean=true,
     val lyricsTranslation:Boolean=false,
     val closeToTray: Boolean = false,
+    val startWithWindows: Boolean = false,
+    val skipTalking: Boolean = false,
     val globalShortcutsEnabled: Boolean = false,
     val sidebarWidthDp: Float = WorkspaceLayoutCalculator.SIDEBAR_DEFAULT_WIDTH.toFloat(),
     val inspectorWidthDp: Float = WorkspaceLayoutCalculator.INSPECTOR_DEFAULT_WIDTH.toFloat(),
@@ -86,6 +84,13 @@ internal data class DesktopSettings(
     val normalizationEnabled: Boolean = false,
     val episodePlaybackRate: Float = 1f,
     val searchSuggestionsEnabled: Boolean = true,
+    /** Feature 19: Encore's weekly goal in hours, kept; 0 is off. */
+    val encoreGoalHours: Int = 0,
+    /** Feature 54: YouTube Music is told what is played, once the user has read that it is. */
+    val tellYouTube: Boolean = true,
+    val tellYouTubeNoticed: Boolean = false,
+    val choices: Map<String, String> = emptyMap(),
+    val smartRules: List<SmartRule> = emptyList(),
     val lyricsRomanMode: LyricsRomanMode = LyricsRomanMode.Original,
     val homeMood:HomeMood?=null,
     val speedDialPins:List<ProviderHomeCard> = emptyList(),
@@ -107,16 +112,18 @@ internal data class DesktopSettings(
     fun toJson(): JsonObject = buildJsonObject {
         put("savedSoundMoods",encodeSoundMoods(savedSoundMoods));put("chosenSoundMood",chosenSoundMood);put("showStatsForNerds",showStatsForNerds)
         put("resumeOutput",resumeOutput);put("pauseOnMute",pauseOnMute);put("djMode",djMode.key);put("version", VERSION);put("outputDeviceId",outputDeviceId);put("homeMood",encodeHomeMood(homeMood));put("speedDialPins",encodeSpeedDialPins(speedDialPins));put("moodFilters",moodFiltersEnabled)
-        put("singEnabled",singEnabled);put("visualizerShown",visualizerShown);put("lyricsTranslation",lyricsTranslation);put("lyricsBlur",lyricsBlur);put("glassQuality", glassQuality.name); put("reducedMotion", reducedMotion); put("motionPace", motionPace); put("sidebarPlaylistSort", sidebarPlaylistSort); put("closeToTray", closeToTray); put("globalShortcuts",globalShortcutsEnabled)
-        put("glassIntensity",glassIntensity);put("frostedGlass",frostedGlass);put("frostIntensity",frostIntensity);put("accent",accent);put("accentTint",accentTint);put("accentMode",accentMode);put("customAccentColor",customAccentColor);put("iconStyle",iconStyle);put("playerLyricLine",playerLyricLine);put("playerStats",playerStats);put("analyseAhead",analyseAhead);put("nightMode",nightMode);put("vocalClarity",vocalClarity);put("spatialAudioEnabled",spatialAudioEnabled);put("shellBackground",shellBackground)
+        put("singEnabled",singEnabled);put("lyricsTranslation",lyricsTranslation);put("lyricsBlur",lyricsBlur);put("glassQuality", glassQuality.name); put("reducedMotion", reducedMotion); put("animations", animations); put("sidebarPlaylistSort", sidebarPlaylistSort); put("closeToTray", closeToTray); put("globalShortcuts",globalShortcutsEnabled)
+        put("accent",accent);put("accentTint",accentTint);put("accentMode",accentMode);put("customAccentColor",customAccentColor);put("iconStyle",iconStyle);put("playerLyricLine",playerLyricLine);put("playerStats",playerStats);put("analyseAhead",analyseAhead);put("nightMode",nightMode);put("vocalClarity",vocalClarity);put("spatialAudioEnabled",spatialAudioEnabled);put("shellBackground",shellBackground)
         put("sidebarWidthDp", sidebarWidthDp); put("inspectorWidthDp", inspectorWidthDp); put("alwaysOnTop", alwaysOnTop)
         put("unmeteredQuality",unmeteredQuality.key);put("meteredQuality",meteredQuality.key);put("dataSaver",dataSaver);put("cacheSizeBytes",cacheSizeBytes);put("skipAllSilence",skipAllSilence);put("skipEndSilence",skipEndSilence);put("blendMode",blendMode.wire);put("blendLengthMs",blendLengthMs);put("crossfade", crossfadeEnabled); put("equalizer", equalizer.toJson()); put("eqPreset", eqPreset)
         put("volumeBoost", volumeBoost);put("boostPercent",boostPercent); put("normalize", normalizationEnabled); put("episodeRate", episodePlaybackRate)
-        put("searchSuggestions", searchSuggestionsEnabled); put("lyricsRomanMode", lyricsRomanMode.name)
+        put("searchSuggestions", searchSuggestionsEnabled); put("encoreGoalHours", encoreGoalHours); put("tellYouTube", tellYouTube); put("tellYouTubeNoticed", tellYouTubeNoticed); put("lyricsRomanMode", lyricsRomanMode.name)
         put("livingBackdrop", livingBackdrop); put("animatedCovers", animatedCovers); put("animatedCoversWifiOnly", animatedCoversWifiOnly)
         put("videoQuality", videoQuality)
         put("hiddenPcSongs", JsonArray(hiddenPcSongs.map(::JsonPrimitive)))
         put("chartsCountry", chartsCountry)
+        put("choices", buildJsonObject { choices.forEach { (name, value) -> put(name, value) } })
+        put("startWithWindows", startWithWindows); put("skipTalking", skipTalking); put("smartPlaylists", JsonArray(smartRules.map(SmartRule::toJson)))
     }
 
     companion object {
@@ -135,9 +142,6 @@ internal data class DesktopSettings(
                 djMode=field("djMode"){p->com.musicglass.desktop.automix.DjMode.entries.firstOrNull{it.key==p.contentOrNull}}?:d.djMode,
                 homeMood=decodeHomeMood(json["homeMood"]),speedDialPins=decodeSpeedDialPins(json["speedDialPins"]),moodFiltersEnabled=field("moodFilters"){it.booleanOrNull}?:true,
                 glassQuality = field("glassQuality") { p -> GlassQuality.entries.firstOrNull { it.name == p.contentOrNull } } ?: d.glassQuality,
-                glassIntensity = field("glassIntensity") { it.floatOrNull }?.let(::checkedGlassIntensity) ?: d.glassIntensity,
-                frostedGlass = field("frostedGlass") { it.booleanOrNull } ?: d.frostedGlass,
-                frostIntensity = field("frostIntensity") { it.floatOrNull }?.let(::checkedGlassIntensity) ?: d.frostIntensity,
                 accent = field("accent") { it.contentOrNull }?.let { key -> AccentPreset.of(key).key } ?: d.accent,
                 accentTint = field("accentTint") { it.booleanOrNull } ?: d.accentTint,
                 accentMode = field("accentMode") { it.contentOrNull }?.let { AccentMode.of(it).key } ?: d.accentMode,
@@ -153,12 +157,14 @@ internal data class DesktopSettings(
                 lyricsTranslation=field("lyricsTranslation"){it.booleanOrNull}?:d.lyricsTranslation,
                 lyricsBlur=field("lyricsBlur"){it.booleanOrNull}?:d.lyricsBlur,
                 singEnabled=field("singEnabled"){it.booleanOrNull}?:false,
-                visualizerShown=field("visualizerShown"){it.booleanOrNull}?:false,
                 reducedMotion = field("reducedMotion") { it.booleanOrNull } ?: d.reducedMotion,
-                motionPace = field("motionPace") { p -> MotionPace.entries.firstOrNull { it.key == p.contentOrNull }?.key } ?: d.motionPace,
+                // Before 24 December 2026 only "Reduce motion" was stored: on stays off, off now follows Windows.
+                animations = Animations.of(field("animations") { it.contentOrNull } ?: if (field("reducedMotion") { it.booleanOrNull } == true) Animations.Off.key else null).key,
                 sidebarPlaylistSort = field("sidebarPlaylistSort") { p -> p.contentOrNull?.let(SidebarSort::of)?.key } ?: d.sidebarPlaylistSort,
                 globalShortcutsEnabled = field("globalShortcuts") { it.booleanOrNull } ?: d.globalShortcutsEnabled,
                 closeToTray = field("closeToTray") { it.booleanOrNull } ?: d.closeToTray,
+                startWithWindows = field("startWithWindows") { it.booleanOrNull } ?: d.startWithWindows,
+                skipTalking = field("skipTalking") { it.booleanOrNull } ?: d.skipTalking,
                 sidebarWidthDp = width("sidebarWidthDp", WorkspaceLayoutCalculator.SIDEBAR_MIN_WIDTH, WorkspaceLayoutCalculator.SIDEBAR_MAX_WIDTH, d.sidebarWidthDp),
                 inspectorWidthDp = width("inspectorWidthDp", WorkspaceLayoutCalculator.INSPECTOR_MIN_WIDTH, WorkspaceLayoutCalculator.INSPECTOR_MAX_WIDTH, d.inspectorWidthDp),
                 alwaysOnTop = field("alwaysOnTop") { it.booleanOrNull } ?: d.alwaysOnTop,
@@ -179,12 +185,17 @@ internal data class DesktopSettings(
                 normalizationEnabled = field("normalize") { it.booleanOrNull } ?: d.normalizationEnabled,
                 episodePlaybackRate = field("episodeRate") { it.floatOrNull?.let(::checkedPlaybackRate) } ?: d.episodePlaybackRate,
                 searchSuggestionsEnabled = field("searchSuggestions") { it.booleanOrNull } ?: d.searchSuggestionsEnabled,
+                encoreGoalHours = field("encoreGoalHours") { it.intOrNull }?.takeIf { it in 0..168 } ?: d.encoreGoalHours,
+                tellYouTube = field("tellYouTube") { it.booleanOrNull } ?: d.tellYouTube,
+                tellYouTubeNoticed = field("tellYouTubeNoticed") { it.booleanOrNull } ?: d.tellYouTubeNoticed,
                 lyricsRomanMode = field("lyricsRomanMode") { p -> LyricsRomanMode.entries.firstOrNull { it.name == p.contentOrNull } } ?: d.lyricsRomanMode,
                 livingBackdrop = field("livingBackdrop") { it.booleanOrNull } ?: d.livingBackdrop,
                 animatedCovers = field("animatedCovers") { it.booleanOrNull } ?: d.animatedCovers,
                 animatedCoversWifiOnly = field("animatedCoversWifiOnly") { it.booleanOrNull } ?: d.animatedCoversWifiOnly,
                 videoQuality = field("videoQuality") { it.contentOrNull }?.let(::checkedVideoQuality) ?: d.videoQuality,
                 hiddenPcSongs = runCatching { json["hiddenPcSongs"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf { id -> id.length in 1..512 } }?.takeLast(MAX_HIDDEN_PC_SONGS)?.toSet() }.getOrNull() ?: d.hiddenPcSongs,
+                choices = runCatching { json["choices"]?.jsonObject?.mapNotNull { (name, value) -> value.jsonPrimitive.contentOrNull?.let { keptChoice(name, it) } }?.toMap() }.getOrNull() ?: d.choices,
+                smartRules = runCatching { json["smartPlaylists"]?.jsonArray?.mapNotNull { smartRuleFromJson(it.jsonObject) }?.distinctBy { it.id }?.take(MAX_SMART_PLAYLISTS) }.getOrNull() ?: d.smartRules,
                 chartsCountry = field("chartsCountry") { it.contentOrNull }?.let(::checkedChartsCountry) ?: d.chartsCountry,
             )
         }
@@ -196,18 +207,18 @@ internal data class DesktopSettings(
             resumeOutput=snapshot.resumeOutput,pauseOnMute=snapshot.pauseOnMute,
             djMode=snapshot.djMode,
             outputDeviceId=snapshot.outputDeviceId,homeMood=snapshot.homeMood,speedDialPins=snapshot.speedDialPins,moodFiltersEnabled=snapshot.moodFiltersEnabled,
-            lyricsTranslation=snapshot.lyricsTranslation,lyricsBlur=snapshot.lyricsBlur,glassQuality = snapshot.glassQuality, glassIntensity=snapshot.glassIntensity, frostedGlass=snapshot.frostedGlass, frostIntensity=snapshot.frostIntensity, accent=snapshot.accent, accentTint=snapshot.accentTint, accentMode=snapshot.accentMode, customAccentColor=snapshot.customAccentColor, iconStyle=snapshot.iconStyle, playerLyricLine=snapshot.playerLyricLine, playerStats=snapshot.playerStats, analyseAhead=snapshot.analyseAhead, nightMode=snapshot.nightMode, vocalClarity=snapshot.vocalClarity, spatialAudioEnabled=snapshot.spatialAudioEnabled, shellBackground=snapshot.shellBackground, singEnabled=snapshot.singEnabled, visualizerShown=snapshot.visualizerShown, reducedMotion = snapshot.reducedMotion, motionPace = snapshot.motionPace, sidebarPlaylistSort = snapshot.sidebarPlaylistSort, closeToTray = snapshot.closeToTray, globalShortcutsEnabled=snapshot.globalShortcutsEnabled,
+            lyricsTranslation=snapshot.lyricsTranslation,lyricsBlur=snapshot.lyricsBlur,glassQuality = snapshot.glassQuality, accent=snapshot.accent, accentTint=snapshot.accentTint, accentMode=snapshot.accentMode, customAccentColor=snapshot.customAccentColor, iconStyle=snapshot.iconStyle, playerLyricLine=snapshot.playerLyricLine, playerStats=snapshot.playerStats, analyseAhead=snapshot.analyseAhead, nightMode=snapshot.nightMode, vocalClarity=snapshot.vocalClarity, spatialAudioEnabled=snapshot.spatialAudioEnabled, shellBackground=snapshot.shellBackground, singEnabled=snapshot.singEnabled, reducedMotion = snapshot.reducedMotion, animations = snapshot.animations, sidebarPlaylistSort = snapshot.sidebarPlaylistSort, closeToTray = snapshot.closeToTray, globalShortcutsEnabled=snapshot.globalShortcutsEnabled,
             sidebarWidthDp = snapshot.sidebarWidthDp, inspectorWidthDp = snapshot.inspectorWidthDp, alwaysOnTop = snapshot.isAlwaysOnTop,
             unmeteredQuality=snapshot.unmeteredQuality,meteredQuality=snapshot.meteredQuality,dataSaver=snapshot.dataSaver,cacheSizeBytes=snapshot.cacheSizeBytes,skipAllSilence=snapshot.skipAllSilence,skipEndSilence=snapshot.skipEndSilence,blendMode=snapshot.blendMode,blendLengthMs=snapshot.blendLengthMs,
             crossfadeEnabled = snapshot.crossfadeEnabled, equalizer = snapshot.equalizerConfig, eqPreset = snapshot.eqPreset,
             volumeBoost = snapshot.volumeBoost,boostPercent=snapshot.boostPercent, normalizationEnabled = snapshot.normalizationEnabled,
-            episodePlaybackRate = snapshot.episodePlaybackRate, searchSuggestionsEnabled = snapshot.searchSuggestionsEnabled,
+            episodePlaybackRate = snapshot.episodePlaybackRate, searchSuggestionsEnabled = snapshot.searchSuggestionsEnabled, encoreGoalHours = snapshot.encoreGoalHours, tellYouTube = snapshot.tellYouTube, tellYouTubeNoticed = snapshot.tellYouTubeNoticed,
             lyricsRomanMode = snapshot.lyricsRomanMode,
             livingBackdrop = snapshot.livingBackdrop, animatedCovers = snapshot.animatedCovers,
             animatedCoversWifiOnly = snapshot.animatedCoversWifiOnly,
             videoQuality = snapshot.videoQuality,
             hiddenPcSongs = snapshot.hiddenPcSongs,
-            chartsCountry = snapshot.chartsCountry,
+            chartsCountry = snapshot.chartsCountry, choices = snapshot.choices, startWithWindows = snapshot.startWithWindows, skipTalking = snapshot.skipTalking, smartRules = snapshot.smartRules,
         )
     }
 }
@@ -221,16 +232,16 @@ internal fun HostSnapshot.withSettings(settings: DesktopSettings) = copy(
     outputDeviceId=settings.outputDeviceId,homeMood=settings.homeMood,speedDialPins=settings.speedDialPins,moodFiltersEnabled=settings.moodFiltersEnabled,
     unmeteredQuality=settings.unmeteredQuality,meteredQuality=settings.meteredQuality,dataSaver=settings.dataSaver,cacheSizeBytes=settings.cacheSizeBytes,skipAllSilence=settings.skipAllSilence,skipEndSilence=settings.skipEndSilence,blendMode=settings.blendMode,blendLengthMs=settings.blendLengthMs,
     closeToTray=settings.closeToTray, globalShortcutsEnabled=settings.globalShortcutsEnabled,
-    singEnabled=settings.singEnabled,visualizerShown=settings.visualizerShown,lyricsTranslation=settings.lyricsTranslation,lyricsBlur=settings.lyricsBlur,glassQuality = settings.glassQuality, glassIntensity=settings.glassIntensity, frostedGlass=settings.frostedGlass, frostIntensity=settings.frostIntensity, accent=settings.accent, accentTint=settings.accentTint, accentMode=settings.accentMode, customAccentColor=settings.customAccentColor, iconStyle=settings.iconStyle, playerLyricLine=settings.playerLyricLine, playerStats=settings.playerStats, analyseAhead=settings.analyseAhead, nightMode=settings.nightMode, vocalClarity=settings.vocalClarity, spatialAudioEnabled=settings.spatialAudioEnabled, shellBackground=settings.shellBackground, reducedMotion = settings.reducedMotion, motionPace = settings.motionPace, sidebarPlaylistSort = settings.sidebarPlaylistSort, sidebarWidthDp = settings.sidebarWidthDp,
+    singEnabled=settings.singEnabled,lyricsTranslation=settings.lyricsTranslation,lyricsBlur=settings.lyricsBlur,glassQuality = settings.glassQuality, accent=settings.accent, accentTint=settings.accentTint, accentMode=settings.accentMode, customAccentColor=settings.customAccentColor, iconStyle=settings.iconStyle, playerLyricLine=settings.playerLyricLine, playerStats=settings.playerStats, analyseAhead=settings.analyseAhead, nightMode=settings.nightMode, vocalClarity=settings.vocalClarity, spatialAudioEnabled=settings.spatialAudioEnabled, shellBackground=settings.shellBackground, reducedMotion = settings.reducedMotion, animations = settings.animations, sidebarPlaylistSort = settings.sidebarPlaylistSort, sidebarWidthDp = settings.sidebarWidthDp,
     inspectorWidthDp = settings.inspectorWidthDp, isAlwaysOnTop = settings.alwaysOnTop, crossfadeEnabled = settings.crossfadeEnabled,
     equalizerConfig = settings.equalizer, eqPreset = settings.eqPreset, volumeBoost = settings.volumeBoost,boostPercent=settings.boostPercent,
     normalizationEnabled = settings.normalizationEnabled, episodePlaybackRate = settings.episodePlaybackRate,
-    searchSuggestionsEnabled = settings.searchSuggestionsEnabled, lyricsRomanMode = settings.lyricsRomanMode,
+    searchSuggestionsEnabled = settings.searchSuggestionsEnabled, encoreGoalHours = settings.encoreGoalHours, tellYouTube = settings.tellYouTube, tellYouTubeNoticed = settings.tellYouTubeNoticed, lyricsRomanMode = settings.lyricsRomanMode,
     livingBackdrop = settings.livingBackdrop, animatedCovers = settings.animatedCovers,
     animatedCoversWifiOnly = settings.animatedCoversWifiOnly,
     videoQuality = settings.videoQuality,
     hiddenPcSongs = settings.hiddenPcSongs,
-    chartsCountry = settings.chartsCountry,
+    chartsCountry = settings.chartsCountry, choices = settings.choices, startWithWindows = settings.startWithWindows, skipTalking = settings.skipTalking, smartRules = settings.smartRules,
 )
 
 /** What [SettingsStore.load] found on disk. */

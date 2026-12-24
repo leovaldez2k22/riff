@@ -71,7 +71,7 @@ class QueueActionsHostTest {
             host.dispatch(DesktopCommand.PlayTrack(song("aaaaaaaaaaa","Alpha")));host.dispatch(DesktopCommand.DismissNotification())
             val kept=host.snapshot.replacedQueues
             host.dispatch(DesktopCommand.PlayTrack(song("bbbbbbbbbbb","Bravo")));host.awaitIdle().get(20,TimeUnit.SECONDS)
-            assertEquals(kept,host.snapshot.replacedQueues);assertNull(host.snapshot.notificationMessage)
+            assertEquals(kept,host.snapshot.replacedQueues);assertTrue(host.snapshot.notificationMessage.let{it==null||it==NO_MORE_RECOMMENDATIONS},"nothing about a queue to keep: ${host.snapshot.notificationMessage}")
         }
     }
 

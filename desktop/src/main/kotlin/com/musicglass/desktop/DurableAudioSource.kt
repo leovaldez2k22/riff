@@ -17,6 +17,7 @@ internal sealed interface DurableAudioSource {
  */
 internal fun describeAudioSource(key:String,prior:DurableAudioSource?=null,openStream:(File)->java.io.InputStream={it.inputStream()}):DurableAudioSource {
     if(key.startsWith("youtube:")) {require(key.removePrefix("youtube:").matches(Regex("[A-Za-z0-9_-]{11}")));return DurableAudioSource.Provider(key)}
+    if(stationKeyId(key)!=null)return DurableAudioSource.Provider(key)
     val file=if(key.startsWith("file:"))File(java.net.URI(key)) else File(key)
     require(file.isFile){"Saved audio file is unavailable"}
     // Read size and time before hashing: a write during the hash then leaves a stale time, so the next sync re-hashes.
@@ -62,7 +63,7 @@ internal fun checkedAudioScope(scope:String):String=com.musicglass.data.Scopes.v
 internal fun audioSourceKey(song:SongItem):String=if(song.playbackSource.startsWith("youtube:")&&song.scope.startsWith("account_")) "${checkedAudioScope(song.scope)}|${song.playbackSource}" else song.playbackSource
 internal fun DurableAudioSource.storageKey():String=if(this is DurableAudioSource.Provider&&scope!="anonymous") "$scope|$key" else key
 // Desktop live streams (owner, 27 November 2026): a live station gets its own ticket and route; songs are unchanged.
-internal fun audioTicket(song:SongItem):String=if(song.isLive&&song.playbackSource.startsWith("youtube:")) liveTicket(song.playbackSource.removePrefix("youtube:")) else if(song.playbackSource.startsWith("youtube:")&&song.scope.startsWith("account_")) "riff-music:${checkedAudioScope(song.scope)}:${song.playbackSource.removePrefix("youtube:")}" else song.playbackSource
+internal fun audioTicket(song:SongItem):String=stationKeyId(song.playbackSource)?.let(::stationTicket)?:if(song.isLive&&song.playbackSource.startsWith("youtube:")) liveTicket(song.playbackSource.removePrefix("youtube:")) else if(song.playbackSource.startsWith("youtube:")&&song.scope.startsWith("account_")) "riff-music:${checkedAudioScope(song.scope)}:${song.playbackSource.removePrefix("youtube:")}" else song.playbackSource
 internal fun accountAudioTicket(value:String):Pair<String,String>? {
     if(!value.startsWith("riff-music:"))return null
     val parts=value.split(':');require(parts.size==3);checkedAudioScope(parts[1]);require(parts[1].startsWith("account_")&&parts[2].matches(Regex("[A-Za-z0-9_-]{11}")))

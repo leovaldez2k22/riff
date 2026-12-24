@@ -1,8 +1,10 @@
 package com.musicglass.desktop.automix
 /** Optional, bounded source facts; these never grant a stream/auth capability. */
-internal data class TransitionHints(val isMusic:Boolean=true,val classical:Boolean=false,val album:String="",val vocals:List<LongRange> = emptyList(),val trackNumber:Int?=null,val isLive:Boolean=false,val isVideo:Boolean=false,val supportedSource:Boolean=true)
+internal data class TransitionHints(val isMusic:Boolean=true,val classical:Boolean=false,val album:String="",val vocals:List<LongRange> = emptyList(),val trackNumber:Int?=null,val isLive:Boolean=false,val isVideo:Boolean=false,val supportedSource:Boolean=true,
+    /** Feature 7: under which key the tempo of a streamed song is kept; empty for the others. */
+    val tempoKey:String="")
 internal fun checkedTransitionHints(value:TransitionHints):TransitionHints{
-    require(value.album.length<=512&&value.vocals.size<=8192&&(value.trackNumber==null||value.trackNumber in 1..1000000))
+    require(value.tempoKey.length<=64&&value.album.length<=512&&value.vocals.size<=8192&&(value.trackNumber==null||value.trackNumber in 1..1000000))
     require(value.vocals.all{it.first>=0&&it.last>=it.first&&it.last<=86400000})
     return value.copy(vocals=value.vocals.toList())
 }

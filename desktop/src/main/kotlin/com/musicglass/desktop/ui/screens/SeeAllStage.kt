@@ -84,9 +84,17 @@ internal enum class SeeAllArtistFilter(val label: String) {
     SinglesAndEps("Singles & EPs"),
 }
 
+/** Feature 43: what the New music page can be narrowed to. YouTube puts the word at the start of the line under a cover. */
+internal enum class NewMusicKind(val label: String, private val word: String?) {
+    All("All", null), Albums("Albums", "Album"), Eps("EPs", "EP"), Singles("Singles", "Single"), Videos("Music videos", null);
+    fun takes(line: String): Boolean = word == null || line.split(' ', '\u2022', '\u00b7').firstOrNull { it.isNotBlank() }.equals(word, true)
+}
+
 /** Sort options for See all pages. */
 internal enum class SeeAllSort(val label: String) {
     Recommended("Recommended"),
+    /** Feature 39: YouTube's own order by plays of the last seven days. */
+    Popular("Popular now"),
     NewestFirst("Newest first"),
     OldestFirst("Oldest first"),
     TitleAZ("Title (A–Z)"),
@@ -136,6 +144,12 @@ internal data class SeeAllScreenState(
     val hoveredIndex: Int = -1,
     val initialArtistView: SeeAllArtistView = SeeAllArtistView.Grid,
     val initialArtistFilter: SeeAllArtistFilter = SeeAllArtistFilter.All,
+    /** Asks YouTube for the page in its order by popularity; null when it offers none. */
+    val onPopular: (() -> Unit)? = null,
+    /** The rows on the page are in that order already. */
+    val popular: Boolean = false,
+    /** Feature 43: the New music page, with Albums, EPs, Singles and Videos to choose from. */
+    val newMusic: Boolean = false,
 )
 
 /** Builds [SeeAllScreenState] from the host's active [RouteArgs] and catalog state. */
@@ -169,6 +183,7 @@ internal fun seeAllScreenStateFromHost(
     val retryCallback = args.browseId?.let { id ->
         { dispatch(DesktopCommand.BrowseProvider(id, params = args.browseParams, accountScope = args.accountScope ?: catalog.request.accountScope)) }
     }
+    val popularity = catalog.facts.sorts.firstOrNull { it.label.contains("popular", ignoreCase = true) }
     return SeeAllScreenState(
         title = title,
         source = source,
@@ -188,6 +203,9 @@ internal fun seeAllScreenStateFromHost(
         avatarKey = avatarKey,
         onLoadMore = moreCallback,
         onRetry = retryCallback,
+        onPopular = popularity?.let { sort -> { dispatch(catalog.request.copy(cursor = null, sort = sort.token)) } },
+        popular = popularity != null && catalog.request.sort == popularity.token,
+        newMusic = args.shelfKind == NEW_MUSIC_SHELF || args.shelfKind == NEW_VIDEOS_SHELF,
     )
 }
 
@@ -203,9 +221,9 @@ private fun rememberCardsFromCatalog(
 internal fun inferSeeAllKind(rawKind: String?, cards: List<ProviderHomeCard>): SeeAllKind {
     when (rawKind?.lowercase()) {
         "songs", "tracks" -> return SeeAllKind.Songs
-        "videos", "video" -> return SeeAllKind.Videos
+        "videos", "video", NEW_VIDEOS_SHELF -> return SeeAllKind.Videos
         "artist", "artist_records", "records", "discography" -> return SeeAllKind.ArtistRecords
-        "albums", "playlists", "artists" -> return SeeAllKind.Albums
+        "albums", "playlists", "artists", NEW_MUSIC_SHELF -> return SeeAllKind.Albums
     }
     if (cards.isEmpty()) return SeeAllKind.Albums
     val videoCount = cards.count { it.musicVideo }
@@ -270,23 +288,25 @@ internal fun SeeAllStage(
     var sortMenuOpen by remember { mutableStateOf(false) }
     var artistView by remember(state.title, state.kind) { mutableStateOf(state.initialArtistView) }
     var artistFilter by remember(state.title, state.kind) { mutableStateOf(state.initialArtistFilter) }
-    var songMenuTarget by remember { mutableStateOf<Pair<SongItem, Rect>?>(null) }
+    var newKind by remember(state.kind) { mutableStateOf(NewMusicKind.All) }
     var liftedRecord by remember { mutableStateOf<ProviderHomeCard?>(null) }
     val listState = rememberRiffLazyListState()
 
-    val filteredItems = remember(state.items, state.kind, artistFilter, sort) {
+    val filteredItems = remember(state.items, state.kind, artistFilter, sort, newKind) {
         val base = if (state.kind == SeeAllKind.ArtistRecords) {
             when (artistFilter) {
                 SeeAllArtistFilter.All -> state.items
                 SeeAllArtistFilter.Albums -> state.items.filterNot { it.isSingleOrEp }
                 SeeAllArtistFilter.SinglesAndEps -> state.items.filter { it.isSingleOrEp }
             }
+        } else if (state.newMusic) {
+            state.items.filter { newKind.takes(it.subtitle) }
         } else {
             state.items
         }
         // sortedWith is stable, so equal years keep the page's order without an indexOf per comparison.
         when (sort) {
-            SeeAllSort.Recommended -> base
+            SeeAllSort.Recommended, SeeAllSort.Popular -> base
             SeeAllSort.NewestFirst -> base.sortedWith(
                 compareByDescending<SeeAllEntry> { it.year ?: Int.MIN_VALUE },
             )
@@ -331,11 +351,8 @@ internal fun SeeAllStage(
 
     val playEntry: (SeeAllEntry) -> Unit = { entry ->
         val song = entry.song ?: entry.card?.takeIf { it.videoId != null }?.song(state.owner)
-        if (song != null) {
-            dispatch(DesktopCommand.PlayTrack(song))
-        } else {
-            openEntry(entry)
-        }
+        if (song != null) dispatch(DesktopCommand.PlayTrack(song))
+        else entry.card?.let { coverPlay(it, state.owner, dispatch) }?.invoke() ?: openEntry(entry)
     }
 
     Box(modifier.fillMaxSize().testTag("see_all_stage")) {
@@ -353,7 +370,7 @@ internal fun SeeAllStage(
                     onArtistViewChange = { artistView = it },
                     onShuffle = {
                         if (playableSongs.isNotEmpty()) {
-                            dispatch(DesktopCommand.PlayCollection(playableSongs.shuffled(), 0))
+                            dispatch(DesktopCommand.PlayCollection(playableSongs.fairlyShuffled(), 0))
                         }
                     },
                     onPlayAll = {
@@ -466,7 +483,7 @@ internal fun SeeAllStage(
                         onArtistViewChange = { artistView = it },
                         onShuffle = {
                             if (playableSongs.isNotEmpty()) {
-                                dispatch(DesktopCommand.PlayCollection(playableSongs.shuffled(), 0))
+                                dispatch(DesktopCommand.PlayCollection(playableSongs.fairlyShuffled(), 0))
                             }
                         },
                         onPlayAll = {
@@ -487,6 +504,21 @@ internal fun SeeAllStage(
                             singlesCount = singlesCount,
                             onSelect = { artistFilter = it },
                         )
+                    }
+                }
+
+                if (state.newMusic) item(key = "see-all-new-music-pills") {
+                    Row(Modifier.fillMaxWidth().padding(top = RiffRedesignSeeAll.pillsTop).testTag("new_music_pills"), horizontalArrangement = Arrangement.spacedBy(RiffRedesignSeeAll.pillsGap)) {
+                        val videos = state.kind == SeeAllKind.Videos
+                        NewMusicKind.entries.forEach { kind ->
+                            RiffChip(kind.label, if (kind == NewMusicKind.Videos) videos else !videos && newKind == kind, {
+                                when {
+                                    kind == NewMusicKind.Videos -> if (!videos) dispatch(NEW_VIDEOS)
+                                    videos -> dispatch(NEW_MUSIC)
+                                    else -> newKind = kind
+                                }
+                            })
+                        }
                     }
                 }
 
@@ -535,7 +567,7 @@ internal fun SeeAllStage(
                                         filteredItems.getOrNull(idx)?.let(playEntry)
                                     }
                                 },
-                                onOpenMenu = { song, rect -> songMenuTarget = song to rect },
+                                dispatch = dispatch,
                             )
                         }
                         SeeAllKind.Videos -> {
@@ -591,7 +623,7 @@ internal fun SeeAllStage(
         SeeAllSortMenuPopup(
             selected = sort,
             options = if (state.kind == SeeAllKind.ArtistRecords) {
-                listOf(SeeAllSort.NewestFirst, SeeAllSort.OldestFirst, SeeAllSort.TitleAZ)
+                listOfNotNull(SeeAllSort.NewestFirst, SeeAllSort.Popular.takeIf { state.onPopular != null }, SeeAllSort.OldestFirst, SeeAllSort.TitleAZ)
             } else {
                 listOf(SeeAllSort.Recommended, SeeAllSort.NewestFirst, SeeAllSort.TitleAZ)
             },
@@ -599,19 +631,12 @@ internal fun SeeAllStage(
             onSelect = {
                 sort = it
                 sortMenuOpen = false
+                if (it == SeeAllSort.Popular && !state.popular) state.onPopular?.invoke()
             },
             onDismiss = { sortMenuOpen = false },
         )
     }
 
-    songMenuTarget?.let { (song, rect) ->
-        SeeAllSongMenuPopup(
-            song = song,
-            anchor = rect,
-            dispatch = dispatch,
-            onDismiss = { songMenuTarget = null },
-        )
-    }
 }
 
 private fun groupArtistRecordsByYear(
@@ -1070,8 +1095,9 @@ private fun SeeAllCoverCard(
         EmptyDesktopTrack.copy(id = entry.id, title = entry.title, artworkUrl = entry.artworkUrl, scope = owner)
     }
 
+    Box(modifier) { CardMenu(entry.card, owner) {
     Column(
-        modifier
+        Modifier.fillMaxWidth()
             .hoverable(interaction)
             .riffClickable(focusShape = RoundedCornerShape(RiffRedesignSeeAll.cardCorner), role = Role.Button, label = entry.title, onClick = onOpen)
             .testTag("see_all_card:${entry.title}"),
@@ -1128,6 +1154,7 @@ private fun SeeAllCoverCard(
             )
         }
     }
+    } }
 }
 
 @Composable
@@ -1150,8 +1177,9 @@ private fun SeeAllVideoCard(
         entry.avatarUrl?.let { EmptyDesktopTrack.copy(id = "${entry.id}:av", title = entry.subtitle, artworkUrl = it, scope = owner) }
     }
 
+    Box(modifier) { CardMenu(entry.card, owner) {
     Column(
-        modifier
+        Modifier.fillMaxWidth()
             .hoverable(interaction)
             .riffClickable(focusShape = thumbShape, role = Role.Button, label = entry.title, onClick = onPlay)
             .testTag("see_all_video:${entry.title}"),
@@ -1242,6 +1270,7 @@ private fun SeeAllVideoCard(
             }
         }
     }
+    } }
 }
 
 @Composable
@@ -1250,7 +1279,7 @@ private fun SeeAllSongsColumns(
     owner: String,
     hoveredIndex: Int,
     onPlayAt: (Int) -> Unit,
-    onOpenMenu: (SongItem, Rect) -> Unit,
+    dispatch: HostCommandSink,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("see_all_songs_cols")) {
         val twoColumns = maxWidth >= RiffRedesignSeeAll.songsSingleColBreakpoint
@@ -1273,7 +1302,7 @@ private fun SeeAllSongsColumns(
                             showAlbum = showAlbum,
                             forceHovered = i == hoveredIndex,
                             onPlay = { onPlayAt(i) },
-                            onOpenMenu = onOpenMenu,
+                            dispatch = dispatch,
                         )
                     }
                 }
@@ -1287,7 +1316,7 @@ private fun SeeAllSongsColumns(
                             showAlbum = showAlbum,
                             forceHovered = idx == hoveredIndex,
                             onPlay = { onPlayAt(idx) },
-                            onOpenMenu = onOpenMenu,
+                            dispatch = dispatch,
                         )
                     }
                 }
@@ -1302,7 +1331,7 @@ private fun SeeAllSongsColumns(
                         showAlbum = showAlbum,
                         forceHovered = i == hoveredIndex,
                         onPlay = { onPlayAt(i) },
-                        onOpenMenu = onOpenMenu,
+                        dispatch = dispatch,
                     )
                 }
             }
@@ -1318,14 +1347,13 @@ private fun SeeAllSongRow(
     showAlbum: Boolean,
     forceHovered: Boolean,
     onPlay: () -> Unit,
-    onOpenMenu: (SongItem, Rect) -> Unit,
+    dispatch: HostCommandSink,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pointerHovered by interaction.collectIsHoveredAsState()
     val hovered = forceHovered || pointerHovered
     val rowShape = RoundedCornerShape(RiffRedesignSeeAll.songRowCorner)
     val coverShape = RoundedCornerShape(RiffRedesignSeeAll.songCoverCorner)
-    val moreAt = rememberPlacedBounds()
     val song = remember(entry, owner) {
         entry.song ?: entry.card?.song(owner) ?: EmptyDesktopTrack.copy(
             id = entry.id,
@@ -1338,6 +1366,7 @@ private fun SeeAllSongRow(
         )
     }
 
+    SongRowFrame(song, dispatch, onPlay, label = "${entry.title}, ${entry.subtitle}", shape = rowShape) { row ->
     Box(Modifier.fillMaxWidth().height(RiffRedesignSeeAll.songRowHeight)) {
         if (!hovered) {
             Box(
@@ -1352,13 +1381,9 @@ private fun SeeAllSongRow(
             Modifier
                 .fillMaxSize()
                 .clip(rowShape)
-                .then(
-                    if (hovered) Modifier.background(RiffColors.white.copy(alpha = RiffRedesignSeeAll.songRowHoverAlpha), rowShape)
-                    else Modifier,
-                )
+                .background(row.background(if (hovered) RiffColors.white.copy(alpha = RiffRedesignSeeAll.songRowHoverAlpha) else Color.Transparent))
                 .hoverable(interaction)
-                .riffClickable(focusShape = rowShape, role = Role.Button, label = "${entry.title}, ${entry.subtitle}", onClick = onPlay)
-                .opensMenu { onOpenMenu(song, it) }
+                .then(row.touch)
                 .padding(horizontal = RiffRedesignSeeAll.songRowPadX)
                 .testTag("see_all_song_row:$number"),
             verticalAlignment = Alignment.CenterVertically,
@@ -1399,27 +1424,10 @@ private fun SeeAllSongRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (entry.subtitle.isNotBlank()) {
-                    RiffText(
-                        text = entry.subtitle,
-                        style = RiffRedesignSeeAll.songArtistStyle,
-                        color = RiffColors.white.copy(alpha = RiffRedesignSeeAll.songArtistAlpha),
-                        tracked = false,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                if (entry.subtitle.isNotBlank()) SongLine(song, dispatch, RiffRedesignSeeAll.songArtistStyle, RiffColors.white.copy(alpha = RiffRedesignSeeAll.songArtistAlpha))
             }
             if (showAlbum) {
-                RiffText(
-                    text = entry.album,
-                    style = RiffRedesignSeeAll.songAlbumStyle,
-                    color = RiffColors.white.copy(alpha = RiffRedesignSeeAll.songAlbumAlpha),
-                    tracked = false,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(RiffRedesignSeeAll.songAlbumWidth),
-                )
+                Box(Modifier.width(RiffRedesignSeeAll.songAlbumWidth)) { SongAlbumLink(song, dispatch, RiffRedesignSeeAll.songAlbumStyle, RiffColors.white.copy(alpha = RiffRedesignSeeAll.songAlbumAlpha)) }
             }
             RiffText(
                 text = entry.durationLabel,
@@ -1429,26 +1437,10 @@ private fun SeeAllSongRow(
                 maxLines = 1,
                 modifier = Modifier.width(RiffRedesignSeeAll.songLenWidth),
             )
-            Box(
-                Modifier
-                    .size(RiffRedesignSeeAll.songMoreSize)
-                    .clip(CircleShape)
-                    .placedBounds(moreAt)
-                    .riffClickable(
-                        focusShape = CircleShape,
-                        role = Role.Button,
-                        label = "More options for ${entry.title}",
-                    ) { onOpenMenu(song, moreAt.inWindow()) },
-                contentAlignment = Alignment.Center,
-            ) {
-                RiffIcon(
-                    RiffIcons.More,
-                    tint = RiffColors.white.copy(alpha = RiffRedesignSeeAll.songAlbumAlpha),
-                    modifier = Modifier.size(RiffRedesignSeeAll.songMoreIcon),
-                )
-            }
+            SongRowMore(row, RiffRedesignSeeAll.songMoreSize, RiffRedesignSeeAll.songMoreIcon, RiffColors.white.copy(alpha = RiffRedesignSeeAll.songAlbumAlpha))
         }
     }
+}
 }
 
 @Composable
@@ -1558,84 +1550,3 @@ private fun SeeAllSortMenuPopup(
     }
 }
 
-@Composable
-private fun SeeAllSongMenuPopup(
-    song: SongItem,
-    anchor: Rect,
-    dispatch: HostCommandSink,
-    onDismiss: () -> Unit,
-) {
-    val density = LocalDensity.current
-    val gapY = with(density) { RiffRedesignSeeAll.sortMenuGapY.roundToPx() }
-    val shape = RoundedCornerShape(RiffRedesignSeeAll.menuCorner)
-    val provider = remember(anchor, gapY) {
-        object : PopupPositionProvider {
-            override fun calculatePosition(
-                anchorBounds: IntRect,
-                windowSize: IntSize,
-                layoutDirection: LayoutDirection,
-                popupContentSize: IntSize,
-            ): IntOffset {
-                val x = (anchor.right.toInt() - popupContentSize.width).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
-                val y = (anchor.bottom.toInt() + gapY).coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0))
-                return IntOffset(x, y)
-            }
-        }
-    }
-    Popup(
-        popupPositionProvider = provider,
-        onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true),
-    ) {
-        Column(
-            Modifier
-                .comesAndGoes(MENU_FROM_END)
-                .width(RiffRedesignSeeAll.songMenuWidth)
-                .riffGlass(
-                    role = RiffGlassRole.Popup,
-                    shape = shape,
-                    tint = RiffRedesignSeeAll.menuSurface.copy(alpha = RiffRedesignSeeAll.menuBgAlpha),
-                )
-                .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignSeeAll.menuRimAlpha), shape)
-                .padding(vertical = RiffRedesignSeeAll.menuPadY)
-                .testTag("see_all_song_menu"),
-        ) {
-            SeeAllMenuRow(RiffIcons.Play, "Play now") { dispatch(DesktopCommand.PlayTrack(song)); onDismiss() }
-            SeeAllMenuRow(RiffIcons.Queue, "Play next") { dispatch(DesktopCommand.AddTrackToQueue(song)); onDismiss() }
-            SeeAllMenuRow(RiffIcons.Radio, "Start radio") {
-                val videoId = song.id.removePrefix("youtube:")
-                dispatch(DesktopCommand.BrowseProvider(radioVideoId = videoId, accountScope = song.scope.takeIf { it.startsWith("account_") }))
-                onDismiss()
-            }
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = RiffRedesignSeeAll.menuDividerPadY)
-                    .height(RiffRedesignShell.hairline)
-                    .background(RiffColors.white.copy(alpha = RiffRedesignSeeAll.menuDividerAlpha)),
-            )
-            SeeAllMenuRow(RiffIcons.Library, "Go to album") { dispatch(DesktopCommand.OpenSongAlbum(song)); onDismiss() }
-            SeeAllMenuRow(RiffIcons.Account, "Go to artist") { dispatch(DesktopCommand.OpenSongArtist(song)); onDismiss() }
-        }
-    }
-}
-
-@Composable
-private fun SeeAllMenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(RiffRedesignSeeAll.menuRowHeight)
-            .riffClickable(role = Role.Button, label = label, onClick = onClick)
-            .padding(horizontal = RiffRedesignSeeAll.menuRowPadX),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(RiffRedesignSeeAll.menuRowGap),
-    ) {
-        RiffIcon(
-            icon,
-            tint = RiffColors.white.copy(alpha = RiffRedesignSeeAll.menuIconAlpha),
-            modifier = Modifier.size(RiffRedesignSeeAll.menuIcon),
-        )
-        RiffText(label, style = RiffRedesignSeeAll.menuItemStyle, color = RiffColors.white, tracked = false, maxLines = 1)
-    }
-}

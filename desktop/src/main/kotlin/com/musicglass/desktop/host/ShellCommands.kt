@@ -82,9 +82,9 @@ internal class ShellCommands(private val host: HostContext) {
                 }
                 DesktopCommand.RefreshPage -> when (snapshot.currentRoute) {
                     WorkspaceRoute.Home -> { homeFeed.load(null, quiet = snapshot.homeFeed is com.musicglass.data.PageState.Ready); encoreMixes.load() }
-                    WorkspaceRoute.Podcasts -> publicFeeds.load(DesktopCommand.LoadPublicFeed(true, snapshot.podcastGenre), quiet = snapshot.podcastFeed is com.musicglass.data.PageState.Ready)
+                    WorkspaceRoute.Podcasts -> { publicFeeds.load(DesktopCommand.LoadPublicFeed(true, snapshot.podcastGenre), quiet = snapshot.podcastFeed is com.musicglass.data.PageState.Ready); podcastShelf.check(force = true) }
                     WorkspaceRoute.Radio -> publicFeeds.load(DesktopCommand.LoadPublicFeed(false, snapshot.radioCategory), quiet = snapshot.radioFeed is com.musicglass.data.PageState.Ready)
-                    WorkspaceRoute.Library -> providerLibrary.load(true)
+                    WorkspaceRoute.Library -> { providerLibrary.load(true); smartLists.load() }
                     WorkspaceRoute.Charts -> with(providerCommands) { refreshCharts(snapshot.chartsCountry) }
                     WorkspaceRoute.Search -> {
                         if (snapshot.searchQuery.isNotBlank()) handle(DesktopCommand.SetSearchQuery(snapshot.searchQuery))
@@ -100,7 +100,7 @@ internal class ShellCommands(private val host: HostContext) {
                     }
                     WorkspaceRoute.AlbumDetail -> snapshot.activeAlbumId?.let { loadCollection("album", it) }
                     WorkspaceRoute.ArtistDetail -> snapshot.activeArtistId?.let { loadCollection("artist", it) }
-                    WorkspaceRoute.PlaylistDetail -> snapshot.activePlaylistId?.let { library?.selectPlaylist(it) }
+                    WorkspaceRoute.PlaylistDetail -> snapshot.activePlaylistId?.let { if (isSmartPlaylist(it)) smartLists.load() else library?.selectPlaylist(it) }
                     WorkspaceRoute.Encore -> encoreMixes.load()
                     WorkspaceRoute.Diagnostics -> handle(DesktopCommand.RefreshDiagnostics)
                     else -> Unit
@@ -150,6 +150,14 @@ internal class ShellCommands(private val host: HostContext) {
                 }
                 DesktopCommand.ShowMain -> showMain()
                 is DesktopCommand.SetCloseToTray -> mutableState.value=snapshot.copy(closeToTray=command.enabled)
+                is DesktopCommand.SetSkipTalking -> mutableState.value=snapshot.copy(skipTalking=command.on)
+                is DesktopCommand.SetStartWithWindows -> {
+                    val exe=com.musicglass.desktop.os.installedRiff()
+                    if(exe==null)mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Only the installed Riff can start with Windows")
+                    else {mutableState.value=snapshot.copy(startWithWindows=command.on);scope.launch(kotlinx.coroutines.Dispatchers.IO){
+                        if(!com.musicglass.desktop.os.WindowsStartup.set(command.on,exe))enqueue{mutableState.value=snapshot.copy(startWithWindows=!command.on,noticeSerial=snapshot.noticeSerial+1,notificationMessage="Windows did not accept the change")}
+                    }}
+                }
                 is DesktopCommand.SetShowStatsForNerds -> mutableState.value=snapshot.copy(showStatsForNerds=command.enabled)
                 is DesktopCommand.SetGlobalShortcuts -> mutableState.value=snapshot.copy(globalShortcutsEnabled=command.enabled)
                 is DesktopCommand.OsCapabilityNotice -> mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=command.message.take(250))
@@ -201,7 +209,7 @@ internal class ShellCommands(private val host: HostContext) {
                     }
                 }
                 DesktopCommand.CloseFocusedPlayer -> mutableState.value = snapshot.copy(playerOpen = false, projectedLyricsPeerId = null)
-                is DesktopCommand.SetPlayerPanel -> if (allowsPlayerPanel(command.panel)) {
+                is DesktopCommand.SetPlayerPanel -> if (!allowsPlayerPanel(command.panel)) phoneQueueNotice() else {
                     val leavingProjected = snapshot.projectedLyricsPeerId != null && command.panel != PlayerPanel.Lyrics
                     val keepOpen = !leavingProjected || snapshot.remoteTargetPeerId != null || snapshot.currentTrack.id.isNotBlank()
                     mutableState.value = snapshot.copy(
@@ -210,7 +218,7 @@ internal class ShellCommands(private val host: HostContext) {
                         playerOpen = snapshot.playerOpen && keepOpen,
                     )
                 }
-                is DesktopCommand.OpenPlayerPanel -> if (allowsPlayerPanel(command.panel)) {
+                is DesktopCommand.OpenPlayerPanel -> if (!allowsPlayerPanel(command.panel)) phoneQueueNotice() else {
                     mutableState.value = snapshot.copy(playerOpen = true, playerPanel = command.panel, projectedLyricsPeerId = null)
                 }
                 DesktopCommand.CloseSongBackground -> mutableState.value=snapshot.copy(backgroundPanelOpen=false,backgroundTrack=null)
@@ -221,10 +229,19 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.ToggleInspector -> {
                     // R4.9: the inspector column is gone. Queue and Lyrics open the full player's own panels; the
                     // background tab has no surface yet (its About this song row is the … menu's).
+                    val panel = when (command.tab) { InspectorTab.Queue -> PlayerPanel.Queue; InspectorTab.Lyrics -> PlayerPanel.Lyrics; else -> null }
+                    // 24 December 2026 (problem 23): Ctrl+J and Ctrl+Shift+L said "Toggle" and only opened. Pressed again, they
+                    // close the panel, and the player too when the key had opened it.
+                    if (panel != null && snapshot.playerOpen && snapshot.playerPanel == panel) {
+                        mutableState.value = snapshot.copy(playerPanel = PlayerPanel.Controls, playerOpen = !keyOpenedPlayer, projectedLyricsPeerId = null)
+                        keyOpenedPlayer = false
+                        return
+                    }
+                    keyOpenedPlayer = panel != null && !snapshot.playerOpen
                     when (command.tab) {
                         InspectorTab.Queue -> if (allowsPlayerPanel(PlayerPanel.Queue)) {
                             mutableState.value = snapshot.copy(playerOpen = true, playerPanel = PlayerPanel.Queue, projectedLyricsPeerId = null)
-                        }
+                        } else phoneQueueNotice()
                         InspectorTab.Lyrics -> {
                             mutableState.value = snapshot.copy(playerOpen = true, playerPanel = PlayerPanel.Lyrics, projectedLyricsPeerId = null)
                             if (snapshot.remoteTargetPeerId == null) loadLyrics()
@@ -234,14 +251,11 @@ internal class ShellCommands(private val host: HostContext) {
                 }
                 is DesktopCommand.SetLyricsBlur -> mutableState.value=snapshot.copy(lyricsBlur=command.enabled)
                 is DesktopCommand.SetPcSongHidden -> mutableState.value=snapshot.copy(hiddenPcSongs=(if(command.hidden)snapshot.hiddenPcSongs+command.ids else snapshot.hiddenPcSongs-command.ids).toList().takeLast(MAX_HIDDEN_PC_SONGS).toSet())
-                is DesktopCommand.SetVisualizerShown -> mutableState.value=snapshot.copy(visualizerShown=command.enabled)
-                is DesktopCommand.SetReducedMotion -> mutableState.value = snapshot.copy(reducedMotion = command.enabled)
-                is DesktopCommand.SetMotionPace -> mutableState.value = snapshot.copy(motionPace = motionPaceFrom(command.pace).key)
+                is DesktopCommand.SetReducedMotion -> handle(DesktopCommand.SetAnimations((if (command.enabled) Animations.Off else Animations.System).key))
+                is DesktopCommand.SetAnimations -> Animations.of(command.choice).let { mutableState.value = snapshot.copy(animations = it.key, reducedMotion = it.reduced(snapshot.systemReducedMotion)) }
+                is DesktopCommand.SystemMotionChanged -> mutableState.value = snapshot.copy(systemReducedMotion = command.reduced, reducedMotion = Animations.of(snapshot.animations).reduced(command.reduced))
                 is DesktopCommand.SetSidebarPlaylistSort -> mutableState.value = snapshot.copy(sidebarPlaylistSort = SidebarSort.of(command.sort).key)
                 is DesktopCommand.SetGlassQuality -> mutableState.value = snapshot.copy(glassQuality = command.quality)
-                is DesktopCommand.SetGlassIntensity -> mutableState.value = snapshot.copy(glassIntensity = checkedGlassIntensity(command.value))
-                is DesktopCommand.SetFrostedGlass -> mutableState.value = snapshot.copy(frostedGlass = command.enabled)
-                is DesktopCommand.SetFrostIntensity -> mutableState.value = snapshot.copy(frostIntensity = checkedGlassIntensity(command.value))
                 is DesktopCommand.SetAccent -> mutableState.value = snapshot.copy(
                     accent = AccentPreset.of(command.key).key,
                     accentTint = command.tint,
@@ -339,9 +353,10 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.DismissNotification -> {
                     // A download removal waiting on its undo notice is carried out when the notice goes.
                     snapshot.pendingDownloadRemoval?.let { downloads?.remove(it.first, it.second) }
+                    snapshot.pendingDownloadRemovals.takeIf { it.isNotEmpty() }?.let { keys -> val manager = downloads; scope.launch(kotlinx.coroutines.Dispatchers.IO) { manager?.removeMany(keys) } }
                     downloadRemovalGeneration++
                     // Feature 26: the offer ends with its notice; a removed queue row or cleared searches stay removed.
-                    mutableState.value = snapshot.copy(notificationMessage = null, pendingDownloadRemoval = null,playlistUndoAvailable=false,djUndoAvailable=false,
+                    mutableState.value = snapshot.copy(notificationMessage = null, pendingDownloadRemoval = null, pendingDownloadRemovals = emptyList(),playlistUndoAvailable=false,djUndoAvailable=false,
                         undoMessage = null, lastRemovedQueueItem = null, clearedSearches = null)
                 }
             }

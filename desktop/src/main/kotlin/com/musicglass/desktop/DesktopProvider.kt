@@ -286,28 +286,45 @@ internal class DesktopProvider(
      * [known]: video ids this PC knows (played, liked, downloaded), ranked first among title matches; [suggestionsOn]:
      * whether the search box may ask YouTube Music's suggestions (SearchTitleRescue.kt asks them only then).
      */
-    suspend fun searchResults(query: String, known: Set<String> = emptySet(), suggestionsOn: Boolean = true): DesktopSearchResult = withinProviderDeadline(45_000) { kotlinx.coroutines.coroutineScope {
+    suspend fun searchResults(query: String, known: Set<String> = emptySet(), suggestionsOn: Boolean = true, exact: Boolean = false, early: ((DesktopSearchResult) -> Unit)? = null): DesktopSearchResult = withinProviderDeadline(45_000) { kotlinx.coroutines.coroutineScope {
         require(query.length in 1..200)
         // Owner, 21 November 2026 (search was slow): the Songs-filtered search starts alongside the main one instead of
         // after it, and is dropped when the main one already has a strong song match.
-        val filteredSongs = async { filteredSearch(query,SONGS_FILTER).orEmpty() }
+        val filteredSongs = async { if(exact)emptyList() else filteredSearch(query,SONGS_FILTER).orEmpty() }
         // Android also falls back to mixed search when the provider retires a static Songs filter.
-        val response = tube.search(YouTubeClient.WEB_REMIX, query, setLogin = false)
+        val response = tube.search(YouTubeClient.WEB_REMIX, query, params = if(exact)SEARCH_EXACT_PARAMS else null, setLogin = false)
         if (response.status.value != 200) throw ProviderHttpException(response.status.value, "Provider search")
         val root = json.parseToJsonElement(response.bodyAsText())
         // Keep the primary endpoint's type: a collection's play button is not a song row.
         val music = try { parseDesktopSearchResult(root) }
             catch (_: ProviderUnavailableException) { DesktopSearchResult(emptyList()) }
-        val songs=if(hasStrongSongMatch(music.cards,query)){filteredSongs.cancel();emptyList()} else filteredSongs.await()
+        // Feature 9: titles are compared with the words YouTube Music searched for, not with a misspelling of them.
+        val meant=music.correction?.takeIf{!it.suggested}?.shown?:query
+        // Problem 3 (25 December 2026): a search without a clear match goes on asking; what is already here shows meanwhile.
+        val songs=if(hasStrongSongMatch(music.cards,meant)){filteredSongs.cancel();emptyList()} else {
+            if(music.cards.isNotEmpty())early?.invoke(music)
+            filteredSongs.await()
+        }
         // Owner, 11 December 2026: a title alone can miss the song meant; see SearchTitleRescue.kt. A failed request
         // leaves the answer as it was.
         val best=try{
-            rescueTitleSearch(query,searchWithBestSong(music.cards,songs,query),known,
-                suggest=if(suggestionsOn&&query.length<=100){words->try{suggestions(words).queries}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){null}}else null,
+            if(exact)music.cards else rescueTitleSearch(meant,searchWithBestSong(music.cards,songs,meant),known,
+                suggest=if(suggestionsOn&&meant.length<=100){words->try{suggestions(words).queries}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){null}}else null,
                 songs={words->filteredSearch(words,SONGS_FILTER)},videos={words->filteredSearch(words,VIDEOS_FILTER)})
-        }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){searchWithBestSong(music.cards,songs,query)}
+        }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){searchWithBestSong(music.cards,songs,meant)}
         val merged=music.copy(cards=best,topResult=music.topResult?.takeIf{best.firstOrNull()?.key()==it.key()})
         if (merged.tracks.isNotEmpty()) merged else merged.copy(cards=(merged.cards+searchPage(query).cards).distinctBy{it.key()})
+    } }
+
+    /** Feature 29: one kind's rows for [query], 20 or so at a time; [cursor] asks for the next ones. */
+    suspend fun searchKind(query:String,kind:String,cursor:String?=null):Pair<List<ProviderHomeCard>,String?> = withinProviderDeadline(30_000){ coroutineScope {
+        require(query.length in 1..200 && (cursor?.length?:0)<=32768)
+        val params=requireNotNull(SEARCH_KIND_PARAMS[kind])
+        val featured=if(kind=="Playlists"&&cursor==null)async{filteredSearch(query,SEARCH_FEATURED_PLAYLISTS).orEmpty()}else null
+        val response=tube.search(YouTubeClient.WEB_REMIX,query=if(cursor==null)query else null,params=if(cursor==null)params else null,continuation=cursor,setLogin=false)
+        if(response.status.value!=200)throw ProviderHttpException(response.status.value,"Provider search")
+        val page=parseDesktopCatalogPage(json.parseToJsonElement(response.bodyAsText()))
+        (featured?.await().orEmpty()+page.cards).filter{ofSearchKind(kind,it)}.distinctBy{it.key()} to page.next
     } }
 
     suspend fun searchPage(query:String,cursor:String?=null):DesktopCatalogPage=withinProviderDeadline(45_000){
@@ -327,6 +344,45 @@ internal class DesktopProvider(
             if(browseId in LIKED_MUSIC_IDS&&cursor==null)page.copy(artworkUrl=LIKED_MUSIC_ART)else page
         }
     }
+    /**
+     * A signed-out YouTube Music request with fields the library cannot send (24 December 2026). [endpoint] is one of
+     * YouTube Music's own ("browse", "next", "search"); [fields] go beside the usual client description.
+     */
+    private suspend fun musicPost(endpoint:String,fields:Map<String,JsonElement>):JsonElement{
+        require(endpoint in setOf("browse","next","search","music/get_queue"))
+        val music=YouTubeClient.WEB_REMIX
+        val described=JsonObject(mapOf("clientName" to JsonPrimitive(music.clientName),"clientVersion" to JsonPrimitive(music.clientVersion),
+            "hl" to JsonPrimitive(tube.locale.hl),"gl" to JsonPrimitive(tube.locale.gl))+(tube.visitorData?.let{mapOf("visitorData" to JsonPrimitive(it))}?:emptyMap()))
+        val body=JsonObject(fields+("context" to JsonObject(mapOf("client" to described))))
+        val reply=client.post("https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false") {
+            header("Origin","https://music.youtube.com");header("Referer","https://music.youtube.com/")
+            setBody(io.ktor.http.content.TextContent(body.toString(),io.ktor.http.ContentType.Application.Json))
+        }
+        if(reply.status.value!=200)throw ProviderHttpException(reply.status.value,"YouTube Music $endpoint")
+        val bytes=reply.bodyAsChannel().toInputStream().use{it.readNBytes(16_000_001)}
+        require(bytes.size<=16_000_000){"YouTube Music's answer is too long"}
+        return json.parseToJsonElement(bytes.toString(Charsets.UTF_8))
+    }
+    /** The charts of one country. YouTube reads the choice from the page's form; `params` never changed the chart. */
+    suspend fun charts(country:String):ChartsData=withinProviderDeadline(45_000){
+        val code=checkedChartsCountry(country)
+        parseChartsPage(musicPost("browse",mapOf("browseId" to JsonPrimitive(EXPLORE_CHARTS_BROWSE_ID),
+            "formData" to JsonObject(mapOf("selectedValues" to JsonArray(listOf(JsonPrimitive(code))))))),code)
+    }
+    /** The ranked songs of one chart list ("Top 100 Music Videos India"), with their arrows. */
+    suspend fun chartList(list:ProviderHomeCard):List<ChartEntry>{
+        val page=catalog(checkNotNull(list.browseId))
+        return rankedEntries(page.cards.filter{it.videoId!=null},page.raw?.let{json.parseToJsonElement(it)})
+    }
+    /** A station YouTube keeps itself: an artist's own (RDEM...), one made from a playlist (RDAMPL...), or a mood of one. */
+    suspend fun station(playlistId:String,params:String?=null,videoId:String?=null,cursor:String?=null):DesktopCatalogPage=withinProviderDeadline(45_000){
+        require(playlistId.length in 3..300&&(videoId==null||videoId.matches(PLAYABLE_ID)))
+        val response=tube.next(YouTubeClient.WEB_REMIX,videoId=videoId,playlistId=playlistId,params=params,continuation=cursor)
+        if(response.status.value!=200)throw ProviderHttpException(response.status.value,"Station")
+        val payload=json.parseToJsonElement(response.bodyAsText())
+        (payload as? JsonObject)?.get("responseContext")?.jsonObject?.get("visitorData")?.jsonPrimitive?.contentOrNull?.let{tube.visitorData=it}
+        parseDesktopCatalogPage(payload)
+    }
     suspend fun recommendations(videoId:String,cursor:String?=null):DesktopCatalogPage=withinProviderDeadline(45_000){
         require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
         resolveRadioPage(videoId,cursor,next={token->
@@ -336,6 +392,20 @@ internal class DesktopProvider(
             (payload as? JsonObject)?.get("responseContext")?.jsonObject?.get("visitorData")?.jsonPrimitive?.contentOrNull?.let{tube.visitorData=it}
             parseDesktopCatalogPage(payload)
         },related={id->catalog(id)},artistSearch={name->searchResults(name).cards})
+    }
+    /** Who performed, wrote and produced a song, as YouTube Music's own credits window says; empty when it has none. */
+    suspend fun credits(videoId:String):List<SongCredit> = withinProviderDeadline(20_000){
+        require(videoId.matches(PLAYABLE_ID))
+        songCredits(musicPost("browse",mapOf("browseId" to JsonPrimitive("MPTC$videoId"))))
+    }
+    /** Feature 38: live takes, acoustic versions and covers of a song, from its "Related" page. */
+    suspend fun otherVersions(videoId:String):List<SongItem> = withinProviderDeadline(30_000){
+        require(videoId.matches(PLAYABLE_ID))
+        val next=tube.next(YouTubeClient.WEB_REMIX,videoId=videoId)
+        if(next.status.value!=200)throw ProviderHttpException(next.status.value,"Related songs")
+        val related=relatedBrowseId(json.parseToJsonElement(next.bodyAsText()))?:return@withinProviderDeadline emptyList()
+        catalog(related).sections.firstOrNull{it.title.equals("Other performances",ignoreCase=true)}?.cards.orEmpty()
+            .filter{it.videoId!=null&&it.videoId!=videoId}.distinctBy{it.videoId}.map{it.song()}
     }
     /**
      * Android albumFor / artistFor: the song's own row in YouTube Music's watch answer names its album and artist. An
@@ -372,12 +442,29 @@ internal class DesktopProvider(
         val id=searchResults(name).cards.firstOrNull{it.kind==CatalogKind.Artist&&lyricsNormalize(it.title)==lyricsNormalize(name)}?.browseId?:return@withTimeoutOrNull null
         optional(id)
     }
-    private val radioGate=kotlinx.coroutines.sync.Semaphore(3)
-    suspend fun liveStations(category:String="Featured"):List<ProviderHomeSection> = coroutineScope {
+    /** What YouTube Music's queue calls these videos, in one request (feature 40). */
+    suspend fun queueCards(ids:List<String>):List<ProviderHomeCard> = withinProviderDeadline(30_000){
+        require(ids.size in 1..50&&ids.all(PLAYABLE_ID::matches))
+        parseCatalogCards(musicPost("music/get_queue",mapOf("videoIds" to JsonArray(ids.map(::JsonPrimitive)))))
+    }
+    /** How many hear a live station now and since when it is on air (feature 22), as YouTube's own page asks each few seconds. */
+    suspend fun stationNow(videoId:String):StationNow? = withinProviderDeadline(20_000){
+        require(PLAYABLE_ID.matches(videoId))
+        val reply=client.post("https://www.youtube.com/youtubei/v1/updated_metadata?prettyPrint=false") {
+            setBody(io.ktor.http.content.TextContent(stationNowBody(videoId).toString(),io.ktor.http.ContentType.Application.Json))
+        }
+        if(reply.status.value>=400)throw ProviderHttpException(reply.status.value,"Live listeners")
+        val bytes=reply.bodyAsChannel().toInputStream().use{it.readNBytes(1_000_001)}
+        require(bytes.size<=1_000_000)
+        stationNow(json.parseToJsonElement(bytes.toString(Charsets.UTF_8)))
+    }
+    private val radioGate=kotlinx.coroutines.sync.Semaphore(4)
+    /** [onChannel] hears each channel as it answers: its live streams, none when it is off air, null when it could not be asked. */
+    suspend fun liveStations(category:String="All",onChannel:(RadioChannel,List<ProviderHomeCard>?)->Unit={_,_->}):List<ProviderHomeSection> = coroutineScope {
         require(category in radioCategories)
         val shelves=channelsForRadio(category).map{channel->async(Dispatchers.IO){
             radioGate.acquire()
-            try{withTimeoutOrNull(18_000){
+            val cards:List<ProviderHomeCard>? = try{withTimeoutOrNull(18_000){
                 // Lag audit (11 December 2026), as the phone does: the channel's Live list is asked for by its id, about an
                 // eighth of the bytes of the channel's page (which some fifty channels made several hundred MB a visit to
                 // read and search). The page is still read when that fails or the channel has no id.
@@ -401,11 +488,12 @@ internal class DesktopProvider(
                         youtubeInitialData(bytes.toString(Charsets.UTF_8))
                     }
                 }
-                val cards=root?.let(::parseCatalogCards).orEmpty().filter{it.kind==CatalogKind.Live&&it.videoId!=null}.map{it.copy(subtitle=channel.name)}
-                cards.takeIf{it.isNotEmpty()}?.let{ProviderHomeSection(channel.name,it)}
+                root?.let(::parseCatalogCards)?.filter{it.kind==CatalogKind.Live&&it.videoId!=null}?.map{it.copy(subtitle=channel.name)}
             }}catch(cancel:CancellationException){throw cancel}catch(_:Exception){null}finally{radioGate.release()}
+            onChannel(channel,cards)
+            cards?.takeIf{it.isNotEmpty()}?.let{ProviderHomeSection(channel.name,it)}
         }}.awaitAll().filterNotNull()
-        uniqueRadioShelves(shelves).also{if(category=="Featured")check(it.isNotEmpty()){"No live stations could be reached"}}
+        uniqueRadioShelves(shelves).also{if(category=="Featured"||category=="All")check(it.isNotEmpty()){"No live stations could be reached"}}
     }
     suspend fun podcastSections(genre:String="For you",cachedHome:DesktopCatalogPage?=null):List<ProviderHomeSection> {
         // Android parity (audited 23 November 2026): a genre chip searches "<genre> podcasts" with the Podcasts filter.
@@ -429,7 +517,7 @@ internal class DesktopProvider(
     override suspend fun readFeed(command:DesktopCommand.BrowseProvider)=catalog(command.id,command.cursor,command.params)
     override suspend fun readLibrary(command:DesktopCommand.BrowseProvider):DesktopCatalogPage=withinProviderDeadline(45000){
         check(musicSession!=null){"Connect a Music account to read its library"}
-        val response=musicRequest{tube.browse(YouTubeClient.WEB_REMIX,browseId=command.id,continuation=command.cursor,params=command.params,setLogin=true)}
+        val response=musicRequest{tube.browse(YouTubeClient.WEB_REMIX,browseId=command.id,continuation=command.cursor?:command.sort,params=command.params,setLogin=true)}
         parseDesktopCatalogPage(musicPayload(response),command.id.takeIf{it.startsWith("MPRE")}).let{page->
             if(command.id in LIKED_MUSIC_IDS&&command.cursor==null)page.copy(artworkUrl=LIKED_MUSIC_ART)else page
         }
@@ -507,6 +595,12 @@ internal class DesktopProvider(
      * fallback is used instead. Signed out, the lowest-overhead playable variant is chosen. The media playlist fetched
      * while validating a choice is the one the reader starts from, so starting costs one request per choice.
      */
+    private val openData=lazy{OpenData()}
+    /** Feature 57: a radio station's stream; the list names its address at each start. */
+    suspend fun openStation(id:String):CachedByteSource {
+        val address=withinProviderDeadline(30_000){WorldRadio(openData.value::read).address(id)}
+        return StationByteSource(java.net.URI(address))
+    }
     suspend fun openLive(videoId:String):CachedByteSource {
         require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
         val scope=musicSession?.let{musicScopeFor(it.syncId)}?:"guest"
@@ -715,6 +809,12 @@ internal class DesktopProvider(
     override suspend fun deletePlaylist(playlist:String):MutationReply {checkedRemotePlaylist(playlist);return mutationReply{tube.deletePlaylist(YouTubeClient.WEB_REMIX,playlist)}}
     override suspend fun movePlaylistSong(playlist:String,setVideoId:String,successorSetVideoId:String?):MutationReply {checkedRemotePlaylist(playlist);require(setVideoId.isNotBlank());return mutationReply{tube.movePlaylistSong(YouTubeClient.WEB_REMIX,playlist,setVideoId,successorSetVideoId.orEmpty())}}
     override suspend fun removePlaylistSong(playlist:String,setVideoId:String,videoId:String):MutationReply {checkedRemotePlaylist(playlist);require(setVideoId.matches(Regex("[A-Za-z0-9_-]{1,200}"))&&videoId.matches(Regex("[A-Za-z0-9_-]{11}")));return mutationReply{tube.removePlaylistSong(YouTubeClient.WEB_REMIX,playlist,setVideoId,videoId)}}
+    override suspend fun reportPlay(id:String):MutationReply {
+        require(id.matches(PLAYABLE_ID))
+        val player=mutationReply{tube.player(YouTubeClient.WEB_REMIX,id)}
+        val url=playReportUrl(player.body)?:return MutationReply(404,"")
+        return mutationReply{tube.registerPlayback(YouTubeClient.WEB_REMIX,url,playNonce())}
+    }
     override suspend fun saveAlbum(playlistId:String,saved:Boolean):MutationReply {require(playlistId.matches(Regex("[A-Za-z0-9_-]{2,200}")));return mutationReply{if(saved)tube.likePlaylist(YouTubeClient.WEB_REMIX,playlistId)else tube.unlikePlaylist(YouTubeClient.WEB_REMIX,playlistId)}}
     override fun close(){lookupScope.cancel();try{tube.close()}finally{try{client.close()}finally{originalAudioTransport.close()}}}
 }

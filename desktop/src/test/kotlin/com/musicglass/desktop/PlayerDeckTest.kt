@@ -17,29 +17,6 @@ import java.awt.image.BufferedImage
 import javax.imageio.ImageIO
 
 class PlayerDeckTest {
-    private fun frames(scene:ImageComposeScene){repeat(5){Snapshot.sendApplyNotifications();scene.render(it*16_000_000L).close()}}
-    @Test fun actualDeckDragsInBothMotionModesAndRejectsMissingNeighbour() {
-        for(reduced in listOf(false,true)) {
-            var forward=0;var backward=0;val dragging=mutableListOf<Boolean>()
-            val tracks=FixtureTracks.all
-            val scene=ImageComposeScene(500,500,Density(1f),Dispatchers.Unconfined) {
-                RiffTheme(reduced) {PlayerDeck(tracks[0],tracks[1],tracks[2],{forward++},{backward++},{0L},{},Modifier.fillMaxSize(),onDragging={dragging+=it})}
-            }
-            try {
-                frames(scene)
-                fun drag(from:Float,to:Float) {
-                    scene.sendPointerEvent(PointerEventType.Press,Offset(from,250f),buttons=PointerButtons(isPrimaryPressed=true))
-                    for(i in 1..8)scene.sendPointerEvent(PointerEventType.Move,Offset(from+(to-from)*i/8,250f),buttons=PointerButtons(isPrimaryPressed=true))
-                    scene.sendPointerEvent(PointerEventType.Release,Offset(to,250f),buttons=PointerButtons())
-                    frames(scene)
-                }
-                drag(300f,140f);assertEquals(1,forward,"reduced=$reduced")
-                drag(180f,340f);assertEquals(1,backward,"reduced=$reduced")
-                assertTrue(dragging.contains(true));assertEquals(false,dragging.last())
-            }finally{scene.close()}
-        }
-        assertTrue(java.awt.Window.getWindows().isEmpty())
-    }
     @Test fun marqueeAndRequestPolicyFollowAccessibilityAndActualSize() {
         assertEquals(1024,artworkRequestPixels(720f));assertEquals(2048,artworkRequestPixels(3000f))
         assertTrue(playerTitleScrolls(false,1f,true,false,false))

@@ -95,7 +95,7 @@ internal val LocalPlayerCover = androidx.compose.runtime.staticCompositionLocalO
 internal data class FullPlayerState(
     val track: SongItem, val playing: Boolean, val buffering: Boolean, val volume: Float, val shuffle: Boolean,
     val repeatMode: RepeatMode, val sing: Boolean, val saved: Boolean,
-    val visualizerShown: Boolean, val sleepText: String?, val outputName: String, val lyricLine: String?,
+    val sleepText: String?, val outputName: String, val lyricLine: String?,
     /** A gallery-only stand-in for the artwork (a photo-like gradient), so the glass has something to bend. */
     val artwork: androidx.compose.ui.graphics.ImageBitmap? = null,
     val replay: ReplayPeakState? = null,
@@ -121,7 +121,6 @@ internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?, include
     track = snapshot.currentTrack, playing = snapshot.playWhenReady, buffering = snapshot.isBuffering,
     volume = snapshot.volume, shuffle = snapshot.isShuffle, repeatMode = snapshot.repeatMode,
     sing = snapshot.singEnabled, saved = snapshot.isCurrentTrackSaved,
-    visualizerShown = snapshot.visualizerShown,
     sleepText = sleepRemainingLabel(snapshot.sleep), outputName = outputDeviceName(snapshot), lyricLine = lyricLine,
     replay = snapshot.replayTarget(), entryId = snapshot.currentEntryId,
     formatLine = snapshot.audioFormat?.takeIf { it.entryId == snapshot.currentEntryId }?.text,
@@ -136,7 +135,7 @@ internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?, include
     val output = projected ?: snapshot.remotePhoneOutput() ?: return@let local
     local.copy(track = output.track, playing = output.now.playing, buffering = false, volume = output.now.volume,
         shuffle = output.now.shuffle, repeatMode = desktopRepeatFromSync(output.now.repeat), sing = false,
-        saved = false, visualizerShown = false, outputName = output.name, remoteName = output.name,
+        saved = false, outputName = output.name, remoteName = output.name,
         projectedLyrics = projected != null, lyricLine = null, replay = null, entryId = null, formatLine = null)
 }
 
@@ -582,6 +581,9 @@ internal fun PlayerSongMenuRows(
     }
     RiffMenuGroupLabel("This song", compact = true)
     RiffGlassMenuRow("Add to playlist", RiffIcons.Add, compact = true) { onDismissMenu(); onAddTo() }
+    if (remoteName == null && videoId != null && !song.isEpisode && !song.isLive) RiffGlassMenuRow("Start radio", RiffIcons.Radio, compact = true) {
+        onDismissMenu(); dispatch(DesktopCommand.PlayStation(songStation(videoId), "${song.title} radio", song.scope))
+    }
     RiffGlassMenuRow("View artist", RiffIcons.Podcasts, enabled = song.artist.isNotBlank(), compact = true) {
         onDismissMenu(); onNavigateAway()
         dispatch(DesktopCommand.OpenArtistDetail(song.artistId ?: "artist:${song.artist}"))
@@ -886,6 +888,7 @@ private fun PlayerColumn(
                             position = position,
                             dispatch = dispatch,
                             compact = compactPanel,
+                            onDjOrder = { onPanel(PlayerPanel.DjOrder) },
                             modifier = Modifier.fillMaxSize(),
                         )
                         FullPlayerRedesignSlimStrip(
@@ -1059,6 +1062,29 @@ internal fun PlaylistChooser(song: SongItem, onDismiss: () -> Unit, dispatch: Ho
             val detail = if (present) "Already in playlist · ${counted(playlist.trackCount, "song")}" else counted(playlist.trackCount, "song")
             RiffGlassMenuRow(playlist.name,RiffIcons.Library,detail=detail,enabled=!present) {
                 dispatch(DesktopCommand.AddToPlaylist(playlist.id,song));onDismiss()
+            }
+        }
+    }
+}
+
+/** The same choice for several songs at once. */
+@Composable
+internal fun SongsPlaylistChooser(songs: List<SongItem>, onDismiss: () -> Unit, dispatch: HostCommandSink) {
+    if (songs.size == 1) return PlaylistChooser(songs.single(), onDismiss, dispatch)
+    val host = LocalDesktopHost.current ?: return
+    val slice by host.collectSlice(songs.size) { it.libraryPlaylists to it.accountToken }
+    val (playlists, token) = slice
+    var creating by remember { mutableStateOf(false) }
+    if (creating) NameDialog("New playlist", "", { creating = false; onDismiss() }) { title ->
+        dispatch(DesktopCommand.CreatePlaylistFromTracks(title, songs, token)); onDismiss()
+    } else RiffGlassPopup(true, onDismiss, anchor = null, veil = true, paneTitle = "Add ${songs.size} songs to a playlist") {
+        RiffGlassMenuTitle("Add ${songs.size} songs to a playlist")
+        RiffGlassMenuRow("New playlist", RiffIcons.Add) { creating = true }
+        val fitting = playlists.filter { list -> songs.none { it.scope.startsWith("account_") && it.scope != list.scope } }
+        if (fitting.isNotEmpty() && token != null) RiffGlassMenuDivider()
+        if (token != null) fitting.forEach { list ->
+            RiffGlassMenuRow(list.name, RiffIcons.Library, detail = counted(list.trackCount, "song")) {
+                dispatch(DesktopCommand.AddSelectionToPlaylist(list.id, songs, token)); onDismiss()
             }
         }
     }

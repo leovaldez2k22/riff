@@ -47,8 +47,8 @@ internal fun trayPanelPosition(point:Point,work:Rectangle,width:Int,height:Int)=
             onDispose{window.removeWindowFocusListener(listener)}
         }
         CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
-            LocalDesktopWindow provides window,LocalGlassStyle provides desktopGlassStyle(state.glassQuality,state.glassIntensity,frosted=false,frost=ShownFrost)) {
-            RiffTheme(state.reducedMotion,motionPaceFrom(state.motionPace)) {
+            LocalDesktopWindow provides window,LocalGlassStyle provides desktopGlassStyle(state.glassQuality,frosted=false,frost=ShownFrost)) {
+            RiffTheme(state.reducedMotion) {
                 Box(Modifier.fillMaxSize().clip(RoundedCornerShape(RiffMenu.corner))) {
                     val glow=remember { mutableStateOf(LivingGlow(plumGlow,RiffOpacity.opaque)) }
                     RiffShellSurface({state.currentTrack},state.glassQuality,glow) {
@@ -96,8 +96,8 @@ internal fun miniMenuPosition(button:Rectangle,work:Rectangle,width:Int,height:I
             onDispose{window.removeWindowFocusListener(listener)}
         }
         CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
-            LocalDesktopWindow provides window,LocalGlassStyle provides desktopGlassStyle(state.glassQuality,state.glassIntensity,frosted=false,frost=ShownFrost)) {
-            RiffTheme(state.reducedMotion,motionPaceFrom(state.motionPace)) {
+            LocalDesktopWindow provides window,LocalGlassStyle provides desktopGlassStyle(state.glassQuality,frosted=false,frost=ShownFrost)) {
+            RiffTheme(state.reducedMotion) {
                 Box(Modifier.fillMaxSize().clip(RoundedCornerShape(RiffMenu.corner))) {
                     val glow=remember { mutableStateOf(LivingGlow(plumGlow,RiffOpacity.opaque)) }
                     RiffShellSurface({song},state.glassQuality,glow) {

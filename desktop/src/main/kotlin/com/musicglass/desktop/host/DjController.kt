@@ -40,13 +40,15 @@ internal class DjController(private val host:HostContext,decoder:PcmDecoderFacto
         mutableState.value=snapshot.copy(dj=DjView(open=true,message=message))
         job=scope.launch(Dispatchers.IO){
             val cached=cachedDjTempos(File(directory,"automix/envelopes"))
+            val streamed=streamedTempos(File(directory,"automix"))
             val facts=entries.associate{entry->
                 val song=entry.song
                 val local=shown.sourceDescriptors[song.playbackSource] as? DurableAudioSource.Local
                 val file=djLocalFile(song)
                 val sha=if(local!=null&&file!=null&&file.length()==local.bytes&&file.lastModified()==local.modified)local.sha256 else
                     downloads?.repository?.get(Scopes.GUEST,song.id)?.takeIf{it.state==DownloadState.Complete}?.sha256
-                entry.queueId to (analysis.facts(song)?:sha?.let{cached[it]}?.let{DjFacts(it,null)})
+                entry.queueId to (analysis.facts(song)?:sha?.let{cached[it]}?.let{DjFacts(it,null)}
+                    ?:streamedTempoKey(song).takeIf{it.isNotEmpty()}?.let(streamed::read)?.facts)
             }
             val todo=analysis.analysable(entries.drop(entries.indexOfFirst{it.queueId==current}+1).map{it.song})
             post{if(gen==generation&&accounts.isCurrent(token)&&snapshot.running){update(DjPreview(revision,current,entries,pins,facts),message);mutableState.value=snapshot.copy(dj=snapshot.dj.copy(analysable=todo))}}

@@ -322,7 +322,8 @@ internal object WindowsShortcutIconSync {
     }
 
     /** Creates a `.lnk` file pointing to [targetPath] with optional [iconPath] (used by unit tests). */
-    internal fun createShortcutForTest(lnkFile: File, targetPath: String, iconPath: String? = null): Boolean {
+    internal fun createShortcutForTest(lnkFile: File, targetPath: String, iconPath: String? = null): Boolean = createShortcut(lnkFile, targetPath, iconPath)
+    internal fun createShortcut(lnkFile: File, targetPath: String, iconPath: String? = null, arguments: String? = null): Boolean {
         if (!isWindows()) return false
         return withCom { ole ->
             var shellLink: Pointer? = null
@@ -335,6 +336,7 @@ internal object WindowsShortcutIconSync {
                 shellLink = linkRef.value ?: return@withCom false
                 // IShellLinkW::SetPath (slot 20)
                 if (comCall(shellLink, 20, WString(targetPath)) < 0) return@withCom false
+                if (!arguments.isNullOrBlank()) comCall(shellLink, 11, WString(arguments))
                 if (!iconPath.isNullOrBlank()) {
                     comCall(shellLink, 17, WString(iconPath), 0)
                 }

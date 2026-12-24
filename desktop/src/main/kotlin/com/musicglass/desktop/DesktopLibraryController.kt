@@ -21,8 +21,14 @@ internal fun <T> allPages(size:Int=5000,page:(limit:Int,offset:Long)->List<T>):L
 internal const val HISTORY_RETAIN_EVERY_MS=24L*60*60*1000
 /** How long plays were kept by default until 24 December 2026. */
 internal const val OLD_HISTORY_DAYS=90
+private const val FOLDER_SHOW_NS=400_000_000L
+internal fun String.isInside(folder:String)=startsWith(folder.trimEnd('\\','/')+File.separator,ignoreCase=true)
+/** The card of one folder. While it is read, the last known number of songs stands in until more files were found. */
+internal fun watchedFolder(root:LocalRoot,known:RootSummary?,scan:ScanProgress?,lost:Boolean)=WatchedFolderInfo(root.id,root.path,known?.songs?:0,known?.bytes?:0,
+    when{scan!=null->WatchedFolderState.Scanning;lost->WatchedFolderState.Unavailable;else->WatchedFolderState.Watching},
+    scannedFiles=((scan?.imported?:0)+(scan?.rejected?:0)).toInt(),totalFiles=maxOf(scan?.discovered?:0,known?.songs?.toLong()?:0).toInt(),newFound=(scan?.fresh?:0).toInt())
 
-internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge,private val publish:(LibraryProjection)->Unit,private val progress:(String)->Unit):AutoCloseable {
+internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge,private val publish:(LibraryProjection)->Unit,private val progress:(String)->Unit,private val folders:(List<WatchedFolderInfo>)->Unit={}):AutoCloseable {
     val store=SqliteLibraryRepository(File(directory,"library"))
     val artwork=ArtworkRepository(File(directory,"cover-art"),File(directory,"artwork-incoming"))
     val accountCache=ProviderLibraryCache(store)
@@ -135,6 +141,8 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
     }
     /** HOST-03: never throws into the playback clock-anchor handler; a full buffer drops its oldest span and counts it. */
     internal fun queueHeard(song:SongItem,span:ListeningSpan,epoch:Long){
+        // A radio station of the world is not a song: it stays out of the library and its figures.
+        if(stationKeyId(song.id)!=null)return
         if(!heardChannel.trySend(Triple(song,span,epoch)).isSuccess){droppedHeardSpans.incrementAndGet();return}
         // What the writer has taken plus the buffer capacity bounds the spans still waiting; anything above is evicted.
         val overflow=heardOffered.incrementAndGet()-heardWritten.get()-HEARD_CAPACITY
@@ -192,13 +200,37 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
         val schema=files.firstOrNull{it.name=="library-state.db"&&it.length()<=32L*1024*1024}?.bufferedReader()?.use{it.readLine()?.removePrefix("SCHEMA|")?.toIntOrNull()}
         files.forEach{file->val result=reader.importFile(file,expectedSchema=schema);progress("Legacy import: ${result.imported} adopted, ${result.quarantined} quarantined. Report: ${result.reportPath}")}
     }
-    fun start(reconcileDelayMs:Long=0){watcher.reconcileAll(reconcileDelayMs);scope.launch{refresh()}}
+    fun start(reconcileDelayMs:Long=0){watcher.reconcileAll(reconcileDelayMs);scope.launch{refresh();publishFolders()}}
     fun register(directory:File){scope.launch{try{
         val canonical=directory.canonicalPath
         val root=LocalRoot(SqliteLibraryRepository.digest(canonical),canonical,true)
-        store.registerRoot(root);watcher.register(root);scan(root);watcher.register(root)
+        watcher.admit(root.id);store.registerRoot(root);watcher.register(root);scan(root);watcher.register(root)
     }catch(cancel:CancellationException){throw cancel}catch(error:Exception){progress("Library scan failed: ${error.message?.take(160)}")}}}
-    private suspend fun scan(root:LocalRoot){scanLock.lock();try{scanner.scan(root).collect{state->progress(state.error?:if(state.complete)"Library: ${state.imported} imported, ${state.rejected} rejected" else "Scanning: ${state.imported}/${state.discovered}, ${state.rejected} rejected")}}catch(cancel:CancellationException){throw cancel}catch(error:Exception){progress("Library scan failed: ${error.message?.take(160)}")}finally{scanLock.unlock()}}
+    /** Feature 36: the folders of On this PC, with what is being read in them. */
+    private val scans=java.util.concurrent.ConcurrentHashMap<String,ScanProgress>()
+    private val lostFolders=java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    @Volatile private var foldersShownAt=0L
+    private fun publishFolders(){
+        foldersShownAt=System.nanoTime()
+        try{val known=store.rootSummaries();folders(store.roots().map{root->watchedFolder(root,known[root.id],scans[root.id],root.id in lostFolders)})}catch(error:Exception){progress("Watched folders could not be read: ${error.message?.take(120)}")}
+    }
+    fun rescan(id:String){scope.launch{store.roots().firstOrNull{it.id==id}?.let{scan(it);watcher.register(it)}}}
+    /** The folder's files stay where they are; only Riff's list changes. A folder inside or around it keeps its own songs. */
+    fun stopWatching(id:String){scope.launch{
+        val root=store.roots().firstOrNull{it.id==id}?:return@launch
+        watcher.forget(id)
+        scanLock.lock();try{store.forgetRoot(id);scans.remove(id);lostFolders.remove(id)}finally{scanLock.unlock()}
+        publishFolders()
+        store.roots().filter{it.path.isInside(root.path)||root.path.isInside(it.path)}.forEach{scan(it)}
+    }}
+    private suspend fun scan(root:LocalRoot){scanLock.lock();try{
+        if(watcher.isForgotten(root.id))return
+        scans[root.id]=ScanProgress(root.id,0,0,0);publishFolders()
+        scanner.scan(root).takeWhile{!watcher.isForgotten(root.id)}.collect{state->
+        scans[root.id]=state
+        if(state.complete){if(state.error==null)lostFolders.remove(root.id) else lostFolders.add(root.id)}
+        else if(System.nanoTime()-foldersShownAt>FOLDER_SHOW_NS)publishFolders()
+        progress(state.error?:if(state.complete)"Library: ${state.imported} imported, ${state.rejected} rejected" else "Scanning: ${state.imported}/${state.discovered}, ${state.rejected} rejected")}}catch(cancel:CancellationException){throw cancel}catch(error:Exception){progress("Library scan failed: ${error.message?.take(160)}")}finally{scans.remove(root.id);scanLock.unlock();publishFolders()}}
     suspend fun inspectImportedAudio(file:File):TrackRecord=runInterruptible(Dispatchers.IO){probe.probe(file)}
     suspend fun import(file:File):SongItem {
         val record=decorate(runInterruptible(Dispatchers.IO){probe.probe(file)})

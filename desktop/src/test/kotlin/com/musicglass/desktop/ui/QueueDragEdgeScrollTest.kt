@@ -118,7 +118,6 @@ class QueueDragEdgeScrollTest {
             repeatMode = RepeatMode.Off,
             sing = false,
             saved = false,
-            visualizerShown = false,
             sleepText = null,
             outputName = "Speakers",
             lyricLine = null,

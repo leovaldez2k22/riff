@@ -385,6 +385,9 @@ class SqliteLibraryRepository(
     fun setArtwork(scope:String,id:String,key:String)=transaction{execute("UPDATE track SET artwork_key=? WHERE scope=? AND id=?",key,Scopes.validate(scope),id)}
     fun registerRoot(root:LocalRoot)=transaction{execute("INSERT INTO local_root(id,path,recursive,generation) VALUES(?,?,?,0) ON CONFLICT(id) DO UPDATE SET path=excluded.path,recursive=excluded.recursive",root.id,root.path,root.recursive)}
     fun roots():List<LocalRoot> =query("SELECT * FROM local_root ORDER BY path"){LocalRoot(it.getString("id"),it.getString("path"),it.getBoolean("recursive"))}
+    fun rootSummaries():Map<String,RootSummary> =query("SELECT root_id,count(DISTINCT track_id),coalesce(sum(size_bytes),0) FROM file_location WHERE available=1 AND root_id IS NOT NULL GROUP BY root_id"){it.getString(1) to RootSummary(it.getInt(2),it.getLong(3))}.toMap()
+    /** Feature 36: Riff stops looking at this folder and leaves its songs out. No file is touched; adding the folder again brings them back. */
+    fun forgetRoot(root:String)=transaction{markRootUnavailable(root);execute("DELETE FROM scan_issue WHERE root_id=?",root);execute("DELETE FROM local_root WHERE id=?",root)}
     fun scanIssue(root:String,path:String,reason:String)=transaction{
         execute("INSERT INTO scan_issue VALUES(?,?,?,?) ON CONFLICT(root_id,path) DO UPDATE SET reason=excluded.reason,observed_ms=excluded.observed_ms",root,path.take(32768),reason.take(300),System.currentTimeMillis())
         execute("DELETE FROM scan_issue WHERE root_id=? AND rowid IN(SELECT rowid FROM scan_issue WHERE root_id=? ORDER BY observed_ms DESC LIMIT -1 OFFSET 5000)",root,root)
@@ -548,7 +551,7 @@ class SqliteLibraryRepository(
 }
 
 /** Case- and accent-folded searchable text (D32, matching Android CatalogIndex). */
-internal fun foldSearchText(text: String): String {
+fun foldSearchText(text: String): String {
     if (text.isEmpty()) return ""
     val decomposed = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD)
     val out = StringBuilder(decomposed.length)

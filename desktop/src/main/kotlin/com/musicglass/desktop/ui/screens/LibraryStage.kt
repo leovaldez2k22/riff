@@ -57,6 +57,7 @@ internal data class LibraryScreenState(
     val pinnedKeys: Set<String> = emptySet(),
     val podcasts: List<ProviderHomeCard> = emptyList(),
     val initialViewList: Boolean = false,
+    val smart: List<SmartPlaylist> = emptyList(),
 )
 
 /**
@@ -66,6 +67,7 @@ internal data class LibraryScreenState(
  */
 internal val libraryChips = listOf("All", "Albums", "Artists", "Playlists", "Liked songs")
 internal const val LIKED_SONGS_VIEW = "Liked songs"
+internal const val ON_THIS_PC = "On this PC"
 
 /**
  * T6.6 / T4.2: the local library's three ways to look at this PC's songs (used on On this PC / LibraryTable).
@@ -103,26 +105,43 @@ internal fun LibraryStage(
     val completedDownloads = remember(downloadRows) {
         downloadRows.filter { it.job.state == DownloadState.Complete }
     }
-    var selectedCategory by rememberSaveable(initialTab) {
-        mutableStateOf(if (initialTab in libraryChips || initialTab == LIKED_SONGS_VIEW) initialTab else "All")
-    }
-    var listMode by rememberSaveable(initialListMode) { mutableStateOf(initialListMode) }
+    // 25 December 2026: the tab, the view and the order come back after a restart.
+    var selectedCategory by if (initialTab in libraryChips && initialTab != "All") rememberSaveable(initialTab) { mutableStateOf(initialTab) }
+        else rememberChoice("library-tab", "All") { it in libraryChips }
+    val view = rememberChoice("library-view", if (initialListMode) "list" else "field") { it == "list" || it == "field" }
+    var listMode by remember(view) { object : MutableState<Boolean> {
+        override var value: Boolean get() = view.value == "list"; set(on) { view.value = if (on) "list" else "field" }
+        override fun component1() = value
+        override fun component2(): (Boolean) -> Unit = { value = it }
+    } }
+    // Problem 41: the drifting covers can be searched and sorted too; each view keeps its own order.
+    var query by rememberSaveable(selectedCategory) { mutableStateOf("") }
+    val order = rememberChoice(if (listMode) "library-order-list" else "library-order-field", if (listMode) "name" else "recent") { it == "name" || it == "recent" }
+    val sortByName = order.value == "name"
+    var makingSmart by remember { mutableStateOf(false) }
     var newPlaylistMenuOpen by remember { mutableStateOf(false) }
     var newPlaylistAnchor by remember { mutableStateOf<Rect?>(null) }
     var creatingPlaylist by remember { mutableStateOf(false) }
 
     val owner = state.account.owner ?: Scopes.GUEST
-    val likedSongs = remember(state.account) { deduplicatedLikedSongs(state.account) }
+    // 24 December 2026 (problem 42): without an account a heart keeps the song on this PC, and Liked songs shows those.
+    val likedSongs = remember(state.account, catalog, state.accountAvailable) {
+        if (state.accountAvailable) deduplicatedLikedSongs(state.account)
+        else catalog.playlists.firstOrNull { it.id == com.musicglass.data.PlaylistRepository.SAVED_PLAYLIST }?.tracks.orEmpty().asReversed()
+    }
     val accountSongs = remember(state.account) { deduplicatedLikedSongs(state.account, AccountLibraryKind.Songs) }
     val localPlaylists = remember(catalog) { libraryPlaylistTiles(playlistTiles(catalog)) }
     val accountPlaylists = remember(state.account) {
         libraryPlaylistTiles(accountLibraryTiles(state.account, AccountLibraryKind.Playlists))
     }
-    // Owner, 11 December 2026 ("just keep the youtube library"): signed in, the playlists are the account's alone;
-    // Riff's own playlists on this PC join them only without an account.
-    val playlists = remember(localPlaylists, accountPlaylists, state.accountAvailable) {
-        if (state.accountAvailable) accountPlaylists else mergedLibraryTiles(accountPlaylists, localPlaylists)
-    }
+    val smartTiles = remember(state.smart) { state.smart.map { LibraryTile(it.rule.id, it.rule.name, "Smart playlist \u00b7 ${counted(it.songs.size, "song")}", it.songs.firstOrNull(), tracks = it.songs) } }
+    val playlists = remember(localPlaylists, accountPlaylists, state.accountAvailable, smartTiles) {
+        // 24 December 2026 (problem 37): Riff's own playlists show beside the account's again, marked, so a new or imported one
+        // does not seem to vanish. A copy bound to an account playlist is that playlist, not a second one.
+        val onPc = localPlaylists.filter { it.tracks.isNotEmpty() || it.key != com.musicglass.data.PlaylistRepository.SAVED_PLAYLIST }
+        if (state.accountAvailable) accountPlaylists + onPc.map { it.copy(detail = listOf(ON_THIS_PC, it.detail).filter(String::isNotBlank).joinToString(" \u00b7 ")) }
+        else mergedLibraryTiles(accountPlaylists, localPlaylists.filterNot { it.key == com.musicglass.data.PlaylistRepository.SAVED_PLAYLIST })
+    }.let { own -> remember(own, smartTiles) { own + smartTiles } }
     // Owner, 11 December 2026: with an account, Library's albums, artists and songs are the account's, as on the
     // phone; the files of this PC's folders stay behind the On this PC shortcut instead of filling the field. Songs are
     // the account's saved library songs, as on the phone, not Liked songs (which has its own chip).
@@ -277,6 +296,8 @@ internal fun LibraryStage(
         }
     }
 
+    val shownItems = remember(currentItems, query, sortByName) { sortedLibrary(currentItems, query, sortByName) }
+
     fun openFieldItem(item: LibraryFieldItem) {
         when (item.kind) {
             LibraryFieldKind.LikedAuto -> selectedCategory = "Liked songs"
@@ -295,7 +316,7 @@ internal fun LibraryStage(
                 else item.localId?.let(onOpenPlaylist)
             }
             LibraryFieldKind.Podcast -> {
-                if (item.browseId != null) dispatch(DesktopCommand.BrowseProvider(item.browseId, accountScope = item.accountScope ?: owner))
+                if (item.browseId != null) dispatch(DesktopCommand.OpenPodcastShow(item.browseId))
                 else dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Podcasts))
             }
         }
@@ -305,6 +326,7 @@ internal fun LibraryStage(
         when {
             item.song != null -> onPlayTrack(item.song)
             item.tracks.isNotEmpty() -> dispatch(DesktopCommand.PlayCollection(item.tracks, 0))
+            item.browseId != null && item.kind != LibraryFieldKind.Podcast -> dispatch(DesktopCommand.PlayOnline(item.browseId, item.title, accountScope = item.accountScope))
             else -> openFieldItem(item)
         }
     }
@@ -316,7 +338,7 @@ internal fun LibraryStage(
             else -> (songs + likedSongs + playlists.flatMap { it.tracks } + albums.flatMap { it.tracks }).distinctBy { it.scope to it.id }
         }
         if (pool.isNotEmpty()) {
-            dispatch(DesktopCommand.PlayCollection(pool.shuffled(), 0))
+            dispatch(DesktopCommand.PlayCollection(pool.fairlyShuffled(), 0))
         }
     }
 
@@ -351,6 +373,24 @@ internal fun LibraryStage(
     }
 
     val searchAction = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search)) }
+    // 24 December 2026 (problem 36): a library that is loading, or could not load, is not an empty one.
+    val accountPage = if (!state.accountAvailable) null else state.account.pages[when (selectedCategory) {
+        "Albums" -> AccountLibraryKind.Albums
+        "Artists" -> AccountLibraryKind.Artists
+        "Playlists" -> AccountLibraryKind.Playlists
+        LIKED_SONGS_VIEW -> AccountLibraryKind.Favorites
+        "Songs" -> AccountLibraryKind.Songs
+        else -> AccountLibraryKind.Landing
+    }]
+    val emptyBody: @Composable (Modifier) -> Unit = { body ->
+        when {
+            accountPage is PageState.Failed -> RiffFailedPage(accountPage, "your library", { dispatch(DesktopCommand.RefreshAccountLibrary) },
+                { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads)) }, { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account)) }, body.testTag("library_failed"))
+            state.accountAvailable && (accountPage == null || accountPage == PageState.Loading) ->
+                RiffText("Loading your library\u2026", color = RiffColors.muted, modifier = body.testTag("library_loading"))
+            else -> LibraryEmptyCard(libraryEmptyFor(selectedCategory, searchAction, dispatch, state.accountAvailable), body)
+        }
+    }
     val headerContent: @Composable () -> Unit = {
         LibraryRedesignHeader(
             selectedCategory = selectedCategory,
@@ -368,11 +408,12 @@ internal fun LibraryStage(
             onSelectField = { listMode = false },
             onSelectList = { listMode = true },
             onHistory = { dispatch(DesktopCommand.OpenHistory()) },
-            onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
+            onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
             onDownloads = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads)) },
             onThisPc = { dispatch(DesktopCommand.OpenThisPc) },
             onEncore = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Encore)) },
             onSelectKind = { selectedCategory = it },
+            tools = if (listMode) null else { { LibraryFindRow(query, { query = it }, libraryFindHint(selectedCategory), sortByName, { order.value = if (sortByName) "recent" else "name" }, RiffRedesignLibrary.fieldFindWidth) } },
         )
     }
 
@@ -382,16 +423,22 @@ internal fun LibraryStage(
                 Column(Modifier.fillMaxSize()) {
                     headerContent()
                     Spacer(Modifier.height(RiffRedesignLibrary.toolsTop))
-                    LibraryEmptyCard(libraryEmptyFor(selectedCategory, searchAction, dispatch), Modifier.weight(RiffRedesignShell.fullFraction))
+                    emptyBody(Modifier.weight(RiffRedesignShell.fullFraction))
+                }
+            } else if (shownItems.isEmpty()) {
+                Column(Modifier.fillMaxSize()) {
+                    headerContent()
+                    Spacer(Modifier.height(RiffRedesignLibrary.toolsTop))
+                    RiffText("Nothing matches \"${query.trim()}\"", style = RiffRedesignShell.rowTitleStyle, color = RiffColors.muted, tracked = false, modifier = Modifier.testTag("library_no_match"))
                 }
             } else {
                 val showAutoInField = selectedCategory == "All" || selectedCategory == "Playlists"
                 LibraryDriftField(
-                    items = currentItems,
+                    items = shownItems,
                     showBadges = selectedCategory == "All",
                     // Owner, 11 December 2026: Liked songs has its own pill and stays out of All.
-                    likedTile = if (selectedCategory == "Playlists") likedAutoItem else null,
-                    downloadedTile = if (showAutoInField && !state.accountAvailable) downloadedAutoItem else null,
+                    likedTile = if (selectedCategory == "Playlists" && query.isBlank()) likedAutoItem else null,
+                    downloadedTile = if (showAutoInField && query.isBlank() && !state.accountAvailable) downloadedAutoItem else null,
                     onOpen = ::openFieldItem,
                     onPlay = ::playFieldItem,
                     modifier = Modifier.fillMaxSize(),
@@ -419,18 +466,23 @@ internal fun LibraryStage(
         } else {
             LibraryListView(
                 selectedCategory = selectedCategory,
-                items = currentItems,
+                displayed = shownItems,
+                query = query,
+                onQuery = { query = it },
+                sortByName = sortByName,
+                onSort = { order.value = if (sortByName) "recent" else "name" },
                 likedSongs = likedSongs,
                 downloadedTracks = (completedDownloads.ifEmpty { downloadRows }).map { it.song },
                 localPlaylistsCount = localPlaylists.size,
                 localSongs = localSongs,
                 headerContent = headerContent,
-                empty = libraryEmptyFor(selectedCategory, searchAction, dispatch),
+                empty = emptyBody,
                 onOpen = ::openFieldItem,
                 onPlay = ::playFieldItem,
                 onQueue = { item ->
                     val tracks = item.tracks.ifEmpty { listOfNotNull(item.song) }
                     if (tracks.isNotEmpty()) dispatch(DesktopCommand.AddTracksToQueue(tracks))
+                    else item.browseId?.let { dispatch(DesktopCommand.PlayOnline(it, item.title, CollectionUse.Next, item.accountScope)) }
                 },
                 onOpenLiked = { selectedCategory = "Liked songs" },
                 onPlayLiked = { if (likedSongs.isNotEmpty()) dispatch(DesktopCommand.PlayCollection(likedSongs, 0)) },
@@ -458,6 +510,11 @@ internal fun LibraryStage(
                         onClick = { creatingPlaylist = true },
                     ),
                     PopOutMenuEntry.Action(
+                        label = "New smart playlist",
+                        icon = RiffIcons.EncoreBars,
+                        onClick = { makingSmart = true },
+                    ),
+                    PopOutMenuEntry.Action(
                         label = "Import a playlist",
                         icon = RiffIcons.Open,
                         onClick = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.ImportPlaylist)) },
@@ -471,13 +528,18 @@ internal fun LibraryStage(
             )
         }
 
+        if (makingSmart) SmartPlaylistDialog(null, { makingSmart = false }) { rule ->
+            makingSmart = false; dispatch(DesktopCommand.SaveSmartPlaylist(rule)); dispatch(DesktopCommand.OpenPlaylistDetail(rule.id))
+        }
         if (creatingPlaylist) {
+            // With an account, new playlists are made there (owner, 24 December 2026).
+            val createOn = collectHostSlice<AccountToken?>(null) { s -> s.accountToken?.takeIf { s.accountState is AccountState.SignedIn } }
             NameDialog(
-                title = "New local playlist",
+                title = if (createOn != null) "New playlist on YouTube Music" else "New playlist on this PC",
                 initial = "",
                 onDismiss = { creatingPlaylist = false },
                 onSave = { name ->
-                    dispatch(DesktopCommand.CreatePlaylist(name))
+                    dispatch(createOn?.let { DesktopCommand.AccountWrite(AccountWriteAction.CreateRemotePlaylist(name, it)) } ?: DesktopCommand.CreatePlaylist(name))
                     creatingPlaylist = false
                 },
             )
@@ -507,6 +569,7 @@ private fun LibraryRedesignHeader(
     onThisPc: () -> Unit,
     onEncore: () -> Unit,
     onSelectKind: (String) -> Unit,
+    tools: (@Composable () -> Unit)? = null,
 ) {
     val newPlaylistAt = rememberPlacedBounds()
     val accent = LocalAccent.current
@@ -676,9 +739,10 @@ private fun LibraryRedesignHeader(
 
         // Kind pills row (05-library.html .pills)
         Spacer(Modifier.height(RiffRedesignLibrary.pillsTop))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffRedesignLibrary.toolsGap)) {
         Box(
             Modifier
-                .fillMaxWidth()
+                .weight(RiffRedesignShell.fullFraction)
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) false else {
                         val idx = libraryChips.indexOf(selectedCategory).coerceAtLeast(0)
@@ -696,6 +760,8 @@ private fun LibraryRedesignHeader(
                 selectedId = selectedCategory,
                 onSelect = onSelectKind,
             )
+        }
+        tools?.invoke()
         }
     }
 }
@@ -789,16 +855,133 @@ private fun LibraryShortcutTile(
     }
 }
 
+/** Pinned things first when sorted by name; the account's own order otherwise. */
+internal fun sortedLibrary(items: List<LibraryFieldItem>, query: String, byName: Boolean): List<LibraryFieldItem> {
+    val q = query.trim()
+    // 24 December 2026 (problem 39): "A to Z" kept YouTube's order while nothing was typed.
+    val matched = if (q.isEmpty()) items else items.filter { it.title.contains(q, ignoreCase = true) || it.subtitle.contains(q, ignoreCase = true) }
+    if (!byName) return matched
+    val names = matched.associate { it.key to com.musicglass.data.foldSearchText(it.title).lowercase(Locale.US) }
+    return matched.sortedWith(compareByDescending<LibraryFieldItem> { it.pinned }.thenBy { names[it.key].orEmpty() })
+}
+internal fun libraryFindHint(category: String): String = when (category) {
+    "All" -> "Search your library"
+    "Albums" -> "Search your albums"
+    "Artists" -> "Search your artists"
+    "Playlists" -> "Search your playlists"
+    "Liked songs" -> "Search liked songs"
+    "Songs" -> "Search your songs"
+    "Podcasts" -> "Search your podcasts"
+    else -> "Search your library"
+}
+
+/** The search field and the order, the same in both views. */
+@Composable
+private fun LibraryFindRow(query: String, onQuery: (String) -> Unit, findHint: String, sortByName: Boolean, onSort: () -> Unit, width: androidx.compose.ui.unit.Dp) {
+    val accent = LocalAccent.current
+    val findShape = RoundedCornerShape(RiffRedesignLibrary.findCorner)
+    val orderShape = RoundedCornerShape(RiffRedesignLibrary.orderCorner)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffRedesignLibrary.toolsGap)) {
+        Row(
+            Modifier
+                .width(width)
+                .height(RiffRedesignLibrary.findHeight)
+                .clip(findShape)
+                .background(RiffRedesignLibrary.shortcutBg)
+                .border(
+                    RiffRedesignShell.hairline,
+                    RiffColors.white.copy(alpha = RiffRedesignLibrary.shortcutRimAlpha),
+                    findShape,
+                )
+                .padding(horizontal = RiffRedesignLibrary.findPadX),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RiffRedesignLibrary.findGap),
+        ) {
+            RiffIcon(
+                icon = RiffIcons.Search,
+                tint = RiffColors.muted,
+                modifier = Modifier.size(RiffRedesignLibrary.findIconSize),
+            )
+            Box(Modifier.weight(RiffRedesignShell.fullFraction), contentAlignment = Alignment.CenterStart) {
+                if (query.isEmpty()) {
+                    RiffText(
+                        text = findHint,
+                        style = RiffRedesignLibrary.findInputStyle,
+                        color = RiffColors.muted,
+                        tracked = false,
+                        maxLines = 1,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQuery,
+                    singleLine = true,
+                    textStyle = RiffRedesignLibrary.findInputStyle.copy(color = RiffColors.white),
+                    cursorBrush = SolidColor(accent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .riffTypingField()
+                        .semantics { contentDescription = findHint }
+                        .testTag("library_list_search"),
+                )
+            }
+            if (query.isNotEmpty()) {
+                Box(
+                    Modifier
+                        .size(RiffRedesignLibrary.orderIconSize)
+                        .riffClickable(role = Role.Button, label = "Clear search") { onQuery("") },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RiffIcon(RiffIcons.Close, tint = RiffColors.muted, modifier = Modifier.size(RiffRedesignLibrary.orderIconSize))
+                }
+            }
+        }
+
+        Row(
+            Modifier
+                .height(RiffRedesignLibrary.orderHeight)
+                .clip(orderShape)
+                .background(RiffPageColour.button)
+                .border(
+                    RiffRedesignShell.hairline,
+                    RiffColors.white.copy(alpha = RiffRedesignLibrary.headRimAlpha),
+                    orderShape,
+                )
+                .riffClickable(
+                    focusShape = orderShape,
+                    role = Role.Button,
+                    label = if (sortByName) "Sort: A to Z" else "Sort: Recent",
+                ) { onSort() }
+                .padding(horizontal = RiffRedesignLibrary.orderPadX)
+                .testTag("library_list_sort"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RiffRedesignLibrary.orderGap),
+        ) {
+            RiffIcon(RiffIcons.Sort, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignLibrary.orderIconSize))
+            RiffText(
+                text = if (sortByName) "A to Z" else "Recent",
+                style = RiffRedesignShell.pillLabelStyle,
+                color = RiffColors.white,
+                tracked = false,
+            )
+        }
+    }
+}
+
 @Composable
 private fun LibraryListView(
     selectedCategory: String,
-    items: List<LibraryFieldItem>,
+    displayed: List<LibraryFieldItem>,
+    query: String,
+    onQuery: (String) -> Unit,
+    sortByName: Boolean,
+    onSort: () -> Unit,
     likedSongs: List<SongItem>,
     downloadedTracks: List<SongItem>,
     localPlaylistsCount: Int,
     localSongs: List<SongItem>,
     headerContent: @Composable () -> Unit,
-    empty: LibraryEmpty,
+    empty: @Composable (Modifier) -> Unit,
     onOpen: (LibraryFieldItem) -> Unit,
     onPlay: (LibraryFieldItem) -> Unit,
     onQueue: (LibraryFieldItem) -> Unit,
@@ -811,27 +994,6 @@ private fun LibraryListView(
 ) {
     val listState = rememberRiffLazyListState()
     val scope = rememberCoroutineScope()
-    val accent = LocalAccent.current
-    var query by rememberSaveable(selectedCategory) { mutableStateOf("") }
-    var sortByName by rememberSaveable(selectedCategory) { mutableStateOf(true) }
-
-    // Skip the O(N log N) sort when items already arrive in default A-to-Z / pinned order with no filter query.
-    val displayed = remember(items, query, sortByName) {
-        val q = query.trim()
-        if (q.isEmpty() && sortByName) {
-            items
-        } else {
-            val matched = if (q.isEmpty()) items else items.filter {
-                it.title.contains(q, ignoreCase = true) || it.subtitle.contains(q, ignoreCase = true)
-            }
-            if (!sortByName) matched
-            else matched.sortedWith(
-                compareByDescending<LibraryFieldItem> { it.pinned }
-                    .thenBy { it.title.lowercase(Locale.US) },
-            )
-        }
-    }
-
     val scrollOffset = LocalRedesignScrollOffset.current
     LaunchedEffect(scrollOffset) {
         if (scrollOffset > 0) listState.scrollToItem(0, scrollOffset)
@@ -841,18 +1003,7 @@ private fun LibraryListView(
         query.isBlank() &&
         (likedSongs.isNotEmpty() || downloadedTracks.isNotEmpty() || localPlaylistsCount > 0 || localSongs.isNotEmpty())
 
-    val findHint = remember(selectedCategory) {
-        when (selectedCategory) {
-            "All" -> "Search your library"
-            "Albums" -> "Search your albums"
-            "Artists" -> "Search your artists"
-            "Playlists" -> "Search your playlists"
-            "Liked songs" -> "Search liked songs"
-            "Songs" -> "Search your songs"
-            "Podcasts" -> "Search your podcasts"
-            else -> "Search your library"
-        }
-    }
+    val findHint = libraryFindHint(selectedCategory)
     val countNoun = remember(selectedCategory) {
         when (selectedCategory) {
             "Albums" -> "album"
@@ -873,9 +1024,6 @@ private fun LibraryListView(
         }
         map
     }
-
-    val findShape = RoundedCornerShape(RiffRedesignLibrary.findCorner)
-    val orderShape = RoundedCornerShape(RiffRedesignLibrary.orderCorner)
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val twoColumns = maxWidth >= RiffRedesignLibrary.rowsStackBreakpoint
@@ -911,90 +1059,7 @@ private fun LibraryListView(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(RiffRedesignLibrary.toolsGap),
                 ) {
-                    Row(
-                        Modifier
-                            .width(searchW)
-                            .height(RiffRedesignLibrary.findHeight)
-                            .clip(findShape)
-                            .background(RiffRedesignLibrary.shortcutBg)
-                            .border(
-                                RiffRedesignShell.hairline,
-                                RiffColors.white.copy(alpha = RiffRedesignLibrary.shortcutRimAlpha),
-                                findShape,
-                            )
-                            .padding(horizontal = RiffRedesignLibrary.findPadX),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(RiffRedesignLibrary.findGap),
-                    ) {
-                        RiffIcon(
-                            icon = RiffIcons.Search,
-                            tint = RiffColors.muted,
-                            modifier = Modifier.size(RiffRedesignLibrary.findIconSize),
-                        )
-                        Box(Modifier.weight(RiffRedesignShell.fullFraction), contentAlignment = Alignment.CenterStart) {
-                            if (query.isEmpty()) {
-                                RiffText(
-                                    text = findHint,
-                                    style = RiffRedesignLibrary.findInputStyle,
-                                    color = RiffColors.muted,
-                                    tracked = false,
-                                    maxLines = 1,
-                                )
-                            }
-                            BasicTextField(
-                                value = query,
-                                onValueChange = { query = it },
-                                singleLine = true,
-                                textStyle = RiffRedesignLibrary.findInputStyle.copy(color = RiffColors.white),
-                                cursorBrush = SolidColor(accent),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .riffTypingField()
-                                    .semantics { contentDescription = findHint }
-                                    .testTag("library_list_search"),
-                            )
-                        }
-                        if (query.isNotEmpty()) {
-                            Box(
-                                Modifier
-                                    .size(RiffRedesignLibrary.orderIconSize)
-                                    .riffClickable(role = Role.Button, label = "Clear search") { query = "" },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                RiffIcon(RiffIcons.Close, tint = RiffColors.muted, modifier = Modifier.size(RiffRedesignLibrary.orderIconSize))
-                            }
-                        }
-                    }
-
-                    Row(
-                        Modifier
-                            .height(RiffRedesignLibrary.orderHeight)
-                            .clip(orderShape)
-                            .background(RiffPageColour.button)
-                            .border(
-                                RiffRedesignShell.hairline,
-                                RiffColors.white.copy(alpha = RiffRedesignLibrary.headRimAlpha),
-                                orderShape,
-                            )
-                            .riffClickable(
-                                focusShape = orderShape,
-                                role = Role.Button,
-                                label = if (sortByName) "Sort: A to Z" else "Sort: Recent",
-                            ) { sortByName = !sortByName }
-                            .padding(horizontal = RiffRedesignLibrary.orderPadX)
-                            .testTag("library_list_sort"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(RiffRedesignLibrary.orderGap),
-                    ) {
-                        RiffIcon(RiffIcons.Sort, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignLibrary.orderIconSize))
-                        RiffText(
-                            text = if (sortByName) "A to Z" else "Recent",
-                            style = RiffRedesignShell.pillLabelStyle,
-                            color = RiffColors.white,
-                            tracked = false,
-                        )
-                    }
-
+                    LibraryFindRow(query, onQuery, findHint, sortByName, onSort, searchW)
                     Spacer(Modifier.weight(RiffRedesignShell.fullFraction))
                     RiffText(
                         text = counted(displayed.size, countNoun),
@@ -1065,7 +1130,7 @@ private fun LibraryListView(
                             tracked = false,
                         )
                     } else {
-                        LibraryEmptyCard(empty)
+                        empty(Modifier)
                     }
                 }
             } else {
@@ -1408,11 +1473,12 @@ private fun libraryEmptyFor(
     category: String,
     onSearch: () -> Unit,
     dispatch: HostCommandSink,
+    signedIn: Boolean = true,
 ): LibraryEmpty = when (category) {
     "Albums" -> LibraryEmpty("No albums yet", "Albums in your library show here.", "Search", onSearch)
     "Artists" -> LibraryEmpty("No artists yet", "Artists in your library show here.", "Search", onSearch)
     "Playlists" -> LibraryEmpty("No playlists yet", "Playlists you make or save show here.", "Search", onSearch)
-    "Liked songs" -> LibraryEmpty("No liked songs yet", "Songs you like on YouTube Music list here once your account library loads.", "Search", onSearch)
+    "Liked songs" -> LibraryEmpty("No liked songs yet", if (signedIn) "Songs you like on YouTube Music show here." else "Songs you give a heart show here, on this PC.", "Search", onSearch)
     "Songs" -> LibraryEmpty("No songs yet", "Add a folder on this PC or save songs from YouTube Music.", "On this PC") {
         dispatch(DesktopCommand.OpenThisPc)
     }

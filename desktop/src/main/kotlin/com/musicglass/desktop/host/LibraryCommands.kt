@@ -86,6 +86,7 @@ internal class LibraryCommands(private val host: HostContext) {
                     val name=snapshot.libraryPlaylists.firstOrNull{it.id==command.id}?.name
                     mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=if(name.isNullOrBlank())"Added to playlist" else "Added to ${name.take(100)}")
                 }
+                is DesktopCommand.RemovePlaylistEntries -> if(command.entryIds.isNotEmpty())edit(command.id){repo->command.entryIds.forEach{repo.remove(playlistScope(command.id),playlistId(command.id),it)}}
                 is DesktopCommand.RemovePlaylistEntry -> edit(command.id){it.remove(playlistScope(command.id), playlistId(command.id), command.entryId)}
                 is DesktopCommand.ReorderPlaylist -> edit(command.id){it.reorder(playlistScope(command.id), playlistId(command.id), command.entries)}
                 is DesktopCommand.SortPlaylist -> edit(command.id){it.sortLocal(playlistId(command.id),command.sort,command.descending,playlistScope(command.id))}
@@ -140,6 +141,15 @@ internal class LibraryCommands(private val host: HostContext) {
                 }
                 is DesktopCommand.PauseDownload -> if (command.paused) downloads?.pause(command.scope, command.id) else downloads?.resume(command.scope, command.id)
                 is DesktopCommand.RemoveDownload -> removeDownload(command.scope, command.id)
+                is DesktopCommand.RemoveDownloads -> removeDownloads(command.keys)
+                is DesktopCommand.RescanFolder -> library?.rescan(command.id)
+                is DesktopCommand.StopWatchingFolder -> {
+                    val name = snapshot.watchedFolders.firstOrNull { it.id == command.id }?.path
+                    library?.stopWatching(command.id)
+                    mutableState.value = snapshot.copy(noticeSerial = snapshot.noticeSerial + 1, notificationMessage = "Riff no longer watches ${name ?: "this folder"}. The files stay where they are")
+                }
+                is DesktopCommand.KeepDownloaded -> keptDownloads.keep(command.playlist)
+                is DesktopCommand.StopKeepingDownloaded -> keptDownloads.stop(command.id)
                 DesktopCommand.RemoveAllDownloads -> downloads?.let { manager ->
                     mutableState.value = snapshot.copy(pendingDownloadRemoval = null, notificationMessage = "All downloads removed", undoMessage = null)
                     ++downloadRemovalGeneration
@@ -149,10 +159,26 @@ internal class LibraryCommands(private val host: HostContext) {
                 }
                 DesktopCommand.UndoDownloadRemoval -> {
                     downloadRemovalGeneration++
-                    mutableState.value = snapshot.copy(pendingDownloadRemoval = null, notificationMessage = "Download kept")
+                    mutableState.value = snapshot.copy(pendingDownloadRemoval = null, pendingDownloadRemovals = emptyList(),
+                        notificationMessage = if (snapshot.pendingDownloadRemovals.isEmpty()) "Download kept" else "Downloads kept")
                 }
             }
         }
+    }
+
+    /** Feature 12: the same wait as for one, and one Undo for all of them. */
+    private fun HostContext.removeDownloads(keys: List<Pair<String, String>>) {
+        val manager = checkNotNull(downloads)
+        val done = snapshot.pendingDownloadRemovals + listOfNotNull(snapshot.pendingDownloadRemoval)
+        if (done.isNotEmpty()) scope.launch(kotlinx.coroutines.Dispatchers.IO) { manager.removeMany(done) }
+        if (keys.isEmpty()) return
+        val generation = ++downloadRemovalGeneration
+        mutableState.value = snapshot.copy(pendingDownloadRemoval = null, pendingDownloadRemovals = keys.toList(), noticeSerial = snapshot.noticeSerial + 1,
+            notificationMessage = DOWNLOADS_REMOVED, undoMessage = DOWNLOADS_REMOVED, clearedSearches = null)
+        timer.schedule({ enqueue { if (snapshot.running && generation == downloadRemovalGeneration) {
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) { manager.removeMany(keys) }
+            mutableState.value = snapshot.copy(pendingDownloadRemovals = emptyList(), notificationMessage = snapshot.notificationMessage?.takeUnless { it == DOWNLOADS_REMOVED })
+        } } }, UNDO_FALLBACK_S, java.util.concurrent.TimeUnit.SECONDS)
     }
 
     /**
@@ -164,9 +190,10 @@ internal class LibraryCommands(private val host: HostContext) {
         val job = manager.repository.get(scope, id)
         if (job?.state == DownloadState.Complete) {
             snapshot.pendingDownloadRemoval?.let { manager.remove(it.first, it.second) }
+            snapshot.pendingDownloadRemovals.takeIf { it.isNotEmpty() }?.let { keys -> this@removeDownload.scope.launch(kotlinx.coroutines.Dispatchers.IO) { manager.removeMany(keys) } }
             val pending = scope to id
             val generation = ++downloadRemovalGeneration
-            mutableState.value = snapshot.copy(pendingDownloadRemoval = pending, notificationMessage = DOWNLOAD_REMOVED, undoMessage = DOWNLOAD_REMOVED, clearedSearches = null)
+            mutableState.value = snapshot.copy(pendingDownloadRemoval = pending, pendingDownloadRemovals = emptyList(), notificationMessage = DOWNLOAD_REMOVED, undoMessage = DOWNLOAD_REMOVED, clearedSearches = null)
             timer.schedule({
                 enqueue {
                     if (snapshot.running && generation == downloadRemovalGeneration) {

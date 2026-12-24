@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -51,7 +52,7 @@ import kotlinx.coroutines.launch
  * The player bar, laid out as the owner's Home picture (19 November 2026): a full-width frosted strip along the window's
  * bottom with the seek bar on its top edge. Left: previous, the white play circle (Retry on failure, M17), next and
  * "position / length". Middle: artwork, title and "artist · album" rolling on a song change (M16), the heart and the song's
- * menu. Right: lyrics, volume (the wheel opens the volume pill, G8/M21/M22), repeat, shuffle and the arrow that opens
+ * menu. Right: lyrics, queue, volume (the wheel opens the volume pill, G8/M21/M22), repeat, shuffle and the arrow that opens
  * the full player. Owner, 21 November 2026: no Sing here, bigger icons, and the phone's plain play and fast-forward.
  */
 @Composable
@@ -64,7 +65,7 @@ internal fun PlayerBar(
     modifier: Modifier = Modifier, replay: ReplayPeakState? = null, onReplayJump: (() -> Unit)? = null,
     seekLyric: ((Long) -> String?)? = null, loadedMs: State<Long?>? = null, playbackFailure: String? = null,
     remoteName: String? = null, linkedPlayback: Boolean = false, deviceDispatch: HostCommandSink? = null,
-    onOpenDeviceSheet: (() -> Unit)? = null, onPlayHereInstead: (() -> Unit)? = null,
+    onOpenDeviceSheet: (() -> Unit)? = null, onPlayHereInstead: (() -> Unit)? = null, onQueue: (() -> Unit)? = null,
 ) {
     recompositionProbe("dock")
     if (remoteName != null) {
@@ -202,14 +203,16 @@ internal fun PlayerBar(
                                             (fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion)) +
                                                 slideOutVertically(GlassMotion.exit(GlassMotion.selectionMs, motion)) { -it / 6 })
                                     }, label = "bar title") { track ->
-                                    RiffText(track.title, style = RiffText.rowTitle, color = RiffColors.white, maxLines = 1)
+                                    RiffLinkText(track.title, RiffText.rowTitle, RiffColors.white, opens = "Open the album ${track.album}",
+                                        onClick = deviceDispatch?.takeIf { track.album.isNotBlank() && !track.isEpisode && !track.isLive }?.let { sink -> { sink(DesktopCommand.OpenSongAlbum(track)) } })
                                 }
-                                AnimatedContent(targetState = remoteName?.let { "Playing on $it" } ?: status?.text ?: barSubtitle(currentTrack),
+                                AnimatedContent(targetState = BarLine(remoteName?.let { "Playing on $it" } ?: status?.text, currentTrack), contentKey = { it.status ?: barSubtitle(it.song) },
                                     transitionSpec = {
                                         fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith
                                             fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
                                     }, label = "bar status") { line ->
-                                    RiffText(line, style = RiffText.subtitle,
+                                    if (line.status == null) BarSubtitle(line.song, deviceDispatch)
+                                    else RiffText(line.status, style = RiffText.subtitle,
                                         color = if (status?.failed == true || remoteName != null) LocalAccent.current else RiffColors.muted, maxLines = 1,
                                         modifier = Modifier.semantics { contentDescription = "Playback status" })
                                 }
@@ -231,6 +234,7 @@ internal fun PlayerBar(
             // Right: lyrics, volume, repeat, shuffle and the arrow that opens the full player. Sing lives in the player.
             Row(Modifier.widthIn(min = RiffPlayerBar.rightMin), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 BarIcon(RiffIcons.Lyrics, "Lyrics", onLyrics)
+                if (onQueue != null) BarIcon(RiffIcons.Queue, "Queue", onQueue)
                 if (deviceDispatch != null) {
                     var devicesOpen by remember { mutableStateOf(false) }
                     var deviceAnchor by remember { mutableStateOf(Rect.Zero) }
@@ -282,8 +286,8 @@ internal fun PlayerBar(
     // Owner, 20 November (bug 15): no Most replayed pill above the bottom bar; the player and Ctrl+Alt+R still jump there.
     // The drag lyric: above the bar so it clears the play circle, following the cursor and clamped to the ends.
     seekDrag?.let { drag ->
-        val line = seekLyric?.invoke(drag.positionMs)
-        if (line != null) {
+        val line = seekWords(drag.positionMs, drag.part, seekLyric?.invoke(drag.positionMs))
+        run {
             val heightPx = with(density) { RiffPlayerBar.lyricBubbleHeight.toPx() }
             val liftPx = with(density) { RiffPlayerBar.lyricBubbleLift.toPx() }
             // Audit A5: the bubble's own left edge is clamped with its measured width, so it never leaves the bar.
@@ -355,6 +359,23 @@ private fun BarTime(position: State<Long>, durationMs: Long, live: Boolean = fal
 /** The picture's second line: artist, then album when there is one. */
 internal fun barSubtitle(song: SongItem): String =
     listOf(song.artist, song.album).filter { it.isNotBlank() }.distinct().joinToString(" \u00b7 ")
+
+private data class BarLine(val status: String?, val song: SongItem)
+
+/** "artist · album", each one a link to its page (24 December 2026, problem 23); the words between them open the player. */
+@Composable
+private fun BarSubtitle(song: SongItem, dispatch: HostCommandSink?) {
+    val links = dispatch.takeIf { !song.isEpisode && !song.isLive }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (song.artist.isNotBlank()) RiffLinkText(song.artist, RiffText.subtitle, RiffColors.muted, Modifier.weight(1f, fill = false), "Open the artist ${song.artist}",
+            onClick = links?.let { sink -> { sink(DesktopCommand.OpenSongArtist(song)) } })
+        if (song.album.isNotBlank() && song.album != song.artist) {
+            if (song.artist.isNotBlank()) RiffText(" \u00b7 ", style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
+            RiffLinkText(song.album, RiffText.subtitle, RiffColors.muted, Modifier.weight(1f, fill = false), "Open the album ${song.album}",
+                onClick = links?.let { sink -> { sink(DesktopCommand.OpenSongAlbum(song)) } })
+        }
+    }
+}
 
 private fun Float.sign(): Float = if (this < 0f) -1f else 1f
 
@@ -428,7 +449,8 @@ private fun ToggleBarIcon(icon: androidx.compose.ui.graphics.vector.ImageVector,
         label = "$label state")
     RiffTooltip(label) {
         Box(Modifier.size(width = RiffPlayerBar.icon, height = RiffPlayerBar.iconHitHeight)
-            .riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick),
+            .riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick)
+            .semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) },
             contentAlignment = Alignment.Center) {
             RiffIcon(shown, tint = RiffColors.white, modifier = Modifier.size(RiffPlayerBar.iconSize).graphicsLayer {
                 alpha = RiffImmersive.toggleOffAlpha + (1f - RiffImmersive.toggleOffAlpha) * strength })

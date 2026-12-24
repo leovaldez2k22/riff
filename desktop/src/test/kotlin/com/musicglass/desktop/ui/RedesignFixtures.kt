@@ -1386,7 +1386,6 @@ internal object RedesignFixtures {
             year = "2025",
             privacyLabel = "Private",
             addedLabelsByTrackId = addedLabels,
-            hasVotes = false,
             mosaicCovers = mosaic,
             toneOverride = Color(0xFF1B2140),
             playingTrackIdOverride = "youtube:plTrack0001",
@@ -1736,7 +1735,6 @@ internal object RedesignFixtures {
             tagline = "Playlists, songs and new music to slow down to",
             tone = Color(0xFF1F5A63),
             fanArtworkUrls = listOf(141, 120, 143).map { cover(artRepo, it).first },
-            subKinds = listOf("All", "Lo-fi", "Acoustic", "Jazz", "Ambient", "Indie", "R&B", "Classical").map { BrowseSubKind(it) },
             shelves = shelves,
         )
         val snap = base.copy(
@@ -1808,7 +1806,6 @@ internal object RedesignFixtures {
             tagline = "The essentials, the new ones and the voices to know",
             tone = Color(0xFF6B4F1C),
             fanArtworkUrls = listOf(301, 302, 303).map { cover(artRepo, it).first },
-            subKinds = listOf("All", "Boom bap", "Trap", "Conscious", "Lo-fi beats", "UK rap", "Desi hip-hop", "Drill").map { BrowseSubKind(it) },
             shelves = listOf(essential, decades, artists),
         )
         val snap = base.copy(
@@ -1983,8 +1980,6 @@ internal object RedesignFixtures {
             stageShowIconUrl = art(210),
             stageHeardFraction = 0.34f,
             stageMetaOverride = "1 h 12 min \u00b7 2 days ago",
-            filmFrameUrls = (0 until 18).map { art(230 + it) },
-            filmChapterFractions = listOf(0.18f, 0.31f, 0.50f, 0.66f, 0.83f),
             momentTimeText = "24:31",
             momentRestText = "Chapter 3 \u00b7 The night the dish went quiet \u00b7 47 min left",
             carryOn = carryOn,
@@ -2454,8 +2449,6 @@ internal object RedesignFixtures {
             eqSummaryOverride = "Manual \u00b7 Late-night curve",
             eqBarsOverride = listOf(30, 42, 50, 36, 24, 20, 28, 38, 48, 40, 32, 26).map { it / 50f },
             wifiSummaryOverride = "Linked to Pixel 9 \u00b7 2 phones paired",
-            glassIntensityOverride = 70,
-            frostedGlassOverride = true,
         )
         val snap = base.copy(
             currentRoute = WorkspaceRoute.Settings,
@@ -2472,9 +2465,7 @@ internal object RedesignFixtures {
             skipEndSilence = true,
             skipAllSilence = false,
             resumeOutput = true,
-            glassIntensity = 0.70f,
             glassQuality = GlassQuality.Full,
-            motionPace = MotionPace.Quick.key,
             reducedMotion = false,
             dataSaver = false,
         )

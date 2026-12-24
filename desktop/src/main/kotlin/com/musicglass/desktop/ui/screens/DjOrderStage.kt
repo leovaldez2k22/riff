@@ -36,7 +36,7 @@ internal fun djDetail(facts:DjFacts?,stays:Boolean):String {
             RiffText(if(progress.held)"Analysis paused for playback · ${progress.done} of ${progress.total}"else"Analysing ${minOf(progress.done+1,progress.total)} of ${progress.total}",maxLines=2)
             RiffButton("Stop analysis",{act(DjAction.Stop)})
         }else if(view.analysable>0)RiffButton("Analyse ${view.analysable} local songs",{act(DjAction.Analyse)},
-            tooltip="Reads local files and completed downloads only, one at a time, and pauses while music plays")
+            tooltip="Songs that Automix heard in full are known already. This reads local files and completed downloads only, one at a time, and pauses while music plays")
         val p=view.preview
         if(p==null)RiffText("Reading saved analysis…",color=RiffColors.muted)
         val byId=p?.entries?.associateBy{it.queueId}.orEmpty()

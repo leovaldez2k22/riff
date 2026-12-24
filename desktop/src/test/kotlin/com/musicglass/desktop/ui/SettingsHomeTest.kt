@@ -139,7 +139,7 @@ class SettingsHomeTest {
             r.click(r.tagged("settings_tile:Playback") ?: error("Playback tile"))
             r.settle()
             val playbackText = r.scene.renderedText()
-            listOf("Blend between songs", "Get downloads ready while idle", "Pause when muted", "Skip silence at the end of songs", "Skip all silence", "Playback speed", "Sleep timer").forEach {
+            listOf("Blend between songs", "Get downloads ready while idle", "Pause when muted", "Skip silence", "Playback speed", "Sleep timer").forEach {
                 assertTrue(it in playbackText, "Playback control '$it' missing: $playbackText")
             }
             // Devices controls
@@ -153,7 +153,7 @@ class SettingsHomeTest {
             r.click(r.tagged("settings_tile:Look & feel") ?: error("Look & feel tile"))
             r.settle()
             val lookText = r.scene.renderedText()
-            listOf("Background", "Accent", "App icon", "Calm transitions", "Reduce motion", "High-contrast controls").forEach {
+            listOf("Background", "Accent", "App icon", "Animations", "High-contrast controls").forEach {
                 assertTrue(it in lookText, "Look & feel control '$it' missing: $lookText")
             }
             // About controls
@@ -168,7 +168,7 @@ class SettingsHomeTest {
 
     @Test fun searchingListsTheMatchingSettings() {
         val cases = listOf(
-            "silence" to "Skip silence at the end of songs",
+            "silence" to "Skip silence",
             "wi-fi" to "Wi-Fi sync",
             "accent" to "Accent",
             "background" to "Background",
@@ -232,15 +232,15 @@ class SettingsHomeTest {
         r.settle()
         val bg = r.text("Background") ?: error("Background")
         val accent = r.text("Accent") ?: error("Accent")
-        val reduce = r.text("Reduce motion") ?: error("Reduce motion")
+        val reduce = r.text("Animations") ?: error("Animations")
         assertTrue(bg.boundsInRoot.top < accent.boundsInRoot.top && accent.boundsInRoot.top < reduce.boundsInRoot.top,
-            "Background sits above Accent which sits above Reduce motion (no glass rows since 10 December 2026)")
+            "Background sits above Accent which sits above Animations (no glass rows since 10 December 2026)")
         r.click(r.tagged("settings_shell_background_2") ?: error("Gradient background segment"))
         r.settle()
         assertTrue(r.dispatched.any { it is DesktopCommand.SetShellBackground }, "Gradient segment dispatches SetShellBackground")
     }
 
-    @Test fun quickAccessHasFourLiveControlsAndSkipSilenceTilesAreEqualWidth() = withPage(height = 1800) { r ->
+    @Test fun quickAccessHasFourLiveControlsAndSkipSilenceIsOneChoice() = withPage(height = 1800) { r ->
         r.settle()
         val quickLabels = listOf("Automix", "Boost", "Equalizer", "Wi-Fi sync")
         quickLabels.forEach { label ->
@@ -255,11 +255,8 @@ class SettingsHomeTest {
 
         r.click(r.tagged("settings_tile:Playback") ?: error("Playback tile"))
         r.settle()
-        val endSilence = r.tagged("settings_skip_silence_tile") ?: error("settings_skip_silence_tile missing")
-        val allSilence = r.tagged("settings_skip_all_silence_tile") ?: error("settings_skip_all_silence_tile missing")
-        assertTrue(
-            kotlin.math.abs(endSilence.boundsInRoot.width - allSilence.boundsInRoot.width) <= 2f,
-            "Skip silence tiles should have equal width: ${endSilence.boundsInRoot} vs ${allSilence.boundsInRoot}",
-        )
+        assertTrue(r.tagged("settings_skip_silence_0") != null, "one choice: off, between songs, everywhere")
+        r.click(r.tagged("settings_skip_silence_2") ?: error("Everywhere missing")); r.settle()
+        assertTrue(r.dispatched.any { it == DesktopCommand.SetSkipAllSilence(true) } && r.dispatched.any { it == DesktopCommand.SetSkipEndSilence(true) })
     }
 }

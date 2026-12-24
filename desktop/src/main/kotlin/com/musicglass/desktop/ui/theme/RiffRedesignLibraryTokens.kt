@@ -127,6 +127,8 @@ internal object RiffRedesignLibrary {
     val toolsTop = 22.dp
     val toolsGap = 12.dp
     val findWidth = 420.dp
+    /** Beside the pills, over the drifting covers. */
+    val fieldFindWidth = 240.dp
     val findHeight = 44.dp
     val findCorner = 22.dp
     val findPadX = 16.dp

@@ -4,6 +4,13 @@
 )
 package com.musicglass.desktop
 
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -111,8 +118,6 @@ internal data class SettingsGalleryOverride(
     val eqSummaryOverride: String? = null,
     val eqBarsOverride: List<Float>? = null,
     val wifiSummaryOverride: String? = null,
-    val glassIntensityOverride: Int? = null,
-    val frostedGlassOverride: Boolean? = null,
 )
 
 internal val LocalSettingsGalleryOverride = androidx.compose.runtime.staticCompositionLocalOf<SettingsGalleryOverride?> { null }
@@ -156,8 +161,8 @@ private val redesignSearchEntries = listOf(
     SettingsSearchEntry("Blend length", SettingsTile.Playback),
     SettingsSearchEntry("Get downloads ready while idle", SettingsTile.Playback),
     SettingsSearchEntry("Pause when muted", SettingsTile.Playback),
-    SettingsSearchEntry("Skip silence at the end of songs", SettingsTile.Playback),
-    SettingsSearchEntry("Skip all silence", SettingsTile.Playback),
+    SettingsSearchEntry("Skip silence", SettingsTile.Playback),
+    SettingsSearchEntry("Skip talking in music videos", SettingsTile.Playback),
     SettingsSearchEntry("Playback speed", SettingsTile.Playback),
     SettingsSearchEntry("Sleep timer", SettingsTile.Playback),
     SettingsSearchEntry("Wi-Fi sync", SettingsTile.Devices),
@@ -168,11 +173,9 @@ private val redesignSearchEntries = listOf(
     SettingsSearchEntry("Gradient", SettingsTile.Look),
     SettingsSearchEntry("Accent", SettingsTile.Look),
     SettingsSearchEntry("App icon", SettingsTile.Look),
-    SettingsSearchEntry("Show visualizer", SettingsTile.Look),
     SettingsSearchEntry("Living player background", SettingsTile.Look),
     SettingsSearchEntry("Mood filters", SettingsTile.Look),
-    SettingsSearchEntry("Calm transitions", SettingsTile.Look),
-    SettingsSearchEntry("Reduce motion", SettingsTile.Look),
+    SettingsSearchEntry("Animations", SettingsTile.Look),
     SettingsSearchEntry("High-contrast controls", SettingsTile.Look),
     SettingsSearchEntry("Blur other lyric lines", SettingsTile.Lyrics),
     SettingsSearchEntry("Lyric line in player", SettingsTile.Lyrics),
@@ -192,11 +195,13 @@ private val redesignSearchEntries = listOf(
     SettingsSearchEntry("Not interested", SettingsTile.Library),
     SettingsSearchEntry("Search suggestions", SettingsTile.Library),
     SettingsSearchEntry("Scrobbling", SettingsTile.Library),
+    SettingsSearchEntry("Tell YouTube what I play", SettingsTile.Library),
     SettingsSearchEntry("Diagnostics", SettingsTile.About),
     SettingsSearchEntry("Keyboard shortcuts", SettingsTile.About),
     SettingsSearchEntry("Stats for nerds", SettingsTile.About),
     SettingsSearchEntry("Audio format line", SettingsTile.About),
     SettingsSearchEntry("Close to tray", SettingsTile.About),
+    SettingsSearchEntry("Start with Windows", SettingsTile.About),
     SettingsSearchEntry("Always on top", SettingsTile.About),
     SettingsSearchEntry("Global shortcuts", SettingsTile.About),
 )
@@ -670,10 +675,6 @@ internal fun SettingsRedesignPage(
             }
         }
         val boostPct = state.boostPercent.coerceIn(100, 300)
-        val glassPct = gallery?.glassIntensityOverride ?: (state.glassIntensity * 100f).roundToInt().coerceIn(0, 150)
-        val frostedOn = gallery?.frostedGlassOverride ?: state.frostedGlass
-        val frostPct = (state.frostIntensity * 100f).roundToInt().coerceIn(0, 30)
-        val calmOn = motionPaceFrom(state.motionPace) == MotionPace.Calm && gallery == null
         val highContrastOn = state.glassQuality == GlassQuality.Solid
 
         Box(colModifier.testTag("settings_right_column")) {
@@ -842,8 +843,7 @@ internal fun SettingsRedesignPage(
                                     )
                                     SettingsToggleTile("Get downloads ready while idle", "Reads each song's start and end ahead", RiffIcons.Downloading, state.analyseAhead, trimmedQuery, { dispatch(DesktopCommand.SetAnalyseAhead(it)) }, Modifier.fillMaxWidth())
                                     SettingsToggleTile("Pause when muted", "Muting Windows pauses; unmuting plays", RiffIcons.VolumeOff, state.pauseOnMute, trimmedQuery, { dispatch(DesktopCommand.SetRouteOptions(state.resumeOutput, it)) }, Modifier.fillMaxWidth())
-                                    SettingsToggleTile("Skip silence at the end of songs", "Trims quiet intros and outros", RiffIcons.SkipNext, state.skipEndSilence, trimmedQuery, { dispatch(DesktopCommand.SetSkipEndSilence(it)) }, Modifier.fillMaxWidth())
-                                    SettingsToggleTile("Skip all silence", "Cuts quiet gaps inside songs too", RiffIcons.ContentCut, state.skipAllSilence, trimmedQuery, { dispatch(DesktopCommand.SetSkipAllSilence(it)) }, Modifier.fillMaxWidth())
+                                    SkipSilenceTile(state, trimmedQuery, dispatch)
                                 } else {
                                     Row(
                                         Modifier.fillMaxWidth().height(IntrinsicSize.Max),
@@ -882,31 +882,11 @@ internal fun SettingsRedesignPage(
                                             )
                                         }
                                     }
-                                    // Equal 1:1 width pair for the two silence settings (matches phone BentoPair).
-                                    Row(
-                                        Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                                        horizontalArrangement = Arrangement.spacedBy(gap),
-                                    ) {
-                                        SettingsToggleTile(
-                                            title = "Skip silence at the end of songs",
-                                            help = "Trims quiet intros and outros",
-                                            icon = RiffIcons.SkipNext,
-                                            checked = state.skipEndSilence,
-                                            query = trimmedQuery,
-                                            onCheckedChange = { dispatch(DesktopCommand.SetSkipEndSilence(it)) },
-                                            modifier = Modifier.weight(1f).fillMaxHeight().testTag("settings_skip_silence_tile"),
-                                        )
-                                        SettingsToggleTile(
-                                            title = "Skip all silence",
-                                            help = "Cuts quiet gaps inside songs too",
-                                            icon = RiffIcons.ContentCut,
-                                            checked = state.skipAllSilence,
-                                            query = trimmedQuery,
-                                            onCheckedChange = { dispatch(DesktopCommand.SetSkipAllSilence(it)) },
-                                            modifier = Modifier.weight(1f).fillMaxHeight().testTag("settings_skip_all_silence_tile"),
-                                        )
-                                    }
+                                    SkipSilenceTile(state, trimmedQuery, dispatch)
                                 }
+
+                                SettingsToggleTile("Skip talking in music videos", "Passes over parts without music. $TALK_PARTS_CREDIT. Only part of a scrambled video code is sent.",
+                                    RiffIcons.TwoToneTv, state.skipTalking, trimmedQuery, { dispatch(DesktopCommand.SetSkipTalking(it)) }, Modifier.fillMaxWidth())
 
                                 // Playback speed & Sleep timer (phone Playback parity)
                                 SettingsBentoRow(compact = compactBento, gap = gap) {
@@ -952,13 +932,9 @@ internal fun SettingsRedesignPage(
                                         modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
                                     )
                                 }
-                                OutputDeviceControls(state.outputDeviceId, outputDevices, dispatch)
                             }
 
                             SettingsTile.Look -> {
-                                // Phone LookSection GlassSampleTile: stripes under a floating pill of live Kyant glass.
-                                PhoneGlassSampleTile(Modifier.fillMaxWidth())
-
                                 // 1. Background picker (Agreed Backgrounds: Artwork wash, Dark glow, and 9 Gradients)
                                 val shownBg = ShellBackground.of(state.shellBackground)
                                 var lastGradient by remember { mutableStateOf(if (shownBg.gradient) shownBg else ShellBackground.Nightshade) }
@@ -1085,15 +1061,6 @@ internal fun SettingsRedesignPage(
                                 // 4. Display & Motion toggles
                                 SettingsBentoRow(compact = compactBento, gap = gap) {
                                     SettingsToggleTile(
-                                        title = "Show visualizer",
-                                        help = "Animated audio bars while playing",
-                                        icon = RiffIcons.GraphicEq,
-                                        checked = state.visualizerShown,
-                                        query = trimmedQuery,
-                                        onCheckedChange = { dispatch(DesktopCommand.SetVisualizerShown(it)) },
-                                        modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
-                                    )
-                                    SettingsToggleTile(
                                         title = "Living player background",
                                         help = "Drifting artwork colour in the player",
                                         icon = RiffIcons.Palette,
@@ -1113,24 +1080,15 @@ internal fun SettingsRedesignPage(
                                     )
                                 }
                                 SettingsBentoRow(compact = compactBento, gap = gap) {
-                                    SettingsToggleTile(
-                                        title = "Calm transitions",
-                                        help = "Slower, gentler page motion",
-                                        icon = RiffIcons.SlowMotionVideo,
-                                        checked = calmOn,
-                                        query = trimmedQuery,
-                                        onCheckedChange = { on ->
-                                            dispatch(DesktopCommand.SetMotionPace(if (on) MotionPace.Calm.key else MotionPace.Quick.key))
-                                        },
-                                        modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
-                                    )
-                                    SettingsToggleTile(
-                                        title = "Reduce motion",
-                                        help = "Turn off animations and parallax",
+                                    SettingsChoiceTile(
+                                        title = "Animations",
+                                        help = if (state.animations == Animations.System.key) "Riff follows Windows: Settings, Accessibility, Visual effects" else "The same whatever Windows says",
                                         icon = RiffIcons.MotionPhotosOff,
-                                        checked = state.reducedMotion,
+                                        labels = Animations.entries.map { it.label },
+                                        selected = Animations.of(state.animations).ordinal,
+                                        onSelect = { dispatch(DesktopCommand.SetAnimations(Animations.entries[it].key)) },
+                                        tag = "settings_animations",
                                         query = trimmedQuery,
-                                        onCheckedChange = { dispatch(DesktopCommand.SetReducedMotion(it)) },
                                         modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
                                     )
                                     SettingsToggleTile(
@@ -1276,7 +1234,7 @@ internal fun SettingsRedesignPage(
                                 SettingsBentoRow(compact = compactBento, gap = gap) {
                                     SettingsToggleTile(
                                         title = "Data saver",
-                                        help = "Use lower stream quality on metered links",
+                                        help = "Lowest sound quality on every connection, and less loaded ahead",
                                         icon = RiffIcons.DataSaverOn,
                                         checked = state.dataSaver,
                                         query = trimmedQuery,
@@ -1341,6 +1299,18 @@ internal fun SettingsRedesignPage(
                                         help = "Last.fm and ListenBrainz",
                                         icon = RiffIcons.RadioWaves,
                                         onClick = { activeDialog = "scrobbling" },
+                                        modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
+                                    )
+                                }
+
+                                SettingsBentoRow(compact = compactBento, gap = gap) {
+                                    SettingsToggleTile(
+                                        title = "Tell YouTube what I play",
+                                        help = "Songs count in your YouTube Music history. Needs your account and listening history on",
+                                        icon = RiffIcons.Account,
+                                        checked = state.tellYouTube,
+                                        query = trimmedQuery,
+                                        onCheckedChange = { dispatch(DesktopCommand.SetTellYouTube(it)) },
                                         modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
                                     )
                                 }
@@ -1433,6 +1403,18 @@ internal fun SettingsRedesignPage(
 
                                 SettingsBentoRow(compact = compactBento, gap = gap) {
                                     SettingsToggleTile(
+                                        title = "Start with Windows",
+                                        help = "Riff opens on the taskbar when you sign in to Windows",
+                                        icon = RiffIcons.Computer,
+                                        checked = state.startWithWindows,
+                                        query = trimmedQuery,
+                                        onCheckedChange = { dispatch(DesktopCommand.SetStartWithWindows(it)) },
+                                        modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
+                                    )
+                                }
+
+                                SettingsBentoRow(compact = compactBento, gap = gap) {
+                                    SettingsToggleTile(
                                         title = "Close to tray",
                                         help = "Keep playing in the background when closed",
                                         icon = RiffIcons.Computer,
@@ -1452,7 +1434,7 @@ internal fun SettingsRedesignPage(
                                     )
                                     SettingsToggleTile(
                                         title = "Global shortcuts",
-                                        help = "Media keys work even when Riff is in the background",
+                                        help = "Anywhere in Windows: Ctrl+Alt+P plays or pauses, Ctrl+Alt+Left and Right change song, Ctrl+Alt+R shows Riff",
                                         icon = RiffIcons.Shuffle,
                                         checked = state.globalShortcutsEnabled,
                                         query = trimmedQuery,
@@ -2089,7 +2071,26 @@ internal fun SettingsSliderTile(
                         }
                     }
                 }
-                .semantics { contentDescription = title; progressBarRangeInfo = ProgressBarRangeInfo(localFrac, 0f..1f) },
+                .riffFocusRing(RiffRadius.pill)
+                .semantics {
+                    contentDescription = title; stateDescription = labelAt?.invoke(localFrac) ?: valueLabel
+                    progressBarRangeInfo = ProgressBarRangeInfo(localFrac, 0f..1f)
+                    setProgress { next -> localFrac = next.coerceIn(0f, 1f); send(localFrac, now = true); true }
+                }
+                .onPreviewKeyEvent { event ->
+                    val by = when (event.key) {
+                        Key.DirectionRight, Key.DirectionUp -> .02f
+                        Key.DirectionLeft, Key.DirectionDown -> -.02f
+                        Key.PageUp -> .1f
+                        Key.PageDown -> -.1f
+                        Key.MoveHome -> -1f
+                        Key.MoveEnd -> 1f
+                        else -> return@onPreviewKeyEvent false
+                    }
+                    if (event.type == KeyEventType.KeyDown) { localFrac = (localFrac + by).coerceIn(0f, 1f); send(localFrac, now = true) }
+                    true
+                }
+                .focusable(),
             contentAlignment = Alignment.CenterStart,
         ) {
             LiquidSliderFace(
@@ -2377,53 +2378,42 @@ private fun BlendBetweenSongsTile(
     }
 }
 
-/** Exact phone `SettingsSound.kt GlassSampleTile`: Pink/Lavender stripes under a live Kyant liquid glass pill. */
+/** One setting with a few choices, in a tile like the switches'. */
 @Composable
-private fun PhoneGlassSampleTile(modifier: Modifier = Modifier) {
+private fun SettingsChoiceTile(title: String, help: String, icon: ImageVector, labels: List<String>, selected: Int, onSelect: (Int) -> Unit, tag: String,
+    query: String, modifier: Modifier = Modifier) {
     val accent = LocalAccent.current
-    val surfaces = rememberSurfaceBackdrops(1)
-    val cardShape = RoundedCornerShape(RiffRadius.card)
-    val pillShape = RoundedCornerShape(RiffRadius.pill)
     SettingsGlassTile(modifier = modifier) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(RiffRedesignSettings.glassSampleHeight)
-                .clip(cardShape),
-        ) {
-            Canvas(Modifier.fillMaxSize().kyantBackdropSource(surfaces.parts[0])) {
-                val band = RiffRedesignSettings.glassSampleStripeWidth.toPx().coerceAtLeast(1f)
-                var x = 0f
-                var i = 0
-                while (x < size.width + band) {
-                    val col = if (i % 2 == 0) accent.copy(alpha = RiffRedesignSettings.glassSamplePinkAlpha)
-                    else RiffRedesignSettings.lavender.copy(alpha = RiffRedesignSettings.glassSampleLavenderAlpha)
-                    drawRect(col, Offset(x, 0f), Size(band, size.height))
-                    x += band
-                    i++
-                }
-            }
-            CompositionLocalProvider(LocalSurfaceBackdrops provides surfaces) {
-                Box(
-                    Modifier
-                        .align(Alignment.Center)
-                        .fillMaxWidth(0.62f)
-                        .height(RiffRedesignSettings.glassSamplePillHeight)
-                        .riffGlass(RiffGlassRole.Pill, pillShape),
-                )
-            }
-            Box(
-                Modifier
-                    .align(Alignment.TopStart)
-                    .padding(RiffSpace.item)
-                    .clip(pillShape)
-                    .background(Color.Black.copy(alpha = RiffRedesignSettings.glassSampleBadgeAlpha), pillShape)
-                    .padding(horizontal = RiffSpace.item, vertical = RiffSpace.tight),
-            ) {
-                RiffText("Preview", style = RiffRedesignSettings.tileHelpStyle, color = RiffColors.white, tracked = false)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffRedesignSettings.secGap)) {
+            SettingsIconBadge(icon, on = true, tint = accent)
+            Column(Modifier.weight(RiffRedesignShell.fullFraction)) {
+                RiffText(highlightMatch(title, query, accent), style = RiffRedesignSettings.tileTitleStyle, color = RiffColors.white, tracked = false)
+                Spacer(Modifier.height(RiffRedesignSettings.helpTop))
+                RiffText(help, style = RiffRedesignSettings.tileHelpStyle, color = RiffColors.muted, tracked = false, maxLines = 3)
             }
         }
+        Spacer(Modifier.height(RiffRedesignSettings.segTop))
+        RiffSegmented(labels = labels, selected = selected, onSelect = onSelect, tag = tag)
     }
+}
+
+/** Off, only where songs begin and end, or also the gaps inside them. */
+@Composable
+private fun SkipSilenceTile(state: DesktopSettings, query: String, dispatch: HostCommandSink) {
+    SettingsChoiceTile(
+        title = "Skip silence",
+        help = "Between songs trims quiet starts and ends. Everywhere also cuts quiet gaps inside a song",
+        icon = RiffIcons.ContentCut,
+        labels = listOf("Off", "Between songs", "Everywhere"),
+        selected = if (state.skipAllSilence) 2 else if (state.skipEndSilence) 1 else 0,
+        onSelect = { choice ->
+            if (state.skipEndSilence != (choice > 0)) dispatch(DesktopCommand.SetSkipEndSilence(choice > 0))
+            if (state.skipAllSilence != (choice == 2)) dispatch(DesktopCommand.SetSkipAllSilence(choice == 2))
+        },
+        tag = "settings_skip_silence",
+        query = query,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /** Exact phone `SettingsSound.kt LyricsPreviewTile`: Mint glass preview reacting live to "Blur other lyric lines". */

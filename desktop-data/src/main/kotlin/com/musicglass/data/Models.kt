@@ -19,7 +19,9 @@ const val MOST_DISCS=1000
 data class PlaylistRecord(val scope:String,val id:String,val title:String,val description:String,val updatedMs:Long,val remoteId:String?=null)
 data class PlaylistEntry(val entryId:String,val ordinal:Long,val track:TrackRecord)
 data class LocalRoot(val id:String,val path:String,val recursive:Boolean=true)
-data class ScanProgress(val rootId:String,val discovered:Long,val imported:Long,val rejected:Long,val reconciliationRequired:Boolean=false,val complete:Boolean=false,val error:String?=null)
+data class ScanProgress(val rootId:String,val discovered:Long,val imported:Long,val rejected:Long,val reconciliationRequired:Boolean=false,val complete:Boolean=false,val error:String?=null,val fresh:Long=0)
+/** What Riff knows of one watched folder: its songs that can be played now, and their size. */
+data class RootSummary(val songs:Int,val bytes:Long)
 data class ImportAudit(val digest:String,val imported:Long,val quarantined:Long,val backupPath:String,val reportPath:String)
 data class ListeningSpan(val scope:String,val id:String,val occurrence:String,val trackId:String,val startedMs:Long,val listenedMs:Long,val completed:Boolean=false)
 data class EncoreSummary(val listenedMs:Long,val plays:Long,val distinctTracks:Long,val distinctArtists:Long,val topTracks:List<Pair<TrackRecord,Long>>)

@@ -17,6 +17,9 @@ internal class RadioContinuation(private val host: HostContext) {
     internal var activeSeed: String? = null
         private set
     private var seedEntryId: String? = null
+    /** YouTube's own station the songs come from (an artist's, a playlist's, or a mood); null for a song's radio. */
+    internal var station: SongStation? = null
+        private set
     private var continuation: String? = null
     private var ended = false
     private var singleSongQueue = true
@@ -29,7 +32,8 @@ internal class RadioContinuation(private val host: HostContext) {
     fun onQueueReplaced(entries: List<QueueEntry>) {
         generation++
         job?.cancel(); job = null; lastKey = null; attemptedAt = 0L
-        excluded.clear(); candidates.clear(); continuation = null; ended = false
+        excluded.clear(); candidates.clear(); continuation = null; ended = false; station = null
+        if (host.snapshot.stationMoods.isNotEmpty()) host.mutableState.value = host.snapshot.copy(stationMoods = emptyList())
         if (entries.size == 1 && !entries[0].song.isLive) {
             singleSongQueue = true
             activeSeed = radioSeed(entries[0])
@@ -43,6 +47,30 @@ internal class RadioContinuation(private val host: HostContext) {
     }
 
     fun maybeExtend() = extend(onDemand = false)
+
+    internal suspend fun stationPage(station: SongStation, cursor: String?): DesktopCatalogPage =
+        host.catalogGateway?.invoke(DesktopCommand.BrowseProvider(station.playlistId, cursor, station.params))
+            ?: host.publicCatalogProvider.value.station(station.playlistId, station.params, station.videoId, cursor)
+
+    /** A new queue of [station]'s first songs ([page]) that goes on by itself; false when it holds nothing to play. */
+    internal fun startStation(station: SongStation, page: DesktopCatalogPage, owner: String): Boolean = with(host) {
+        val songs = radioCandidates(page.cards, emptyList(), snapshot.neverPlayEntries, hidden(), owner)
+        if (songs.isEmpty()) return false
+        handle(DesktopCommand.PlayCollection(songs.take(RADIO_ROUND_SIZE)))
+        val first = snapshot.queueEntries.firstOrNull() ?: return false
+        generation++
+        this@RadioContinuation.station = station
+        singleSongQueue = true; activeSeed = radioSeed(first); seedEntryId = first.queueId; seedOwner = owner
+        continuation = page.next; ended = false
+        candidates.clear(); candidates.addAll(songs.drop(RADIO_ROUND_SIZE))
+        mutableState.value = snapshot.copy(stationMoods = page.moodsOfStation)
+        true
+    }
+
+    /** The moods that came with a radio's first songs, shown above what comes next (feature 27). */
+    private fun HostContext.showMoods(page: DesktopCatalogPage?) {
+        if (page != null && page.moodsOfStation.isNotEmpty()) mutableState.value = snapshot.copy(stationMoods = page.moodsOfStation)
+    }
 
     /** Songs the listener marked "Not interested": Riff said it would not suggest them, so no round brings them back. */
     private fun hidden(): Set<String> = host.snapshot.notInterestedEntries.asSequence().filter { it.song }
@@ -117,7 +145,7 @@ internal class RadioContinuation(private val host: HostContext) {
         val revision = snapshot.queueRevision
         val gen = generation
         val cursor = continuation
-        val key = "${token.scope}:$seed:${cursor.orEmpty()}:$revision:$onDemand"
+        val key = "${token.scope}:$seed:${station?.playlistId.orEmpty()}:${cursor.orEmpty()}:$revision:$onDemand"
         if (!onDemand && lastKey == key && System.currentTimeMillis() - attemptedAt < 60_000) return
         lastKey = key; attemptedAt = System.currentTimeMillis()
 
@@ -133,9 +161,11 @@ internal class RadioContinuation(private val host: HostContext) {
                     var pages = 0
                     var fresh = emptyList<SongItem>()
                     var hitEnd = false
+                    var opening: DesktopCatalogPage? = null
                     while (fresh.isEmpty() && pages < 3) {
                         pages++
                         val page = request(seed, currentCursor)
+                        if (currentCursor == null) opening = page
                         fresh = radioCandidates(page.cards, knownSnapshot, blockedSnapshot, skipSnapshot, owner)
                         val next = page.next?.takeUnless { it == currentCursor }
                         currentCursor = next
@@ -144,6 +174,7 @@ internal class RadioContinuation(private val host: HostContext) {
                     enqueue {
                         if (!snapshot.running || gen != generation || !accounts.isCurrent(token) || snapshot.queueRevision != revision) return@enqueue
                         continuation = currentCursor
+                        showMoods(opening)
                         candidates.addAll(fresh)
                         // Set while this round was on its way: what it found stays buffered for later.
                         if (endIsSet()) return@enqueue
@@ -168,7 +199,7 @@ internal class RadioContinuation(private val host: HostContext) {
      * Owner, 13 Nov: the queue's refresh button. The autoplay entries after the song playing go; the ones the user
      * chose stay where they are. A fresh batch follows, seeded by the song playing now, keeping its continuation.
      */
-    fun refresh(): Unit = with(host) {
+    fun refresh(steer: StationMood? = null): Unit = with(host) {
         if (!snapshot.running) return
         val entries = snapshot.queueEntries
         val current = entries.indexOfFirst { it.queueId == snapshot.asPresented().currentEntryId }
@@ -177,6 +208,8 @@ internal class RadioContinuation(private val host: HostContext) {
         if (entry.song.isLive) return
         val seed = radioSeed(entry) ?: return
         if (seed != activeSeed) excluded.clear()
+        // A chosen mood is a station of its own; a plain refresh goes back to the radio of the song that plays.
+        station = steer?.station
         generation++
         job?.cancel(); job = null; lastKey = null; attemptedAt = 0L
         singleSongQueue = true
@@ -206,9 +239,11 @@ internal class RadioContinuation(private val host: HostContext) {
                     var pages = 0
                     var found = emptyList<SongItem>()
                     var hitEnd = false
+                    var opening: DesktopCatalogPage? = null
                     while (found.isEmpty() && pages < 3) {
                         pages++
                         val page = request(seed, cursor)
+                        if (cursor == null) opening = page
                         found = radioCandidates(page.cards, known, blocked, skip, owner)
                         val next = page.next?.takeUnless { it == cursor }
                         cursor = next
@@ -217,6 +252,9 @@ internal class RadioContinuation(private val host: HostContext) {
                     enqueue {
                         if (!snapshot.running || gen != generation || !accounts.isCurrent(token) || snapshot.queueRevision != revision) return@enqueue
                         continuation = cursor
+                        // A mood's own answer offers other moods or none; the row it was picked from stays, with it marked.
+                        if (steer == null) showMoods(opening)
+                        else mutableState.value = snapshot.copy(stationMoods = snapshot.stationMoods.map { it.copy(selected = it.label == steer.label) })
                         candidates.addAll(found)
                         val additions = drainBuffered(snapshot.queueEntries, snapshot.neverPlayEntries, radioAdditions(snapshot.queueEntries.size, onDemand = true))
                         if (additions.isNotEmpty()) {
@@ -246,7 +284,7 @@ internal class RadioContinuation(private val host: HostContext) {
     }
 
     private suspend fun HostContext.request(seed: String, cursor: String?): DesktopCatalogPage =
-        catalogGateway?.invoke(DesktopCommand.BrowseProvider(radioVideoId = seed, cursor = cursor))
+        station?.let { stationPage(it, cursor) } ?: catalogGateway?.invoke(DesktopCommand.BrowseProvider(radioVideoId = seed, cursor = cursor))
             ?: publicCatalogProvider.value.recommendations(seed, cursor)
 }
 

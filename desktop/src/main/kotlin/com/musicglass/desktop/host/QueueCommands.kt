@@ -46,7 +46,12 @@ internal class QueueCommands(private val host: HostContext) {
                 }
                 DesktopCommand.RefreshSuggestions -> radioContinuation.refresh()
                 DesktopCommand.ExtendRadio -> radioContinuation.extendOnDemand()
-                is DesktopCommand.AddFileToQueue -> addFile(command.file)
+                is DesktopCommand.AddFileToQueue -> addFile(command.file, FilePlace.End)
+                is DesktopCommand.PlayFile -> {
+                    // Windows starts Riff once per selected file: files that arrive together play in that order.
+                    val now = System.nanoTime();val together = lastFileAt != 0L && now - lastFileAt < FILES_TOGETHER_NS;lastFileAt = now
+                    addFile(command.file, if (together) FilePlace.AfterOpened else FilePlace.Now)
+                }
                 is DesktopCommand.ReorderQueue -> move(command.fromIndex, command.toIndex)
                 is DesktopCommand.ReorderQueueByEntryId -> if (command.expectedRevision == null || command.expectedRevision == snapshot.queueRevision) {
                     val from = snapshot.queueEntries.indexOfFirst { it.queueId == command.entryId }
@@ -89,13 +94,19 @@ internal class QueueCommands(private val host: HostContext) {
 
     private fun HostContext.reorderShuffle(enabled:Boolean,again:Boolean) {
         val ids=snapshot.queueEntries.map{it.queueId}
-        val order=if(again)queueOrder.reshuffle(ids,snapshot.asPresented().currentEntryId) else queueOrder.shuffleChanged(ids,snapshot.asPresented().currentEntryId,enabled)
+        val fresh=entryFreshness(snapshot.queueEntries)
+        val order=if(again)queueOrder.reshuffle(ids,snapshot.asPresented().currentEntryId,fresh) else queueOrder.shuffleChanged(ids,snapshot.asPresented().currentEntryId,enabled,fresh)
         val byId=snapshot.queueEntries.associateBy{it.queueId}
         mutableState.value=snapshot.copy(isShuffle=enabled,unshuffledOrder=queueOrder.originalOrder?:order)
         commitQueue(order.map(byId::getValue))
     }
 
-    private fun HostContext.addFile(file: java.io.File) {
+    private enum class FilePlace { End, Now, AfterOpened }
+    private var lastFileAt = 0L
+    /** The entry of the last opened file, so the next of the same batch follows it. */
+    private var lastOpened: String? = null
+
+    private fun HostContext.addFile(file: java.io.File, place: FilePlace) {
         check(snapshot.queueEntries.size < 5000) { "Queue limit is 5,000 tracks" }
         check(file.isFile) { "Audio file is unavailable" }
         if (enableDataLayer) checkNotNull(library) { "Library storage is unavailable; resolve the storage error before importing" }
@@ -114,7 +125,7 @@ internal class QueueCommands(private val host: HostContext) {
                     enqueue { throw error }
                     return@launch
                 }
-                enqueue { if (snapshot.running) added(file, path, imported.first, imported.second) }
+                enqueue { if (snapshot.running) added(file, path, imported.first, imported.second, place) }
             } }
             return
         }
@@ -128,17 +139,28 @@ internal class QueueCommands(private val host: HostContext) {
                 val tags = metadata.details?.let { Json.parseToJsonElement(it).jsonObject }
                 val song = SongItem(path, tags?.get("title")?.jsonPrimitive?.contentOrNull ?: file.nameWithoutExtension, tags?.get("artist")?.jsonPrimitive?.contentOrNull ?: "Unknown artist",
                     tags?.get("album")?.jsonPrimitive?.contentOrNull ?: "", duration(metadata) ?: 0, RiffColors.raised, IntArray(36) { 0xFF181A22.toInt() }, emptyList())
-                added(file, path, song, checkNotNull(source).getOrThrow())
+                added(file, path, song, checkNotNull(source).getOrThrow(), place)
             }
         }
     }
 
     /** Actor: the imported or probed [song] joins the queue. */
-    private fun HostContext.added(file: java.io.File, path: String, song: SongItem, source: DurableAudioSource) {
+    private fun HostContext.added(file: java.io.File, path: String, song: SongItem, source: DurableAudioSource, place: FilePlace) {
         hashedSources += path
         mutableState.value = snapshot.copy(libraryTracks = if (library == null) snapshot.libraryTracks.filterNot { it.id == song.id } + song else snapshot.libraryTracks,
             sourceDescriptors = snapshot.sourceDescriptors + (path to source))
-        addUserEntry(QueueEntry(song=song))
+        val entry = QueueEntry(song=song)
+        if (place != FilePlace.End) {
+            val entries = snapshot.queueEntries
+            val follows = lastOpened.takeIf { place == FilePlace.AfterOpened }?.let { id -> entries.indexOfFirst { it.queueId == id } } ?: -1
+            val at = if (follows >= 0) follows else entries.indexOfFirst { it.queueId == snapshot.asPresented().currentEntryId }
+            queueOrder.edited()
+            lastOpened = entry.queueId
+            val placed = entries.toMutableList().apply { add(at + 1, entry) }
+            if (follows >= 0) commitQueue(placed) else commitQueue(placed, entry.queueId, 0, true)
+            return
+        }
+        addUserEntry(entry)
         mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "Added ${file.name}")
     }
 
@@ -184,3 +206,5 @@ internal class QueueCommands(private val host: HostContext) {
 }
 
 internal const val QUEUE_MOVE_STALE = "The queue changed while you dragged; drag the song again"
+
+private const val FILES_TOGETHER_NS = 3_000_000_000L

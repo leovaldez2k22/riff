@@ -116,15 +116,13 @@ internal fun ThisPcStage(
     val listState = rememberLazyListState()
 
     val isEmpty = state.folders.isEmpty() && state.catalog.all.isEmpty()
-    var selectedPill by rememberSaveable(initialPill) {
-        mutableStateOf(if (initialPill in THIS_PC_PILLS) initialPill else "Songs")
-    }
-    var viewMode by rememberSaveable { mutableStateOf(LibraryViewMode.Table.name) }
+    var selectedPill by if (initialPill in THIS_PC_PILLS && initialPill != "Songs") rememberSaveable(initialPill) { mutableStateOf(initialPill) } else rememberChoice("pc-tab", "Songs") { it in THIS_PC_PILLS }
+    var viewMode by rememberChoice("pc-view", LibraryViewMode.Table.name) { word -> LibraryViewMode.entries.any { it.name == word } }
     val currentView = LibraryViewMode.entries.firstOrNull { it.name == viewMode } ?: LibraryViewMode.Table
     var query by rememberSaveable { mutableStateOf("") }
-    var sortAsc by rememberSaveable { mutableStateOf(true) }
+    val pcOrder = rememberChoice("pc-order", "up") { it == "up" || it == "down" }
+    val sortAsc = pcOrder.value == "up"
     var menuSong by remember { mutableStateOf<SongItem?>(null) }
-    var playlistSong by remember { mutableStateOf<SongItem?>(null) }
     var menuAnchor by remember { mutableStateOf<Rect?>(null) }
     // H10: kept in the settings, so a hidden song stays hidden after leaving the page or closing Riff.
     val hiddenTrackIds = state.hidden
@@ -137,15 +135,21 @@ internal fun ThisPcStage(
     val allArtists = state.catalog.artists
     val allPlaylists = state.catalog.playlists
 
-    val filteredSongs = remember(allSongs, query, sortAsc) {
+    val columnSort = remember { ColumnSort() }
+    val filteredSongs = remember(allSongs, query, sortAsc, columnSort.column, columnSort.back, if (columnSort.column == null) null else state.metadata) {
         val matched = allSongs.filter { thisPcMatchesQuery(it, query) }
-        if (sortAsc) matched else matched.reversed()
+        if (columnSort.column != null) columnSort.sorted(matched) { song, on -> when (on) {
+            SongColumn.Year -> state.metadata[song.id]?.year?.takeIf { it > 0 }
+            SongColumn.Plays -> state.metadata[song.id]?.playCount
+            SongColumn.Quality -> deriveLocalQuality(song, state.metadata[song.id])?.let { (label, lossless) -> (if (lossless) "0" else "1") + label }
+            else -> songColumn(song, on)
+        } } else if (sortAsc) matched else matched.reversed()
     }
     val filteredAlbums = remember(allAlbums, query, sortAsc) {
         val needle = query.trim()
         val matched = if (needle.isEmpty()) allAlbums else allAlbums.filter {
             it.title.contains(needle, ignoreCase = true) || it.artist.contains(needle, ignoreCase = true)
-        }
+        }.sortedBy { com.musicglass.data.foldSearchText(it.title).lowercase() }
         if (sortAsc) matched else matched.reversed()
     }
 
@@ -208,7 +212,7 @@ internal fun ThisPcStage(
         if (ch != null && ch in 'A'..'Z') ch.toString() else "#"
     }
 
-    BoxWithConstraints(modifier.fillMaxSize().testTag("this_pc_stage")) {
+    CompositionLocalProvider(LocalColumnSort provides columnSort) { BoxWithConstraints(modifier.fillMaxSize().testTag("this_pc_stage")) {
         val stageWidth = maxWidth
         if (isEmpty) {
             Column(Modifier.fillMaxSize()) {
@@ -223,7 +227,7 @@ internal fun ThisPcStage(
                     onSelectView = { viewMode = it.name },
                     onShuffle = {},
                     onPlay = {},
-                    onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
+                    onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
                 )
                 ThisPcEmptyDropZone(
                     onAddFolder = ::pickFolder,
@@ -255,9 +259,9 @@ internal fun ThisPcStage(
                     accountName = state.accountName,
                     avatarKey = state.avatarKey,
                     onSelectView = { viewMode = it.name },
-                    onShuffle = { if (allSongs.isNotEmpty()) dispatch(DesktopCommand.PlayCollection(allSongs.shuffled(), 0)) },
+                    onShuffle = { if (allSongs.isNotEmpty()) dispatch(DesktopCommand.PlayCollection(allSongs.fairlyShuffled(), 0)) },
                     onPlay = { if (allSongs.isNotEmpty()) dispatch(DesktopCommand.PlayCollection(allSongs, 0)) },
-                    onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
+                    onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
                 )
                 ThisPcBar2(
                     selectedPill = selectedPill,
@@ -266,10 +270,10 @@ internal fun ThisPcStage(
                     artistCount = artistCount,
                     playlistCount = playlistCount,
                     query = query,
-                    sortLabel = if (sortAsc) "Title A\u2013Z" else "Title Z\u2013A",
+                    sortLabel = if (columnSort.column != null) "By column" else if (sortAsc) "Title A\u2013Z" else "Title Z\u2013A",
                     onSelectPill = { selectedPill = it },
                     onQueryChange = { query = it },
-                    onToggleSort = { sortAsc = !sortAsc },
+                    onToggleSort = { if (columnSort.column != null) columnSort.clear() else pcOrder.value = if (sortAsc) "down" else "up" },
                 )
                 LibraryDriftField(
                     items = driftItems,
@@ -298,9 +302,9 @@ internal fun ThisPcStage(
                         accountName = state.accountName,
                         avatarKey = state.avatarKey,
                         onSelectView = { viewMode = it.name },
-                        onShuffle = { if (allSongs.isNotEmpty()) dispatch(DesktopCommand.PlayCollection(allSongs.shuffled(), 0)) },
+                        onShuffle = { if (allSongs.isNotEmpty()) dispatch(DesktopCommand.PlayCollection(allSongs.fairlyShuffled(), 0)) },
                         onPlay = { if (allSongs.isNotEmpty()) dispatch(DesktopCommand.PlayCollection(allSongs, 0)) },
-                        onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
+                        onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
                     )
                 }
 
@@ -318,6 +322,7 @@ internal fun ThisPcStage(
                             ThisPcFolderCard(
                                 folder = folder,
                                 onShowInExplorer = { openPathInExplorer(folder.path) },
+                                dispatch = dispatch,
                             )
                         }
                         ThisPcAddFolderCard(onClick = ::pickFolder)
@@ -333,13 +338,10 @@ internal fun ThisPcStage(
                         artistCount = artistCount,
                         playlistCount = playlistCount,
                         query = query,
-                        sortLabel = when (selectedPill) {
-                            "Albums" -> if (sortAsc) "Artist" else "Title"
-                            else -> if (sortAsc) "Title A\u2013Z" else "Title Z\u2013A"
-                        },
+                        sortLabel = if (columnSort.column != null) "By column" else if (sortAsc) "Title A\u2013Z" else "Title Z\u2013A",
                         onSelectPill = { selectedPill = it },
                         onQueryChange = { query = it },
-                        onToggleSort = { sortAsc = !sortAsc },
+                        onToggleSort = { if (columnSort.column != null) columnSort.clear() else pcOrder.value = if (sortAsc) "down" else "up" },
                     )
                 }
 
@@ -365,6 +367,7 @@ internal fun ThisPcStage(
                                     showTopDivider = idx > 0 && !isNow && !prevIsNow,
                                     menuOpen = menuSong?.id == song.id,
                                     onPlay = { onPlayTrack(song) },
+                                    dispatch = dispatch,
                                     onOpenMenu = { anchor ->
                                         menuAnchor = anchor
                                         menuSong = song
@@ -485,7 +488,7 @@ internal fun ThisPcStage(
             }
 
             // 14-this-pc.html .az right-edge A–Z jump rail on Songs Table.
-            if (showTableColumns && filteredSongs.isNotEmpty() && stageWidth >= RiffRedesignThisPc.hideYearBreakpoint) {
+            if (showTableColumns && columnSort.column in setOf(null, SongColumn.Title) && filteredSongs.isNotEmpty() && stageWidth >= RiffRedesignThisPc.hideYearBreakpoint) {
                 ThisPcAzRail(
                     activeLetter = activeLetter,
                     availableLetters = letterIndexMap.keys,
@@ -501,68 +504,24 @@ internal fun ThisPcStage(
             }
         }
 
-        // Song context menu (14-this-pc.html .menu + .dimmer).
-        val openSong = menuSong
-        if (openSong != null) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .drawBehind {
-                        val bleedLeft = RiffRedesignShell.contentLeft.toPx()
-                        val bleedRight = RiffRedesignShell.edge.toPx()
-                        drawRect(
-                            color = Color.Black.copy(alpha = RiffRedesignThisPc.menuDimmerAlpha),
-                            topLeft = Offset(-bleedLeft, 0f),
-                            size = Size(size.width + bleedLeft + bleedRight, size.height),
-                        )
-                    }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { menuSong = null },
-                    )
-                    .testTag("this_pc_menu_dimmer"),
-            )
-            ThisPcSongMenuPopup(
-                song = openSong,
-                meta = state.metadata[openSong.id],
-                anchor = menuAnchor,
-                onDismiss = { menuSong = null },
-                onAddToQueue = {
-                    menuSong = null
-                    dispatch(DesktopCommand.AddTrackToQueue(openSong))
-                },
-                onAddToPlaylist = {
-                    menuSong = null
-                    playlistSong = openSong
-                },
-                onGoToAlbum = {
-                    menuSong = null
-                    dispatch(DesktopCommand.OpenSongAlbum(openSong))
-                },
-                onGoToArtist = {
-                    menuSong = null
-                    dispatch(DesktopCommand.OpenSongArtist(openSong))
-                },
-                onShowInExplorer = {
-                    menuSong = null
-                    val path = state.metadata[openSong.id]?.sourcePath ?: openSong.playbackSource
-                    openPathInExplorer(path)
-                },
-                onFileDetails = {
-                    menuSong = null
-                    val info = state.metadata[openSong.id]?.fileDetails ?: openSong.playbackSource
-                    dispatch(DesktopCommand.OsCapabilityNotice(info))
-                },
-                onHide = {
-                    menuSong = null
-                    dispatch(DesktopCommand.SetPcSongHidden(setOf(openSong.id), true))
-                    dispatch(DesktopCommand.OsCapabilityNotice("\"${openSong.title}\" is hidden here. Show hidden songs, at the end of the list, brings it back."))
-                },
-            )
-        }
-        playlistSong?.let { song -> PlaylistChooser(song, { playlistSong = null }, dispatch) }
-    }
+        // The song menu, the same as everywhere, and what only a file on this PC has.
+        RiffSongMenu(menuSong, menuAnchor, dispatch, more = {
+            val held = remember { arrayOfNulls<SongItem>(1) }
+            menuSong?.let { held[0] = it }
+            held[0]?.let { song ->
+                listOf(
+                    MenuAction("show-in-explorer", "Show in Explorer", RiffIcons.Folder) { openPathInExplorer(state.metadata[song.id]?.sourcePath ?: song.playbackSource) },
+                    MenuAction("file-details", "File details", RiffIcons.Info) {
+                        dispatch(DesktopCommand.OsCapabilityNotice(state.metadata[song.id]?.fileDetails ?: song.playbackSource))
+                    },
+                    MenuAction("hide", "Hide from this page", RiffIcons.RemoveCircle) {
+                        dispatch(DesktopCommand.SetPcSongHidden(setOf(song.id), true))
+                        dispatch(DesktopCommand.OsCapabilityNotice("\"${song.title}\" is hidden here. Show hidden songs, at the end of the list, brings it back."))
+                    },
+                )
+            }.orEmpty()
+        }) { menuSong = null }
+    } }
 }
 
 @Composable
@@ -719,7 +678,11 @@ private fun ThisPcHeader(
 private fun ThisPcFolderCard(
     folder: WatchedFolderInfo,
     onShowInExplorer: () -> Unit,
+    dispatch: HostCommandSink,
 ) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val menuAt = rememberPlacedBounds()
+    var menuAnchor by remember { mutableStateOf<Rect?>(null) }
     val accent = LocalAccent.current
     val shape = RoundedCornerShape(RiffRedesignThisPc.folderCorner)
     val iconShape = RoundedCornerShape(RiffRedesignThisPc.folderIconCorner)
@@ -812,15 +775,22 @@ private fun ThisPcFolderCard(
                 .align(Alignment.TopEnd)
                 .padding(top = RiffRedesignThisPc.folderMoreTop, end = RiffRedesignThisPc.folderMoreEnd)
                 .size(RiffRedesignThisPc.folderMoreSize)
+                .placedBounds(menuAt)
                 .clip(CircleShape)
                 .riffClickable(
                     focusShape = CircleShape,
                     role = Role.Button,
                     label = "Folder options for ${folder.path}",
-                    onClick = onShowInExplorer,
+                    onClick = { menuAnchor = menuAt.inWindow(); menuOpen = true },
                 ),
             contentAlignment = Alignment.Center,
         ) {
+            // Feature 36: Riff only forgets the folder; its files stay.
+            RiffMenuPopup(listOfNotNull(
+                if (isScan) null else MenuAction("folder-rescan", "Scan again", RiffIcons.Refresh) { dispatch(DesktopCommand.RescanFolder(folder.id)) },
+                if (isLost) null else MenuAction("folder-show", "Show in Explorer", RiffIcons.Folder, run = onShowInExplorer),
+                MenuAction("folder-stop", "Stop watching", RiffIcons.Close) { dispatch(DesktopCommand.StopWatchingFolder(folder.id)) },
+            ), buttonAnchor = menuAnchor, expanded = menuOpen, onDismiss = { menuOpen = false })
             RiffIcon(
                 icon = RiffIcons.More,
                 tint = RiffColors.white.copy(alpha = RiffRedesignThisPc.folderMoreAlpha),
@@ -1082,24 +1052,24 @@ private fun ThisPcTableHeader(stageWidth: androidx.compose.ui.unit.Dp) {
             if (compact) Modifier.padding(start = RiffRedesignThisPc.colTitleStartPad).weight(1.3f)
             else Modifier.padding(start = RiffRedesignThisPc.colTitleStartPad).width(RiffRedesignThisPc.colTitleWidth),
         ) {
-            RiffText("TITLE", style = RiffRedesignThisPc.colsHeaderStyle, color = headerColor, tracked = false)
+            ColumnTitle("TITLE", SongColumn.Title, RiffRedesignThisPc.colsHeaderStyle, headerColor)
         }
         Box(Modifier.weight(RiffRedesignShell.fullFraction)) {
-            RiffText("ALBUM", style = RiffRedesignThisPc.colsHeaderStyle, color = headerColor, tracked = false)
+            ColumnTitle("ALBUM", SongColumn.Album, RiffRedesignThisPc.colsHeaderStyle, headerColor)
         }
         Box(Modifier.width(RiffRedesignThisPc.colQualityWidth)) {
-            RiffText("QUALITY", style = RiffRedesignThisPc.colsHeaderStyle, color = headerColor, tracked = false)
+            ColumnTitle("QUALITY", SongColumn.Quality, RiffRedesignThisPc.colsHeaderStyle, headerColor)
         }
         if (!hideYearPlays) {
             Box(Modifier.width(RiffRedesignThisPc.colYearWidth)) {
-                RiffText("YEAR", style = RiffRedesignThisPc.colsHeaderStyle, color = headerColor, tracked = false)
+                ColumnTitle("YEAR", SongColumn.Year, RiffRedesignThisPc.colsHeaderStyle, headerColor)
             }
             Box(Modifier.width(RiffRedesignThisPc.colPlaysWidth), contentAlignment = Alignment.CenterEnd) {
-                RiffText("PLAYS", style = RiffRedesignThisPc.colsHeaderStyle, color = headerColor, tracked = false)
+                ColumnTitle("PLAYS", SongColumn.Plays, RiffRedesignThisPc.colsHeaderStyle, headerColor)
             }
         }
         Box(Modifier.width(RiffRedesignThisPc.colTimeWidth), contentAlignment = Alignment.CenterEnd) {
-            RiffText("TIME", style = RiffRedesignThisPc.colsHeaderStyle, color = headerColor, tracked = false)
+            ColumnTitle("TIME", SongColumn.Time, RiffRedesignThisPc.colsHeaderStyle, headerColor)
         }
         Spacer(Modifier.width(RiffRedesignThisPc.colMenuWidth))
     }
@@ -1115,12 +1085,12 @@ private fun ThisPcSongTableRow(
     showTopDivider: Boolean,
     menuOpen: Boolean,
     onPlay: () -> Unit,
+    dispatch: HostCommandSink,
     onOpenMenu: (Rect) -> Unit,
 ) {
     val accent = LocalAccent.current
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val moreAt = rememberPlacedBounds()
     val compact = stageWidth < RiffRedesignThisPc.compactTableBreakpoint
     val hideYearPlays = stageWidth < RiffRedesignThisPc.hideYearBreakpoint
     val shape = RoundedCornerShape(RiffRedesignThisPc.rowCorner)
@@ -1134,6 +1104,7 @@ private fun ThisPcSongTableRow(
         else -> Color.Transparent
     }
 
+    SongRowFrame(song, dispatch, onPlay, key = "pc:$index:${songSelectionKey(song)}", shape = shape, onMenu = onOpenMenu) { row ->
     Row(
         Modifier
             .fillMaxWidth()
@@ -1150,10 +1121,9 @@ private fun ThisPcSongTableRow(
                 }
             }
             .clip(shape)
-            .background(rowBg)
+            .background(row.background(rowBg))
             .hoverable(interaction)
-            .riffClickable(focusShape = shape, role = Role.Button, label = song.title, onClick = onPlay)
-            .opensMenu(onOpenMenu)
+            .then(row.touch)
             .padding(horizontal = RiffRedesignThisPc.rowPadX)
             .testTag("this_pc_row:$index"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1187,16 +1157,10 @@ private fun ThisPcSongTableRow(
                 tracked = false,
                 maxLines = 1,
             )
-            RiffText(
-                text = song.artist,
-                style = RiffRedesignThisPc.rowArtistStyle,
-                color = RiffColors.white.copy(alpha = RiffRedesignThisPc.rowArtistAlpha),
-                tracked = false,
-                maxLines = 1,
-            )
+            SongLine(song, dispatch, RiffRedesignThisPc.rowArtistStyle, RiffColors.white.copy(alpha = RiffRedesignThisPc.rowArtistAlpha))
         }
         Box(Modifier.weight(RiffRedesignShell.fullFraction)) {
-            RiffText(song.album, style = RiffRedesignThisPc.rowCellStyle, color = cellColor, tracked = false, maxLines = 1)
+            SongAlbumLink(song, dispatch, RiffRedesignThisPc.rowCellStyle, cellColor)
         }
         Box(Modifier.width(RiffRedesignThisPc.colQualityWidth), contentAlignment = Alignment.CenterStart) {
             quality?.let { (label, lossless) ->
@@ -1223,27 +1187,11 @@ private fun ThisPcSongTableRow(
         Box(Modifier.width(RiffRedesignThisPc.colTimeWidth), contentAlignment = Alignment.CenterEnd) {
             RiffText(formatDuration(song.durationMs), style = RiffRedesignThisPc.rowCellStyle, color = cellColor, tracked = false, maxLines = 1)
         }
-        Box(
-            Modifier
-                .size(RiffRedesignThisPc.moreButtonSize)
-                .clip(CircleShape)
-                .background(if (menuOpen) RiffColors.white.copy(alpha = RiffRedesignThisPc.moreButtonOpenAlpha) else Color.Transparent)
-                .placedBounds(moreAt)
-                .riffClickable(
-                    focusShape = CircleShape,
-                    role = Role.Button,
-                    label = "More for ${song.title}",
-                ) { onOpenMenu(moreAt.inWindow()) }
-                .testTag("this_pc_row_more:$index"),
-            contentAlignment = Alignment.Center,
-        ) {
-            RiffIcon(
-                icon = RiffIcons.More,
-                tint = RiffColors.white.copy(alpha = RiffRedesignThisPc.moreButtonAlpha),
-                modifier = Modifier.size(RiffRedesignThisPc.moreButtonIcon),
-            )
-        }
+        SongRowMore(row, RiffRedesignThisPc.moreButtonSize, RiffRedesignThisPc.moreButtonIcon, RiffColors.white.copy(alpha = RiffRedesignThisPc.moreButtonAlpha), Modifier
+            .clip(CircleShape).background(if (menuOpen) RiffColors.white.copy(alpha = RiffRedesignThisPc.moreButtonOpenAlpha) else Color.Transparent)
+            .testTag("this_pc_row_more:$index"))
     }
+}
 }
 
 @Composable
@@ -1492,85 +1440,6 @@ private fun ThisPcAzRail(
                     textAlign = TextAlign.Center,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun ThisPcSongMenuPopup(
-    song: SongItem,
-    meta: LocalTrackMetadata?,
-    anchor: Rect?,
-    onDismiss: () -> Unit,
-    onAddToQueue: () -> Unit,
-    onAddToPlaylist: () -> Unit,
-    onGoToAlbum: () -> Unit,
-    onGoToArtist: () -> Unit,
-    onShowInExplorer: () -> Unit,
-    onFileDetails: () -> Unit,
-    onHide: () -> Unit,
-) {
-    val density = LocalDensity.current
-    val gapX = with(density) { RiffRedesignThisPc.menuOffsetFromMoreX.roundToPx() }
-    val upY = with(density) { RiffRedesignThisPc.menuOffsetUpY.roundToPx() }
-    val safeBottom = with(density) { RiffRedesignThisPc.menuBottomSafe.roundToPx() }
-    val provider = remember(anchor, gapX, upY, safeBottom) {
-        object : PopupPositionProvider {
-            override fun calculatePosition(
-                anchorBounds: androidx.compose.ui.unit.IntRect,
-                windowSize: androidx.compose.ui.unit.IntSize,
-                layoutDirection: androidx.compose.ui.unit.LayoutDirection,
-                popupContentSize: androidx.compose.ui.unit.IntSize,
-            ): androidx.compose.ui.unit.IntOffset {
-                val a = anchor
-                val x = if (a != null) {
-                    (a.left.toInt() - popupContentSize.width - gapX).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
-                } else {
-                    ((windowSize.width - popupContentSize.width) / 2).coerceAtLeast(0)
-                }
-                val y = if (a != null) {
-                    minOf(a.top.toInt() - upY, windowSize.height - safeBottom - popupContentSize.height)
-                        .coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0))
-                } else {
-                    ((windowSize.height - popupContentSize.height) / 2).coerceAtLeast(0)
-                }
-                return androidx.compose.ui.unit.IntOffset(x, y)
-            }
-        }
-    }
-    val shape = RoundedCornerShape(RiffRedesignThisPc.menuCorner)
-    Popup(
-        popupPositionProvider = provider,
-        onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true),
-    ) {
-        Column(
-            Modifier
-                .comesAndGoes(MENU_FROM_END)
-                .width(RiffRedesignThisPc.menuWidth)
-                .riffGlass(
-                    role = RiffGlassRole.Popup,
-                    shape = shape,
-                    tint = RiffRedesignThisPc.menuSurface.copy(alpha = RiffRedesignThisPc.menuBgAlpha),
-                )
-                .border(
-                    RiffRedesignShell.hairline,
-                    RiffColors.white.copy(alpha = RiffRedesignThisPc.menuRimAlpha),
-                    shape,
-                )
-                .padding(vertical = RiffRedesignThisPc.menuPadY)
-                .testTag("this_pc_song_menu"),
-        ) {
-            ThisPcMenuRow(RiffIcons.Queue, "Play next", onClick = onAddToQueue)
-            ThisPcMenuRow(RiffIcons.ListBulleted, "Add to playlist", onClick = onAddToPlaylist)
-            ThisPcMenuDivider()
-            ThisPcMenuRow(RiffIcons.AlbumDisc, "Go to album", onClick = onGoToAlbum)
-            ThisPcMenuRow(RiffIcons.Account, "Go to artist", onClick = onGoToArtist)
-            ThisPcMenuDivider()
-            ThisPcMenuRow(RiffIcons.Folder, "Show in Explorer", onClick = onShowInExplorer)
-            ThisPcMenuRow(RiffIcons.Info, "File details", value = meta?.fileDetails, onClick = onFileDetails)
-            ThisPcMenuDivider()
-            ThisPcMenuRow(RiffIcons.EyeOff, "Hide from this page", destructive = true, onClick = onHide)
         }
     }
 }

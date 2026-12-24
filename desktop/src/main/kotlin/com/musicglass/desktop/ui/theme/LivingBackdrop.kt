@@ -30,6 +30,8 @@ import org.jetbrains.skia.RuntimeShaderBuilder
  * updates, no composition, no draw. The shader reads Riff's own post-EQ audio pulse, never a microphone.
  */
 internal const val LIVING_BACKDROP_FRAME_MS = 33L
+/** Short of a frame, so the one after it is caught at 60 as well as at 144 refreshes a second. */
+private const val LIVING_BACKDROP_SLEEP_MS = 22L
 internal const val LIVING_BACKDROP_ALPHA = .92f
 /** How long the wash takes to travel from the last cover's palette to the new one (the artwork palette's fade). */
 internal val LIVING_ANCHOR_FADE_MS = GlassMotion.artworkMs.toLong()
@@ -232,6 +234,9 @@ internal fun rememberLivingBackdropState(
                 last = 0L
                 continue
             }
+            // Problem 8: asking for a frame draws the whole window, whether or not anything moved. The wait is spent asleep,
+            // so the window is drawn as often as the colours move and not at every refresh of the screen.
+            if (last != 0L) delay(LIVING_BACKDROP_SLEEP_MS) // motion: loop
             val now = withFrameMillis { it }
             if (last == 0L) {
                 last = now

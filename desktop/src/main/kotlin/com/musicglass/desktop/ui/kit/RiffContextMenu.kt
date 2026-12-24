@@ -30,6 +30,7 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 
+private val DANGER_ROWS=setOf("delete","remove","remove-download","remove-playlist","remove-remote","remove-local","hide")
 internal data class MenuAction(val id:String,val label:String,val icon:ImageVector?=null,val shortcut:String?=null,val enabled:Boolean=true,val run:()->Unit)
 
 @Composable internal fun RiffMenuPopup(actions:List<MenuAction>,offset:IntOffset=IntOffset.Zero,showDisabled:Boolean=false,anchor:Rect?=null,
@@ -50,7 +51,7 @@ internal data class MenuAction(val id:String,val label:String,val icon:ImageVect
     val available=actions.filter{it.enabled};if(available.isEmpty())return
     var selected by remember{mutableIntStateOf(0)}
     fun group(action:MenuAction)=when {
-        action.id.startsWith("never-")||action.id in setOf("delete","remove","remove-download","remove-playlist")->3
+        action.id.startsWith("never-")||action.id in DANGER_ROWS->3
         action.id in setOf("song-share","song-link","select")->2
         action.id in setOf("artist","album","background","history","credits")->1
         else->0
@@ -159,6 +160,13 @@ internal fun neverPlayActions(song:SongItem,entries:List<com.musicglass.data.Nev
     return {text->
         val message=try{clipboard.setText(androidx.compose.ui.text.AnnotatedString(text));"Song link copied"}
             catch(_:Exception){"Could not copy the song link"}
+        dispatch(DesktopCommand.OsCapabilityNotice(message))
+    }
+}
+@Composable internal fun rememberLyricsCopy(dispatch:HostCommandSink):(String)->Unit {
+    val clipboard=androidx.compose.ui.platform.LocalClipboardManager.current
+    return {text->
+        val message=try{clipboard.setText(androidx.compose.ui.text.AnnotatedString(text));"Lyrics copied"}catch(_:Exception){"Could not copy the lyrics"}
         dispatch(DesktopCommand.OsCapabilityNotice(message))
     }
 }

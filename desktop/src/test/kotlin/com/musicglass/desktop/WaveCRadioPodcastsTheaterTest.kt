@@ -261,7 +261,7 @@ class WaveCRadioPodcastsTheaterTest {
         assertEquals(TheaterAction.SeekForward, theaterAction(Key.DirectionRight))
         assertEquals(TheaterAction.Exit, theaterAction(Key.Escape))
         assertEquals(TheaterAction.ToggleFill, theaterAction(Key.F))
-        assertEquals(TheaterAction.ToggleCaptions, theaterAction(Key.C))
+        assertNull(theaterAction(Key.C))
         assertEquals(TheaterAction.ToggleSoundOnly, theaterAction(Key.M))
         assertNull(theaterAction(Key.A), "typing elsewhere is never stolen")
         // A double-click on the outer thirds goes back 15 s and on 30 s; the middle only shows the controls.

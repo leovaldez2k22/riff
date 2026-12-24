@@ -52,6 +52,25 @@ internal class DesktopHost(
     /** [snapshot] with the clock's position. */
     internal val liveSnapshot: HostSnapshot get() = context.liveSnapshot.asPresented()
     suspend fun songBackground(title:String,artist:String,lang:String)=context.backgroundService.value.find(title,artist,lang)
+    /** Feature 47: how many different songs of [artist] were played. */
+    suspend fun knownTitles(artist:String):Set<String> = context.knownTitles(artist)
+    /** Feature 50: what the signed-in account played on every device, by day, as YouTube Music lists it. Nothing is kept. */
+    suspend fun accountHistory():List<Pair<String,List<SongItem>>> {
+        val lease=checkNotNull(context.musicSessions.lease()){"Connect a Music account first"}
+        val page=context.providerPage(DesktopCommand.BrowseProvider("FEmusic_history",accountScope=lease.token.scope),lease)
+        check(context.musicSessions.accepts(lease)){"The account changed"}
+        fun songs(cards:List<ProviderHomeCard>)=cards.filter{it.videoId!=null}.map{it.song()}
+        return page.sections.map{it.title to songs(it.cards)}.filter{it.second.isNotEmpty()}.ifEmpty{songs(page.cards).takeIf{it.isNotEmpty()}?.let{listOf("Recent" to it)}.orEmpty()}
+    }
+    /** Features 26 and 38: what YouTube Music's own page adds to "About this song". Asked only when that is open. */
+    suspend fun songAbout(track:SongItem):SongAbout=context.songAbout(track)
+    /** Feature 33: a whole podcast show; feature 22: a live station's listeners now. */
+    val podcastShelf:PodcastShelf get()=context.podcastShelf
+    val worldRadio:WorldRadio get()=context.worldRadio
+    /** Feature 59: the pages of an album's sleeve; empty when none are known or the lookup failed. */
+    suspend fun albumBooklet(title:String,artist:String,tracks:Int):List<SleevePage> =
+        try{context.albumBooklets.value.find(title,artist,tracks)}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){emptyList()}
+    suspend fun stationNow(videoId:String):StationNow?=context.stationNow(videoId)
     suspend fun lookupLyricsForPhone(track: SongItem): LyricsDocument? = context.lookupLyricsForPhone(track)
     val clockAnchor get() = context.clockAnchor
     override val genreLookupState: StateFlow<GenreLookupState> get() = context.genreLookupState
@@ -117,6 +136,11 @@ internal class DesktopHost(
     override suspend fun encoreGenreFacts(names: List<String>): Map<String, List<String>> = context.encoreGenreFacts(names)
     override suspend fun encoreHistory(kind: String, key: String): com.musicglass.data.encore.EncoreHistory? = context.encoreHistory(kind, key)
     override suspend fun encoreArtistPhoto(artist:com.musicglass.data.encore.EncoreItem):String?=context.encoreArtistPhoto(artist)
+    /** Feature 28: the command box's songs of this PC, and YouTube Music's suggestions when the listener allows those. */
+    internal suspend fun quickSongs(words: String): List<SongItem> = context.quickSongs(words)
+    internal suspend fun quickOnline(words: String): SearchSuggestions = context.quickOnline(words)
+    override suspend fun encoreForgotten() = context.encoreForgotten()
+    override suspend fun encoreDay(day: java.time.LocalDate) = context.encoreDay(day)
     override suspend fun encoreTrack(id: String): SongItem? = context.encoreTrack(id)
     override fun observeEncore(period: com.musicglass.data.encore.EncorePeriod): Flow<com.musicglass.data.encore.EncoreSummary?> = context.observeEncore(period)
 

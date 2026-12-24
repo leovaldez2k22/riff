@@ -28,7 +28,7 @@ class BrowseStageTest {
     }
 
     @Test
-    fun moodBrowseRendersHeroFanPillsAndPlayMix() {
+    fun moodBrowseRendersHeroFanAndPlayMix() {
         val commands = mutableListOf<DesktopCommand>()
         val s1 = EmptyDesktopTrack.copy(id = "youtube:m1", title = "Quiet Track", artist = "Calm Artist", durationMs = 240_000L)
         val state = BrowseScreenState(
@@ -37,7 +37,6 @@ class BrowseStageTest {
             tagline = "Playlists, songs and new music to slow down to",
             tone = Color(0xFF1F5A63),
             fanArtworkUrls = listOf("mem:1", "mem:2", "mem:3"),
-            subKinds = listOf(BrowseSubKind("All"), BrowseSubKind("Lo-fi", browseId = "FEmusic_lofi")),
             shelves = listOf(
                 BrowseShelf.Covers(
                     id = "s-feat",
@@ -65,7 +64,6 @@ class BrowseStageTest {
             assertTrue(texts.contains("MOOD"))
             assertTrue(texts.contains("Chill"))
             assertNotNull(findByTag(root, "browse_fan"))
-            assertNotNull(findByTag(root, "browse_pills"))
 
             findByTag(root, "browse_play_mix")?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
             assertTrue(commands.any { it is DesktopCommand.PlayCollection && it.tracks.single().id == s1.id })
@@ -73,10 +71,6 @@ class BrowseStageTest {
             commands.clear()
             findByTag(root, "browse_see_all:Featured playlists")?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
             assertTrue(commands.any { it is DesktopCommand.OpenSeeAll && it.browseId == "FEmusic_chill_all" })
-
-            commands.clear()
-            findByTag(root, "browse_pill:Lo-fi")?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
-            assertTrue(commands.any { it is DesktopCommand.OpenBrowse && it.browseId == "FEmusic_lofi" })
         } finally {
             scene.close()
         }

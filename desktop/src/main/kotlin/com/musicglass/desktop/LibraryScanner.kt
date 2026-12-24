@@ -61,7 +61,7 @@ internal class LibraryScanner(private val store:SqliteLibraryRepository,private 
         }
         require(Files.isDirectory(directory,NOFOLLOW_LINKS))
         store.registerRoot(root);val generation=store.nextScan(root.id)
-        val discovered=AtomicLong();val imported=AtomicLong();val rejected=AtomicLong()
+        val discovered=AtomicLong();val imported=AtomicLong();val rejected=AtomicLong();val fresh=AtomicLong()
         val discless=store.filesWithoutDisc(root.id);val known=store.locationStamps(root.id)-discless;val same=ArrayList<String>()
         val candidates=Channel<File>(64)
         val consumers=List(2){launch(Dispatchers.IO){
@@ -75,7 +75,7 @@ internal class LibraryScanner(private val store:SqliteLibraryRepository,private 
                     val record=if(prior!=null&&existing!=null&&path !in discless&&prior.second==attrs.lastModifiedTime().toMillis()&&prior.third==attrs.size())existing.copy(sourcePath=path,available=true)
                         else decorate(runInterruptible(Dispatchers.IO){probe(file)}).copy(id=existing?.id ?: store.get(Scopes.LOCAL,path)?.takeIf{it.fileIdentity==null}?.id ?: if(store.get(Scopes.LOCAL,path)==null)path else "local:${java.util.UUID.randomUUID()}",sourcePath=path,fileIdentity=identity)
                     store.transaction {val definitive=record.copy(id=byIdentity(identity)?.id?:record.id);upsert(definitive);recordLocation(path,root.id,definitive.id,identity,attrs.lastModifiedTime().toMillis(),attrs.size(),generation)}
-                    imported.incrementAndGet()
+                    imported.incrementAndGet();if(prior==null)fresh.incrementAndGet()
                 }catch(cancel:CancellationException){throw cancel}
                 catch(error:Exception){
                     // A transient read/probe error on an existing file must not let reconcile() mark it unavailable.
@@ -84,7 +84,7 @@ internal class LibraryScanner(private val store:SqliteLibraryRepository,private 
                     }
                     store.scanIssue(root.id,file.path,error.message?:error.javaClass.simpleName);rejected.incrementAndGet()
                 }
-                send(ScanProgress(root.id,discovered.get(),imported.get(),rejected.get()))
+                send(ScanProgress(root.id,discovered.get(),imported.get(),rejected.get(),fresh=fresh.get()))
             }
         }}
         try {
@@ -112,7 +112,7 @@ internal class LibraryScanner(private val store:SqliteLibraryRepository,private 
             if(same.isNotEmpty())store.touchLocations(root.id,generation,same)
             candidates.close();consumers.joinAll();store.reconcile(root.id,generation)
             store.joinSplitAlbums()
-            send(ScanProgress(root.id,discovered.get(),imported.get(),rejected.get(),complete=true))
+            send(ScanProgress(root.id,discovered.get(),imported.get(),rejected.get(),complete=true,fresh=fresh.get()))
         }finally{candidates.cancel();consumers.forEach{it.cancel()}}
     }
     companion object {val SUPPORTED=setOf("mp3","flac","m4a","mp4","wav","ogg","opus","aac","webm","mka")}
@@ -137,7 +137,13 @@ internal class DirectoryWatchCoordinator(private val roots:()->List<LocalRoot>,p
     }
     /** A failure here waits for the next change or check; the scan reports its own. */
     private suspend fun guarded(work:suspend()->Unit){try{work()}catch(cancel:CancellationException){throw cancel}catch(_:Exception){}}
+    private val forgotten=java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    fun isForgotten(id:String)=id in forgotten
+    /** Feature 36: nothing that is still running may bring [id] back; [admit] lets a folder in that is added again. */
+    fun forget(id:String){forgotten+=id;pending.remove(id)?.cancel();keys.entries.filter{it.value.id==id}.forEach{(key,_)->key.cancel();keys.remove(key);(key.watchable() as? Path)?.let{watched.remove(it,key)}}}
+    fun admit(id:String){forgotten-=id}
     fun register(root:LocalRoot){
+        if(isForgotten(root.id))return
         val directory=File(root.path).toPath();if(!Files.isDirectory(directory,NOFOLLOW_LINKS))return
         readablePaths(directory,if(root.recursive)64 else 0).filter{it.second}.forEach{(path,_)->
             if(!watched.containsKey(path))try{

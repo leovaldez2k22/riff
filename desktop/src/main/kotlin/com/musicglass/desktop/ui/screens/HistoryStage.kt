@@ -61,6 +61,8 @@ import java.util.Locale
 internal enum class HistoryScopeTab(val label: String) {
     YouTubeMusic("YouTube Music"),
     OnThisPc("On this PC"),
+    /** Feature 50: the account's own list, from every device. */
+    AllDevices("All devices"),
 }
 
 internal enum class HistoryOriginKind {
@@ -169,10 +171,20 @@ internal fun HistoryStage(
     var olderBusy by remember(tab, accountScope, reloadGen) { mutableStateOf(false) }
     var loadError by remember(tab, accountScope, reloadGen) { mutableStateOf<String?>(null) }
 
+    val allDevices = tab == HistoryScopeTab.AllDevices
+    val accountHost = LocalDesktopHost.current
+    var accountDays by remember(accountScope, reloadGen) { mutableStateOf<List<Pair<String, List<SongItem>>>?>(null) }
+    LaunchedEffect(allDevices, accountScope, reloadGen, accountHost) {
+        if (!allDevices || accountHost == null || accountDays != null) return@LaunchedEffect
+        try { accountDays = accountHost.accountHistory(); loadError = null }
+        catch (cancel: CancellationException) { throw cancel }
+        catch (_: Exception) { loadError = "Your account's history could not be read" }
+    }
+
     val targetScope = if (tab == HistoryScopeTab.OnThisPc) Scopes.LOCAL else accountScope
 
     LaunchedEffect(source, targetScope, reloadGen, fixture) {
-        if (fixture != null || source == null) return@LaunchedEffect
+        if (fixture != null || source == null || allDevices) return@LaunchedEffect
         try {
             loadedPage = source.scopedHistory(targetScope, offset = 0L, limit = HISTORY_PAGE)
             loadError = null
@@ -184,20 +196,23 @@ internal fun HistoryStage(
     }
 
     val isPc = tab == HistoryScopeTab.OnThisPc
-    val totalPlays = remember(fixture, isPc, loadedPage) {
+    val totalPlays = remember(fixture, isPc, loadedPage, accountDays, allDevices) {
         when {
+            allDevices -> accountDays.orEmpty().sumOf { it.second.size }
             fixture != null -> if (isPc) fixture.pcTotalPlays else fixture.ytTotalPlays
             else -> loadedPage?.totalPlays ?: 0
         }
     }
-    val days = remember(fixture, isPc, loadedPage) {
+    val days = remember(fixture, isPc, loadedPage, allDevices) {
         when {
+            allDevices -> emptyList()
             fixture != null -> if (isPc) fixture.pcDays else fixture.ytDays
             else -> build14DaySummaries(loadedPage)
         }
     }
-    val allGroups = remember(fixture, isPc, loadedPage) {
+    val allGroups = remember(fixture, isPc, loadedPage, accountDays, allDevices) {
         when {
+            allDevices -> accountHistoryGroups(accountDays.orEmpty())
             fixture != null -> if (isPc) fixture.pcGroups else fixture.ytGroups
             else -> buildHistoryDayGroups(loadedPage?.rows.orEmpty(), isPc)
         }
@@ -207,7 +222,7 @@ internal fun HistoryStage(
     val searching = trimmedQuery.isNotEmpty()
     // J7: the search reads every kept play, not only the ones shown so far.
     LaunchedEffect(source, targetScope, reloadGen, fixture, trimmedQuery) {
-        if (fixture != null || source == null) return@LaunchedEffect
+        if (fixture != null || source == null || allDevices) return@LaunchedEffect
         if (trimmedQuery.isEmpty()) { found = null; return@LaunchedEffect }
         kotlinx.coroutines.delay(HISTORY_SEARCH_DELAY_MS)
         try {
@@ -246,15 +261,14 @@ internal fun HistoryStage(
     }
     val hasOlder = if (fixture != null) fixture.hasOlder && !isPc && !searching else if (searching) found?.second?.hasMore == true else loadedPage?.hasMore == true
 
-    val subtitleText = remember(isPc, totalPlays) {
+    val subtitleText = remember(isPc, totalPlays, allDevices, accountDays) {
+        if (allDevices) return@remember if (accountDays == null) "Your YouTube Music account" else "${counted(totalPlays, "song")} from every device, as YouTube Music lists them"
         val count = formatHistoryCount(totalPlays)
         val word = if (totalPlays == 1) "play" else "plays"
         if (isPc) "$count $word of songs on this PC, kept on this PC only"
         else "$count $word kept on this PC only \u00b7 never sent anywhere"
     }
 
-    var rowMenuEntry by remember { mutableStateOf<HistoryEntryRow?>(null) }
-    var rowMenuAnchor by remember { mutableStateOf<Rect?>(null) }
 
     // Map each day date to its LazyColumn item index so clicking a 14-day tile jumps smoothly.
     val dayGroupItemIndex = remember(displayedGroups, searching) {
@@ -286,7 +300,7 @@ internal fun HistoryStage(
                     accountState = accountState,
                     accountName = accountName,
                     avatarKey = avatarKey,
-                    onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
+                    onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
                 )
             }
 
@@ -295,6 +309,7 @@ internal fun HistoryStage(
                 Spacer(Modifier.height(RiffRedesignHistory.bar2Top))
                 HistoryToolbar(
                     selectedTab = tab,
+                    tabs = if (accountState is AccountState.SignedIn) HistoryScopeTab.entries else HistoryScopeTab.entries - HistoryScopeTab.AllDevices,
                     query = query,
                     showCaret = fixture != null && searching,
                     compact = compactRow,
@@ -352,7 +367,7 @@ internal fun HistoryStage(
                 item(key = "empty") {
                     Spacer(Modifier.height(RiffRedesignHistory.dayHeaderTop))
                     RiffText(
-                        text = if (searching) "No plays match \u201c$trimmedQuery\u201d." else "No listening history yet.",
+                        text = if (allDevices && accountDays == null) "Reading your account's history\u2026" else if (searching) "No plays match \u201c$trimmedQuery\u201d." else "No listening history yet.",
                         style = RiffRedesignHistory.subtitleStyle,
                         color = RiffColors.muted,
                         tracked = false,
@@ -385,10 +400,7 @@ internal fun HistoryStage(
                                 forceHovered = forceHovered,
                                 compact = compactRow,
                                 onPlay = { dispatch(DesktopCommand.PlayTrack(entry.song)) },
-                                onOpenMenu = { anchor ->
-                                    rowMenuAnchor = anchor
-                                    rowMenuEntry = entry
-                                },
+                                dispatch = dispatch,
                             )
                         }
                     }
@@ -446,16 +458,6 @@ internal fun HistoryStage(
         }
 
         // Row action menu popup.
-        val openRow = rowMenuEntry
-        if (openRow != null) {
-            val actions = listOf(
-                MenuAction("play", "Play now", RiffIcons.Play) { dispatch(DesktopCommand.PlayTrack(openRow.song)) },
-                MenuAction("queue", "Play next", RiffIcons.Queue) { dispatch(DesktopCommand.AddTrackToQueue(openRow.song)) },
-                MenuAction("album", "Go to album", RiffIcons.AlbumDisc) { dispatch(DesktopCommand.OpenSongAlbum(openRow.song)) },
-                MenuAction("artist", "Go to artist", RiffIcons.Account) { dispatch(DesktopCommand.OpenSongArtist(openRow.song)) },
-            )
-            RiffMenuPopup(actions, buttonAnchor = rowMenuAnchor, expanded = true, onDismiss = { rowMenuEntry = null })
-        }
 
         // Clear history frosted dialog (15-history-clear.png).
         if (clearOpen) {
@@ -573,6 +575,7 @@ private fun HistoryHeader(
 private fun HistoryToolbar(
     selectedTab: HistoryScopeTab,
     query: String,
+    tabs: List<HistoryScopeTab>,
     showCaret: Boolean,
     compact: Boolean,
     onSelectTab: (HistoryScopeTab) -> Unit,
@@ -591,7 +594,7 @@ private fun HistoryToolbar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RiffRedesignHistory.bar2Gap),
     ) {
-        HistoryScopeTab.entries.forEach { item ->
+        tabs.forEach { item ->
             val on = item == selectedTab
             Box(
                 Modifier
@@ -696,7 +699,8 @@ private fun HistoryToolbar(
             }
         }
 
-        Box(
+        // Riff cannot clear the account's own list, so there is nothing to press there.
+        if (selectedTab != HistoryScopeTab.AllDevices) Box(
             Modifier
                 .padding(start = RiffRedesignHistory.clearStartMargin)
                 .height(RiffRedesignHistory.clearHeight)
@@ -904,17 +908,17 @@ private fun HistoryPlayRow(
     forceHovered: Boolean,
     compact: Boolean,
     onPlay: () -> Unit,
-    onOpenMenu: (Rect) -> Unit,
+    dispatch: HostCommandSink,
 ) {
     val accent = LocalAccent.current
     val interaction = remember { MutableInteractionSource() }
     val hoveredState by interaction.collectIsHoveredAsState()
     val hovered = hoveredState || forceHovered
-    val moreAt = rememberPlacedBounds()
     val rowShape = RoundedCornerShape(RiffRedesignHistory.rowCorner)
     val coverShape = RoundedCornerShape(RiffRedesignHistory.coverCorner)
     val repeatShape = RoundedCornerShape(RiffRedesignHistory.repeatCorner)
 
+    SongRowFrame(entry.song, dispatch, onPlay, key = entry.key, shape = rowShape) { row ->
     Row(
         Modifier
             .fillMaxWidth()
@@ -930,10 +934,9 @@ private fun HistoryPlayRow(
                 }
             }
             .clip(rowShape)
-            .background(if (hovered) RiffColors.white.copy(alpha = RiffRedesignHistory.rowHoverBgAlpha) else Color.Transparent)
+            .background(row.background(if (hovered) RiffColors.white.copy(alpha = RiffRedesignHistory.rowHoverBgAlpha) else Color.Transparent))
             .hoverable(interaction)
-            .riffClickable(focusShape = rowShape, role = Role.Button, label = entry.song.title, onClick = onPlay)
-            .opensMenu(onOpenMenu)
+            .then(row.touch)
             .padding(horizontal = RiffRedesignHistory.rowPadX)
             .testTag("history_row:${entry.key}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -996,12 +999,10 @@ private fun HistoryPlayRow(
                     }
                 }
             }
-            HighlightedText(
-                text = entry.song.artist,
-                query = query,
-                style = RiffRedesignHistory.rowArtistStyle.copy(color = RiffColors.white.copy(alpha = RiffRedesignHistory.rowArtistAlpha)),
-                highlightColor = accent,
-            )
+            val artistColor = RiffColors.white.copy(alpha = RiffRedesignHistory.rowArtistAlpha)
+            // While searching, the found letters are marked; otherwise the singers are links.
+            if (query.isBlank()) SongLine(entry.song, dispatch, RiffRedesignHistory.rowArtistStyle, artistColor)
+            else HighlightedText(text = entry.song.artist, query = query, style = RiffRedesignHistory.rowArtistStyle.copy(color = artistColor), highlightColor = accent)
         }
 
         // Origin column (hidden when origin is unknown per §8).
@@ -1035,23 +1036,9 @@ private fun HistoryPlayRow(
             )
         }
 
-        Box(
-            Modifier
-                .size(RiffRedesignHistory.colMoreWidth)
-                .placedBounds(moreAt)
-                .clip(CircleShape)
-                .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More for ${entry.song.title}") {
-                    onOpenMenu(moreAt.inWindow())
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            RiffIcon(
-                icon = RiffIcons.More,
-                tint = RiffColors.white.copy(alpha = RiffRedesignHistory.rowMoreAlpha),
-                modifier = Modifier.size(RiffRedesignHistory.moreIcon),
-            )
-        }
+        SongRowMore(row, RiffRedesignHistory.colMoreWidth, RiffRedesignHistory.moreIcon, RiffColors.white.copy(alpha = RiffRedesignHistory.rowMoreAlpha))
     }
+}
 }
 
 @Composable
@@ -1304,6 +1291,15 @@ private fun build14DaySummaries(page: ScopedHistoryPage?): List<HistoryDaySummar
             topSong = topSongByDate[d],
         )
     }
+}
+
+/** The account's days as the page shows its own: YouTube names them ("Today", "This week") and tells no times. */
+internal fun accountHistoryGroups(days: List<Pair<String, List<SongItem>>>): List<HistoryDayGroup> = days.mapIndexed { i, (title, songs) ->
+    HistoryDayGroup(date = LocalDate.EPOCH.minusDays(i.toLong()), heading = title, metaLine = counted(songs.size, "song"), searchDateLine = title,
+        entries = songs.mapIndexed { at, song ->
+            val (kind, label) = deriveHistoryOrigin(song, false)
+            HistoryEntryRow(key = "account:$i:$at", song = song, timeLabel = "", repeatCount = 1, originKind = kind, originLabel = label, startedMs = 0L)
+        })
 }
 
 private fun buildHistoryDayGroups(rows: List<HistorySelectionRow>, isPc: Boolean): List<HistoryDayGroup> {

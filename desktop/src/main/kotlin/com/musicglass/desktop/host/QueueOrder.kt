@@ -3,8 +3,8 @@ package com.musicglass.desktop
 import kotlin.random.Random
 
 /** Android QueueOrder's pure ordering rules; occurrence IDs, not song IDs, distinguish duplicates. */
-internal fun <T> shuffledAround(items:List<T>,selected:Int,random:Random=Random.Default):List<T> =
-    if(items.isEmpty())emptyList() else listOf(items[selected])+items.filterIndexed{index,_->index!=selected}.shuffled(random)
+internal fun <T> shuffledAround(items:List<T>,selected:Int,random:Random=Random.Default,weight:(T)->Double={1.0}):List<T> =
+    if(items.isEmpty())emptyList() else listOf(items[selected])+fairOrder(items.filterIndexed{index,_->index!=selected},random,weight)
 
 internal fun <T> unshuffledOrder(now:List<T>,original:List<T>,selected:T):List<T> {
     val present=now.toHashSet();val previous=original.toHashSet()
@@ -29,18 +29,23 @@ internal class QueueOrder(private val random:Random=Random.Default) {
         added.retainAll(ids.toSet())
         return ids.indexOf(selected)+1
     }
-    fun shuffleChanged(ids:List<String>,selected:String?,on:Boolean):List<String> {
+    fun shuffleChanged(ids:List<String>,selected:String?,on:Boolean,weight:(String)->Double={1.0}):List<String> {
         if(on==handled)return ids
         handled=on
-        if(on)return reshuffle(ids,selected)
+        if(on)return reshuffle(ids,selected,weight)
         val before=original;original=null;added.clear()
         return if(before==null||selected==null)ids else unshuffledOrder(ids,before,selected)
     }
-    fun reshuffle(ids:List<String>,selected:String?):List<String> {
+    fun reshuffle(ids:List<String>,selected:String?,weight:(String)->Double={1.0}):List<String> {
         handled=true
         if(original==null)original=ids.toList()
         added.clear()
         if(ids.isEmpty())return ids
-        return shuffledAround(ids,ids.indexOf(selected).coerceAtLeast(0),random)
+        return shuffledAround(ids,ids.indexOf(selected).coerceAtLeast(0),random,weight)
     }
+}
+/** Feature 13: how likely each entry of a queue is to come early in a shuffle. */
+internal fun entryFreshness(entries:List<QueueEntry>,heard:Map<String,Long> = HeardSongs.lastDay,today:Long=java.time.LocalDate.now().toEpochDay()):(String)->Double {
+    val songs=entries.associate{it.queueId to it.song.id}
+    return {id->freshness(songs[id]?.let(heard::get),today)}
 }

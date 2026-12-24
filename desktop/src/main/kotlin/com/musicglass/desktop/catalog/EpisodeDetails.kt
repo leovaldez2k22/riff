@@ -253,10 +253,19 @@ internal fun recentPlaces(records: List<EpisodeProgressRecord>): Map<String, Epi
 internal fun EpisodePlace.with(episode: Episode) = copy(title = title.ifBlank { episode.title }, show = show.ifBlank { episode.show },
     showId = showId ?: episode.showId, picture = picture ?: episode.picture)
 
-/** "Carry on": places that were left part way, the last heard first. */
-internal fun carryOn(places: Map<String, EpisodePlace>, episodes: List<Episode>): List<EpisodePlace> =
-    episodes.mapNotNull { episode -> places[episode.id]?.takeIf { it.resumeMs > 0 }?.with(episode) }
-        .sortedByDescending { it.updatedMs }
+internal fun EpisodePlace.with(name: EpisodeName) = copy(title = title.ifBlank { name.title }, show = show.ifBlank { name.show },
+    showId = showId ?: name.showId, picture = picture ?: name.picture)
+
+/**
+ * "Carry on": every place that was left part way, the last heard first. The feed names the ones it still shows; the rest
+ * have the name they were heard under ([names], feature 40), and one with no name at all is left out.
+ */
+internal fun carryOn(places: Map<String, EpisodePlace>, episodes: List<Episode>, names: Map<String, EpisodeName> = emptyMap()): List<EpisodePlace> {
+    val shown = episodes.associateBy { it.id }
+    return places.values.filter { it.resumeMs > 0 }.map { place ->
+        (shown[place.id]?.let { place.with(it) } ?: place).let { named -> names[place.id]?.let { named.with(it) } ?: named }
+    }.filter { it.title.isNotBlank() }.sortedByDescending { it.updatedMs }
+}
 
 /** The episode's length beside the longest one's, never thinner than [minimum]. */
 internal fun lengthShare(seconds: Int, longest: Int, minimum: Float = .04f): Float =

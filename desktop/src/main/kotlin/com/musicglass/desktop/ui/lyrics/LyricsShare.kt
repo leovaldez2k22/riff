@@ -106,6 +106,7 @@ internal class AwtLyricsShareActions(private val owner:Window?):LyricsShareActio
 private suspend fun <T> onLyricsAwt(action:()->T):T=suspendCancellableCoroutine{continuation->EventQueue.invokeLater{if(continuation.isActive)try{continuation.resume(action())}catch(error:Exception){continuation.resumeWithException(error)}}}
 @Composable internal fun LyricsShareTools(lines:List<LyricLine>,track:SongItem,onDismiss:()->Unit){
     val directory=LocalLyricsShareDirectory.current?:File(DesktopPaths.root,"shared-lyrics")
+    val clipboard=androidx.compose.ui.platform.LocalClipboardManager.current
     var look by remember{mutableStateOf(LyricCardLook.Cover)};var status by remember{mutableStateOf<String?>(null)};var busy by remember{mutableStateOf(false)}
     var preview by remember{mutableStateOf<ImageBitmap?>(null)}
     LaunchedEffect(lines,track.id,look){try{val file=renderShareImage(lines,track,look,directory);preview=withContext(Dispatchers.IO){file.inputStream().use{loadImageBitmap(it)}}}catch(cancel:CancellationException){throw cancel}catch(_:Exception){status="The selected lines are too long for a card"}}
@@ -127,7 +128,7 @@ private suspend fun <T> onLyricsAwt(action:()->T):T=suspendCancellableCoroutine{
             RiffText("Share lyrics",style=RiffText.sectionHeading)
             preview?.let{Image(it,"Lyric card preview",Modifier.fillMaxWidth().height(RiffLyricCard.previewHeight),contentScale=ContentScale.Fit)}
             Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){LyricCardLook.entries.forEach{value->RiffChip(value.name,value==look,{if(!busy)look=value})}}
-            Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){RiffButton(if(busy)"Preparing image…"else "Copy image",{export(true)});RiffButton("Save as…",{export(false)});RiffButton("Done",{if(!busy)onDismiss()},emphasis=ButtonEmphasis.Primary)}
+            Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){RiffButton(if(busy)"Preparing image…"else "Copy image",{export(true)});RiffButton("Copy text",{status=try{clipboard.setText(androidx.compose.ui.text.AnnotatedString(lyricsText(lines,null)));"Text copied"}catch(_:Exception){"Could not copy the text. Try again."}});RiffButton("Save as…",{export(false)});RiffButton("Done",{if(!busy)onDismiss()},emphasis=ButtonEmphasis.Primary)}
             status?.let{RiffText(it,color=RiffColors.muted,maxLines=3)}
         }
     }

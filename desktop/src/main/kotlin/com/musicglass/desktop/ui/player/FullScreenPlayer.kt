@@ -79,7 +79,6 @@ import kotlin.math.roundToInt
     speed: Float = 1f,
     volume: Float = .8f,
     quality: String = DEFAULT_VIDEO_QUALITY_KEY,
-    captions: Boolean = false,
     liveOffsetMs: Long = 0L,
     videoUrl: String? = null,
     soundOnly: Boolean = false,
@@ -88,7 +87,6 @@ import kotlin.math.roundToInt
     onSeek: (Long) -> Unit = {},
     onVolume: (Float) -> Unit = {},
     onSpeed: (Float) -> Unit = {},
-    onCaptions: (Boolean) -> Unit = {},
     onSoundOnly: () -> Unit = {},
     onQuality: (String) -> Unit = {},
     onGoLive: () -> Unit = {},
@@ -161,7 +159,6 @@ import kotlin.math.roundToInt
                 TheaterAction.Exit -> { if (settingsOpen) settingsOpen = false else if (chaptersOpen) chaptersOpen = false else onClose(); true }
                 TheaterAction.ToggleControls -> { autohide.toggle(now()); true }
                 TheaterAction.ToggleFill -> { fill = !fill; true }
-                TheaterAction.ToggleCaptions -> { onCaptions(!captions); true }
                 TheaterAction.ToggleSoundOnly -> { onSoundOnly(); true }
                 TheaterAction.SleepTimer -> { onSleep(nextSleepMinutes(0)); true }
                 TheaterAction.VolumeUp -> { onVolume((volume + .05f).coerceAtMost(1f)); true }
@@ -362,8 +359,8 @@ import kotlin.math.roundToInt
         val slideIn = slideInHorizontally(GlassMotion.timed(GlassMotion.screenMs, motion)) { it }
         val slideOut = slideOutHorizontally(GlassMotion.exit(GlassMotion.screenMs, motion)) { it }
         AnimatedVisibility(settingsOpen && !locked, modifier = Modifier.align(Alignment.CenterEnd), enter = slideIn, exit = slideOut) {
-            TheaterSettings(quality = quality, captions = captions, speed = speed, isLive = isLive,
-                onQuality = { onQuality(it); tick++ }, onCaptions = { onCaptions(it); tick++ }, onSpeed = { onSpeed(it); tick++ },
+            TheaterSettings(quality = quality, speed = speed, isLive = isLive,
+                onQuality = { onQuality(it); tick++ }, onSpeed = { onSpeed(it); tick++ },
                 onSleep = { onSleep(it); settingsOpen = false; tick++ },
                 onSoundOnly = { settingsOpen = false; onSoundOnly() }, onClose = { settingsOpen = false; tick++ })
         }
@@ -549,9 +546,9 @@ internal fun hoverTime(x: Float, width: Float, total: Long): Long =
     }
 }
 
-/** The phone's settings drawer: quality, speed, captions, sleep timer and sound only, with a round close button. */
-@Composable private fun TheaterSettings(quality: String, captions: Boolean, speed: Float, isLive: Boolean,
-    onQuality: (String) -> Unit, onCaptions: (Boolean) -> Unit, onSpeed: (Float) -> Unit, onSleep: (Int) -> Unit,
+/** The phone's settings drawer: quality, speed, sleep timer and sound only, with a round close button. */
+@Composable private fun TheaterSettings(quality: String, speed: Float, isLive: Boolean,
+    onQuality: (String) -> Unit, onSpeed: (Float) -> Unit, onSleep: (Int) -> Unit,
     onSoundOnly: () -> Unit, onClose: () -> Unit) {
     TheaterDrawer("Settings", "fs_settings_panel", "fs_settings_close", onClose) {
         RiffText("Video quality", style = RiffText.subtitle, color = RiffColors.muted)
@@ -563,9 +560,6 @@ internal fun hoverTime(x: Float, width: Float, total: Long): Long =
             RiffText("Playback speed", style = RiffText.subtitle, color = RiffColors.muted)
             FS_SPEEDS.forEach { rate -> TheaterSettingRow(speedLabel(rate), abs(speed - rate) < .01f, "fs_speed_$rate") { onSpeed(rate) } }
         }
-        Spacer(Modifier.height(RiffSpace.item))
-        RiffText("Captions", style = RiffText.subtitle, color = RiffColors.muted)
-        TheaterSettingRow(if (captions) "Captions on" else "Captions off", captions, "fs_captions") { onCaptions(!captions) }
         Spacer(Modifier.height(RiffSpace.item))
         RiffText("Sleep timer", style = RiffText.subtitle, color = RiffColors.muted)
         FS_SLEEP_PRESETS.forEach { minutes ->

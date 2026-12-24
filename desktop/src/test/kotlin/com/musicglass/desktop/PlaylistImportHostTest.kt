@@ -85,7 +85,7 @@ class PlaylistImportHostTest {
     @Test fun staleCommandsAndCancelCannotSaveAnotherDraftAndDropUsesThePreview() {
         val root=kotlin.io.path.createTempDirectory("riff-import-cancel-").toFile()
         try{PlaylistImportRig(root).use{r->val f=File(root,"mix.csv").apply{writeText("title,link\nA,https://youtu.be/song0000001")}
-            assertTrue(desktopDroppedFile(f) is DesktopCommand.PlaylistImport);assertTrue(desktopDroppedFile(File(root,"a.mp3")) is DesktopCommand.AddFileToQueue)
+            assertTrue(desktopDroppedFile(f) is DesktopCommand.PlaylistImport);assertTrue(desktopDroppedFile(File(root,"a.mp3")) is DesktopCommand.PlayFile)
             r.host.dispatch(desktopDroppedFile(f));r.await{r.state.id.isNotBlank()&&!r.state.busy};assertEquals(WorkspaceRoute.ImportPlaylist,r.host.snapshot.currentRoute)
             r.host.dispatch(DesktopCommand.PlaylistImport(PlaylistImportAction.Match(),"old"));r.host.awaitIdle().get();assertTrue(r.state.matches.isEmpty())
             r.act(PlaylistImportAction.Cancel);assertTrue(r.state.id.isBlank())

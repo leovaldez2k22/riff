@@ -49,7 +49,7 @@ internal object AuditSweep {
         val topBarTone = remember { TopBarTone() }
         CompositionLocalProvider(LocalDesktopHost provides host, LocalArtworkRepository provides host.artworkRepository, LocalHomeDensity provides density,
             LocalDesktopCatalog provides catalog, LocalTopBarTone provides topBarTone,
-            LocalGlassStyle provides desktopGlassStyle(snapshot.glassQuality, snapshot.glassIntensity, snapshot.frostedGlass, snapshot.frostIntensity)) {
+            LocalGlassStyle provides desktopGlassStyle(snapshot.glassQuality)) {
             RiffTheme(true) {
                 RiffShellSurface({ snapshot.currentTrack }, snapshot.glassQuality,
                     rememberLivingGlow(snapshot.currentTrack, snapshot.homeMood?.title, rememberPausedFor(snapshot.playWhenReady), snapshot.glassQuality),

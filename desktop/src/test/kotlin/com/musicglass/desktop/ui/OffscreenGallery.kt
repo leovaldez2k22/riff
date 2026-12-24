@@ -126,7 +126,6 @@ internal object OffscreenGallery {
             finish(files);fixtures.after();return
         }
         if(args.getOrNull(1)=="sing"){finish(SingGallery.render());return}
-        if(args.getOrNull(1)=="visualizer"){finish(VisualizerGallery.render());return}
         if(args.getOrNull(1)=="pitch"){finish(PitchGallery.render());return}
         if(args.getOrNull(1)=="dj-order"){finish(DjGallery.render());return}
         if(args.getOrNull(1)=="blend"){finish(BlendGallery.render());return}
@@ -268,21 +267,6 @@ internal object OffscreenGallery {
                     LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)){
                     RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){
                         Box(Modifier.fillMaxSize()){TitleBar(TitleBarState(mini=false,maximized=false),{})}
-                    }
-                }}
-            }
-            // R3.8: the same track at the three queue positions; the play button must sit in the same place in all three.
-            val playerTrack=FixtureTracks.all[1]
-            val playerCases=listOf<Pair<String,Pair<Int?,Int?>>>("Player-first-song" to (null to 1),"Player-middle" to (0 to 2),"Player-last-song" to (1 to null))
-            for((name,neighbours) in playerCases)files+=renderScreen(name,IntSize(1280,800),1f) {
-                val (previous,next)=neighbours
-                val playerState=NowPlayingState(playerTrack,previous?.let{FixtureTracks.all[it]},next?.let{FixtureTracks.all[it]},playing=false,buffering=false,
-                    canGoBack=true,entryId="gallery",previousId=previous?.let{"prev"},nextId=next?.let{"next"},revision=0,queueOpen=false)
-                RiffTheme(true){CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
-                    LocalDesktopCatalog provides galleryCatalog,LocalMotionPolicy provides MotionPolicy(true,1f),
-                    LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)){
-                    RiffShellSurface({playerTrack},GlassQuality.Full){
-                        NowPlayingStage(playerState,remember{mutableStateOf(42_000L)},host::dispatch)
                     }
                 }}
             }

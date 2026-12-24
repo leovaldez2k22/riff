@@ -143,7 +143,7 @@ class KeyboardAndMotionAuditTest {
     }
 
     @Test fun everyListedShortcutIsReachableFromTheKeyboardAlone() {
-        assertEquals("search", ShortcutRegistry.find(KeyCombo(Key.K, ctrl = true), typing = false)?.id)
+        assertEquals("commands", ShortcutRegistry.find(KeyCombo(Key.K, ctrl = true), typing = false)?.id)
         assertEquals("help", ShortcutRegistry.find(KeyCombo(Key.F1), typing = true)?.id, "help opens even while typing")
         assertTrue(ShortcutRegistry.all.map { it.keys }.distinct().size == ShortcutRegistry.all.size, "no two actions share keys")
     }

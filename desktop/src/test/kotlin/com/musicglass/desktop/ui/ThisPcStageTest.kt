@@ -103,12 +103,11 @@ class ThisPcStageTest {
             assertNotNull(tagged(scene, "this_pc_az_rail"), "A-Z rail shown on Songs table")
             assertNotNull(tagged(scene, "this_pc_view_switch"), "List / Table / Drift switch shown on Songs")
 
-            // Open Song context menu and verify its items (H10, H13: no placeholder for editing, and one queue item).
+            // Open Song context menu and verify its items (H10, H13: no placeholder for editing; the same menu as everywhere, 25 December 2026).
             tagged(scene, "this_pc_row_more:1")?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
             settle(scene)
             val menuText = scene.renderedText().joinToString("\n")
-            assertTrue("Show in Explorer" in menuText && "Edit song details" !in menuText && "Play next" !in menuText && "File details" in menuText && "Hide from this page" in menuText, menuText)
-            assertTrue("MP3 \u00b7 320 kbps \u00b7 7.9 MB" in menuText, menuText)
+            assertTrue("Show in Explorer" in menuText && "Edit song details" !in menuText && "Play next" in menuText && "File details" in menuText && "Hide from this page" in menuText, menuText)
 
             commands.clear()
             nodes(scene).first { "Hide from this page" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }

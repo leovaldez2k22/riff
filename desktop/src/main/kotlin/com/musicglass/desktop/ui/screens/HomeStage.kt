@@ -313,7 +313,7 @@ internal fun HomeStage(
                         if (state.mood == null) moodsOpen = true
                         else dispatch(DesktopCommand.SelectHomeMood(null))
                     },
-                    onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
+                    onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
                 )
             }
 
@@ -437,12 +437,13 @@ internal fun HomeStage(
             if (state.localTracks.isEmpty() && shelves.isEmpty() && speed.isEmpty()) {
                 item(key = "home-local-hint:$feedKey") {
                     Box(Modifier.padding(top = RiffRedesignHome.shelfGap).then(feedFade)) {
-                        RiffText("Use Ctrl+O to import audio, or Ctrl+K to search.", color = RiffColors.muted, tracked = false)
+                        RiffText("Use Ctrl+O to import audio, or Ctrl+F to search.", color = RiffColors.muted, tracked = false)
                     }
                 }
             }
 
-            if (activeMood == null && state.mixes.isNotEmpty()) {
+            // Beside Speed dial already, when YouTube sent no mixes of its own.
+            if (activeMood == null && state.mixes.isNotEmpty() && !providerMixShelf?.cards.isNullOrEmpty()) {
                 item(key = "home-mixes:$feedKey") {
                     Box(Modifier.fillMaxWidth().padding(top = RiffRedesignHome.shelfGap).then(feedFade)) {
                         EncoreMixShelf(state.mixes, dispatch)
@@ -1028,12 +1029,13 @@ private fun HomePickRow(
         hovered -> RiffColors.white.copy(alpha = RiffRedesignShell.songHoverFillAlpha)
         else -> Color.Transparent
     }
-    RiffProviderCardContextMenu(card, owner = owner) {
+    val content: @Composable (SongRowState?) -> Unit = { row ->
         Row(
             Modifier
                 .fillMaxWidth()
                 .height(RiffRedesignShell.songRowHeight)
                 .drawBehind {
+                    val highlight = if (row?.picked == true) accent.copy(alpha = RiffRedesignCollection.rowPickedAlpha) else highlight
                     if (highlight.alpha > RiffRedesignShell.alphaMinVisible) {
                         val inset = RiffRedesignShell.songRowPadX.toPx()
                         val radius = RiffRedesignShell.songRowCorner.toPx()
@@ -1046,9 +1048,7 @@ private fun HomePickRow(
                     }
                 }
                 .hoverable(interaction)
-                .riffClickable(focusShape = shape, role = Role.Button, label = card.title) {
-                    openHomeCard(card, owner, dispatch)
-                }
+                .then(row?.touch ?: Modifier.riffClickable(focusShape = shape, role = Role.Button, label = card.title) { openHomeCard(card, owner, dispatch) })
                 .semantics { contentDescription = card.title }
                 .testTag("pick:${card.title}"),
             verticalAlignment = Alignment.CenterVertically,
@@ -1072,17 +1072,17 @@ private fun HomePickRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                RiffText(
-                    text = homeSongLine(card),
-                    style = RiffRedesignShell.rowSubStyle,
-                    color = RiffColors.muted,
-                    tracked = false,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                val line = homeSongLine(card)
+                // The singers are links; what the line says besides ("12M plays") follows them.
+                if (row != null && song.artist.isNotBlank()) SongLine(song, dispatch, RiffRedesignShell.rowSubStyle, RiffColors.muted,
+                    extra = if (line.startsWith(song.artist)) line.removePrefix(song.artist).trim(' ', '\u00b7', '\u2022').takeIf { song.singers.size < 2 } else null)
+                else RiffText(line, style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (row != null && hovered) SongRowMore(row, RiffRedesignSearch.resultsSongMoreSize, RiffRedesignSearch.resultsSongMoreIcon, RiffColors.muted)
         }
     }
+    if (card.videoId != null) SongRowFrame(song, dispatch, { openHomeCard(card, owner, dispatch) }, shape = shape) { content(it) }
+    else RiffProviderCardContextMenu(card, owner = owner) { content(null) }
 }
 
 @Composable
@@ -1220,7 +1220,8 @@ private fun HomeSquareCard(
                     .testTag(artTag),
             ) {
                 Box(Modifier.fillMaxSize().trackArtwork(song, pixels))
-                if (hovered && tileCard.videoId != null) {
+                val play = coverPlay(tileCard, owner, dispatch)
+                if (hovered && play != null) {
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -1237,7 +1238,7 @@ private fun HomeSquareCard(
                                 focusShape = CircleShape,
                                 role = Role.Button,
                                 label = "Play ${tileCard.title}",
-                            ) { dispatch(DesktopCommand.PlayTrack(song)) },
+                            ) { play() },
                         contentAlignment = Alignment.Center,
                     ) {
                         RiffIcon(

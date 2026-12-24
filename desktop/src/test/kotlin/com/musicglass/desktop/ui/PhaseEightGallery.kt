@@ -33,7 +33,7 @@ internal object PhaseEightGallery {
                                 val position=remember{mutableStateOf(8000L)}
                                 when(surface){
                                     LyricsSurface.Inspector->Box(Modifier.fillMaxSize().padding(RiffSpace.screenEdge)){LyricsView(track,position,{},surface=surface)}
-                                    LyricsSurface.Player->NowPlayingStage(nowPlayingState(host.snapshot),position,{})
+                                    LyricsSurface.Player->Box(Modifier.fillMaxSize().padding(RiffSpace.screenEdge)){LyricsView(track,position,{},surface=surface)}
                                     LyricsSurface.Mini,LyricsSurface.MiniExpanded->MiniPlayerContent(track,false,position=position,volume=1f,isExpanded=true,onTogglePlay={},onNext={},onPrevious={},onToggleExpand={},onRestoreMain={})
                                 }
                             }}

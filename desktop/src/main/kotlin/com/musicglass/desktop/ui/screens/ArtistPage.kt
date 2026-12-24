@@ -118,6 +118,7 @@ internal fun ArtistPage(
     recordDetails: RecordDetails? = null,
     biography: String = "",
     views: String = "",
+    station: SongStation? = null,
 ) {
     val gallery = LocalArtistGalleryOverride.current
     val effState = gallery?.state ?: state
@@ -221,6 +222,7 @@ internal fun ArtistPage(
                         heroHeight = heroHeight,
                         tracks = tracks,
                         cards = topCards,
+                        station = station,
                         showSilhouette = gallery?.showHeroSilhouette == true,
                         dispatch = dispatch,
                     )
@@ -291,7 +293,8 @@ internal fun ArtistPage(
                                                         title = effState.title,
                                                         source = "Albums, singles and EPs",
                                                         browseId = shelf.more?.browseId,
-                                                        params = shelf.more?.params,
+                                                        // Feature 39: without the shelf\'s own filter the answer is every record.
+                                                        params = shelf.more?.takeUnless { it.browseId.startsWith(DISCOGRAPHY_ID) }?.params,
                                                         kind = "artist",
                                                     ),
                                                 )
@@ -354,7 +357,8 @@ internal fun ArtistPage(
                                                     title = effState.title,
                                                     source = "Albums, singles and EPs",
                                                     browseId = shelf.more?.browseId,
-                                                    params = shelf.more?.params,
+                                                    // Feature 39: without the shelf\'s own filter the answer is every record.
+                                                    params = shelf.more?.takeUnless { it.browseId.startsWith(DISCOGRAPHY_ID) }?.params,
                                                     kind = "artist",
                                                 ),
                                             )
@@ -371,6 +375,10 @@ internal fun ArtistPage(
                             }
                         }
                     }
+                }
+
+                if (!hasSongs && !hasRecords && effState.page is com.musicglass.data.PageState.Loading) item(key = "artist-loading") {
+                    CollectionLoadingRows(Modifier.then(sidePad), rows = 5)
                 }
 
                 // On screen (Videos / Live shows).
@@ -495,11 +503,12 @@ private fun ArtistRedesignHero(
     heroHeight: Dp,
     tracks: List<SongItem>,
     cards: List<ProviderHomeCard>,
+    station: SongStation?,
     showSilhouette: Boolean,
     dispatch: HostCommandSink,
 ) {
     val longName = state.title.length > RiffCollection.longName
-    val canRadio = tracks.any { it.accountVideoId() != null } || cards.any { it.videoId != null }
+    val canRadio = station != null || tracks.any { it.accountVideoId() != null } || cards.any { it.videoId != null }
     Box(
         Modifier
             .fillMaxWidth()
@@ -579,7 +588,7 @@ private fun ArtistRedesignHero(
                     light = false,
                     tone = tone,
                     enabled = tracks.isNotEmpty(),
-                    onClick = { dispatch(DesktopCommand.PlayCollection(tracks.shuffled(), 0)) },
+                    onClick = { dispatch(DesktopCommand.PlayCollection(tracks.fairlyShuffled(), 0)) },
                 )
                 ArtistActionPill(
                     label = "Radio",
@@ -588,7 +597,9 @@ private fun ArtistRedesignHero(
                     tone = tone,
                     enabled = canRadio,
                     onClick = {
-                        (cards.firstNotNullOfOrNull { it.videoId } ?: tracks.firstNotNullOfOrNull { it.accountVideoId() })
+                        // Feature 1: the artist's own station; it used to be the radio of the first song on the page.
+                        if (station != null) dispatch(DesktopCommand.PlayStation(station, "${state.title} radio", state.owner))
+                        else (cards.firstNotNullOfOrNull { it.videoId } ?: tracks.firstNotNullOfOrNull { it.accountVideoId() })
                             ?.let { dispatch(DesktopCommand.BrowseProvider(radioVideoId = it)) }
                     },
                 )
@@ -730,6 +741,10 @@ private fun ArtistTopSongsColumn(
     val allPlayable = remember(topCards, tracks, owner) {
         if (topCards.isNotEmpty()) topCards.map { it.song(owner) } else tracks
     }
+    // Feature 47: what is known of this artist, and the rest of the songs in one click.
+    val host = LocalDesktopHost.current
+    val artistId = remember(topCards, tracks, artistName) { topCards.firstOrNull { it.subtitle.startsWith(artistName, true) }?.artistId ?: tracks.firstOrNull { it.artist.equals(artistName, true) }?.artistId }
+    val known by androidx.compose.runtime.produceState(0, host, artistName) { value = try { host?.knownTitles(artistName)?.size ?: 0 } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (_: Exception) { 0 } }
     Column(Modifier.fillMaxWidth()) {
         ArtistSectionHeader(
             title = "Top songs",
@@ -766,11 +781,20 @@ private fun ArtistTopSongsColumn(
                     current = isCurrent,
                     mostPlayed = mostPlayed,
                     onClick = { dispatch(DesktopCommand.PlayCollection(allPlayable, index)) },
+                    dispatch = dispatch,
                 )
+            }
+        }
+        if (known >= ARTIST_KNOWN_LEAST && artistId?.startsWith("UC") == true && songsShelf?.more != null) {
+            Row(Modifier.padding(top = RiffSpace.block).testTag("artist_new_to_you"), horizontalArrangement = Arrangement.spacedBy(RiffSpace.item), verticalAlignment = Alignment.CenterVertically) {
+                RiffText("You know ${counted(known, "song")}.", style = RiffText.subtitle, color = RiffColors.muted)
+                RiffLink("Play the ones you don't", { dispatch(DesktopCommand.PlayOnline(artistId, artistName, CollectionUse.NewToMe, owner.takeIf { it.startsWith("account_") })) })
             }
         }
     }
 }
+/** With fewer songs heard, "Top songs" says as much. */
+private const val ARTIST_KNOWN_LEAST = 3
 
 @Composable
 private fun ArtistTopSongRow(
@@ -781,6 +805,7 @@ private fun ArtistTopSongRow(
     current: Boolean,
     mostPlayed: Boolean,
     onClick: () -> Unit,
+    dispatch: HostCommandSink,
 ) {
     val accent = LocalAccent.current
     val cover by rememberArtworkColour(song)
@@ -798,13 +823,13 @@ private fun ArtistTopSongRow(
     val looked = if (facts?.count.isNullOrBlank()) rememberSongPlayCount(song) else null
     val countText = facts?.short ?: facts?.count ?: looked?.substringBefore(' ')
 
-    RiffSongContextMenu(song) {
+    SongRowFrame(song, dispatch, onClick, shape = shape) { row ->
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(RiffRedesignArtist.songRowHeight)
                 .clip(shape)
-                .background(RiffColors.white.copy(alpha = RiffRedesignArtist.songBaseAlpha), shape)
+                .background(row.background(RiffColors.white.copy(alpha = RiffRedesignArtist.songBaseAlpha)), shape)
                 .drawBehind {
                     val corner = CornerRadius(RiffRedesignArtist.songRowCorner.toPx())
                     drawRoundRect(
@@ -829,7 +854,7 @@ private fun ArtistTopSongRow(
                         }
                     }
                 }
-                .riffClickable(focusShape = shape, role = Role.Button, label = song.title, onClick = onClick)
+                .then(row.touch)
                 .testTag("artist_song_$index"),
         ) {
             Row(
@@ -891,14 +916,9 @@ private fun ArtistTopSongRow(
                                 RiffText("E", style = RiffRedesignArtist.explicitStyle, color = Color.Black, tracked = false, maxLines = 1)
                             }
                         }
-                        RiffText(
-                            text = song.album.ifBlank { song.artist },
-                            style = RiffRedesignArtist.songSubStyle,
-                            color = RiffColors.white.copy(alpha = RiffRedesignArtist.songSubAlpha),
-                            tracked = false,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        val subColor = RiffColors.white.copy(alpha = RiffRedesignArtist.songSubAlpha)
+                        if (song.album.isNotBlank()) SongAlbumLink(song, dispatch, RiffRedesignArtist.songSubStyle, subColor)
+                        else SongLine(song.copy(explicit = false), dispatch, RiffRedesignArtist.songSubStyle, subColor)
                     }
                 }
                 if (!countText.isNullOrBlank()) {
@@ -922,6 +942,7 @@ private fun ArtistTopSongRow(
                         )
                     }
                 }
+                SongRowMore(row, RiffRedesignSearch.resultsSongMoreSize, RiffRedesignSearch.resultsSongMoreIcon, RiffColors.white.copy(alpha = RiffRedesignArtist.songSubAlpha))
             }
         }
     }
@@ -1491,7 +1512,8 @@ private fun ArtistOnScreenSection(
     Column(modifier) {
         ArtistSectionHeader(
             title = if (both) "On screen" else shelf.title,
-            onSeeAll = if (shelf.more != null || shelf.cards.size > 1) {
+            // A shelf of live shows links to the artist's own page, which holds no list of them.
+            onSeeAll = if (shelf.more != null && !shelf.more.browseId.startsWith("UC")) {
                 {
                     dispatch(
                         DesktopCommand.OpenSeeAll(

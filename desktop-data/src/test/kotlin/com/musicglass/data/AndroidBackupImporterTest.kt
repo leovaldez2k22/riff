@@ -115,6 +115,8 @@ class AndroidBackupImporterTest {
     }
     @Test fun expiredHistoryIsReportedAndAccountMappingCannotAdoptGuest()=test{root,store,importer->
         val old=play.replace(now.toString(),(now-100*86_400_000L).toString())
+        // History is kept for good unless a limit was chosen (owner, 24 December 2026).
+        store.setPrivacy("guest",PrivacyPreferences(retentionDays=90))
         val result=importer.import(importer.preview(file(root,guest,old)))
         assertEquals(0,result.added);assertEquals(1,result.notImported["expired_play"])
         val invalid=AndroidBackupImporter(store,{now},mapOf("s2_${"a".repeat(64)}" to "guest"))

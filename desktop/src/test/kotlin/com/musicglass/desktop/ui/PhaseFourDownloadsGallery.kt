@@ -44,7 +44,7 @@ internal object PhaseFourDownloadsGallery {
                 RiffShellSurface({ tracks.first().copy(deckMesh = IntArray(36) { cover }) },
                     GlassQuality.Full, remember { mutableStateOf(glow) }) {
                     Box(Modifier.fillMaxSize()) {
-                        DownloadsStage(rows, null, "C:/Users/Owner/Music/Riff", {}, Modifier.fillMaxSize())
+                        DownloadsStage(rows, null, "C:/Users/Owner/Music/Riff", {}, modifier = Modifier.fillMaxSize())
                     }
                 }
             }

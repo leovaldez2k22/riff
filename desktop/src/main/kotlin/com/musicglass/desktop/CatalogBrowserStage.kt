@@ -10,10 +10,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import com.musicglass.data.*
 
-internal data class CatalogScreenState(val title:String,val subtitle:String,val artwork:String?,val sections:List<ProviderHomeSection>,val page:PageState<ProviderHomeCard>,val request:DesktopCommand.BrowseProvider,val headerSongCount:Int?=null,val truncation:String?=null)
+internal data class CatalogScreenState(val title:String,val subtitle:String,val artwork:String?,val sections:List<ProviderHomeSection>,val page:PageState<ProviderHomeCard>,val request:DesktopCommand.BrowseProvider,val headerSongCount:Int?=null,val truncation:String?=null,val facts:CatalogFacts=CatalogFacts())
 @Composable internal fun CatalogBrowserStage() {
     val host=LocalDesktopHost.current?:return
-    val screen by host.collectSlice{CatalogScreenState(it.catalogTitle,it.catalogSubtitle,it.catalogArtwork,it.catalogSections,it.catalogPage,it.catalogRequest,it.catalogHeaderSongCount,it.catalogTruncation)}
+    val screen by host.collectSlice{CatalogScreenState(it.catalogTitle,it.catalogSubtitle,it.catalogArtwork,it.catalogSections,it.catalogPage,it.catalogRequest,it.catalogHeaderSongCount,it.catalogTruncation,it.catalogFacts)}
     CatalogBrowserStage(screen,host::dispatch)
 }
 @Composable internal fun CatalogBrowserStage(state:CatalogScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
@@ -27,12 +27,27 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
 @Composable private fun CatalogBrowserBody(state:CatalogScreenState,dispatch:HostCommandSink,modifier:Modifier,
     rootRequest:DesktopCommand.BrowseProvider,autoPages:MutableIntState) {
     val owner=state.request.accountScope?:Scopes.GUEST
+    // Problem 4: an album, playlist or artist stands with the title and cover that were clicked while its songs load.
+    if(state.page is PageState.Loading) {
+        val kind=providerDetailKind(state.request)
+        val artwork=EmptyDesktopTrack.copy(id=state.request.id,title=state.title,artworkUrl=state.artwork,scope=owner)
+        if(kind=="album"||kind=="playlist") {
+            CollectionPage(CollectionPageModel(kind,state.title,"",emptyList(),"",artwork.dominantColor,0,false,artwork=artwork.takeIf{state.artwork!=null},
+                remoteBrowseId=state.request.id,summaryLine1Override=" ",loading=true),dispatch,onPlay={},onPlayCollection={_,_->},
+                onBack={dispatch(DesktopCommand.NavigateBack)},modifier=modifier)
+            return
+        }
+        if(kind=="artist") {
+            ArtistPage(CollectionScreenState(state.request.id,"artist",state.title,"",emptyList(),PageState.Loading,0,artwork,owner=owner),emptyList(),dispatch,modifier)
+            return
+        }
+    }
     if(state.page is PageState.Ready) {
         val page=state.page
         val kind=providerDetailKind(state.request)
         val all=if(kind in setOf("album","playlist")) {
             page.items.filter{it.videoId!=null}.ifEmpty{state.sections.flatMap{it.cards}.filter{it.videoId!=null}}
-        }else (page.items+state.sections.flatMap{it.cards}).distinctBy{it.key()}
+        }else (page.items+state.sections.flatMap{it.cards}).distinctBy{it.rowKey()}
         val tracks=all.filter{it.videoId!=null}.map{it.song(owner)}
         val artwork=EmptyDesktopTrack.copy(id=state.request.id,title=state.title,artworkUrl=state.artwork,scope=owner)
         val more=page.cursor?.let{cursor->{dispatch(state.request.copy(cursor=cursor))}}
@@ -48,8 +63,12 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
         if(kind=="artist"&&!(tracks.isNotEmpty()&&tracks.all{it.isEpisode})) {
             // Without a Songs shelf, Top songs falls back to the page's songs, not its music videos.
             val songs=tracks.filter{!it.isVideo}.ifEmpty{tracks}
-            ArtistPage(CollectionScreenState(state.request.id,"artist",state.title,state.subtitle,songs,
-                PageState.Ready(songs),songs.size.toLong(),artwork,state.sections,more,owner),emptyList(),dispatch,modifier)
+            // Problem 44 and feature 1: who the artist is, how many listen, and the station YouTube keeps for them.
+            val about=state.facts.artist
+            val audience=listOfNotNull(about?.audience?.takeIf(String::isNotBlank),about?.subscribers?.takeIf(String::isNotBlank)?.let{"$it subscribers"}).joinToString(" \u00b7 ")
+            ArtistPage(CollectionScreenState(state.request.id,"artist",state.title,state.subtitle.ifBlank{audience},songs,
+                PageState.Ready(songs),songs.size.toLong(),artwork,state.sections,more,owner),emptyList(),dispatch,modifier,
+                biography=state.facts.description,views=about?.views.orEmpty(),station=about?.radio?.let{SongStation(it.playlistId,it.params,it.videoId)})
             return
         }
         if(kind in setOf("album","playlist")&&tracks.isNotEmpty()) {
@@ -58,9 +77,16 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
             RiffTrackSelectionScope(keys,keys.zip(tracks).toMap(),listKey=state.request.copy(cursor=null),dispatch=dispatch) {
                 // Owner, 11 December 2026: the artist on the link line, the type and year on the line below it.
                 val (albumArtist,albumTypeLine)=if(kind=="album")albumHeaderLines(state.subtitle,tracks.map{it.artist}) else state.subtitle to null
-                CollectionPage(CollectionPageModel(kind!!,state.title,albumArtist,tracks,"",artwork.dominantColor,
+                // Feature 2: the album's own words, its other editions and more records, all of it in the same answer.
+                val records=if(kind=="album")state.sections.filter{shelf->shelf.cards.isNotEmpty()&&shelf.cards.all{it.kind==CatalogKind.Album&&it.browseId!=null}}else emptyList()
+                val editions=records.firstOrNull{it.title.equals("Other versions",true)}
+                val also=records.firstOrNull{it!==editions}
+                fun tiles(shelf:ProviderHomeSection?)=shelf?.cards.orEmpty().distinctBy{it.browseId}.map{card->LibraryTile(checkNotNull(card.browseId),card.title,card.subtitle,card.song(owner))}
+                val openRecord:(LibraryTile)->Unit={dispatch(DesktopCommand.BrowseProvider(it.key,accountScope=state.request.accountScope))}
+                CollectionPage(CollectionPageModel(kind!!,state.title,albumArtist,tracks,state.facts.description,artwork.dominantColor,
                     tracks.size.toLong(),false,keys=keys,artwork=artwork.takeIf{state.artwork!=null},onLoadMore=more,headerSongCount=state.headerSongCount,
                     summaryLine1Override=albumTypeLine,
+                    otherVersions=tiles(editions),onOpenOtherVersion=openRecord,moreTitle=also?.title.orEmpty(),more=tiles(also),onOpenMore=openRecord,
                     remoteBrowseId=state.request.id,remoteEditable=remoteEditable,notice=state.truncation,
                     remoteEntries=all.filter{it.videoId!=null}.map{it.setVideoId}),dispatch,
                     onPlay={dispatch(DesktopCommand.PlayTrack(it))},
@@ -91,7 +117,7 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
             }
         }
         when(val page=state.page) {
-            PageState.Loading->item(key="catalog-loading"){RiffText("Loading catalog…",color=RiffColors.muted)}
+            PageState.Loading->item(key="catalog-loading"){CollectionLoadingRows()}
             PageState.Empty->item(key="catalog-empty"){RiffEmptyState(RiffIcons.Library,"Nothing here yet","The provider returned no items.","Explore public music",{dispatch(DesktopCommand.BrowseProvider(query="music"))})}
             PageState.NotFound->item(key="catalog-missing"){RiffEmptyState(RiffIcons.Library,"This collection is unavailable","It may have been removed or made private.","Open Library",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library))})}
             is PageState.Unsupported->item(key="catalog-unsupported"){RiffText(page.reason,color=RiffColors.muted,maxLines=3);RiffLink("Search public music",{dispatch(DesktopCommand.BrowseProvider(query="music"))})}
@@ -149,7 +175,7 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
 
 /** How many short pages one browse page may pull by itself before leaving the rest to "Load more". */
 private const val CATALOG_AUTO_PAGES=8
-internal fun ProviderHomeCard.song(owner:String=Scopes.GUEST)=SongItem(videoId?.let{"youtube:$it"}?:browseId.orEmpty(),title,subtitle,album,durationMs?:0,RiffColors.raised,IntArray(36){0xFF181A22.toInt()},emptyList(),scope=owner,albumId=albumId,artistId=artistId,artworkUrl=artworkUrl?:videoId?.let(::providerArtworkUrl),isEpisode=kind==CatalogKind.Episode,isLive=kind==CatalogKind.Live,isVideo=musicVideo,trackNumber=trackNumber)
+internal fun ProviderHomeCard.song(owner:String=Scopes.GUEST)=SongItem(videoId?.let{"youtube:$it"}?:browseId.orEmpty(),title,subtitle,album,durationMs?:0,RiffColors.raised,IntArray(36){0xFF181A22.toInt()},emptyList(),scope=owner,albumId=albumId,artistId=artistId,artworkUrl=artworkUrl?:videoId?.let(::providerArtworkUrl),isEpisode=kind==CatalogKind.Episode,isLive=kind==CatalogKind.Live,isVideo=musicVideo,trackNumber=trackNumber,singers=singers,explicit=facts?.explicit==true,available=!unavailable)
 
 /**
  * T6.3: a "See all" shelf from an artist ("params" set) whose cards are records opens the Drift/Posters wall, not the

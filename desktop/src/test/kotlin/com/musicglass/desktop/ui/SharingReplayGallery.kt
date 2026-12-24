@@ -19,7 +19,6 @@ internal object SharingReplayGallery {
                         onTogglePlay={},onNext={},onPrevious={},onSeek={},onVolumeChange={},onToggleShuffle={},onToggleRepeat={},onOpenFocusedPlayer={},onLyrics={},onSing={},
                         modifier=Modifier.padding(horizontal=RiffPlayerBar.sideGap,vertical=RiffPlayerBar.float),replay=target,onReplayJump={})
                 }}})
-                add(OffscreenGallery.renderScreen("Replay-Player-$known",size,1f){RiffTheme(true){NowPlayingStage(NowPlayingState(song,null,null,false,false,false,"song",null,null,0,false,target),remember{mutableStateOf(30000L)},{})}})
             }
         }
     }

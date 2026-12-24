@@ -30,6 +30,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.isShiftPressed
 
 /**
  * The player bar's time, seek bar and length: the one part of the bar that reads [position], so a clock tick recomposes
@@ -37,7 +39,10 @@ import androidx.compose.ui.unit.dp
  * layer and the lyric line floating above the cursor while dragging.
  */
 /** A drag on the seek bar, in window coordinates, so the bar can float its lyric above the cursor. */
-internal data class SeekDrag(val positionMs: Long, val centreX: Float, val top: Float)
+internal data class SeekDrag(val positionMs: Long, val centreX: Float, val top: Float, /** The song of a long mix that plays there. */ val part: String? = null)
+
+/** What the bubble over the seek line says: the time, the song inside a mix, and the lyric line. */
+internal fun seekWords(positionMs: Long, part: String?, lyric: String?): String = listOfNotNull(formatDuration(positionMs), part, lyric).joinToString(" \u00b7 ")
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -46,6 +51,8 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
     playedAlpha:Float=RiffOpacity.opaque,restAlpha:Float=RiffOpacity.selected,zoom:Float=1f,
     hitHeight:androidx.compose.ui.unit.Dp=RiffDesktop.screenVerticalInset) {
     recompositionProbe(probeName)
+    val line=collectHostSlice(SeekLine.Plain){it.seekLine()}
+    val host=LocalDesktopHost.current
     val hostLoaded=LocalDesktopHost.current?.audioBridge?.loadedPositionMs
     val loadedState=loadedMs?:hostLoaded?.collectAsState(initial=null)
     val peak=peakMs?.takeIf{onReplayJump!=null && it in 0 until durationMs}
@@ -71,10 +78,17 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
         var dragProgress by remember { mutableFloatStateOf(0f) }
         var isSeekFocused by remember { mutableStateOf(false) }
         var seekWindow by remember { mutableStateOf(Rect.Zero) }
-        fun reportDrag() {
-            val ms = (dragProgress * durationMs).toLong()
-            onSeekDrag?.invoke(SeekDrag(ms, seekWindow.left + seekWindow.width * dragProgress, seekWindow.top))
+        // Feature 10: where the pointer rests over the line, or -1. It says what is there without moving anything.
+        var pointed by remember { mutableFloatStateOf(-1f) }
+        // Feature 46: where a part to repeat began, while Shift is held and the pointer moves; -1 otherwise.
+        var loopFrom by remember { mutableFloatStateOf(-1f) }
+        val parts by rememberUpdatedState(line.parts)
+        val drag by rememberUpdatedState(onSeekDrag)
+        fun report(at: Float) {
+            val ms = (at * durationMs).toLong()
+            drag?.invoke(SeekDrag(ms, seekWindow.left + seekWindow.width * at, seekWindow.top, chapterFor(parts, ms)?.title))
         }
+        fun reportDrag() = report(dragProgress)
 
         // Owner, 21 November 2026 (the flashing bar): until the song's length is known the bar is empty and still. Dividing
         // by 1 ms made any position fill it, so it flashed full and empty while the song loaded.
@@ -126,6 +140,10 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
                 val amount=event.changes.firstOrNull()?.scrollDelta?.y?:0f
                 if(amount!=0f&&durationMs>0){onSeek((position.value-amount*5000).toLong().coerceIn(0,durationMs));event.changes.forEach {it.consume()}}
             }
+            .onPointerEvent(PointerEventType.Move) { event ->
+                if (!isDraggingSeek && durationMs > 0) event.changes.firstOrNull()?.let { pointed = (it.position.x / size.width).coerceIn(0f, 1f); report(pointed) }
+            }
+            .onPointerEvent(PointerEventType.Exit) { if (!isDraggingSeek) { pointed = -1f; drag?.invoke(null) } }
             .pointerInput(durationMs) {
                     // Owner, 20 November 2026: the phone's seek bar. A press takes hold at once (the bar thickens and the
                     // glass thumb appears where the pointer is), every move follows with no slop, and letting go seeks.
@@ -135,6 +153,7 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
                         down.consume()
                         fun at(x: Float) = (x / size.width.toFloat()).coerceIn(0f, 1f)
                         isDraggingSeek = true; dragProgress = at(down.position.x); reportDrag()
+                        loopFrom = if (currentEvent.keyboardModifiers.isShiftPressed && host != null) dragProgress else -1f
                         var released = false
                         try {
                             while (true) {
@@ -144,8 +163,10 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
                             }
                         } finally {
                             isDraggingSeek = false
-                            if (released) onSeek((dragProgress * durationMs).toLong())
-                            onSeekDrag?.invoke(null)
+                            val from = loopFrom; loopFrom = -1f; pointed = -1f
+                            if (released && from >= 0f) host?.dispatch(DesktopCommand.LoopSongPart((minOf(from, dragProgress) * durationMs).toLong(), (maxOf(from, dragProgress) * durationMs).toLong()))
+                            else if (released) onSeek((dragProgress * durationMs).toLong())
+                            drag?.invoke(null)
                         }
                     }
                 }
@@ -160,6 +181,18 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
             val barHeight by androidx.compose.animation.core.animateDpAsState(
                 if (isDraggingSeek) barHeld else barIdle,
                 GlassMotion.timed(GlassMotion.pressMs, motion), label = "seek bar")
+            // Feature 25: pointed at, the line shows what people play again: a low curve that rises from it.
+            val rise by androidx.compose.animation.core.animateFloatAsState(if (line.curve.isNotEmpty() && (pointed >= 0f || isDraggingSeek)) 1f else 0f,
+                GlassMotion.timed(GlassMotion.selectionMs, motion), label = "replay curve")
+            if (rise > 0f) Canvas(Modifier.matchParentSize().testTag("replay_curve")) {
+                val base = size.height / 2; val tall = RiffImmersive.replayCurve.toPx() * rise
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(0f, base)
+                    line.curve.forEachIndexed { i, height -> lineTo(size.width * (i + .5f) / line.curve.size, base - height * tall) }
+                    lineTo(size.width, base); close()
+                }
+                drawPath(path, RiffColors.white.copy(alpha = RiffImmersive.replayCurveAlpha))
+            }
             Canvas(Modifier.fillMaxWidth().height(barHeight).onSizeChanged { barWidthPx = it.width }) {
                 val corner = CornerRadius(size.height / 2)
                 drawRoundRect(RiffColors.white.copy(alpha = restAlpha), cornerRadius = corner)
@@ -172,6 +205,15 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
                     size = Size(played, size.height),
                     cornerRadius = corner
                 )
+                if (known) {
+                    // Feature 37: a gap where each song of a long mix begins.
+                    val gap = RiffImmersive.partGap.toPx()
+                    line.parts.forEach { part -> if (part.startMs > 0) drawRect(Color.Black, Offset(size.width * (part.startMs.toFloat() / durationMs) - gap / 2, 0f), Size(gap, size.height)) }
+                    val loop = line.loop
+                    val from = if (loopFrom >= 0f) minOf(loopFrom, dragProgress) else (loop?.startMs ?: 0L).toFloat() / durationMs
+                    val to = if (loopFrom >= 0f) maxOf(loopFrom, dragProgress) else (loop?.endMs ?: 0L).toFloat() / durationMs
+                    if (to > from) drawRect(accent, Offset(size.width * from, 0f), Size(size.width * (to - from), size.height))
+                }
             }
             SeekThumb(isDraggingSeek, progressFraction)
             // Owner, 21 November 2026: the phone's most-replayed mark, a 2 by 10 dp accent bar at 90 %.
@@ -182,10 +224,16 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
                 drawRoundRect(accent.copy(alpha=RiffImmersive.replayMarkAlpha),Offset(x-w/2,size.height/2-h/2),Size(w,h),
                     CornerRadius(RiffImmersive.replayMarkCorner.toPx()*zoom))
             }
-            if(isDraggingSeek&&seekLyric!=null&&onSeekDrag==null){
-                val lyric=remember(dragProgress){seekLyric.invoke((dragProgress*durationMs).toLong())}
-                if(lyric!=null)RiffText(lyric,style=RiffText.subtitle,color=RiffColors.white,maxLines=1,
-                    modifier=Modifier.align(Alignment.TopCenter).offset(y=-RiffDesktop.screenVerticalInset).testTag("seek_lyric"))
+            val shownAt = if (isDraggingSeek) dragProgress else pointed
+            if (shownAt >= 0f && known && onSeekDrag == null) {
+                val ms = (shownAt * durationMs).toLong()
+                val lyric = remember(ms / 250) { seekLyric?.invoke(ms) }
+                // Over the pointer, and never past either end of the line.
+                var words by remember { mutableIntStateOf(0) }
+                RiffText(seekWords(ms, chapterFor(line.parts, ms)?.title, lyric), style = RiffText.subtitle, color = RiffColors.white, maxLines = 1,
+                    modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true).widthIn(max = RiffPlayerBar.lyricBubbleMaxWidth)
+                        .graphicsLayer { translationX = lyricBubbleLeft(shownAt * barWidthPx, words.toFloat(), barWidthPx.toFloat()); translationY = -RiffDesktop.screenVerticalInset.toPx() }
+                        .onSizeChanged { words = it.width }.testTag("seek_lyric"))
             }
         }
 

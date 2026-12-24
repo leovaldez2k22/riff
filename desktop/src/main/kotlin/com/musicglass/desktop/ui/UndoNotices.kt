@@ -75,6 +75,7 @@ internal const val PLAYLIST_UPDATED="Local playlist updated"
 internal const val DJ_ORDER_APPLIED="DJ order applied"
 internal const val DOWNLOAD_REMOVED="Download removed"
 /** Android's removed_from_playlist and added_back_at_the_end, word for word. */
+internal const val DOWNLOADS_REMOVED="Downloads removed"
 internal const val REMOVED_FROM_PLAYLIST="Removed from playlist"
 internal const val ADDED_BACK_AT_THE_END="Added back, at the end of the playlist"
 internal data class RemovedRemoteEntry(val playlistId:String,val videoId:String,val token:AccountToken)
@@ -92,6 +93,7 @@ internal fun noticeUndo(snapshot:HostSnapshot, dispatch:HostCommandSink):(() -> 
         DJ_ORDER_APPLIED -> if (snapshot.djUndoAvailable) ({ dispatch(DesktopCommand.Dj(DjAction.Undo)) }) else null
         PLAYLIST_UPDATED -> if (snapshot.playlistUndoAvailable) ({ dispatch(DesktopCommand.UndoPlaylistEdit) }) else null
         DOWNLOAD_REMOVED -> if (snapshot.pendingDownloadRemoval != null) ({ dispatch(DesktopCommand.UndoDownloadRemoval) }) else null
+        DOWNLOADS_REMOVED -> if (snapshot.pendingDownloadRemovals.isNotEmpty()) ({ dispatch(DesktopCommand.UndoDownloadRemoval) }) else null
         REMOVED_FROM_QUEUE -> if (snapshot.lastRemovedQueueItem != null) ({ dispatch(DesktopCommand.UndoQueueAction) }) else null
         QUEUE_REPLACED -> if (snapshot.replacedQueues > 0) ({ dispatch(DesktopCommand.RestoreReplacedQueue) }) else null
         SEARCHES_CLEARED -> if (snapshot.clearedSearches != null) ({ dispatch(DesktopCommand.UndoClearSearchHistory) }) else null

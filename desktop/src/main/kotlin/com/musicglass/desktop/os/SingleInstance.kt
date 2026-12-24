@@ -56,7 +56,7 @@ internal class SingleInstance private constructor(
             Native.load(File(dir,"riff_windows.dll").absolutePath,Api::class.java)
         }
         private fun valid(values:List<String>)=values.size<=128&&values.all { value ->
-            value.length<=32768&&!value.contains('\u0000')&&(parseYouTubeLink(value)!=null||
+            value.length<=32768&&!value.contains('\u0000')&&(com.musicglass.desktop.os.JumpTask.of(value)!=null||parseYouTubeLink(value)!=null||
                 File(value).let { it.isAbsolute&&it.isFile&&it.extension.lowercase() in LibraryScanner.SUPPORTED })
         }
         /**

@@ -32,3 +32,32 @@ internal object RiffRevamp {
     const val cardTint=.08f
     const val dragTint=.12f
 }
+
+internal object CommandBoxTokens {
+    val width = 640.dp
+    val fieldHeight = 56.dp
+    val rowHeight = 48.dp
+    val listHeight = 432.dp
+    val cover = 36.dp
+}
+
+internal object WorldRadioTokens {
+    val listHeight = 440.dp
+    val rowHeight = 56.dp
+}
+
+internal object BookletTokens {
+    val width = 980.dp
+    val stage = 560.dp
+    val thumb = 72.dp
+}
+
+internal object EncoreCardTokens {
+    val width = 560.dp
+    val cover = 88.dp
+    val chartHeight = 96.dp
+    val barGap = 4.dp
+    val barFloor = 3.dp
+    val dayListHeight = 360.dp
+    val lovedCover = 148.dp
+}
