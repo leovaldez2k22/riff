@@ -2,6 +2,8 @@
 
 24 December 2026. Research only: nothing was built, and no app code, test or setting was changed. The app was read as it is on disk on `fix/desktop-list-1`, uncommitted work included.
 
+**Built on 25 December 2026.** You gave the go-ahead that night. What was built, what was left out and what still needs you is in [section 10](#10-build-log). Sections 1 to 9 are kept as they were written before the work.
+
 **Updated three times the same day with your decisions.** The second time you said yes to every feature that was still open, the third time to every repair. All decisions are listed in section 8, and the plan in section 7 follows them. Where older text argues for something else, your decision counts.
 
 ---
@@ -542,3 +544,79 @@ All made on 24 December 2026, 19 to 21 in a second round and 22 to 24 after that
 **How this was made.** 35 agents searched, proposed and criticised, and two more checked this report: one against the code and the replies, one reading it as you. I checked the important claims myself and corrected what the two found. 144 slow, signed-out, read-only requests were made, most of them to YouTube, which never answered with a captcha or a block.
 
 The replies and notes are in `C:\Users\DELL\AppData\Local\Temp\claude\s\318628949165\scratchpad` (folders `samples`, `findings` and `designs`, which holds the drawings). Windows may clear that folder, so copy it if you want to keep it.
+
+---
+
+## 10. Build log
+
+25 December 2026, on the branch `feature/desktop-revamp`. Nothing was pushed or published, nothing was written to your YouTube account, and no sound was played.
+
+### Where each step stands
+
+| Step | State | Left out, or different from the plan |
+|---|---|---|
+| 1. YouTube library | Done: 0.13.2 | Playback signed in, long listening and downloads need your ears |
+| 2. Trust | Done | A PC with 90 days stored asks once and deletes nothing until you answer |
+| 3. Speed | Written, gain **not proven** | Figures below. Nothing was measured in the open app |
+| 4. Artist, album, Encore | Done | – |
+| 5. Search and command box | Done | – |
+| 6. One song row and menu | Done | Each page keeps its own columns; what a row does is shared |
+| 7. The player | Done | – |
+| 8. Your account | Written, **not proven** | Telling YouTube, moving songs and full history were never tried signed in |
+| 9. Queue and new music | Done | DJ order was not listened to |
+| 10. Playlists and Library | Done | – |
+| 11. Files, downloads, Windows | Done, partly unproven | Taskbar buttons, jump list, starting with Windows and the installer step were not tried |
+| 12. Podcasts and radio | Done | – |
+| 13. New services | Done | Terms of SponsorBlock, radio-browser and the Cover Art Archive were read and allow this use. Skipping talk is off until you turn it on |
+| 14. Family tree, year in pictures | Done | See the two notes below |
+| Any time | Mostly done | See "Not done" |
+
+### Trials the plan asked for
+
+- **New to you by this artist (F47):** the song lists of 20 artists, 1,955 songs. 227 were the same song again under another id, and the title check caught them. Two got past it: a bonus-track remix and a live medley.
+- **Song family (F56):** links are right where MusicBrainz has them ("Hung Up" samples ABBA, "Hurt" was first by Nine Inch Nails). Many covers are by unknown singers and are not on YouTube Music, so those are left out of what can be played. **Who sang a song first is worked out, not looked up:** the singer with clearly the most recordings that are not covers.
+- **Playlist check-up (F48) and credits (F26):** both trials passed.
+- **World radio (F57):** 16 of 16 stations gave sound data, the first after 0.4 to 2.6 seconds.
+- **Skip talking (F58):** 8 of 10 popular music videos had marks.
+- **Album booklet (F59):** pages exist for well-known albums (Abbey Road has 11), and for many others there are none. Then the button does not appear.
+
+### The smaller repairs
+
+- Cleared listening history, a song marked "Not interested" and a song or artist put on Never play can be taken back from the notice.
+- Home's shelves have arrows when more cards exist than fit.
+- Settings is found by other words too ("bass", "theme", "startup"), and says so when nothing matches.
+- Animated covers stop when animations are off.
+- Rows ease in and out under the pointer. Rows on Downloads slide up when one is removed.
+- Small grey words on albums and playlists are a little brighter and the lightest page colours a little deeper, for a contrast of 4.5:1 (calculated).
+- A new middle cover in Library no longer rebuilds all the others.
+- Podcasts and Radio no longer show technical words when they fail, and more pages show the same grey rows while loading.
+- 545 sizes and colours that nothing used were removed.
+
+### Not done
+
+- **Tilted covers on Podcasts (P12):** whether it costs anything can only be seen in the open app, so it was left alone.
+- **Rows sliding in playlists (part of P14):** it would clash with dragging a song to a new place.
+- **One set of sizes and colours (P18):** only the unused ones are gone. The many near-equal ones remain.
+- **The full test suites and the pull request check** were not run; you wanted them after all features are final.
+
+### Speed, measured without a window
+
+| What | 23 December | 25 December |
+|---|---|---|
+| Drawing Home once, at best | 3 ms | 2.8 ms |
+| Drawing Radio once, at best | 10 ms | 9.4 ms |
+| Drawing Podcasts once, at best | 15 to 16 ms | 14.4 ms |
+| Drawing Library once, at best | 8 ms | 8.0 ms |
+| Drawings asked for in one second at rest, on those four pages | – | 0 |
+| Start until Home's first picture, 3 runs | – | 3.4 to 3.6 s |
+| Search, signed out, until YouTube's results are read | – | 826 ms in the middle of 10, slowest 2.1 s |
+
+The new features did not make these pages slower to draw. Whether Riff feels faster is **not proven**: the start in the real window (7.1 s before), the full player and a playlist for 60 seconds, dragging in a large Library, and scrolling long pages all need the open app.
+
+### What needs you
+
+1. **Signed in:** telling YouTube what you play, full history, and moving songs, in one throwaway playlist only.
+2. **By ear:** a long listen, DJ order, a world radio station, and skipping talk in a music video.
+3. **In Windows:** the taskbar buttons, the jump list, starting with Windows, and the installer.
+4. **Speed:** starting Riff, first visits to pages, and scrolling, in the open app.
+5. **By eye:** album pages on a light cover, Home's shelf arrows, and "Your year in pictures" in Encore. It appears after 300 plays, 20 hours and 90 days of history.

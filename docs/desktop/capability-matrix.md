@@ -4,6 +4,8 @@ Updated 14 November 2026 for R2.21 output resume/mute; based on the 11 November 
 
 Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` = `desktop-data/src/main/kotlin/com/musicglass/data`.
 
+**Not in this table yet:** everything built on 25 December 2026 for the [revamp report](revamp-report.md), 57 features and some 50 repairs. Section 10 of the report lists them, with what is still unproven.
+
 ## Wired end to end
 
 | Area | Where | Acceptance still held |

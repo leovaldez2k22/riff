@@ -155,7 +155,7 @@ Use the JDK and Gradle home in `.toolchain`, and set `ANDROID_HOME` to `.toolcha
 ## Rules from the owner
 
 - **Local only.** Pushing, tagging and publishing each need a clear yes. So does anything that writes to the owner's YouTube Music account.
-- **Bug fixes only.** The bugs in this list are open work; new Windows features are not.
+- **New features are allowed since 25 December 2026**, those of the [revamp report](revamp-report.md) only. Its section 10 says what is built. Until then the rule here was "bug fixes only".
 - **Opening the app:** ask every time. The owner does the clicking. No sound without a yes.
 - **Closing programs:** close only what you started.
 - **Looks:** no glass and no hover glow in the desktop app.
