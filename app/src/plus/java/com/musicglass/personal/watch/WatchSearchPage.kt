@@ -10,8 +10,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.width
@@ -54,11 +52,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.NorthWest
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -146,18 +139,18 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
             Row(Modifier.weight(1f).height(WatchLook.seekField).clip(CircleShape).background(WatchLook.pill).padding(start = WatchLook.inset), verticalAlignment = Alignment.CenterVertically) { val name = string(R.string.watch_search_field)
                 BasicTextField(field, Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = name }.testTag("watch_field"), textStyle = WatchLook.name.copy(color = White, fontWeight = FontWeight.Normal), cursorBrush = SolidColor(WatchLook.accent), lineLimits = TextFieldLineLimits.SingleLine,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), onKeyboardAction = { ask(typed) }, decorator = { inner -> if (typed.isEmpty()) Text(if (voice.listening) voice.message ?: string(R.string.listening) else name, color = WatchLook.dim, style = WatchLook.name.copy(fontWeight = FontWeight.Normal), maxLines = 1); inner() })
-                if (typed.isNotEmpty()) Box(Modifier.requiredSize(WatchLook.touch).clickableRound(string(R.string.clear_search), "watch_field_clear") { field.clearText(); asked = ""; kind = Found.All; sift = SearchSift(); runCatching { focus.requestFocus() } }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) }
+                if (typed.isNotEmpty()) Box(Modifier.requiredSize(WatchLook.touch).clickableRound(string(R.string.clear_search), "watch_field_clear") { field.clearText(); asked = ""; kind = Found.All; sift = SearchSift(); runCatching { focus.requestFocus() } }, contentAlignment = Alignment.Center) { Icon(WatchSigns.Close, null, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) }
             }
             Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.voice_search), "watch_voice") { if (voice.listening) voice.cancel() else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen() else mayListen.launch(Manifest.permission.RECORD_AUDIO) }, contentAlignment = Alignment.Center) {
-                Box(Modifier.size(WatchLook.seekField).background(if (voice.listening) WatchLook.accent else WatchLook.pill, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Mic, null, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) } }
-            if (results) { WatchCast(model); WatchRound(Icons.Rounded.MoreVert, string(R.string.watch_options), "watch_search_more") { more = true } }
+                Box(Modifier.size(WatchLook.seekField).background(if (voice.listening) WatchLook.accent else WatchLook.pill, CircleShape), contentAlignment = Alignment.Center) { Icon(WatchSigns.Mic, null, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) } }
+            if (results) { WatchCast(model); WatchRound(WatchSigns.DotsUp, string(R.string.watch_options), "watch_search_more") { more = true } }
         }
         if (results) WatchChips(Found.entries, kind, "watch_filter", { string(it.label) }) { kind = it; sift = SearchSift() }
     }) { under -> LazyColumn(Modifier.fillMaxSize().testTag("watch_search"), list, under) {
         if (typing) { items(offered, { "o:$it" }) { WordsRow(WatchSigns.Seek, added(it, typed), it, null, onAsk = { ask(it) }) { field.setTextAndPlaceCursorAtEnd("$it ") } }; return@LazyColumn }
         if (!results || feed == null) {
             if (recent.isEmpty()) item("none") { ContentEmpty(string(R.string.watch_search_empty), Modifier.padding(horizontal = WatchLook.edge)) }
-            else { val stills = pictures(context); itemsIndexed(recent, { _, it -> "r:$it" }) { i, words -> Box(if (i == 0) Modifier.testTag("watch_recent") else Modifier) { WordsRow(Icons.Rounded.History, AnnotatedString(words), words, stills[words], onHold = { forgets = words }, onAsk = { ask(words) }) { field.setTextAndPlaceCursorAtEnd("$words ") } } } }
+            else { val stills = pictures(context); itemsIndexed(recent, { _, it -> "r:$it" }) { i, words -> Box(if (i == 0) Modifier.testTag("watch_recent") else Modifier) { WordsRow(WatchSigns.Before, AnnotatedString(words), words, stills[words], onHold = { forgets = words }, onAsk = { ask(words) }) { field.setTextAndPlaceCursorAtEnd("$words ") } } } }
             return@LazyColumn
         }
         correction?.let { fix -> item("correction") { Text(string(if (fix.shown) R.string.showing_results_for_x else R.string.watch_did_you_mean_x, fix.query), color = WatchLook.accent, style = WatchLook.button, modifier = Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(role = Role.Button) { ask(fix.query) }.padding(WatchLook.edge).testTag("watch_correction")) } }
@@ -169,17 +162,17 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
         val rest = found.filter { it !is WatchShort }; val before = if (shorts.isEmpty()) rest.size else minOf(SHORTS_AFTER, rest.size)
         fun part(some: List<WatchItem>) = items(some, { it.key }, { if (it is WatchVideo) "card" else it::class }) { Box(arrives()) { WatchAny(it, model, nav, onMenu) } }
         part(rest.take(before))
-        if (shorts.isNotEmpty()) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_search_shorts", WatchIcons.Shorts) { kind = Found.Shorts }
+        if (shorts.isNotEmpty()) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_search_shorts", WatchSigns.ShortsOn) { kind = Found.Shorts }
             LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it, onMenu = onMenu, onOpen = nav::openShort) } } }
         part(rest.drop(before)); watchTail(feed)
     } } }
     if (more) WatchFloatingMenu(string(R.string.watch_options), { more = false }) { close -> WatchMenuRow(null, string(R.string.watch_filters), "watch_search_filters") { close(); sifting = true } }
     if (sifting) SiftWindow(sift, { sifting = false }) { sifting = false; kind = Found.All; sift = it }
-    forgets?.let { words -> WatchFloatingMenu(words, { forgets = null }) { close -> WatchMenuRow(Icons.Rounded.Close, string(R.string.watch_remove_x, words), "watch_forget:$words") { close(); keep(recent - words) } } }
+    forgets?.let { words -> WatchFloatingMenu(words, { forgets = null }) { close -> WatchMenuRow(WatchSigns.Close, string(R.string.watch_remove_x, words), "watch_forget:$words") { close(); keep(recent - words) } } }
 }
 private const val TYPING_MS = 180L; private const val SHORTS_AFTER = 3
 /** Words that can be asked again; the arrow puts them into the field instead. */
 @Composable private fun WordsRow(icon: ImageVector, shown: AnnotatedString, words: String, picture: String?, onHold: (() -> Unit)? = null, onAsk: () -> Unit, onUse: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).combinedClickable(role = Role.Button, onLongClick = onHold?.let { hold -> { uiHaptic(HapticCue.Peek); hold() } }) { uiHaptic(); onAsk() }.padding(start = WatchLook.edge).testTag("watch_words:$words"), verticalAlignment = Alignment.CenterVertically) {
     Icon(icon, null, tint = White, modifier = Modifier.size(WatchLook.menuIcon)); Text(shown, color = White, style = WatchLook.name, fontWeight = FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = WatchLook.menuIcon, end = WatchLook.gap, top = WatchLook.headingTop, bottom = WatchLook.headingTop))
     if (picture != null) WatchStill(picture, Modifier.width(WatchLook.wordsPicture).aspectRatio(WIDE).clip(RoundedCornerShape(WatchLook.headingTop)), large = false)
-    Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.watch_use_words), "watch_use:$words") { uiHaptic(); onUse() }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.NorthWest, null, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) } }
+    Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.watch_use_words), "watch_use:$words") { uiHaptic(); onUse() }, contentAlignment = Alignment.Center) { Icon(WatchSigns.Use, null, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) } }

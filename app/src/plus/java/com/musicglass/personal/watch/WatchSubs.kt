@@ -4,15 +4,9 @@ import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.RiffBackHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.material.icons.rounded.NotificationsNone
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.border
 import com.musicglass.personal.SessionState
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Download
 import com.musicglass.personal.CatalogKind
 import com.musicglass.personal.DriftField
 import com.musicglass.personal.DriftLayout
@@ -44,21 +38,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Subscriptions
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SearchOff
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.ThumbUp
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.WatchLater
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -123,7 +102,7 @@ private enum class SubsOnly(val label: Int) { All(R.string.all), Today(R.string.
     LaunchedEffect(theirShorts) { theirShorts?.start() }
     val preview = rememberPreview(model, list, model.open || model.playback.state.wantsPlayback) { key -> feed.page?.videos.orEmpty().firstOrNull { it.key == key && !it.live && !it.upcoming }?.id }
     CompositionLocalProvider(LocalPreview provides preview) { UnderBars(list, padding, bars = { WatchMainBar(model, nav, "watch_subs_title", onListen) }) { under -> LazyColumn(Modifier.fillMaxSize().testTag("watch_subs"), list, under) {
-        if (!model.signedIn && known != null && known.isEmpty()) { item("empty") { Column(Modifier.padding(horizontal = WatchLook.edge), verticalArrangement = Arrangement.spacedBy(WatchLook.edge)) { ContentEmpty(string(R.string.watch_subs_empty)); PillAction(Icons.Rounded.Search, string(R.string.watch_find_channels), "watch_subs_find", light = true) { uiHaptic(); nav.choose(WatchRoot.Search) } } }; return@LazyColumn }
+        if (!model.signedIn && known != null && known.isEmpty()) { item("empty") { Column(Modifier.padding(horizontal = WatchLook.edge), verticalArrangement = Arrangement.spacedBy(WatchLook.edge)) { ContentEmpty(string(R.string.watch_subs_empty)); PillAction(WatchSigns.Seek, string(R.string.watch_find_channels), "watch_subs_find", light = true) { uiHaptic(); nav.choose(WatchRoot.Search) } } }; return@LazyColumn }
         // Always there, or it would come in above what already shows, out of sight.
         item("faces") { if (channels.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { LazyRow(Modifier.weight(1f).testTag("watch_subs_faces"), contentPadding = PaddingValues(start = WatchLook.badgePadH)) { items(channels, { it.key }) { channel ->
             val on = one == channel.id
@@ -133,10 +112,10 @@ private enum class SubsOnly(val label: Int) { All(R.string.all), Today(R.string.
             Blue(string(R.string.all), "watch_subs_all") { nav.open(WatchRoute.Channels) } } }
         chosen?.let { channel ->
             item("open") { Column(Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge)) {
-                Row(Modifier.heightIn(min = WatchLook.touch).clip(RoundedCornerShape(WatchLook.chipCorner)).clickable(role = Role.Button) { uiHaptic(); one = null }.testTag("watch_sub_all"), Arrangement.spacedBy(WatchLook.gap), Alignment.CenterVertically) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, string(R.string.back), tint = White, modifier = Modifier.size(WatchLook.menuIcon)); Text(channel.name, color = White, style = WatchLook.heading, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) }
+                Row(Modifier.heightIn(min = WatchLook.touch).clip(RoundedCornerShape(WatchLook.chipCorner)).clickable(role = Role.Button) { uiHaptic(); one = null }.testTag("watch_sub_all"), Arrangement.spacedBy(WatchLook.gap), Alignment.CenterVertically) { Icon(WatchSigns.Back, string(R.string.back), tint = White, modifier = Modifier.size(WatchLook.menuIcon)); Text(channel.name, color = White, style = WatchLook.heading, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) }
                 Row(Modifier.fillMaxWidth().padding(top = WatchLook.headingTop), Arrangement.spacedBy(WatchLook.gap)) { GreyPill(string(R.string.watch_visit_posts), "watch_sub_posts", Modifier.weight(1f)) { nav.open(WatchRoute.Channel(channel.id, channel.name, POSTS_TITLE)) }; GreyPill(string(R.string.watch_visit_channel), "watch_sub_open", Modifier.weight(1f)) { nav.open(WatchRoute.Channel(channel.id, channel.name)) } } } }
             val shorts = theirShorts?.page?.items.orEmpty().filterIsInstance<WatchShort>().filter { it.id !in hidden }.take(PAIR)
-            if (shorts.isNotEmpty() && model.choices.shortsIn(WatchIn.Subs)) item("theirs") { WatchHeading(string(R.string.watch_shorts), "watch_subs_shorts", WatchIcons.Shorts) { nav.open(WatchRoute.Channel(channel.id, channel.name, SHORTS_TITLE)) }
+            if (shorts.isNotEmpty() && model.choices.shortsIn(WatchIn.Subs)) item("theirs") { WatchHeading(string(R.string.watch_shorts), "watch_subs_shorts", WatchSigns.ShortsOn) { nav.open(WatchRoute.Channel(channel.id, channel.name, SHORTS_TITLE)) }
                 Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.under), Arrangement.spacedBy(WatchLook.gap)) { shorts.forEach { WatchShortCard(it, Modifier.weight(1f).aspectRatio(WatchLook.shortWide / WatchLook.shortHigh), onMenu, onOpen = nav::openShort) }; repeat(PAIR - shorts.size) { Spacer(Modifier.weight(1f)) } } } }
         if (chosen == null) item("only") { LazyRow(Modifier.fillMaxWidth().testTag("watch_subs_only"), contentPadding = PaddingValues(start = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
             items(SubsOnly.entries.filter { it != SubsOnly.Shorts || model.choices.shortsIn(WatchIn.Subs) }) { kind -> WatchChip(string(kind.label), only == kind, "watch_subs_only:${string(kind.label)}") { only = kind } }; item("settings") { Blue(string(R.string.settings), "watch_subs_settings") { nav.open(WatchRoute.Settings()) } } } }
@@ -154,7 +133,7 @@ private enum class SubsOnly(val label: Int) { All(R.string.all), Today(R.string.
             some.forEach { if (it is WatchVideo) row += it else { put(); item(it.key) { Box(arrives()) { WatchPostCard(it as WatchPost, model, nav, onMenu) } } } }; put() }
         // The Shorts stand after the first few videos, as a row of their own.
         val before = if (which == SubsOnly.All && shorts.isNotEmpty() && chosen == null) SHORTS_AFTER else 0; part(all.take(before))
-        if (before > 0) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_subs_shorts", WatchIcons.Shorts) { only = SubsOnly.Shorts }
+        if (before > 0) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_subs_shorts", WatchSigns.ShortsOn) { only = SubsOnly.Shorts }
             LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it, onMenu = onMenu, onOpen = nav::openShort) } } }
         part(all.drop(before)); watchTail(feed)
     } } }
@@ -169,7 +148,7 @@ private const val SHORTS_TAB = "EgZzaG9ydHPyBgUKA5oBAA%3D%3D"; private const val
 /** A grey button as wide as it is given room. */
 @Composable internal fun GreyPill(words: String, tag: String, modifier: Modifier = Modifier, icon: ImageVector? = null, arrow: Boolean = false, onClick: () -> Unit) = Box(modifier.heightIn(min = WatchLook.touch).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { uiHaptic(); onClick() }.testTag(tag), contentAlignment = Alignment.Center) {
     Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.pairHigh).clip(CircleShape).background(WatchLook.pill).padding(horizontal = WatchLook.badgeEdge), Arrangement.spacedBy(WatchLook.gap, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-        if (icon != null) Icon(icon, null, tint = White, modifier = Modifier.size(WatchLook.card)); Text(words, color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis); if (arrow) Icon(Icons.Rounded.KeyboardArrowDown, null, tint = White, modifier = Modifier.size(WatchLook.card)) } }
+        if (icon != null) Icon(icon, null, tint = White, modifier = Modifier.size(WatchLook.card)); Text(words, color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis); if (arrow) Icon(WatchSigns.Down, null, tint = White, modifier = Modifier.size(WatchLook.card)) } }
 
 /** Everyone who is followed, one under another. */
 @Composable internal fun WatchChannelsScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues) {
@@ -182,7 +161,7 @@ private const val SHORTS_TAB = "EgZzaG9ydHPyBgUKA5oBAA%3D%3D"; private const val
             WatchFace(one.avatar, one.name, WatchLook.avatar)
             Column(Modifier.weight(1f)) { Text(one.name, color = White, style = WatchLook.name, maxLines = 1, overflow = TextOverflow.Ellipsis); if (one.handle.isNotBlank()) Text(one.handle, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button, onClickLabel = string(R.string.watch_unsubscribe)) { uiHaptic(); asked = one }.padding(end = WatchLook.edge).testTag("watch_channel_more:${one.id}"), contentAlignment = Alignment.Center) { Row(Modifier.heightIn(min = WatchLook.chip).clip(CircleShape).background(WatchLook.pill).padding(horizontal = WatchLook.badgeRise), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.NotificationsNone, string(R.string.watch_subscribed), tint = White, modifier = Modifier.size(WatchLook.card)); Icon(Icons.Rounded.KeyboardArrowDown, null, tint = White, modifier = Modifier.size(WatchLook.card)) } } } }
+                Icon(WatchSigns.Bell, string(R.string.watch_subscribed), tint = White, modifier = Modifier.size(WatchLook.card)); Icon(WatchSigns.Down, null, tint = White, modifier = Modifier.size(WatchLook.card)) } } } }
     } }
     if (ordering) WatchPanel({ ordering = false }) { WatchChoiceRow(string(R.string.watch_subs_order_relevant), !named, "watch_channels_order:relevant") { ordering = false; named = false }; WatchChoiceRow(string(R.string.watch_you_a_z), named, "watch_channels_order:name") { ordering = false; named = true }; Spacer(Modifier.height(WatchLook.gap)) }
     asked?.let { one -> WatchPanel({ asked = null }) { Text(string(R.string.watch_unsubscribe_x, one.name), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.inset, vertical = WatchLook.gap))

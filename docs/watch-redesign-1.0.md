@@ -230,7 +230,7 @@ The owner means the second, the one on the video page (24 December: "the glow ef
 
 ## What to build, in this order
 
-Nothing here is started before the owner says so. Focused tests, a debug build and static checks per step; no full checks.
+The owner gave the go-ahead on the night of 24 December; what was built stands under "Built" at the end. Focused tests, a debug build and static checks per step; no full checks.
 
 1. **The font first** (see "The font" below), so that sizes and spacing are tuned only once; then the **shared parts:** the black floating panel and the small menu, chips, plain tabs, line icons, compact rows. All other steps use them.
 2. **Video page:** order and sizes as noted, the sliding card with Comments, Hype and Topics, and **the glow** behind the page, the comments, the live chat and in the bars of full screen. Its brightness has a ceiling so that grey words stay readable; its cost is measured before it is kept; it can be switched off.
@@ -271,3 +271,32 @@ Nothing here is started before the owner says so. Focused tests, a debug build a
 **Check:** cut-off or wrapped words on tabs, chips, buttons, length marks, menu rows and titles of two lines, in Roboto (emulator) and iQOO Sans (the owner's phone), also with large system text; Medium, SemiBold and Bold still differ on the owner's phone; no Watch page shows the old font (menus, sheets, settings, empty and error pages); Listen, intro and chooser look as before. Focused tests only; ask before installing.
 
 **Settings:** "stay the same" is read as layout and glass; Watch's settings take the new font and the new blue with the rest of Watch.
+
+## Built (night of 24 December)
+
+All eight steps, on `feature/riff-1.0`, not pushed. Compared with the screenshots on the emulator (Android 12, signed out).
+
+**Icons (owner, the same night: "make the icons match exactly as they are").** `WatchSigns.kt` holds Watch's whole set: 24 squares, lines two squares thick with round ends, each drawn by hand and laid beside an enlarged screenshot. A chosen tab's icon is filled. Sizes follow the screenshots too: 24 dp in bars, menus, posts, Shorts and full screen, 18 dp under comments and in the row under a video, 16 dp for the thumbs there. The settings pages, the intro and the chooser keep their icons. What YouTube does not have (to Listen, shuffle, watch together, own server) is drawn in the same hand. The sign for Shorts follows YouTube's own mark; if Riff should not carry that in a public release, only `SHORT` in `WatchSigns.kt` changes.
+
+**Found out**
+
+- A channel's posts bring their likes and the way to their comments, also without an account. Likes are shown only; nothing is written under posts.
+- What is put into a page late above the first thing that shows stays out of sight. The faces in Subscriptions and a channel's banner are therefore always there, empty at first.
+- The glow took about 570 ms of processor time a second on the emulator, because each cell of its blur read the whole small picture. With the weights worked out once, down first and then across, it is about 70 ms. Not measured on a phone.
+- Captions lay under the player's buttons; they rise now while the controls show.
+
+**Decided without the owner (all open to change)**
+
+- Bars: no compass on Home, no Podcasts chip in Subscriptions; its "Settings" chip opens Watch's settings; no face in Home's bar; the way to Listen stays in the top bar; the glass tabs leave while scrolling down, as the setting says.
+- Small player: YouTube's floating card without glass; down closes it, up opens it.
+- Video page: Hype left the row of buttons for the card; options reordered, with repeat, autoplay and the sleep timer under "More"; no "Video details", Lens or "Summarize" bar.
+- Glow: held low enough for grey words; off in battery saver, with less motion, or by its switch.
+- Comments: Topics and Hype stand beside Top and Newest; replies that came along are open; deeper ones open in place; no guidelines sign.
+- Shorts: dislike in the three dots; no Ask, speaker, pills or picture of the sound.
+- Search: Live, Channels and Playlists stay as chips; an earlier search is removed by holding it; its picture is kept on the phone only.
+- Channel: banner and description stay at the top; long shelves show four rows and an arrow; search inside a channel.
+- Lists: History has All, Videos and Shorts; a playlist has round Shuffle and Share and a large Play; no order, dragging or editing.
+- All subscriptions: two orders of Riff's own; the bell only unsubscribes.
+- Hype: the button shows only when YouTube itself sends a command for it.
+
+**Not seen or not tried:** anything that needs an account (feed, likes, comments, playlists, topics, hype); font weights and the glow's cost on a real phone; bell settings; the Hype leaderboard.

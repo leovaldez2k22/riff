@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -115,7 +113,7 @@ private const val LOOKS_MS = 250L
         Row(Modifier.heightIn(min = WatchLook.touch).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { uiHaptic(HapticCue.Skip); (if (offered != null) skipper.take() else skipper.undo())?.let(playback::seekTo) }.padding(vertical = WatchLook.badgeRise).overPicture().padding(horizontal = WatchLook.badgeEdge)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.testTag(if (offered != null) "watch_skip" else "watch_undo_skip"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgePadH)) {
             Text(words, color = Color.White, style = WatchLook.length)
-            if (offered != null) Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(WatchLook.chipEdge)) else Text(string(R.string.undo), color = WatchLook.accent, style = WatchLook.length)
+            if (offered != null) Icon(WatchSigns.Next, null, tint = Color.White, modifier = Modifier.size(WatchLook.chipEdge)) else Text(string(R.string.undo), color = WatchLook.accent, style = WatchLook.length)
         }
     }
 }

@@ -1,7 +1,5 @@
 package com.musicglass.personal.watch
 
-import androidx.compose.material.icons.outlined.Settings
-import com.musicglass.personal.NavIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,22 +24,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.ThumbUp
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.WatchLater
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -108,8 +90,8 @@ internal fun library(found: List<WatchPlaylist>, liked: WatchPlaylist, later: Wa
     val rows = remember(found, phone, order, signedIn, kind) { if (kind != null) found.let { all -> when (order) { LibraryOrder.Recent -> all; LibraryOrder.Up -> all.sortedBy { it.title.lowercase() }; LibraryOrder.Down -> all.sortedByDescending { it.title.lowercase() } } }
         else if (signedIn) library(found, liked, later, order) else library(phone, later, later, order).distinctBy { it.id } }
     UnderBars(list, padding, stays = true, bars = { Row(Modifier.fillMaxWidth().height(WatchLook.bar).padding(start = WatchLook.inset, end = WatchLook.badgePadV), verticalAlignment = Alignment.CenterVertically) {
-            Edged(string(R.string.watch_you_accounts), "watch_you_title", Icons.Rounded.ExpandMore) { accounts = true }; Spacer(Modifier.weight(1f)); WatchToListen("watch_you_listen", onListen)
-            WatchRound(WatchSigns.Seek, string(R.string.search), "watch_you_search") { nav.choose(WatchRoot.Search) }; WatchRound(Icons.Outlined.Settings, string(R.string.settings), "watch_open_settings") { nav.open(WatchRoute.Settings()) } } }) { under -> LazyColumn(Modifier.fillMaxSize().testTag("watch_you"), list, under) {
+            Edged(string(R.string.watch_you_accounts), "watch_you_title", WatchSigns.Down) { accounts = true }; Spacer(Modifier.weight(1f)); WatchToListen("watch_you_listen", onListen)
+            WatchRound(WatchSigns.Seek, string(R.string.search), "watch_you_search") { nav.choose(WatchRoot.Search) }; WatchRound(WatchSigns.Gear, string(R.string.settings), "watch_open_settings") { nav.open(WatchRoute.Settings()) } } }) { under -> LazyColumn(Modifier.fillMaxSize().testTag("watch_you"), list, under) {
         item("who") { Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.under)) { WatchFace(profile?.artworkUrl, profile?.name ?: "R", WatchLook.ownFace)
             Column(Modifier.weight(1f), Arrangement.spacedBy(WatchLook.badgePadV)) { Text(profile?.name?.takeIf { it.isNotBlank() } ?: string(if (signedIn) R.string.your_account else R.string.watch_signed_out), color = White, style = WatchLook.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }.testTag("watch_you_name"))
                 val said = if (signedIn && model.provider.sessionState == SessionState.Expired) string(R.string.your_youtube_music_session_has_expired_sign) else if (!signedIn) string(R.string.watch_signed_out_body) else profile?.handle.orEmpty()
@@ -129,27 +111,27 @@ internal fun library(found: List<WatchPlaylist>, liked: WatchPlaylist, later: Wa
         if (only == ONLY_KEPT) { if (here.isEmpty()) item("no_kept") { com.musicglass.personal.ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }; items(here, { "kept:${it.id}" }) { WatchRow(it, model::play, onMenu) } }
         else { items(rows, { it.key }) { one -> Box(arrives()) { LibraryRow(one, model, { asked = one }) { nav.open(WatchRoute.Playlist(one.id, one.title)) } } }
             if (signedIn) watchTail(feed) }
-        if (only == null || only == ONLY_KEPT) item("kept") { LibraryPlace(Icons.Rounded.Download, string(R.string.watch_downloads), here.firstOrNull()?.id, "watch_open_kept") { nav.open(WatchRoute.Server("kept")) } }
-        if (only == null && server != null) item("server") { LibraryPlace(Icons.Rounded.Dns, server.server.name, null, "watch_open_server") { nav.open(WatchRoute.Server()) } }
-        if (only == null && !signedIn) item("topics") { LibraryPlace(Icons.Rounded.Tune, string(R.string.watch_change_topics), null, "watch_open_topics") { topics = true } }
+        if (only == null || only == ONLY_KEPT) item("kept") { LibraryPlace(WatchSigns.Load, string(R.string.watch_downloads), here.firstOrNull()?.id, "watch_open_kept") { nav.open(WatchRoute.Server("kept")) } }
+        if (only == null && server != null) item("server") { LibraryPlace(WatchSigns.Server, server.server.name, null, "watch_open_server") { nav.open(WatchRoute.Server()) } }
+        if (only == null && !signedIn) item("topics") { LibraryPlace(WatchSigns.Sliders, string(R.string.watch_change_topics), null, "watch_open_topics") { topics = true } }
     } }
     if (topics) WatchPanel({ topics = false }) { TopicChoice(model) { topics = false } }
     if (ordering) WatchPanel({ ordering = false }) { LibraryOrder.entries.forEach { one -> WatchChoiceRow(string(one.label), one == order, "watch_you_order:${one.name}") { ordering = false; order = one } }; Box(Modifier.size(WatchLook.gap)) }
     if (accounts) { val quiet = LocalQuietly.current; WatchFloatingMenu(string(R.string.watch_you_accounts), { accounts = false }) { close ->
         if (profile != null) Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.card, vertical = WatchLook.badgeEdge), Arrangement.spacedBy(WatchLook.badgeEdge), Alignment.CenterVertically) { WatchFace(profile.artworkUrl, profile.name, WatchLook.avatar); Column(Modifier.weight(1f)) { Text(profile.name, color = White, style = WatchLook.button); if (!profile.handle.isNullOrBlank()) Text(profile.handle, color = WatchLook.dim, style = WatchLook.small) }; Text("✓", color = White, style = WatchLook.name) }
-        WatchMenuRow(Icons.Rounded.SwapHoriz, string(if (signedIn) R.string.watch_you_switch else R.string.watch_you_sign_in), "watch_you_switch") { close(); quiet?.invoke(); onListen() } } }
+        WatchMenuRow(WatchSigns.Swap, string(if (signedIn) R.string.watch_you_switch else R.string.watch_you_sign_in), "watch_you_switch") { close(); quiet?.invoke(); onListen() } } }
     asked?.let { one -> WatchFloatingMenu(one.title, { asked = null }) { close -> fun with(then: (List<WatchVideo>) -> Unit) { close(); scope.launch { val all = if (one.id == LATER || one.id.startsWith(ON_PHONE)) model.stored(one.id) else model.catalog.playlist(one.id).getOrNull()?.videos.orEmpty(); all.filter { !it.upcoming }.let { if (it.isEmpty()) model.notice(string(R.string.watch_nothing)) else then(it) } } }
-        WatchMenuRow(Icons.Rounded.PlayArrow, string(R.string.play_all), "watch_list_play") { uiHaptic(HapticCue.Play); with { model.playLine(it, it.first(), one.title) } }
-        WatchMenuRow(Icons.Rounded.Shuffle, string(R.string.shuffle), "watch_list_shuffle") { uiHaptic(HapticCue.Play); with { all -> all.shuffled().let { model.playLine(it, it.first(), one.title) } } }
-        WatchMenuRow(Icons.AutoMirrored.Rounded.PlaylistPlay, string(R.string.watch_you_next), "watch_list_next") { with { model.queue(it, true) } }
-        WatchMenuRow(Icons.AutoMirrored.Rounded.PlaylistAdd, string(R.string.watch_you_last), "watch_list_last") { with { model.queue(it, false) } } } }
+        WatchMenuRow(WatchSigns.Play, string(R.string.play_all), "watch_list_play") { uiHaptic(HapticCue.Play); with { model.playLine(it, it.first(), one.title) } }
+        WatchMenuRow(WatchSigns.Shuffle, string(R.string.shuffle), "watch_list_shuffle") { uiHaptic(HapticCue.Play); with { all -> all.shuffled().let { model.playLine(it, it.first(), one.title) } } }
+        WatchMenuRow(WatchSigns.QueueNext, string(R.string.watch_you_next), "watch_list_next") { with { model.queue(it, true) } }
+        WatchMenuRow(WatchSigns.QueueLast, string(R.string.watch_you_last), "watch_list_last") { with { model.queue(it, false) } } } }
 }
 /** What YouTube calls the lists that hold songs. */
 private const val MUSIC = "Music"
 
 /** A name with an arrow right behind it: the whole of it opens. */
 @Composable private fun Headed(title: String, tag: String, onOpen: () -> Unit) = Row(Modifier.padding(start = WatchLook.gap).heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(horizontal = WatchLook.gap).testTag(tag), Arrangement.spacedBy(WatchLook.badgePadH), Alignment.CenterVertically) {
-    Text(title, color = White, style = WatchLook.heading, modifier = Modifier.semantics { heading() }); Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = WatchLook.dim) }
+    Text(title, color = White, style = WatchLook.heading, modifier = Modifier.semantics { heading() }); Icon(WatchSigns.Right, null, tint = WatchLook.dim) }
 @Composable private fun Edged(label: String, tag: String, icon: ImageVector, onClick: () -> Unit) = Row(Modifier.height(WatchLook.chip).clip(CircleShape).border(WatchLook.thinLine, Color.White.copy(alpha = .24f), CircleShape).clickable(role = Role.Button) { uiHaptic(); onClick() }.padding(horizontal = WatchLook.badgeEdge).testTag(tag), Arrangement.spacedBy(WatchLook.headingTop), Alignment.CenterVertically) {
     Text(label, color = White, style = WatchLook.button); Icon(icon, null, tint = White, modifier = Modifier.size(WatchLook.card)) }
 @Composable private fun Wide(label: String, tag: String, light: Boolean, modifier: Modifier, onClick: () -> Unit) = Box(modifier.heightIn(min = WatchLook.pairHigh).clip(CircleShape).then(if (light) Modifier.background(WatchLook.chosen) else Modifier.border(WatchLook.thinLine, Color.White.copy(alpha = .24f), CircleShape)).clickable(role = Role.Button) { uiHaptic(); onClick() }.padding(horizontal = WatchLook.badgeEdge).testTag(tag), contentAlignment = Alignment.Center) {
@@ -161,10 +143,10 @@ private const val MUSIC = "Music"
     if (one.picture == null && (liked || later)) LaunchedEffect(one.id, model.store.revision) { first = (if (one.id == LATER) model.stored(LATER) else model.catalog.playlist(one.id).getOrNull()?.videos.orEmpty()).firstOrNull()?.id }
     Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { uiHaptic(HapticCue.Peek); onMenu() }, onLongClickLabel = string(R.string.watch_options), role = Role.Button) { uiHaptic(); onOpen() }.padding(start = WatchLook.edge, top = WatchLook.gap, bottom = WatchLook.gap)
         .testTag(if (liked) "watch_open_liked" else if (later) "watch_open_later" else "watch_playlist:${one.id}"), Arrangement.spacedBy(WatchLook.card), Alignment.CenterVertically) {
-        Stacked(one.picture ?: first?.let { watchPicture(it, large = false) }, one.stack, if (liked) Icons.Rounded.ThumbUp else if (later) Icons.Rounded.WatchLater else Icons.AutoMirrored.Rounded.PlaylistPlay)
+        Stacked(one.picture ?: first?.let { watchPicture(it, large = false) }, one.stack, if (liked) WatchSigns.Like else if (later) WatchSigns.Clock else WatchSigns.List)
         Column(Modifier.weight(1f), Arrangement.spacedBy(WatchLook.badgePadV)) { Text(one.title, color = White, style = WatchLook.listName, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(if (liked || later) string(R.string.watch_you_private_list) else listOf(one.channel, string(R.string.watch_playlist)).filter { it.isNotBlank() }.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); onMenu() }.testTag("watch_list_dots:${one.id}"), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.MoreHoriz, string(R.string.watch_options), tint = White) } }
+        Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); onMenu() }.testTag("watch_list_dots:${one.id}"), contentAlignment = Alignment.Center) { Icon(WatchSigns.Dots, string(R.string.watch_options), tint = White) } }
 }
 @Composable private fun LibraryPlace(icon: ImageVector, name: String, videoId: String?, tag: String, onOpen: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap).testTag(tag), Arrangement.spacedBy(WatchLook.card), Alignment.CenterVertically) {
     Stacked(videoId?.let { watchPicture(it, large = false) }, null, icon); Text(name, color = White, style = WatchLook.listName, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)) }

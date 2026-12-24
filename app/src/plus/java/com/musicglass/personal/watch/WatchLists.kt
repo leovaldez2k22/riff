@@ -1,16 +1,11 @@
 package com.musicglass.personal.watch
 
 import androidx.compose.ui.text.font.FontWeight
-import com.musicglass.personal.NavIcons
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.foundation.layout.Spacer
 import android.content.Intent
 import com.musicglass.personal.SessionState
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Download
 import com.musicglass.personal.CatalogKind
 import com.musicglass.personal.DriftField
 import com.musicglass.personal.DriftLayout
@@ -42,21 +37,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Subscriptions
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SearchOff
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.ThumbUp
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.WatchLater
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -106,7 +86,7 @@ internal fun LazyListScope.shelf(at: Int, shelf: WatchShelf, model: WatchModel, 
     // Under a name four rows stand; the arrow below them brings the others.
     val all = shelf.title.isEmpty() || opened[at] == true || shelf.items.size <= SHELF_ROWS + 1
     items(if (all) shelf.items else shelf.items.take(SHELF_ROWS), { it.key }, { it::class }) { Box(arrives()) { WatchAny(it, model, nav, onMenu, small = of != null, kind = if (shelf.title.isEmpty()) RowKind.Plain else RowKind.Close) } }
-    if (!all) item("more:$at") { Box(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(onClickLabel = string(R.string.watch_more_videos), role = Role.Button) { uiHaptic(); opened[at] = true }.testTag("watch_shelf_more"), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.KeyboardArrowDown, string(R.string.watch_more_videos), tint = White) } }
+    if (!all) item("more:$at") { Box(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(onClickLabel = string(R.string.watch_more_videos), role = Role.Button) { uiHaptic(); opened[at] = true }.testTag("watch_shelf_more"), contentAlignment = Alignment.Center) { Icon(WatchSigns.Down, string(R.string.watch_more_videos), tint = White) } }
 }
 private const val SHELF_ROWS = 4
 
@@ -117,9 +97,9 @@ private const val SHELF_ROWS = 4
     val list = rememberLazyListState(); LoadsMore(list, feed); val own = if (here) model.kept(null as List<WatchVideo>?) { inList(model.owner, route.id) } else null
     val videos = if (here) own.orEmpty() else feed.page?.videos.orEmpty().filter { model.mine.saved["${route.id}|${it.id}"] != false && (route.id != "LL" || model.mine.ratings[it.id].let { r -> r == null || r == Rating.Up }) }
     val name = feed.page?.name.orEmpty().ifBlank { route.title }
-    if (sure) WatchPanel({ sure = false }) { Text(string(R.string.watch_delete_list_ask, route.title), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap)); WatchMenuRow(Icons.Rounded.Close, string(R.string.watch_delete_list), "watch_delete_list_sure") { sure = false; nav.back(); model.change { dropList(model.owner, route.id) } }; Box(Modifier.padding(WatchLook.gap)) }
+    if (sure) WatchPanel({ sure = false }) { Text(string(R.string.watch_delete_list_ask, route.title), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap)); WatchMenuRow(WatchSigns.Close, string(R.string.watch_delete_list), "watch_delete_list_sure") { sure = false; nav.back(); model.change { dropList(model.owner, route.id) } }; Box(Modifier.padding(WatchLook.gap)) }
     val plain = route.id == "LL" || route.id == "WL" || route.id == LATER; val gone by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 0 } }; val shown = if (part == null) videos else videos.filter { (it.short || it.seconds in 1..SHORT_MS / 1000) == part }
-    UnderBars(list, padding, stays = true, bars = { WatchTop(if (gone) name else "", "watch_playlist_top", nav::back) { WatchRound(WatchSigns.Seek, string(R.string.search), "watch_playlist_search") { nav.choose(WatchRoot.Search) }; if (route.id.startsWith(ON_PHONE)) WatchRound(Icons.Rounded.Delete, string(R.string.watch_delete_list), "watch_delete_list") { sure = true } } }) { under -> LazyColumn(Modifier.fillMaxSize().testTag("watch_playlist_page"), list, under) {
+    UnderBars(list, padding, stays = true, bars = { WatchTop(if (gone) name else "", "watch_playlist_top", nav::back) { WatchRound(WatchSigns.Seek, string(R.string.search), "watch_playlist_search") { nav.choose(WatchRoot.Search) }; if (route.id.startsWith(ON_PHONE)) WatchRound(WatchSigns.Bin, string(R.string.watch_delete_list), "watch_delete_list") { sure = true } } }) { under -> LazyColumn(Modifier.fillMaxSize().testTag("watch_playlist_page"), list, under) {
         item("head") { ListHead(name, feed.page?.head, videos, nav, feed.page?.next != null, plain, route.id) { all -> model.playLine(all, all.first(), name) } }
         if (route.id == "LL" && videos.isNotEmpty()) item("kinds") { WatchChips(listOf(null, false, true), part, "watch_playlist_kind", { string(if (it == null) R.string.all else if (it) R.string.watch_shorts else R.string.watch_only_videos) }) { part = it } }
         if (if (here) own == null else watchFirst(feed, small = true)) return@LazyColumn
@@ -139,10 +119,10 @@ private const val SHELF_ROWS = 4
     if (!head?.about.isNullOrBlank()) Text(head!!.about, color = WatchLook.dim, style = WatchLook.body, maxLines = if (whole) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.watch_read_more)) { whole = !whole })
     val playable = videos.filter { !it.upcoming }
     if (playable.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = WatchLook.gap), Arrangement.spacedBy(WatchLook.gap), Alignment.CenterVertically) {
-        if (playable.size > 1) Disc(Icons.Rounded.Shuffle, string(R.string.shuffle), "watch_playlist_shuffle") { uiHaptic(HapticCue.Play); onPlay(playable.shuffled()) }
+        if (playable.size > 1) Disc(WatchSigns.Shuffle, string(R.string.shuffle), "watch_playlist_shuffle") { uiHaptic(HapticCue.Play); onPlay(playable.shuffled()) }
         // What only its owner may see leads others nowhere.
         if (!plain && !id.startsWith(ON_PHONE)) Disc(WatchSigns.Share, string(R.string.share), "watch_playlist_share") { uiHaptic(); context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$name\nhttps://www.youtube.com/playlist?list=${id.removePrefix("VL")}"), string(R.string.share))) }
-        Spacer(Modifier.weight(1f)); Disc(Icons.Rounded.PlayArrow, string(R.string.play_all), "watch_playlist_play", WatchLook.bigPlay, light = true) { uiHaptic(HapticCue.Play); onPlay(playable) } }
+        Spacer(Modifier.weight(1f)); Disc(WatchSigns.Play, string(R.string.play_all), "watch_playlist_play", WatchLook.bigPlay, light = true) { uiHaptic(HapticCue.Play); onPlay(playable) } }
 }
 @Composable private fun Disc(icon: ImageVector, label: String, tag: String, size: Dp = WatchLook.touch, light: Boolean = false, onClick: () -> Unit) = Box(Modifier.size(size).clip(CircleShape).background(if (light) WatchLook.chosen else WatchLook.pill).clickable(role = Role.Button, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, label, tint = if (light) WatchLook.onChosen else White, modifier = Modifier.size(if (light) WatchLook.bigPlayIcon else WatchLook.menuIcon)) }
 
@@ -151,7 +131,7 @@ private const val SHELF_ROWS = 4
     val withShorts = model.choices.shortsIn(WatchIn.History); val places = model.kept(null as List<WatchPlace>?) { places(model.owner) }?.filter { withShorts || it.lengthMs == 0L || it.lengthMs > SHORT_MS }; var asking by remember { mutableStateOf(false) }; var sought by rememberSaveable { mutableStateOf<String?>(null) }
     val zone = remember { java.time.ZoneId.systemDefault() }; val today = java.time.LocalDate.now(zone); val list = rememberLazyListState(); val gone by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 0 } }; var part by rememberSaveable { mutableStateOf<Boolean?>(null) }
     fun WatchPlace.brief() = lengthMs in 1..SHORT_MS
-    UnderBars(list, padding, stays = true, bars = { WatchTop(if (gone) string(R.string.history) else "", "watch_history_title", nav::back) { if (!places.isNullOrEmpty()) WatchRound(Icons.Rounded.DeleteSweep, string(R.string.watch_clear_history), "watch_history_clear") { asking = true } } }) { under -> LazyColumn(Modifier.fillMaxSize().testTag("watch_history"), list, under) {
+    UnderBars(list, padding, stays = true, bars = { WatchTop(if (gone) string(R.string.history) else "", "watch_history_title", nav::back) { if (!places.isNullOrEmpty()) WatchRound(WatchSigns.Bin, string(R.string.watch_clear_history), "watch_history_clear") { asking = true } } }) { under -> LazyColumn(Modifier.fillMaxSize().testTag("watch_history"), list, under) {
         item("name") { Text(string(R.string.history), color = White, style = WatchLook.title, modifier = Modifier.padding(horizontal = WatchLook.inset, vertical = WatchLook.gap).semantics { heading() }) }
         if (places == null) return@LazyColumn
         if (places.isEmpty()) { item("empty") { ContentEmpty(string(R.string.watch_history_empty), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
@@ -167,7 +147,7 @@ private const val SHELF_ROWS = 4
             items(those.filter { !it.brief() }, { it.video.key }) { Box(arrives()) { WatchRow(it.video, model::play, onMenu, kind = RowKind.Seen) } } }
     } }
     if (asking) WatchPanel({ asking = false }) { Text(string(R.string.watch_clear_history_ask), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap))
-        WatchMenuRow(Icons.Rounded.DeleteSweep, string(R.string.watch_clear_history), "watch_history_clear_yes") { asking = false; model.change { clear(model.owner) } }; Box(Modifier.padding(WatchLook.gap)) }
+        WatchMenuRow(WatchSigns.Bin, string(R.string.watch_clear_history), "watch_history_clear_yes") { asking = false; model.change { clear(model.owner) } }; Box(Modifier.padding(WatchLook.gap)) }
 }
 
 /** Today, Yesterday, the day of the week for a week, and after that the date. */
@@ -193,6 +173,6 @@ internal fun dayName(day: java.time.LocalDate, today: java.time.LocalDate): Stri
         Box(Modifier.background(WatchLook.ground).padding(top = padding.calculateTopPadding())) { WatchTop(string(R.string.playlists), "watch_wall_title", nav::back) }
         lists.getOrNull(drift.middle)?.let { one -> Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = bottom + WatchLook.edge), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(one.title, color = White, style = WatchLook.heading, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("watch_wall_name")); Text(one.count.ifBlank { string(R.string.watch_playlist) }, color = WatchLook.dim, style = WatchLook.small)
-            Box(Modifier.padding(top = WatchLook.gap)) { PillAction(Icons.Rounded.PlayArrow, string(R.string.watch_open_playlist), "watch_wall_open", light = true) { open(drift.middle) } } } }
+            Box(Modifier.padding(top = WatchLook.gap)) { PillAction(WatchSigns.Play, string(R.string.watch_open_playlist), "watch_wall_open", light = true) { open(drift.middle) } } } }
     } }
 }

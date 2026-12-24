@@ -30,9 +30,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -92,30 +89,6 @@ import com.musicglass.personal.string
 /** White as Watch's pages use it: a little softer than Riff's. */
 internal val White = Color(0xFFF1F1F1)
 
-/** Watch's own signs, drawn in thin lines on 24 squares; a filled one says that it is so already. */
-internal object WatchSigns {
-    private const val LINE = 1.6f
-    private const val THUMB = "M6.7 10.2H4.5a1.1 1.1 0 0 0-1.1 1.1v7.4a1.1 1.1 0 0 0 1.1 1.1h12.3a2 2 0 0 0 1.9-1.6l1.4-6.2a1.9 1.9 0 0 0-1.8-2.3h-5.1l.8-3.5c.3-1.4-.7-2.7-2.1-2.7z"
-    private const val HEART = "M12 20.3 4.5 12.9a4.75 4.75 0 0 1 6.7-6.7l.8.8.8-.8a4.75 4.75 0 0 1 6.7 6.7z"
-    private const val MARK = "M7 3.9h10a1.2 1.2 0 0 1 1.2 1.2v15.2L12 16l-6.2 4.3V5.1A1.2 1.2 0 0 1 7 3.9z"
-    private fun sign(name: String, path: String, filled: Boolean = false, flipped: Boolean = false): Lazy<ImageVector> = lazy { ImageVector.Builder("Watch.$name", WatchLook.signGrid, WatchLook.signGrid, 24f, 24f).apply {
-        if (flipped) addGroup(pivotX = 12f, pivotY = 12f, scaleY = -1f)
-        addPath(addPathNodes(path), fill = if (filled) SolidColor(Color.Black) else null, stroke = SolidColor(Color.Black), strokeLineWidth = LINE, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
-        if (flipped) clearGroup() }.build() }
-    val Like by sign("Like", THUMB); val Liked by sign("Liked", THUMB, filled = true)
-    val Dislike by sign("Dislike", THUMB, flipped = true); val Disliked by sign("Disliked", THUMB, filled = true, flipped = true)
-    val Heart by sign("Heart", HEART); val Hearted by sign("Hearted", HEART, filled = true)
-    val Save by sign("Save", MARK); val Saved by sign("Saved", MARK, filled = true)
-    val Share by sign("Share", "M13.4 5v4.2C7.5 9.6 4.2 13 3.2 19c2.6-3.3 5.7-4.7 10.2-4.7v4.2l7.5-6.8z")
-    val Load by sign("Load", "M12 4v11.4M6.9 10.6l5.1 5.1 5.1-5.1M4.8 19.8h14.4")
-    val Talk by sign("Talk", "M5 4.4h14a1.5 1.5 0 0 1 1.5 1.5v14.3l-3.6-3.1H5a1.5 1.5 0 0 1-1.5-1.5V5.9A1.5 1.5 0 0 1 5 4.4z")
-    val Seek by sign("Seek", "M10.6 4.1a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.4 15.4l4.9 4.9")
-    /** Riff's own mark, cut to its edges. */
-    val Riff: ImageVector by lazy { ImageVector.Builder("Watch.Riff", WatchLook.markWide, WatchLook.signGrid, 54f, 48f).apply { addGroup(translationX = -27f, translationY = -30f)
-        addPath(addPathNodes("M27,49 C37,57 43,41 51,34 C61,25 71,30 78,41 C66,34 61,43 53,51 C43,61 34,60 27,49 Z M29,64 C41,73 47,59 55,52 C66,41 76,46 81,56 C68,49 64,63 56,70 C46,80 36,76 29,64 Z"), fill = SolidColor(Color.Black)); clearGroup() }.build() }
-    val Plays by sign("Plays", "M7.5 5.2v13.6L18.4 12z")
-}
-
 /** "697K views" as a card says it: "697K". What is watched right now keeps its word. */
 internal fun cardViews(views: String, live: Boolean = false): String { val words = views.trim().split(' '); return if (live || words.size < 2 || words.last().any(Char::isDigit) || words.first().none(Char::isDigit)) views.trim() else words.dropLast(1).joinToString(" ") }
 /** "4 months ago" as YouTube's app says it: "4mo ago". Another language stays as it came. */
@@ -131,7 +104,7 @@ private val AGE = Regex("(\\d+) (second|minute|hour|day|week|month|year)s? ago")
 
 /** The three dots, flat on the page; standing up on a post and in a list of days. */
 @Composable internal fun WatchDots(tag: String, modifier: Modifier = Modifier, upright: Boolean = false, onClick: () -> Unit) = Box(modifier.size(WatchLook.dotsWide, WatchLook.touch).clip(CircleShape).clickable(role = Role.Button, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.TopCenter) {
-    Icon(Icons.Rounded.MoreHoriz, string(R.string.watch_options), tint = White, modifier = Modifier.size(WatchLook.roundIcon).graphicsLayer { if (upright) rotationZ = 90f }) }
+    Icon(WatchSigns.Dots, string(R.string.watch_options), tint = White, modifier = Modifier.size(WatchLook.roundIcon).graphicsLayer { if (upright) rotationZ = 90f }) }
 
 /** What is too long for its line fades out at the end instead of breaking off. */
 internal fun Modifier.fadesOut(over: Boolean = true): Modifier = if (!over) this else graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent(); val wide = WatchLook.touch.toPx()
@@ -160,7 +133,7 @@ internal fun Modifier.fadesOut(over: Boolean = true): Modifier = if (!over) this
             Box(Modifier.align(Alignment.CenterHorizontally).padding(vertical = WatchLook.badgeRise).size(RiffSheet.handle).clip(CircleShape).background(WatchLook.handle)); content() } } }
 /** One of several in a panel: a tick before the one that counts. */
 @Composable internal fun WatchChoiceRow(label: String, chosen: Boolean, tag: String, help: String = "", onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).selectable(chosen, role = Role.RadioButton, onClick = hapticClick(onClick)).padding(horizontal = WatchLook.edge, vertical = WatchLook.headingTop).testTag(tag), verticalAlignment = Alignment.CenterVertically) {
-    Box(Modifier.size(WatchLook.menuIcon)) { if (chosen) Icon(Icons.Rounded.Check, null, tint = White) }
+    Box(Modifier.size(WatchLook.menuIcon)) { if (chosen) Icon(WatchSigns.Tick, null, tint = White) }
     Column(Modifier.padding(start = WatchLook.edge)) { Text(label, color = White, style = WatchLook.menu); if (help.isNotBlank()) Text(help, color = WatchLook.dim, style = WatchLook.small) } }
 /** A hairline between two parts of a menu. */
 @Composable internal fun WatchHairline(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height(WatchLook.thinLine).background(WatchLook.soft))

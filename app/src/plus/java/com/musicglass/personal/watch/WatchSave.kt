@@ -29,11 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -93,9 +88,9 @@ import kotlinx.coroutines.launch
         if (lists == null && !failed) Box(Modifier.fillMaxWidth().padding(WatchLook.under), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(WatchLook.menuIcon), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV) }
         lists?.forEach { list -> val on = mine.saved["${list.id}|${video.id}"]?.takeIf { !here } ?: list.holds
             Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.menuRow).toggleable(on, role = Role.Checkbox) { uiHaptic(if (it) HapticCue.ToggleOn else HapticCue.ToggleOff); model.save(list.id, video, it) }.padding(horizontal = WatchLook.card).testTag("watch_save_in:${list.id}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.edge)) {
-                Box(Modifier.size(WatchLook.menuIcon).clip(CircleShape).background(if (on) WatchLook.accent else WatchLook.soft), contentAlignment = Alignment.Center) { if (on) Icon(Icons.Rounded.Check, null, tint = WatchLook.onChosen, modifier = Modifier.size(WatchLook.chipEdge)) }
+                Box(Modifier.size(WatchLook.menuIcon).clip(CircleShape).background(if (on) WatchLook.accent else WatchLook.soft), contentAlignment = Alignment.Center) { if (on) Icon(WatchSigns.Tick, null, tint = WatchLook.onChosen, modifier = Modifier.size(WatchLook.chipEdge)) }
                 Text(list.name, color = White, style = WatchLook.name, modifier = Modifier.weight(1f)) } }
-        if (lists != null || failed) WatchMenuRow(Icons.Rounded.Add, string(R.string.watch_new_list), "watch_new_list") { naming = true }
+        if (lists != null || failed) WatchMenuRow(WatchSigns.Plus, string(R.string.watch_new_list), "watch_new_list") { naming = true }
         Box(Modifier.size(WatchLook.gap))
     }
 }
@@ -130,7 +125,7 @@ private val FACES = listOf("❤️", "😂", "😍", "🔥", "👏")
     fun insert(text: String) { val at = typed.selection.max; val room = typed.text.take(at).let { if (it.isEmpty() || it.last().isWhitespace() || text.first().code > 0x2000) "" else " " }; val more = room + text; typed = TextFieldValue(typed.text.take(at) + more + typed.text.drop(at), TextRange(at + more.length)) }
     Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().testTag(tag)) { WatchHairline()
         if (!signedIn) { Text(hint, color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge)); return@Column }
-        if (to != null || edit != null) Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) { Text(if (to == null) string(R.string.watch_editing) else string(R.string.watch_replying_to_x, to), color = WatchLook.accent, style = WatchLook.small, modifier = Modifier.weight(1f)); Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.cancel), "${tag}_nobody", onNobody), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.card)) } }
+        if (to != null || edit != null) Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) { Text(if (to == null) string(R.string.watch_editing) else string(R.string.watch_replying_to_x, to), color = WatchLook.accent, style = WatchLook.small, modifier = Modifier.weight(1f)); Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.cancel), "${tag}_nobody", onNobody), contentAlignment = Alignment.Center) { Icon(WatchSigns.Close, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.card)) } }
         if (here && faces) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), verticalAlignment = Alignment.CenterVertically) {
             FACES.forEach { face -> Box(Modifier.size(WatchLook.touch).clickableRound(face, "${tag}_face:$face") { insert(face) }, contentAlignment = Alignment.Center) { Text(face, style = WatchLook.heading) } }
             if (moment != null) Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); insert(moment() + " ") }.testTag("${tag}_moment"), contentAlignment = Alignment.Center) { Text(string(R.string.watch_add_moment), color = WatchLook.accent, style = WatchLook.button, modifier = Modifier.padding(horizontal = WatchLook.gap)) } }
@@ -140,7 +135,7 @@ private val FACES = listOf("❤️", "😂", "😍", "🔥", "👏")
                     keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)) { field -> if (typed.text.isEmpty()) Text(hint, color = WatchLook.dim, style = WatchLook.body); field() } }
             val ready = typed.text.isNotBlank() && !busy
             Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(ready, onClickLabel = string(R.string.watch_send), role = Role.Button) { uiHaptic(HapticCue.Confirm); busy = true; scope.launch { try { if (onSend(typed.text.trim())) typed = TextFieldValue("") } finally { busy = false } } }.testTag("${tag}_send"), contentAlignment = Alignment.Center) {
-                if (busy) CircularProgressIndicator(Modifier.size(WatchLook.card), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV) else Icon(Icons.AutoMirrored.Rounded.Send, string(R.string.watch_send), tint = if (ready) WatchLook.accent else WatchLook.dim) } }
+                if (busy) CircularProgressIndicator(Modifier.size(WatchLook.card), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV) else Icon(WatchSigns.Send, string(R.string.watch_send), tint = if (ready) WatchLook.accent else WatchLook.dim) } }
     }
 }
 

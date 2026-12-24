@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,11 +60,11 @@ import kotlinx.coroutines.launch
             Row(horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { ServerPress(string(R.string.jf_choose_film)) { nav.back() }; WatchWord(string(R.string.jf_leave_group), "server_group_leave") { us.leave() } } } }
             item("who") { WatchHeading(string(R.string.jf_in_group), "server_group_people") }; items(here.people.distinct(), { it }) { Person(it) }; return@UnderTop }
         item("new") { var name by remember { mutableStateOf("") }; val own = string(R.string.jf_group_of, account?.user.orEmpty()); Column(Modifier.padding(horizontal = WatchLook.edge), verticalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
-            Text(string(R.string.jf_together_about), color = WatchLook.dim, style = WatchLook.body); com.musicglass.personal.jellyfin.JellyfinField(name, own, "server_group_field", icon = Icons.Rounded.Groups) { name = it.take(120) }
+            Text(string(R.string.jf_together_about), color = WatchLook.dim, style = WatchLook.body); com.musicglass.personal.jellyfin.JellyfinField(name, own, "server_group_field", icon = WatchSigns.People) { name = it.take(120) }
             ServerPress(string(R.string.jf_begin_group)) { enter(null, name.trim().ifEmpty { own }) } } }
         val found = list.items.orEmpty(); if (found.isNotEmpty()) item("head") { WatchHeading(string(R.string.jf_groups), "server_groups") }
         items(found, { it.id }) { one -> Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = hapticClick { enter(one.id, one.name) }).padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge).testTag("server_group"), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Groups, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.menuIcon)); Column(Modifier.weight(1f).padding(start = WatchLook.edge)) { Text(one.name, color = White, style = WatchLook.name); Text(one.people.distinct().joinToString(", "), color = WatchLook.dim, style = WatchLook.small, maxLines = 2) }
+            Icon(WatchSigns.People, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.menuIcon)); Column(Modifier.weight(1f).padding(start = WatchLook.edge)) { Text(one.name, color = White, style = WatchLook.name); Text(one.people.distinct().joinToString(", "), color = WatchLook.dim, style = WatchLook.small, maxLines = 2) }
             Text(string(R.string.jf_join), color = WatchLook.accent, style = WatchLook.button) } }
         when { list.trouble != null -> item("state") { ContentProblem(string(list.trouble!!), { scope.launch { list.more() } }, Modifier.padding(horizontal = WatchLook.edge)) }
             list.items?.isEmpty() == true -> item("state") { ContentEmpty(string(R.string.jf_no_groups), Modifier.padding(horizontal = WatchLook.edge)) } }
@@ -77,5 +75,5 @@ import kotlinx.coroutines.launch
 /** Under a film that plays for a whole group: who watches along. */
 @Composable internal fun TogetherLine(model: WatchModel, nav: (() -> Unit)?) { val here = model.together.group ?: return; val count = here.people.distinct().size
     Row(Modifier.then(if (nav != null) Modifier.clickable(role = Role.Button, onClick = hapticClick(nav)) else Modifier).fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.gap).testTag("server_together_line"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-        Icon(Icons.Rounded.Groups, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.menuIcon)); Text("${here.name} · ${quantity(R.plurals.jf_group_n, count)}", color = WatchLook.accent, style = WatchLook.button) } }
+        Icon(WatchSigns.People, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.menuIcon)); Text("${here.name} · ${quantity(R.plurals.jf_group_n, count)}", color = WatchLook.accent, style = WatchLook.button) } }
 private const val LOOK_MS = 6_000L

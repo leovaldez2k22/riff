@@ -44,10 +44,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -159,9 +155,9 @@ internal class WatchFullSlides(private val context: Context, private val window:
         val fade = fadeIn(GlassMotion.timed(GlassMotion.pressMs, motion)); val away = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
         val side = Modifier.align(if (onLeft) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = WatchLook.levelIn)
         AnimatedVisibility(shown == Slide.Brightness, side, enter = fade, exit = away) {
-            val at = brightness; Level(Icons.Rounded.LightMode, at ?: 1f, if (at == null) string(R.string.watch_auto) else percent(at), WatchLook.sun, WatchLook.sunLow, if (at == null) .28f else 1f, "watch_brightness") }
+            val at = brightness; Level(WatchSigns.Sun, at ?: 1f, if (at == null) string(R.string.watch_auto) else percent(at), WatchLook.sun, WatchLook.sunLow, if (at == null) .28f else 1f, "watch_brightness") }
         AnimatedVisibility(shown == Slide.Volume, side, enter = fade, exit = away) {
-            val past = level > 1f; Level(Icons.AutoMirrored.Rounded.VolumeUp, if (past) level - 1f else level, percent(level), if (past) WatchLook.loud else WatchLook.sound, if (past) WatchLook.loudLow else WatchLook.soundLow, 1f, "watch_volume") }
+            val past = level > 1f; Level(WatchSigns.Loud, if (past) level - 1f else level, percent(level), if (past) WatchLook.loud else WatchLook.sound, if (past) WatchLook.loudLow else WatchLook.soundLow, 1f, "watch_volume") }
         AnimatedVisibility(shown == Slide.Speed, side, enter = fade, exit = away) { Pill(speedWords((speed * 100).roundToInt()), "", "watch_speed") }
         AnimatedVisibility(shown == Slide.Place, Modifier.align(Alignment.Center), enter = fade, exit = away) {
             val by = ((placeMs - fromMs) / 1000).toInt()
@@ -226,7 +222,7 @@ internal fun talks(details: WatchDetails, video: WatchVideo) = video.live && det
             exit = if (motion.reduced) fadeOut() else fadeOut() + slideOutVertically(GlassMotion.exit(GlassMotion.screenMs, motion)) { it }) {
             Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, .35f to Color.Black.copy(alpha = .86f), 1f to Color.Black)).padding(top = WatchLook.under * 2, bottom = WatchLook.badgeEdge).testTag("watch_more_videos")) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { FadingLine(shownTitle(video.id, video.title), WatchLook.page); if (video.channel.isNotBlank()) Text(video.channel, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.close), "watch_more_close") { more = false }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = Color.White) } }
+                    Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.close), "watch_more_close") { more = false }, contentAlignment = Alignment.Center) { Icon(WatchSigns.Close, null, tint = Color.White) } }
                 LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) { items(next, { it.id }) { WatchContinueCard(it, { chosen -> more = false; model.play(chosen) }, {}) } }
             }
         }

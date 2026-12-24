@@ -3,8 +3,6 @@ package com.musicglass.personal.watch
 import android.content.Context
 import android.media.AudioManager
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable

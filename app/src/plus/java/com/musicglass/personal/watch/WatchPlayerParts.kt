@@ -26,11 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,7 +63,7 @@ import kotlinx.coroutines.delay
 @Composable internal fun JumpButton(seconds: Int, tag: String, size: Dp, enabled: Boolean = true, onClick: () -> Unit) {
     val ahead = seconds > 0; val many = kotlin.math.abs(seconds); val said = string(if (ahead) R.string.watch_ahead_x else R.string.watch_back_x, many)
     Box(Modifier.size(size).graphicsLayer { alpha = if (enabled) 1f else .4f }.overPicture().clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = said }.testTag(tag), contentAlignment = Alignment.Center) { val grown = size / WatchLook.sidePlay; Box(Modifier.graphicsLayer { scaleX = grown; scaleY = grown }, contentAlignment = Alignment.Center) {
-        Icon(Icons.Rounded.Replay, null, tint = Color.White, modifier = Modifier.size(WatchLook.jumpIcon).graphicsLayer { if (ahead) scaleX = -1f })
+        Icon(WatchSigns.Jump, null, tint = Color.White, modifier = Modifier.size(WatchLook.jumpIcon).graphicsLayer { if (ahead) scaleX = -1f })
         Text("$many", color = Color.White, style = WatchLook.jump, modifier = Modifier.padding(top = WatchLook.badgePadV * 2)) } }
 }
 
@@ -83,7 +78,7 @@ import kotlinx.coroutines.delay
     Box(modifier.size(WatchLook.touch).clip(CircleShape).toggleable(on, role = Role.Switch) { uiHaptic(if (it) HapticCue.ToggleOn else HapticCue.ToggleOff); onChange(it) }.semantics { contentDescription = said }.testTag(tag), contentAlignment = Alignment.Center) {
         Box(Modifier.size(WatchLook.switchWide, WatchLook.switchHigh).clip(CircleShape).background(Color.White.copy(alpha = .42f)))
         Box(Modifier.offset { IntOffset(((at - .5f) * (WatchLook.switchWide - WatchLook.switchDot).toPx() * 1.15f).roundToInt(), 0) }.size(WatchLook.switchDot).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-            Icon(if (on) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, null, tint = WatchLook.onChosen, modifier = Modifier.size(WatchLook.chipEdge)) } }
+            Icon(if (on) WatchSigns.Play else WatchSigns.Pause, null, tint = WatchLook.onChosen, modifier = Modifier.size(WatchLook.chipEdge)) } }
 }
 
 /** What double taps skipped: a light over that side of the picture with a round edge, arrows that run, and the seconds. 0 shows nothing. */
@@ -107,6 +102,6 @@ import kotlinx.coroutines.delay
     LaunchedEffect(jumps) { if (jumps > 0) { to = model.known?.takeIf { it.video.id == model.video?.id }?.heat?.ahead(playback.currentPositionMs()); delay(AHEAD_STAYS_MS); to = null } }
     AnimatedVisibility(to != null, modifier, enter = fadeIn(GlassMotion.timed(GlassMotion.pressMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
         Box(Modifier.heightIn(min = WatchLook.touch).clickable(role = Role.Button) { to?.let { uiHaptic(HapticCue.Skip); playback.seekTo(it) }; to = null }.testTag("watch_jump_ahead"), contentAlignment = Alignment.Center) { Row(Modifier.heightIn(min = WatchLook.chip).clip(CircleShape).background(WatchLook.chosen).padding(horizontal = WatchLook.chipEdge), Arrangement.spacedBy(WatchLook.headingTop), Alignment.CenterVertically) {
-            Text(string(R.string.watch_jump_ahead), color = WatchLook.onChosen, style = WatchLook.button); Icon(Icons.Rounded.FastForward, null, tint = WatchLook.onChosen, modifier = Modifier.size(WatchLook.card)) } } }
+            Text(string(R.string.watch_jump_ahead), color = WatchLook.onChosen, style = WatchLook.button); Icon(WatchSigns.Faster, null, tint = WatchLook.onChosen, modifier = Modifier.size(WatchLook.card)) } } }
 }
 private const val AHEAD_STAYS_MS = 4_000L

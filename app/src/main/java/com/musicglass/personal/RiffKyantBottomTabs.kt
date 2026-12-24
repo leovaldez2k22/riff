@@ -98,7 +98,7 @@ import kotlin.math.abs
     }, collapseProgress = collapseProgress, onExpandNav = onExpandNav)
 
 /** One tab of the liquid bar. [label] is asked for while it is drawn, so it follows the language. */
-@Immutable internal class LiquidTab(val name: String, val icon: ImageVector, val tag: String, val label: () -> String)
+@Immutable internal class LiquidTab(val name: String, val icon: ImageVector, val tag: String, val chosen: ImageVector = icon, val label: () -> String)
 private val LISTEN_TABS = listOf("Home", "Podcasts", "Radio", "Library", "Search").map { LiquidTab(it, NavIcons.forTab(it), "tab_${it.lowercase()}") { keyLabel(it) } }
 
 /** The bar for any [tabs], of which the last is the round button of its own, Search. [onChoose] is given the tab's place. */

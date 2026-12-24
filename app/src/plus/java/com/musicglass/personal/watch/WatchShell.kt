@@ -1,22 +1,13 @@
 package com.musicglass.personal.watch
 
-import androidx.compose.material.icons.outlined.PersonOff
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.WatchLater
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.WatchLater
 import androidx.compose.runtime.snapshotFlow
 import android.content.Context
 import androidx.compose.animation.scaleIn
@@ -66,14 +57,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PersonOff
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -260,8 +243,8 @@ private fun liquidTabs(motion: MotionPolicy, accessibility: AccessibilitySetting
     }
 }
 
-private class WatchTabLook(val root: WatchRoot, val label: Int, val icon: androidx.compose.ui.graphics.vector.ImageVector)
-private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, NavIcons.Home), WatchTabLook(WatchRoot.Shorts, R.string.watch_shorts, WatchIcons.Shorts), WatchTabLook(WatchRoot.Subs, R.string.watch_subs, WatchIcons.Subs), WatchTabLook(WatchRoot.You, R.string.watch_you, WatchIcons.You))
+private class WatchTabLook(val root: WatchRoot, val label: Int, val icon: androidx.compose.ui.graphics.vector.ImageVector, val chosen: androidx.compose.ui.graphics.vector.ImageVector)
+private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, WatchSigns.Home, WatchSigns.HomeOn), WatchTabLook(WatchRoot.Shorts, R.string.watch_shorts, WatchSigns.Shorts, WatchSigns.ShortsOn), WatchTabLook(WatchRoot.Subs, R.string.watch_subs, WatchSigns.Subs, WatchSigns.SubsOn), WatchTabLook(WatchRoot.You, R.string.watch_you, WatchSigns.Account, WatchSigns.AccountOn))
 
 /** The tabs. Scrolling down they leave the screen to the videos, scrolling up brings them back. */
 @Composable private fun WatchChrome(model: WatchModel, nav: WatchNav, stage: WatchStage, collapse: ChromeCollapseController, below: Dp, modifier: Modifier) {
@@ -276,7 +259,7 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, NavIcon
     val motion = LocalMotionPolicy.current; val solid = LocalAccessibilitySettings.current.solidControls
     val at = tabs.indexOfFirst { it.root == nav.root }; val scene = LocalRiffBackdrop.current; val layer = scene?.kyant
     if (scene != null && layer != null && liquidTabs(motion, LocalAccessibilitySettings.current, LocalGlassStyle.current)) {
-        val liquid = remember(tabs) { tabs.map { LiquidTab(it.root.name, it.icon, "watch_tab:${it.root.name}") { string(it.label) } } + LiquidTab("Search", NavIcons.Search, "watch_tab:Search") { string(R.string.search) } }
+        val liquid = remember(tabs) { tabs.map { LiquidTab(it.root.name, it.icon, "watch_tab:${it.root.name}", it.chosen) { string(it.label) } } + LiquidTab("Search", WatchSigns.Seek, "watch_tab:Search") { string(R.string.search) } }
         KyantLiquidTabBar(liquid, if (at < 0) tabs.size else at, WatchLook.nav, scene, layer, { place -> uiHaptic(HapticCue.Selection); nav.choose(tabs.getOrNull(place)?.root ?: WatchRoot.Search) }, WatchLook.accent, "watch_tabs", "watch_search_tab", folded, onUnfold); return
     }
     val pill = remember { Animatable((if (at < 0) tabs.lastIndex else at).toFloat()) }; var held by remember { mutableStateOf(false) }; val scope = rememberCoroutineScope()
@@ -296,10 +279,10 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, NavIcon
                 val slot = size.width / tabs.size; val inset = RiffLiquidTabs.pillInset.toPx() * (1f - lift); val high = size.height - inset * 2
                 val left = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - slot * (pill.value + 1) else slot * pill.value
                 drawRoundRect(Color.White.copy(alpha = (.14f + .08f * lift) * lit), Offset(left + inset, inset), Size(slot - inset * 2, high), CornerRadius(high / 2))
-            }) { tabs.forEach { tab -> WatchTabItem(tab.icon, string(tab.label), nav.root == tab.root, !large, solid, "watch_tab:${tab.root.name}", Modifier.weight(1f)) { nav.choose(tab.root) } } }
+            }) { tabs.forEach { tab -> WatchTabItem(if (nav.root == tab.root) tab.chosen else tab.icon, string(tab.label), nav.root == tab.root, !large, solid, "watch_tab:${tab.root.name}", Modifier.weight(1f)) { nav.choose(tab.root) } } }
         }
         Surface(shape = CircleShape, color = Color.Transparent, modifier = Modifier.size(WatchLook.nav).riffGlass(GlassRole.Button, kyant = true)) {
-            WatchTabItem(NavIcons.Search, string(R.string.search), nav.root == WatchRoot.Search, false, solid, "watch_tab:Search", Modifier.fillMaxSize()) { nav.choose(WatchRoot.Search) } }
+            WatchTabItem(WatchSigns.Seek, string(R.string.search), nav.root == WatchRoot.Search, false, solid, "watch_tab:Search", Modifier.fillMaxSize()) { nav.choose(WatchRoot.Search) } }
     }
 }
 @Composable private fun WatchTabItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, chosen: Boolean, words: Boolean, solid: Boolean, tag: String, modifier: Modifier, onClick: () -> Unit) {
@@ -312,26 +295,26 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, NavIcon
 /** What holding a video offers, or its three dots. */
 @Composable private fun WatchMenu(video: WatchVideo, model: WatchModel, nav: WatchNav, context: Context, onUndoable: (String, () -> Unit) -> Unit, onGone: () -> Unit) = WatchFloatingMenu(string(R.string.watch_options), onGone) { onClose ->
     fun hide(id: String, said: Int) { onClose(); model.change { hide(model.owner, id, true) }; val told = if (id == video.id) model.refuse(video) else null; onUndoable(string(said)) { told?.cancel(); model.change { hide(model.owner, id, false) } } }
-    if (nav.onShorts && !model.open) WatchMenuRow(Icons.Rounded.Tune, string(R.string.watch_options), "watch_menu_options") { onClose(); model.tuned = video }
+    if (nav.onShorts && !model.open) WatchMenuRow(WatchSigns.Gear, string(R.string.watch_options), "watch_menu_options") { onClose(); model.tuned = video }
     // YouTube's Shorts have no button for it; here it is one step away.
     model.shortNow?.takeIf { nav.onShorts && !model.open && it.video.id == video.id && watchActs }?.let { known -> val down = model.mine.rating(known) == Rating.Down; val many by produceState<VideoVotes?>(null, video.id) { if (model.choices.on(WatchSwitch.Dislikes)) value = model.extras.votes(video.id) }
         WatchMenuRow(if (down) WatchSigns.Disliked else WatchSigns.Dislike, string(R.string.watch_dislike), "watch_short_dislike", many?.dislikes?.takeIf { model.choices.on(WatchSwitch.ShortsNumbers) }?.let { "~" + shortNumber(it) }.orEmpty()) { onClose(); if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else model.mine.rate(known, if (down) Rating.None else Rating.Down) } }
     if (!video.short && !video.upcoming && !nav.onShorts && video.id != model.video?.id) {
-        WatchMenuRow(Icons.AutoMirrored.Rounded.PlaylistPlay, string(R.string.watch_queue_next), "watch_menu_next") { onClose(); model.queue(video, next = true) }
-        WatchMenuRow(Icons.AutoMirrored.Rounded.PlaylistAdd, string(R.string.watch_queue_add), "watch_menu_queue") { onClose(); model.queue(video, next = false) } }
+        WatchMenuRow(WatchSigns.QueueNext, string(R.string.watch_queue_next), "watch_menu_next") { onClose(); model.queue(video, next = true) }
+        WatchMenuRow(WatchSigns.QueueLast, string(R.string.watch_queue_add), "watch_menu_queue") { onClose(); model.queue(video, next = false) } }
     if (!ownServer(video.id) && !video.upcoming && (watchActs || !model.signedIn)) {
         val list = (nav.route as? WatchRoute.Playlist)?.takeIf { !model.open }; val kept = model.kept(emptyList()) { savedIn(model.owner, video.id) }
         val later = if (model.signedIn) model.mine.saved["$LATER|${video.id}"] ?: (list?.id == LATER) else kept.any { it.id == LATER && it.holds }
-        WatchMenuRow(Icons.Outlined.WatchLater, string(if (later) R.string.watch_not_later else R.string.watch_later), "watch_menu_later") { onClose(); model.save(LATER, video, !later); model.notice(string(if (later) R.string.watch_removed_later else R.string.watch_saved_later)) }
-        if (list != null && list.id.startsWith(ON_PHONE)) WatchMenuRow(Icons.Rounded.Close, string(R.string.watch_remove_from_x, list.title), "watch_menu_remove") { onClose(); model.save(list.id, video, false) }
+        WatchMenuRow(WatchSigns.Clock, string(if (later) R.string.watch_not_later else R.string.watch_later), "watch_menu_later") { onClose(); model.save(LATER, video, !later); model.notice(string(if (later) R.string.watch_removed_later else R.string.watch_saved_later)) }
+        if (list != null && list.id.startsWith(ON_PHONE)) WatchMenuRow(WatchSigns.Close, string(R.string.watch_remove_from_x, list.title), "watch_menu_remove") { onClose(); model.save(list.id, video, false) }
         WatchMenuRow(WatchSigns.Save, string(R.string.watch_add_to_list), "watch_menu_lists") { onClose(); model.saving = video } }
     if (!video.live && !video.upcoming) WatchKeepAction(video, model, onClose) { icon, words, tag, onClick -> WatchMenuRow(icon, words, tag, onClick = onClick) }
     WatchMenuRow(WatchSigns.Share, string(R.string.share), "watch_menu_share") { onClose(); shareVideo(context, video.id, video.title) }
     video.channelId?.let { id ->
-        WatchMenuRow(Icons.Outlined.AccountCircle, string(R.string.watch_open_channel), "watch_menu_channel") { onClose(); model.open = false; nav.open(WatchRoute.Channel(id, video.channel)) } }
+        WatchMenuRow(WatchSigns.Account, string(R.string.watch_open_channel), "watch_menu_channel") { onClose(); model.open = false; nav.open(WatchRoute.Channel(id, video.channel)) } }
     if (model.choices.on(WatchSwitch.Parts) && !ownServer(video.id)) video.channelId?.let { id -> val alone = id in model.choices.alone
-        WatchMenuRow(Icons.Rounded.SkipNext, string(if (alone) R.string.watch_menu_skip_again else R.string.watch_menu_skip_never), "watch_menu_alone") { model.choices.leaveAlone(id, if (alone) null else video.channel); onClose() } }
-    if (nav.route == WatchRoute.History && !model.open) WatchMenuRow(Icons.Rounded.Close, string(R.string.watch_forget), "watch_menu_forget") { onClose(); model.change { forget(model.owner, video.id) }; model.notice(string(R.string.watch_forgotten)) }
-    WatchMenuRow(Icons.Rounded.Block, string(R.string.not_interested), "watch_menu_hide") { hide(video.id, R.string.watch_video_hidden) }
-    video.channelId?.let { id -> WatchMenuRow(Icons.Outlined.PersonOff, string(R.string.watch_hide_channel), "watch_menu_hide_channel") { hide(id, R.string.watch_channel_hidden) } }
+        WatchMenuRow(WatchSigns.Next, string(if (alone) R.string.watch_menu_skip_again else R.string.watch_menu_skip_never), "watch_menu_alone") { model.choices.leaveAlone(id, if (alone) null else video.channel); onClose() } }
+    if (nav.route == WatchRoute.History && !model.open) WatchMenuRow(WatchSigns.Close, string(R.string.watch_forget), "watch_menu_forget") { onClose(); model.change { forget(model.owner, video.id) }; model.notice(string(R.string.watch_forgotten)) }
+    WatchMenuRow(WatchSigns.NotThis, string(R.string.not_interested), "watch_menu_hide") { hide(video.id, R.string.watch_video_hidden) }
+    video.channelId?.let { id -> WatchMenuRow(WatchSigns.NotTheirs, string(R.string.watch_hide_channel), "watch_menu_hide_channel") { hide(id, R.string.watch_channel_hidden) } }
 }

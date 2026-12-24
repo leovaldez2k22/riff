@@ -18,8 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,7 +71,7 @@ internal data class SearchSift(val given: Map<SiftPart, Int> = emptyMap(), val h
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             val part = open; if (part != null) part.answers.forEach { (label, answer) -> WatchChoiceRow(string(label), (next.given[part] ?: 0) == answer, "watch_sift:${part.name}:$answer") { next = next.with(part, answer); open = null } }
             else { SiftPart.entries.forEach { one -> Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(role = Role.Button, onClick = hapticClick { open = one }).padding(horizontal = WatchLook.card).testTag("watch_sift:${one.name}"), Arrangement.spacedBy(WatchLook.gap), Alignment.CenterVertically) {
-                Text(string(one.label), color = White, style = WatchLook.menu, modifier = Modifier.weight(1f)); Text(string(one.answers.first { it.second == (next.given[one] ?: 0) }.first), color = WatchLook.dim, style = WatchLook.body); Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.card)) } }
+                Text(string(one.label), color = White, style = WatchLook.menu, modifier = Modifier.weight(1f)); Text(string(one.answers.first { it.second == (next.given[one] ?: 0) }.first), color = WatchLook.dim, style = WatchLook.body); Icon(WatchSigns.Right, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.card)) } }
                 Text(string(R.string.watch_filter_features), color = White, style = WatchLook.menu, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap))
                 FlowRow(Modifier.fillMaxWidth().padding(horizontal = WatchLook.card), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { SiftFeature.entries.forEach { one -> val on = one in next.has
                     Box(Modifier.heightIn(min = WatchLook.touch).toggleable(on, role = Role.Checkbox) { uiHaptic(HapticCue.Selection); next = next.copy(has = if (on) next.has - one else next.has + one) }.testTag("watch_sift_has:${one.name}"), contentAlignment = Alignment.Center) {

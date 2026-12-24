@@ -4,21 +4,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.material.icons.rounded.Close
 import com.musicglass.personal.VideoQuality
 import com.musicglass.personal.ownServer
 import com.musicglass.personal.playbackSpeedLabel
 import com.musicglass.personal.FullScreenAudioControls
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import android.view.OrientationEventListener
 import android.content.res.Configuration
-import androidx.compose.material.icons.rounded.FastRewind
-import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.animation.AnimatedVisibility
@@ -40,15 +36,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ClosedCaption
-import androidx.compose.material.icons.rounded.ClosedCaptionDisabled
-import androidx.compose.material.icons.rounded.Fullscreen
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -197,8 +184,8 @@ private enum class Pull { Opens, Sinks, Shrinks, Lifts }
         val length = playback.state.durationMs; val at = if (mine && length > 0) playback.positionMs.toFloat() / length else if (!mine) model.heldPart else return@drawBehind; val high = WatchLook.line.toPx(); val part = at.coerceIn(0f, 1f); val top = size.height - high
         drawRect(Color.White.copy(alpha = .28f), Offset(0f, top), Size(size.width, high)); drawRect(WatchLook.accent, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width * (1 - part) else 0f, top), Size(size.width * part, high))
     }.pullsVideo(stage, model).clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.watch_open_video)) { uiHaptic(HapticCue.PlayerOpen); touch.from = null; model.open = true }.semantics { contentDescription = video.title }.testTag("watch_mini")) {
-        CardButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (playing) R.string.pause else R.string.play), "watch_mini_play", Modifier.align(Alignment.TopStart)) { uiHaptic(if (playing) HapticCue.Pause else HapticCue.Play); if (mine) playback.toggle() else model.wake() }
-        CardButton(Icons.Rounded.Close, string(R.string.close), "watch_mini_close", Modifier.align(Alignment.TopEnd)) { uiHaptic(HapticCue.Dismiss); model.close() }
+        CardButton(if (playing) WatchSigns.Pause else WatchSigns.Play, string(if (playing) R.string.pause else R.string.play), "watch_mini_play", Modifier.align(Alignment.TopStart)) { uiHaptic(if (playing) HapticCue.Pause else HapticCue.Play); if (mine) playback.toggle() else model.wake() }
+        CardButton(WatchSigns.Close, string(R.string.close), "watch_mini_close", Modifier.align(Alignment.TopEnd)) { uiHaptic(HapticCue.Dismiss); model.close() }
     }
 }
 @Composable private fun CardButton(icon: ImageVector, label: String, tag: String, modifier: Modifier, onClick: () -> Unit) = Box(modifier.size(WatchLook.touch).clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) { Box(Modifier.size(WatchLook.chip).overPicture(), contentAlignment = Alignment.Center) { Icon(icon, label, tint = Color.White, modifier = Modifier.size(WatchLook.roundIcon)) } }
@@ -248,17 +235,17 @@ private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; priv
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .38f))) {
                 // Two halves, so that nothing stands in the middle, where many phones have their camera.
                 Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = WatchLook.badgePadV)) { Row(Modifier.weight(1f), Arrangement.SpaceEvenly) {
-                    Over(Icons.Rounded.KeyboardArrowDown, string(R.string.watch_shrink), "watch_shrink", Modifier) { touch.from = null; model.open = false }
+                    Over(WatchSigns.Down, string(R.string.watch_shrink), "watch_shrink", Modifier) { touch.from = null; model.open = false }
                     if (!video.live && !video.upcoming) WatchKeepAction(video, model) { icon, words, tag, onClick -> Over(icon, words, "watch_over_$tag", Modifier) { touched++; onClick() } }
                     if (!video.live && !ownServer(video.id)) AutoplaySwitch(model.choices.on(WatchSwitch.Autoplay), "watch_autoplay") { touched++; model.choices.set(WatchSwitch.Autoplay, it); model.notice(string(if (it) R.string.watch_autoplay_on else R.string.watch_autoplay_off)) } }
                 Row(Modifier.weight(1f), Arrangement.SpaceEvenly) {
-                    FullScreenAudioControls(model.notice, { playback.state.playing }, onInteraction = { touched++ }, onPickerOpenChange = { picking = it }, brief = true, ground = Modifier.clip(CircleShape))
-                    Over(if (PlaybackModes.captions) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionDisabled, string(R.string.fs_captions), "watch_captions", Modifier) { touched++; PlaybackModes.captions = !PlaybackModes.captions }
-                    Over(Icons.Rounded.Settings, string(R.string.watch_options), "watch_options", Modifier) { onOptions(WatchOption.All) }
-                    Over(Icons.Rounded.Close, string(R.string.watch_hide_controls), "watch_hide_controls", Modifier) { controls = false } } }
+                    FullScreenAudioControls(model.notice, { playback.state.playing }, onInteraction = { touched++ }, onPickerOpenChange = { picking = it }, brief = true, sign = WatchSigns.Cast, ground = Modifier.clip(CircleShape))
+                    Over(if (PlaybackModes.captions) WatchSigns.WordsOn else WatchSigns.Words, string(R.string.fs_captions), "watch_captions", Modifier) { touched++; PlaybackModes.captions = !PlaybackModes.captions }
+                    Over(WatchSigns.Gear, string(R.string.watch_options), "watch_options", Modifier) { onOptions(WatchOption.All) }
+                    Over(WatchSigns.Close, string(R.string.watch_hide_controls), "watch_hide_controls", Modifier) { controls = false } } }
                 if (scrub == null) PlayRow(model, Modifier.align(Alignment.Center).fillMaxWidth(), WatchLook.bigPlay, null, { touched++ }, if (video.live || length == 0L) null else { seconds -> uiHaptic(if (seconds > 0) HapticCue.Skip else HapticCue.SkipBack); playback.seekTo((playback.positionMs + seconds * 1000L).coerceIn(0, (length - 500).coerceAtLeast(0))) }) { size -> if (waiting) Box(size) else Box(size.overPicture().clickable(role = Role.Button) {
                     touched++; uiHaptic(if (wants) HapticCue.Pause else HapticCue.Play); if (ended) { playback.seekTo(0); playback.resume() } else if (!mine) model.play(video) else playback.toggle() }.testTag("watch_play"), contentAlignment = Alignment.Center) {
-                    Icon(if (ended) Icons.Rounded.Replay else if (wants) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (ended) R.string.watch_replay else if (wants) R.string.pause else R.string.play), tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) } }
+                    Icon(if (ended) WatchSigns.Again else if (wants) WatchSigns.Pause else WatchSigns.Play, string(if (ended) R.string.watch_replay else if (wants) R.string.pause else R.string.play), tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) } }
                 scrub?.let { ScrubLook(film, it, length, chapters) }
                 if (scrub == null) Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.badgePadH, bottom = WatchLook.badgePadH), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f)) { if (video.live) LivePane() else if (length > 0) TimePane({ playback.positionMs }, length, chapters, Modifier, "watch_clock", model.skipper?.takeIf { model.choices.on(WatchSwitch.PartsLength) }?.lengthWithout(length)) { uiHaptic(); model.asksParts = true } }
@@ -266,7 +253,7 @@ private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; priv
                     if (!ownServer(video.id)) { LaunchedEffect(video.id) { model.learnSizes(video) }; val now = model.qualityNow(video, PlaybackModes.quality)
                         // A video on the phone has only itself.
                         if (model.qualities(video)?.isEmpty() != true) WordPane(if (now == VideoQuality.Auto) string(now.labelRes) else "${now.maxHeight}", string(R.string.fs_quality), "watch_quality_pane") { uiHaptic(); onOptions(WatchOption.Quality) } }
-                    Box(Modifier.size(WatchLook.pane, WatchLook.touch).clickable(role = Role.Button) { uiHaptic(); model.full = true }.testTag("watch_full"), contentAlignment = Alignment.Center) { Box(Modifier.size(WatchLook.chip).overPicture(), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Fullscreen, string(R.string.watch_full_screen), tint = Color.White, modifier = Modifier.size(WatchLook.roundIcon)) } } }
+                    Box(Modifier.size(WatchLook.pane, WatchLook.touch).clickable(role = Role.Button) { uiHaptic(); model.full = true }.testTag("watch_full"), contentAlignment = Alignment.Center) { Box(Modifier.size(WatchLook.chip).overPicture(), contentAlignment = Alignment.Center) { Icon(WatchSigns.Wide, string(R.string.watch_full_screen), tint = Color.White, modifier = Modifier.size(WatchLook.roundIcon)) } } }
             }
         }
         if (ended) Coming(model)

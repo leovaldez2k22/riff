@@ -28,10 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -149,7 +146,7 @@ private suspend fun playFrom(film: JellyfinFilm, videos: JellyfinVideos, model: 
     LaunchedEffect(model.told) { if (model.told > 0) { going.again(); next.again() } }
     val kept = kept(); val mine = remember(kept) { kept.values.filter { it.film && it.state == KeepState.Done && com.musicglass.personal.ownServer(it.id) }.sortedWith(compareBy({ it.by }, { it.order }, { it.title })).map { it.asFilm() } }
     var picture by rememberSaveable { mutableStateOf<String?>(null) }; (going.items?.firstOrNull() ?: films.items?.firstOrNull())?.let { picture = watchPicture(it.id, large = false) }
-    UnderTop(string(R.string.jf_name), "watch_server_title", nav, padding, "watch_server", actions = { WatchRound(Icons.Rounded.Groups, string(R.string.jf_together), "server_together") { nav.open(WatchRoute.Server("together")) } }) {
+    UnderTop(string(R.string.jf_name), "watch_server_title", nav, padding, "watch_server", actions = { WatchRound(WatchSigns.People, string(R.string.jf_together), "server_together") { nav.open(WatchRoute.Server("together")) } }) {
         item("together") { TogetherLine(model) { nav.open(WatchRoute.Server("together")) } }
         item("field") { JellyfinField(words, string(R.string.jf_search), "server_field", Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge)) { words = it } }
         if (clean.isNotEmpty()) { wall(found.items.orEmpty(), across, nav); end(found, R.string.jf_no_match) { scope.launch { found.more() } }; return@UnderTop }
@@ -226,11 +223,11 @@ private fun LazyListScope.end(list: JellyfinParts<*>, none: Int = R.string.jf_no
 @Composable private fun Press(icon: ImageVector, words: String, strong: Boolean, tag: String, onClick: () -> Unit) { val ink = if (strong) WatchLook.onChosen else White
     Row(Modifier.heightIn(min = WatchLook.touch).then(if (strong) Modifier.clip(CircleShape).background(WatchLook.chosen) else Modifier.watchPane()).clickable(role = Role.Button, onClick = hapticClick(onClick)).padding(horizontal = WatchLook.edge).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
         Icon(icon, null, tint = ink, modifier = Modifier.size(WatchLook.menuIcon)); Text(words, color = ink, style = WatchLook.name, maxLines = 1) } }
-@Composable internal fun ServerPress(words: String, onClick: () -> Unit) = Press(Icons.Rounded.PlayArrow, words, true, "server_play", onClick)
+@Composable internal fun ServerPress(words: String, onClick: () -> Unit) = Press(WatchSigns.Play, words, true, "server_play", onClick)
 @Composable private fun PlayRow(film: JellyfinFilm, onPlay: () -> Unit, onAgain: () -> Unit) = Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-    Press(Icons.Rounded.PlayArrow, if (film.placeMs > 0) string(R.string.jf_go_on_at, clock((film.placeMs / 1000).toInt())) else string(R.string.play), true, "server_play", onPlay)
+    Press(WatchSigns.Play, if (film.placeMs > 0) string(R.string.jf_go_on_at, clock((film.placeMs / 1000).toInt())) else string(R.string.play), true, "server_play", onPlay)
     KeepPress(film)
-    if (film.placeMs > 0) Press(Icons.Rounded.Replay, string(R.string.jf_from_start), false, "server_again", onAgain) }
+    if (film.placeMs > 0) Press(WatchSigns.Again, string(R.string.jf_from_start), false, "server_again", onAgain) }
 
 @Composable private fun KeepPress(film: JellyfinFilm) { val context = LocalContext.current; val ids = listOf(film.id)
     KeepAction(film.title, ids, KeepSum.of(ids, kept()), { Keeping.add(context, listOf(film.toKeep())) }) { icon, words, tag, onClick -> Press(icon, words, false, tag, onClick) } }

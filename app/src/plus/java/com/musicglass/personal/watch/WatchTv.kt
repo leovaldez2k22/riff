@@ -24,8 +24,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ListAlt
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -110,12 +108,12 @@ internal fun LazyListScope.tvShelf(channels: List<JellyfinChannel>, model: Watch
             Logo(one, Modifier.width(WatchLook.poster).aspectRatio(WIDE))
             Column(Modifier.weight(1f).padding(start = WatchLook.badgeEdge)) { Text(one.name, color = White, style = WatchLook.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 one.now?.let { Text(it.title, color = WatchLook.dim, style = WatchLook.body, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(hours(context, it), color = WatchLook.dim, style = WatchLook.small); Gone(it.part(now), Modifier.padding(top = WatchLook.badgePadV)) } }
-            WatchRound(Icons.AutoMirrored.Rounded.ListAlt, string(R.string.jf_guide_x, one.name), "server_guide", Modifier.padding(horizontal = WatchLook.gap)) { nav.open(WatchRoute.Server("channel", one.id, one.name)) } } }
+            WatchRound(WatchSigns.Lines, string(R.string.jf_guide_x, one.name), "server_guide", Modifier.padding(horizontal = WatchLook.gap)) { nav.open(WatchRoute.Server("channel", one.id, one.name)) } } }
         when { list.trouble != null -> item("state") { ContentProblem(string(list.trouble!!), { scope.launch { list.more() } }, Modifier.padding(horizontal = WatchLook.edge)) }
             list.items == null -> item("state") { WatchRowsWaiting() }
             list.items!!.isEmpty() -> item("state") { ContentEmpty(string(R.string.jf_no_tv), Modifier.padding(horizontal = WatchLook.edge)) } }
         val planned = timers.items.orEmpty(); if (planned.isNotEmpty()) { item("planned") { WatchHeading(string(R.string.jf_planned), "server_planned") }
-            items(planned, { it.id }) { one -> Line(one.title, "${day(context, one.startMs, now)} · ${DateFormat.getTimeFormat(context).format(Date(one.startMs))} · ${one.channel}", one.running, null, Icons.Rounded.Close, string(R.string.jf_unrecord)) { act(scope, model, R.string.jf_unrecorded, { tv!!.unrecord(one.id) }) { timers.again() } } } }
+            items(planned, { it.id }) { one -> Line(one.title, "${day(context, one.startMs, now)} · ${DateFormat.getTimeFormat(context).format(Date(one.startMs))} · ${one.channel}", one.running, null, WatchSigns.Close, string(R.string.jf_unrecord)) { act(scope, model, R.string.jf_unrecorded, { tv!!.unrecord(one.id) }) { timers.again() } } } }
     }
 }
 
@@ -140,7 +138,7 @@ private fun act(scope: CoroutineScope, model: WatchModel, done: Int, work: () ->
         val coming = list.items.orEmpty().filter { it.endMs > now }.take(most); var before = ""
         coming.forEach { one -> val day = day(context, one.startMs, now); if (day != before && one.startMs > now) { if (before.isNotEmpty() || day != string(R.string.jf_today)) Text(day, color = White, style = WatchLook.heading, modifier = Modifier.padding(start = WatchLook.edge, top = WatchLook.badgeEdge).semantics { heading() }); before = day }
             val planned = one.timer != null
-            Line(one.title, hours(context, one) + if (planned) " · " + string(R.string.jf_will_record) else "", planned, if (one.startMs <= now) one.part(now) else null, if (planned) Icons.Rounded.Close else Icons.Rounded.FiberManualRecord, string(if (planned) R.string.jf_unrecord else R.string.jf_record), one.about) {
+            Line(one.title, hours(context, one) + if (planned) " · " + string(R.string.jf_will_record) else "", planned, if (one.startMs <= now) one.part(now) else null, if (planned) WatchSigns.Close else Icons.Rounded.FiberManualRecord, string(if (planned) R.string.jf_unrecord else R.string.jf_record), one.about) {
                 act(scope, model, if (planned) R.string.jf_unrecorded else R.string.jf_recorded, { if (planned) tv.unrecord(one.timer!!) else tv.record(one.id) }) { list.again() } } }
         when { list.trouble != null && list.items == null -> ContentProblem(string(list.trouble!!), { scope.launch { list.more() } }, Modifier.padding(horizontal = WatchLook.edge)); list.items == null -> WatchRowsWaiting(3)
             coming.isEmpty() -> ContentEmpty(string(R.string.jf_no_guide), Modifier.padding(horizontal = WatchLook.edge)) }

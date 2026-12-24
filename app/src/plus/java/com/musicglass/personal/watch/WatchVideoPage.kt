@@ -5,22 +5,16 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Whatshot
-import androidx.compose.material.icons.rounded.Subject
 import com.musicglass.personal.uiHaptic
 import com.musicglass.personal.HapticCue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.material.icons.rounded.DirectionsWalk
-import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.layout.layout
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
@@ -65,24 +59,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.ClosedCaption
-import androidx.compose.material.icons.rounded.Fullscreen
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.HighQuality
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.Replay
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.ThumbDown
-import androidx.compose.material.icons.rounded.ThumbUp
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -191,7 +167,7 @@ private const val CARD_GONE = 2
 
 /** The list the video was opened from: what it is called, how far along it is, and what comes next. */
 @Composable private fun LineCard(model: WatchModel, at: Int, onOpen: () -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(WatchLook.badgeEdge).testTag("watch_line_card"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
-    Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null, tint = White, modifier = Modifier.size(WatchLook.menuIcon)); val after = model.line.getOrNull(at + 1)
+    Icon(WatchSigns.List, null, tint = White, modifier = Modifier.size(WatchLook.menuIcon)); val after = model.line.getOrNull(at + 1)
     Column(Modifier.weight(1f)) { Text(if (after == null) string(R.string.watch_line_last) else string(R.string.watch_line_next_x, shownTitle(after.id, after.title)), color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(listOf(model.lineName.ifBlank { if (model.queued.isEmpty()) "" else string(R.string.watch_queue) }, "${at + 1}/${model.line.size}").filter { it.isNotBlank() }.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
 @Composable private fun ColumnScope.LineSheet(model: WatchModel, now: WatchVideo, pulls: Modifier, onMenu: (WatchVideo) -> Unit, onClose: () -> Unit) {
@@ -199,7 +175,7 @@ private const val CARD_GONE = 2
     LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watch_line_list"), list, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
         items(model.line, { it.key }) { one -> Box(if (one.id == now.id) Modifier.background(WatchLook.soft) else Modifier) {
             Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { WatchRow(one, { model.playLine(model.line, it, model.lineName) }, onMenu) }
-                if (one.id in model.queued && one.id != now.id) Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.watch_queue_remove), "watch_unqueue:${one.id}") { model.unqueue(one) }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.roundIcon)) } } } } }
+                if (one.id in model.queued && one.id != now.id) Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.watch_queue_remove), "watch_unqueue:${one.id}") { model.unqueue(one) }, contentAlignment = Alignment.Center) { Icon(WatchSigns.Close, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.roundIcon)) } } } } }
 }
 
 /** Every episode of [series], or nothing when the server does not answer. */
@@ -283,7 +259,7 @@ private val HASH = Regex("(?<!\\S)#[\\p{L}\\p{N}_]+")
 @Composable private fun Fact(much: String, what: String) = Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(much, color = White, style = WatchLook.page); if (what.isNotEmpty()) Text(what, color = WatchLook.dim, style = WatchLook.small) }
 /** What a sheet is, and the cross that closes it; a finger on it pulls the sheet. */
 @Composable internal fun SheetHeading(title: String, tag: String, pulls: Modifier, onClose: () -> Unit) = Row(Modifier.fillMaxWidth().then(pulls).padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) {
-    Text(title, color = White, style = WatchLook.heading, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = WatchLook.headingTop).semantics { heading() }); Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.close), tag, onClose), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = White) } }
+    Text(title, color = White, style = WatchLook.heading, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = WatchLook.headingTop).semantics { heading() }); Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.close), tag, onClose), contentAlignment = Alignment.Center) { Icon(WatchSigns.Close, null, tint = White) } }
 
 /** The channels of [video], as far as they are known: several when it was made together. */
 private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel> = details?.makers?.ifEmpty { null } ?: listOfNotNull(details?.channel ?: video.channelId?.let { WatchChannel(it, video.channel, video.avatar) })
@@ -319,18 +295,18 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
         val likes = details?.likes?.ifBlank { null } ?: votes?.likes?.takeIf { details != null && it > 0 && model.choices.on(WatchSwitch.LikesGuessed) }?.let { "~" + shortNumber(it) }; val up = likes != null || rates && details != null
         val count = votes?.dislikes; val about = if (count == null) "" else details?.likes?.takeIf { model.choices.on(WatchSwitch.DislikesPart) }?.let { dislikedPart(it, count) } ?: ("~" + shortNumber(count)); val down = count != null || rates && details != null
         if (up || down) Row(Modifier.height(WatchLook.chip).background(WatchLook.pill, CircleShape), verticalAlignment = Alignment.CenterVertically) {
-            if (up) Half(likes.orEmpty(), if (likes == null) string(R.string.watch_like) else string(R.string.watch_likes_x, likes), "watch_likes", if (rates) ({ rate(Rating.Up) }) else null) { Box(Modifier.likeBurst(cheer)) { LikeThumb(rating == Rating.Up, cheer, WatchLook.card, White) } }
+            if (up) Half(likes.orEmpty(), if (likes == null) string(R.string.watch_like) else string(R.string.watch_likes_x, likes), "watch_likes", if (rates) ({ rate(Rating.Up) }) else null) { Box(Modifier.likeBurst(cheer)) { LikeThumb(rating == Rating.Up, cheer, WatchLook.pillThumb, White) } }
             if (up && down) Box(Modifier.size(WatchLook.thinLine, WatchLook.card).background(Color.White.copy(alpha = .22f)))
-            if (down) Half(about, if (count == null) string(R.string.watch_dislike) else string(R.string.watch_dislikes_x, shortNumber(count)), "watch_dislikes", if (rates) ({ rate(Rating.Down) }) else null) { Icon(if (rating == Rating.Down) WatchSigns.Disliked else WatchSigns.Dislike, null, tint = White, modifier = Modifier.size(WatchLook.card)) } }
+            if (down) Half(about, if (count == null) string(R.string.watch_dislike) else string(R.string.watch_dislikes_x, shortNumber(count)), "watch_dislikes", if (rates) ({ rate(Rating.Down) }) else null) { Icon(if (rating == Rating.Down) WatchSigns.Disliked else WatchSigns.Dislike, null, tint = White, modifier = Modifier.size(WatchLook.pillThumb)) } }
         Action(WatchSigns.Share, "", "watch_share", spoken = string(R.string.share)) { shareVideo(context, video.id, video.title) }
         if (ask != null) LaunchedEffect(ask) { ask.look() }
-        if (ask != null && (ask.canAsk || ask.summary.isNotBlank())) { val wanted = string(R.string.watch_ask_overview); Action(Icons.Rounded.AutoAwesome, "", "watch_overview_open", spoken = string(R.string.watch_summary)) { onAsk(); if (ask.canAsk && ask.summary.isBlank() && ask.overview?.answer == null) ask.sumUp(wanted) } }
-        if (!video.live) WatchKeepAction(video, model) { icon, words, tag, onClick -> Action(icon, words, tag, onClick = onClick) }
+        if (ask != null && (ask.canAsk || ask.summary.isNotBlank())) { val wanted = string(R.string.watch_ask_overview); Action(WatchSigns.Star, "", "watch_overview_open", spoken = string(R.string.watch_summary)) { onAsk(); if (ask.canAsk && ask.summary.isBlank() && ask.overview?.answer == null) ask.sumUp(wanted) } }
+        if (!video.live) WatchKeepAction(video, model) { icon, words, tag, onClick -> Action(if (icon == WatchSigns.Load) WatchSigns.Arrow else icon, words, tag, onClick = onClick) }
         if (watchActs || !model.signedIn) Action(WatchSigns.Save, string(R.string.watch_save), "watch_save") { model.saving = details?.video?.copy(seconds = maxOf(video.seconds, details.video.seconds)) ?: video }
-        Action(Icons.Rounded.DirectionsWalk, string(R.string.watch_listening), "watch_listening_open") { model.listening = true }
-        Action(Icons.Rounded.Headphones, string(R.string.watch_sound_only), "watch_sound", chosen = !PlaybackModes.watch) { PlaybackModes.watch = !PlaybackModes.watch }
-        Action(Icons.Rounded.Bedtime, string(R.string.sleep_timer), "watch_timer") { timer = true }
-        Action(Icons.Rounded.Tune, string(R.string.watch_options), "watch_more_options", onClick = onOptions)
+        Action(WatchSigns.Ears, string(R.string.watch_listening), "watch_listening_open") { model.listening = true }
+        Action(WatchSigns.Sound, string(R.string.watch_sound_only), "watch_sound", chosen = !PlaybackModes.watch) { PlaybackModes.watch = !PlaybackModes.watch }
+        Action(WatchSigns.Moon, string(R.string.sleep_timer), "watch_timer") { timer = true }
+        Action(WatchSigns.Gear, string(R.string.watch_options), "watch_more_options", onClick = onOptions)
     }
 }
 /** One half of the pill of likes and dislikes. What it draws may reach past its edges, so only the touch is cut to shape. */
@@ -358,7 +334,7 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
                 Row(horizontalArrangement = Arrangement.spacedBy(WatchLook.badgePadH), verticalAlignment = Alignment.CenterVertically) { Text(string(when (part) { TalkPart.Comments -> R.string.watch_comments; TalkPart.Topics -> R.string.watch_talk_topics; TalkPart.Hype -> R.string.watch_hype_this }), color = White, style = WatchLook.button)
                     val many = when (part) { TalkPart.Comments -> first?.count.orEmpty().ifBlank { details.talk }; TalkPart.Topics -> topics.size.toString(); TalkPart.Hype -> "" }; if (many.isNotBlank()) Text(many, color = WatchLook.dim, style = WatchLook.small) }
                 if (brief && (top != null || !asked || part != TalkPart.Comments)) Row(Modifier.padding(top = WatchLook.gap).heightIn(min = WatchLook.chip), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { when {
-                    part == TalkPart.Topics -> { Icon(Icons.Rounded.AutoAwesome, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.menuIcon)); Text(topics.joinToString(" · ") { it.title }, color = White.copy(alpha = .86f), style = WatchLook.small, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    part == TalkPart.Topics -> { Icon(WatchSigns.Star, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.menuIcon)); Text(topics.joinToString(" · ") { it.title }, color = White.copy(alpha = .86f), style = WatchLook.small, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     part == TalkPart.Hype -> { HypeStar(Modifier.size(WatchLook.menuIcon)); Text(details.hype, color = White, style = WatchLook.name, minLines = 1, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     top != null -> { WatchFace(top.avatar, top.author, WatchLook.menuIcon); Text(model.mine.reworded[top.id] ?: top.text, color = White.copy(alpha = .86f), style = WatchLook.small, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     else -> { Box(Modifier.size(WatchLook.menuIcon).background(WatchLook.soft, CircleShape)); Column(Modifier.weight(1f).padding(top = WatchLook.badgePadH), verticalArrangement = Arrangement.spacedBy(WatchLook.headingTop)) { listOf(.92f, .6f).forEach { Box(Modifier.fillMaxWidth(it).height(WatchLook.barLow).background(WatchLook.soft)) } } } } }

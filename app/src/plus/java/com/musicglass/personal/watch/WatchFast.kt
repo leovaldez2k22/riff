@@ -16,9 +16,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,7 +78,7 @@ internal fun Modifier.locksFast(hold: FastHold): Modifier = pointerInput(hold) {
         Row((if (!hold.locked) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.watch_fast_kept), role = Role.Button) { uiHaptic(HapticCue.ToggleOff); hold.end() }).padding(vertical = if (hold.locked) WatchLook.badgePadH else WatchLook.badgePadV)
             .clip(CircleShape).background(WatchLook.badge).padding(horizontal = WatchLook.badgeEdge, vertical = WatchLook.badgePadH).testTag(tag), Arrangement.spacedBy(WatchLook.badgePadH), Alignment.CenterVertically) {
             Text(string(R.string.watch_fast_x, speedWords(hundredths)), color = Color.White, style = WatchLook.button)
-            Icon(if (hold.locked) Icons.Rounded.Close else Icons.Rounded.FastForward, null, tint = Color.White, modifier = Modifier.size(WatchLook.card))
+            Icon(if (hold.locked) WatchSigns.Close else WatchSigns.Faster, null, tint = Color.White, modifier = Modifier.size(WatchLook.card))
         }
         if (!hold.locked) Text(string(R.string.watch_fast_lock), color = Color.White, style = WatchLook.small, modifier = Modifier.clip(CircleShape).background(WatchLook.badge).padding(horizontal = WatchLook.badgeEdge, vertical = WatchLook.badgePadV).testTag("${tag}_hint"))
     }

@@ -28,11 +28,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -106,11 +101,11 @@ internal enum class TalkPart { Comments, Topics, Hype }
 
 /** What the comments are about; one of them opens the comments it was drawn from. */
 @Composable internal fun TopicsPage(topics: List<CommentTopic>, onOpen: (CommentTopic) -> Unit) = LazyColumn(Modifier.fillMaxSize().testTag("watch_topics_list"), contentPadding = PaddingValues(start = WatchLook.edge, end = WatchLook.edge, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under), verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-    item("said") { Row(Modifier.padding(vertical = WatchLook.badgePadV), Arrangement.spacedBy(WatchLook.gap), Alignment.CenterVertically) { Icon(Icons.Rounded.AutoAwesome, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.card)); Text(string(R.string.watch_topics_by), color = WatchLook.dim, style = WatchLook.small) } }
+    item("said") { Row(Modifier.padding(vertical = WatchLook.badgePadV), Arrangement.spacedBy(WatchLook.gap), Alignment.CenterVertically) { Icon(WatchSigns.Star, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.card)); Text(string(R.string.watch_topics_by), color = WatchLook.dim, style = WatchLook.small) } }
     items(topics, { it.token }) { one -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).clickable(role = Role.Button) { uiHaptic(); onOpen(one) }.padding(WatchLook.badgeEdge).testTag("watch_topic:${one.title}"), Arrangement.spacedBy(WatchLook.gap), Alignment.CenterVertically) {
         Column(Modifier.weight(1f), Arrangement.spacedBy(WatchLook.badgePadH)) { Text(one.title, color = White, style = WatchLook.name)
             if (one.sample.isNotBlank()) Row(horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { WatchFace(one.face, "", WatchLook.card); Text(one.sample, color = White.copy(alpha = .8f), style = WatchLook.small, maxLines = 2, overflow = TextOverflow.Ellipsis) } }
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = WatchLook.dim) } }
+        Icon(WatchSigns.Right, null, tint = WatchLook.dim) } }
 }
 
 /** The points a video was given, what YouTube tells of them, and the button that gives some. */
@@ -131,7 +126,7 @@ internal enum class TalkPart { Comments, Topics, Hype }
             item("give") { val give = known.give ?: details.hypeGive
                 if (give != null && watchActs) Box(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clip(CircleShape).background(if (given) WatchLook.pill else WatchLook.chosen).clickable(enabled = !gives && !given, role = Role.Button) { uiHaptic(HapticCue.Confirm); gives = true
                     scope.launch { model.acts.hype(give).onSuccess { given = true; model.notice(string(R.string.watch_hyped)) }.onFailure { model.notice(it.message.orEmpty()) }; gives = false } }.testTag("watch_hype_give"), contentAlignment = Alignment.Center) { Text(string(if (given) R.string.watch_hyped else R.string.watch_hype_this), color = if (given) White else WatchLook.onChosen, style = WatchLook.button) }
-                else Column(Modifier.fillMaxWidth()) { if (!model.signedIn) Text(string(R.string.watch_hype_sign_in), color = WatchLook.dim, style = WatchLook.small); WatchMenuRow(Icons.Rounded.OpenInNew, string(R.string.watch_open_youtube), "watch_open_youtube") { youTube() } } }
+                else Column(Modifier.fillMaxWidth()) { if (!model.signedIn) Text(string(R.string.watch_hype_sign_in), color = WatchLook.dim, style = WatchLook.small); WatchMenuRow(WatchSigns.Open, string(R.string.watch_open_youtube), "watch_open_youtube") { youTube() } } }
             items(known.parts, { it.first }) { (title, text) -> Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(WatchLook.badgePadV)) { Text(title, color = White, style = WatchLook.name, modifier = Modifier.semantics { heading() }); Text(text, color = White.copy(alpha = .82f), style = WatchLook.body) } }
         }
     }
@@ -140,5 +135,5 @@ internal enum class TalkPart { Comments, Topics, Hype }
 /** The dots that say how many cards lie beside each other; the one that shows is drawn out. */
 @Composable internal fun PageDots(count: Int, at: Int) = Row(horizontalArrangement = Arrangement.spacedBy(WatchLook.badgePadH), verticalAlignment = Alignment.CenterVertically) { repeat(count) { val wide by animateDpAsState(if (it == at) WatchLook.inset else WatchLook.dot, GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current), label = "page dot"); Box(Modifier.size(wide, WatchLook.dot).background(if (it == at) White else Color.White.copy(alpha = .3f), CircleShape)) } }
 /** The star of the hype, the only colour on its card. */
-@Composable internal fun HypeStar(modifier: Modifier) = Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent(); drawRect(Brush.linearGradient(HYPE), blendMode = BlendMode.SrcIn) })
+@Composable internal fun HypeStar(modifier: Modifier) = Icon(WatchSigns.Star, null, tint = Color.White, modifier = modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent(); drawRect(Brush.linearGradient(HYPE), blendMode = BlendMode.SrcIn) })
 private val HYPE = listOf(Color(0xFFFFC83D), Color(0xFFFF7A3C), Color(0xFFFF4D9D))

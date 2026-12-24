@@ -15,15 +15,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,15 +57,15 @@ import com.musicglass.personal.uiHaptic
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.under)) {
             if (!video.live) JumpButton(-step, "watch_listening_back", WatchLook.goJump, mine) { skip(-step) }
             Box(Modifier.size(WatchLook.goPlay).clip(CircleShape).background(WatchLook.chosen).clickable(role = Role.Button) { uiHaptic(if (playing) HapticCue.Pause else HapticCue.Play); if (mine) playback.toggle() else model.play(video) }.testTag("watch_listening_play"), contentAlignment = Alignment.Center) {
-                Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (playing) R.string.pause else R.string.play), tint = WatchLook.onChosen, modifier = Modifier.size(WatchLook.goPlay * .56f)) }
+                Icon(if (playing) WatchSigns.Pause else WatchSigns.Play, string(if (playing) R.string.pause else R.string.play), tint = WatchLook.onChosen, modifier = Modifier.size(WatchLook.goPlay * .56f)) }
             if (!video.live) JumpButton(step, "watch_listening_ahead", WatchLook.goJump, mine) { skip(step) } }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Large(Icons.Rounded.SkipPrevious, string(R.string.watch_previous), "watch_listening_previous", enabled = model.hasPrevious) { model.previous() }
-            if (!video.live) { val speed = playback.state.speed; Large(Icons.Rounded.Speed, playbackSpeedLabel(speed), "watch_listening_speed") { model.options = WatchOption.Speed } }
-            val rating = model.mine.rating(details); if (watchActs && !ownServer(video.id)) Large(Icons.Rounded.ThumbUp, string(R.string.watch_like), "watch_listening_like", rating == Rating.Up) { if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else details?.let { model.mine.rate(it, if (rating == Rating.Up) Rating.None else Rating.Up) } }
-            if (!ownServer(video.id) && (watchActs || !model.signedIn)) Large(Icons.Rounded.Add, string(R.string.watch_save), "watch_listening_save") { model.saving = video }
-            Large(Icons.Rounded.Headphones, string(R.string.watch_sound_only), "watch_listening_sound", !PlaybackModes.watch) { PlaybackModes.watch = !PlaybackModes.watch }
-            Large(Icons.Rounded.SkipNext, string(R.string.watch_next), "watch_listening_next", enabled = model.following != null) { model.next() } }
+            Large(WatchSigns.Previous, string(R.string.watch_previous), "watch_listening_previous", enabled = model.hasPrevious) { model.previous() }
+            if (!video.live) { val speed = playback.state.speed; Large(WatchSigns.Speed, playbackSpeedLabel(speed), "watch_listening_speed") { model.options = WatchOption.Speed } }
+            val rating = model.mine.rating(details); if (watchActs && !ownServer(video.id)) Large(WatchSigns.Like, string(R.string.watch_like), "watch_listening_like", rating == Rating.Up) { if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else details?.let { model.mine.rate(it, if (rating == Rating.Up) Rating.None else Rating.Up) } }
+            if (!ownServer(video.id) && (watchActs || !model.signedIn)) Large(WatchSigns.Plus, string(R.string.watch_save), "watch_listening_save") { model.saving = video }
+            Large(WatchSigns.Sound, string(R.string.watch_sound_only), "watch_listening_sound", !PlaybackModes.watch) { PlaybackModes.watch = !PlaybackModes.watch }
+            Large(WatchSigns.Next, string(R.string.watch_next), "watch_listening_next", enabled = model.following != null) { model.next() } }
     }
 }
 @Composable private fun Place(model: WatchModel, length: Long) { val playback = model.playback; var to by remember { mutableStateOf<Float?>(null) }; val name = string(R.string.position)

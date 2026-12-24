@@ -55,7 +55,7 @@ internal object WatchLook {
     val inset = 16.dp
     val barTop = 10.dp
     val round = 42.dp
-    val roundIcon = 21.dp
+    val roundIcon = 24.dp
     val chip = 32.dp
     val chipCorner = 8.dp
     val chipEdge = 12.dp
@@ -117,14 +117,16 @@ internal object WatchLook {
     val nav = 58.dp
     val navEdge = 16.dp
     val navRise = 10.dp
-    val navIcon = 23.dp
+    val navIcon = 24.dp
+    /** The thumbs in the row under a video. */
+    val pillThumb = 16.dp
     /** The shrunk video: a card that floats over the tabs, at the side where the thumb is. */
     val miniWide = 192.dp
     val mini = 108.dp
     val miniPictureCorner = 12.dp
     val signGrid = 24.dp
     val bigPlay = 56.dp
-    val bigPlayIcon = 34.dp
+    val bigPlayIcon = 40.dp
     /** On a wide screen the bar and the search field stop here, and cards stand beside each other once each has this much. */
     val barMost = 600.dp
     val cardLeast = 340.dp
@@ -145,7 +147,7 @@ internal object WatchLook {
     val heart = 112.dp
     /** One of the buttons beside a Short, and the disc in its middle while it stands. */
     val sideHigh = 60.dp
-    val sideIcon = 26.dp
+    val sideIcon = 24.dp
     val standsDisc = 72.dp
     /** What a video throws up of its own where it was tapped twice. */
     val ownShow = 130.dp
@@ -161,7 +163,7 @@ internal object WatchLook {
     val besidePicture = 44.dp
     /** Round panes over the picture, and the arrow that carries a number. */
     val pane = 42.dp
-    val jumpIcon = 28.dp
+    val jumpIcon = 27.dp
     /** From this many dp across, the row over a video that fills the screen has room to spread. */
     const val wideFrom = 480
     val switchWide = 34.dp

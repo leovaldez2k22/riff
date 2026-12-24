@@ -15,9 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.automirrored.rounded.VolumeOff
-import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
@@ -98,7 +95,7 @@ private fun LazyListItemInfo.asCard() = Triple(key, offset, size)
     }
     if (!preview.moves) return
     Box(Modifier.align(Alignment.TopEnd).size(WatchLook.touch).clickableRound(string(if (preview.quiet) R.string.watch_sound_on else R.string.watch_sound_off), "watch_preview_sound") { preview.hush(!preview.quiet) }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(WatchLook.chip).clip(CircleShape).background(WatchLook.badge), contentAlignment = Alignment.Center) { Icon(if (preview.quiet) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, null, tint = Color.White, modifier = Modifier.size(WatchLook.card)) } }
+        Box(Modifier.size(WatchLook.chip).clip(CircleShape).background(WatchLook.badge), contentAlignment = Alignment.Center) { Icon(if (preview.quiet) WatchSigns.Quiet else WatchSigns.Loud, null, tint = Color.White, modifier = Modifier.size(WatchLook.card)) } }
     PreviewLine(preview, Modifier.align(Alignment.BottomStart))
 }
 /** How far it is; a finger drawn along it moves through it. */

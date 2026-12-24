@@ -31,11 +31,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -69,8 +64,8 @@ import com.musicglass.personal.uiHaptic
 @Composable internal fun SummaryCard(summary: String, modifier: Modifier = Modifier, open: Boolean = false) { var whole by remember(summary) { mutableStateOf(open) }
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).clickable(onClickLabel = string(if (whole) R.string.watch_read_less else R.string.watch_read_more), role = Role.Button) { uiHaptic(); whole = !whole }
         .animateContentSize(GlassMotion.settle(LocalMotionPolicy.current)).padding(WatchLook.badgeEdge).testTag("watch_summary"), verticalArrangement = Arrangement.spacedBy(WatchLook.headingTop)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Icon(Icons.Rounded.AutoAwesome, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.card))
-            Text(string(if (whole) R.string.watch_summary_by else R.string.watch_summary), color = White, style = WatchLook.button, modifier = Modifier.weight(1f)); Icon(if (whole) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.roundIcon)) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Icon(WatchSigns.Star, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.card))
+            Text(string(if (whole) R.string.watch_summary_by else R.string.watch_summary), color = White, style = WatchLook.button, modifier = Modifier.weight(1f)); Icon(if (whole) WatchSigns.Up else WatchSigns.Down, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.roundIcon)) }
         Text(summary, color = White.copy(alpha = .9f), style = if (whole) WatchLook.body else WatchLook.small, maxLines = if (whole) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
         if (whole) Text(string(R.string.watch_summary_note), color = WatchLook.dim, style = WatchLook.small) } }
 

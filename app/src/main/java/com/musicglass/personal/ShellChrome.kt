@@ -421,7 +421,7 @@ internal fun NavItem(tab: LiquidTab, selected: Boolean, showLabel: Boolean,
 /** A tab's icon and label; [tint] colours both (the pill's copy, or the selected tab), null the plain colours. */
 @Composable internal fun NavFace(tab: LiquidTab, tint: Color?, showLabel: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(tab.icon, contentDescription = null, tint = tint ?: White, modifier = Modifier.size(23.dp))
+        Icon(if (tint == null) tab.icon else tab.chosen, contentDescription = null, tint = tint ?: White, modifier = Modifier.size(23.dp))
         if (showLabel) Text(tab.label(), color = tint ?: if(LocalAccessibilitySettings.current.solidControls) White else Muted, fontSize = 10.sp, fontFamily = LocalPageFont.current, maxLines = 1)
     }
 }

@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -225,7 +226,7 @@ internal fun AudioOutputControls(onLyrics: (() -> Unit)?, onQueue: (() -> Unit)?
 
 /** Compact output pill + volume slider for the full-screen video player's top bar, reusing the system audio/Cast controls. */
 @Composable internal fun FullScreenAudioControls(onNotice: (String) -> Unit, localPlaying: () -> Boolean, onInteraction: () -> Unit = {},
-    onPickerOpenChange: (Boolean) -> Unit = {}, brief: Boolean = false, ground: Modifier = Modifier.clip(CircleShape).background(RiffFullPlayer.pill)) {
+    onPickerOpenChange: (Boolean) -> Unit = {}, brief: Boolean = false, ground: Modifier = Modifier.clip(CircleShape).background(RiffFullPlayer.pill), sign: ImageVector? = null) {
     val context = LocalContext.current
     val audio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val router = remember(context) { MediaRouter2.getInstance(context) }
@@ -265,7 +266,7 @@ internal fun AudioOutputControls(onLyrics: (() -> Unit)?, onQueue: (() -> Unit)?
             .onGloballyPositioned { outputBounds = it.boundsInWindow().roundToIntRect() }
             .padding(horizontal = RiffSpace.rowGap).semantics { contentDescription = outputLabel }.testTag("fs_output"),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.chipGap, Alignment.CenterHorizontally)) {
-            Icon(routeKind.icon, null, tint = White, modifier = Modifier.size(RiffPlayer.volumeIcon))
+            Icon(sign ?: routeKind.icon, null, tint = White, modifier = Modifier.size(if (sign == null) RiffPlayer.volumeIcon else RiffSpace.icon))
             if (!brief) Text(routeName, color = White, style = RiffFullPlayer.subtitle.here(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = RiffFullPlayer.volumeWidth))
         }
         if (!brief) Row(Modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).background(RiffFullPlayer.pill).padding(horizontal = RiffSpace.rowGap),

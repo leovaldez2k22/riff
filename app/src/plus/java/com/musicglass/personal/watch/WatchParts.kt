@@ -1,15 +1,11 @@
 package com.musicglass.personal.watch
 
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.material.icons.rounded.SwapHoriz
 import com.musicglass.personal.LocalOtherSide
 import androidx.compose.ui.draw.alpha
 import android.content.Context
@@ -44,8 +40,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -105,12 +99,12 @@ internal fun shareVideo(context: Context, id: String, title: String) =
 
 /** To Listen: a tap asks "Listen or Watch?", holding goes there at once. */
 @Composable internal fun WatchToListen(tag: String, onListen: () -> Unit) { val other = LocalOtherSide.current; if (LocalWatchChoices.current?.onlySide == AppSide.Watch) return
-    WatchRound(Icons.Rounded.SwapHoriz, string(R.string.watch_go_to_listen), tag, onHold = { uiHaptic(); onListen() }) { if (other == null) onListen() else other.choose(onListen) } }
+    WatchRound(WatchSigns.Swap, string(R.string.watch_go_to_listen), tag, onHold = { uiHaptic(); onListen() }) { if (other == null) onListen() else other.choose(onListen) } }
 
 /** The bar over a page: the way back, what it is, and what can be done with it. Without [onBack] it is the name over a tab. */
 @Composable internal fun WatchTop(title: String, tag: String, onBack: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().height(WatchLook.bar).padding(start = if (onBack == null) WatchLook.inset else WatchLook.headingTop, end = WatchLook.headingTop), verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) WatchRound(Icons.AutoMirrored.Rounded.ArrowBack, string(R.string.back), "watch_back", Modifier.padding(end = WatchLook.gap), onClick = onBack)
+        if (onBack != null) WatchRound(WatchSigns.Back, string(R.string.back), "watch_back", Modifier.padding(end = WatchLook.gap), onClick = onBack)
         Text(title, color = White, style = if (onBack == null) WatchLook.title else WatchLook.barName, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() }.testTag(tag))
         actions()
     }
@@ -121,7 +115,7 @@ internal fun shareVideo(context: Context, id: String, title: String) =
     Row(Modifier.padding(start = edge - WatchLook.badgePadH).heightIn(min = WatchLook.touch).clip(RoundedCornerShape(WatchLook.chipCorner)).then(if (onAll == null) Modifier else Modifier.clickable(role = Role.Button, onClick = hapticClick(onAll)).testTag("$tag:all")).padding(horizontal = WatchLook.badgePadH), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgePadH)) {
         if (sign != null) Icon(sign, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.menuIcon))
         Text(title, color = White, style = WatchLook.heading, modifier = Modifier.weight(1f, fill = false).semantics { heading() }.testTag(tag))
-        if (onAll != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, string(R.string.see_all), tint = White, modifier = Modifier.size(WatchLook.menuIcon))
+        if (onAll != null) Icon(WatchSigns.Right, string(R.string.see_all), tint = White, modifier = Modifier.size(WatchLook.menuIcon))
     }
 }
 
@@ -129,7 +123,7 @@ internal fun shareVideo(context: Context, id: String, title: String) =
 @Composable internal fun WatchChip(label: String, chosen: Boolean, tag: String, arrow: Boolean = false, onClick: () -> Unit) {
     Box(Modifier.height(WatchLook.touch).selectable(chosen, remember { MutableInteractionSource() }, null, role = Role.Tab, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) {
         Row(Modifier.heightIn(min = WatchLook.chip).clip(RoundedCornerShape(WatchLook.chipCorner)).background(if (chosen) WatchLook.chosen else WatchLook.pill).padding(horizontal = WatchLook.chipEdge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgePadH)) {
-            val ink = if (chosen) WatchLook.onChosen else White; Text(label, color = ink, style = WatchLook.button, maxLines = 1); if (arrow) Icon(Icons.Rounded.KeyboardArrowDown, null, tint = ink, modifier = Modifier.size(WatchLook.card)) }
+            val ink = if (chosen) WatchLook.onChosen else White; Text(label, color = ink, style = WatchLook.button, maxLines = 1); if (arrow) Icon(WatchSigns.Down, null, tint = ink, modifier = Modifier.size(WatchLook.card)) }
     }
 }
 @Composable internal fun <T> WatchChips(all: List<T>, chosen: T, tag: String, label: (T) -> String, edge: Dp = WatchLook.edge, onChoose: (T) -> Unit) =
@@ -252,7 +246,7 @@ internal enum class RowKind { Plain, Close, Seen }
 }
 @Composable internal fun WatchPlaylistRow(playlist: WatchPlaylist, onOpen: (WatchPlaylist) -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { uiHaptic(); onOpen(playlist) }.padding(horizontal = WatchLook.edge, vertical = WatchLook.headingTop).testTag("watch_playlist:${playlist.id}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.rowGap)) {
-        Stacked(playlist.picture, playlist.stack, Icons.AutoMirrored.Rounded.PlaylistPlay, WatchLook.rowPicture, playlist.count)
+        Stacked(playlist.picture, playlist.stack, WatchSigns.List, WatchLook.rowPicture, playlist.count)
         Column(Modifier.weight(1f)) { Text(playlist.title, color = White, style = WatchLook.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(listOf(playlist.channel, string(R.string.watch_playlist)).filter { it.isNotBlank() }.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.badgePadH)) }
     }

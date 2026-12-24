@@ -27,9 +27,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
@@ -132,12 +129,12 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
             LazyColumn(Modifier.fillMaxSize().testTag("watch_home"), state = list, contentPadding = under) {
                 if (choosing) { item("topics") { TopicPicker(model) }; return@LazyColumn }
                 if (rests) { item("rests") { Column(Modifier.fillMaxWidth().padding(WatchLook.edge).testTag("watch_rests"), verticalArrangement = Arrangement.spacedBy(WatchLook.edge)) { Text(string(R.string.watch_rests, quantity(R.plurals.watch_videos, model.choices.opened())), color = White, style = WatchLook.heading); Text(string(R.string.watch_rests_help), color = WatchLook.dim, style = WatchLook.body)
-                    PillAction(Icons.Rounded.Check, string(R.string.watch_rests_anyway), "watch_rests_anyway") { anyway = true } } }; return@LazyColumn }
+                    PillAction(WatchSigns.Tick, string(R.string.watch_rests_anyway), "watch_rests_anyway") { anyway = true } } }; return@LazyColumn }
                 if (watchFirst(feed)) { if (feed.failure != null && here.isNotEmpty()) { item("kept") { WatchHeading(string(R.string.watch_downloads), "watch_home_kept") { nav.open(WatchRoute.Server("kept")) } }; items(here, { "kept:${it.id}" }) { WatchRow(it, model::play, onMenu) } }; return@LazyColumn }
                 if (videos.isEmpty() && shorts.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
                 @Composable fun card(video: WatchVideo) = WatchCard(video, { nav.show(it, model, preview?.placeOf(it.id, begun.any { old -> old.id == video.id }) ?: 0L) }, onMenu, { it.openChannel(nav) })
                 cards(videos.take(beside), beside) { card(it) }
-                fun shortsRow() { if (shorts.isNotEmpty()) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_home_shorts", WatchIcons.Shorts) { nav.choose(WatchRoot.Shorts) }
+                fun shortsRow() { if (shorts.isNotEmpty()) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_home_shorts", WatchSigns.ShortsOn) { nav.choose(WatchRoot.Shorts) }
                     LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { LaunchedEffect(it.id) { model.learn(it) }; WatchShortCard(model.named(it), onMenu = onMenu, onOpen = nav::openShort) } } } }
                 fun continueRow() { if (topic == null && goesOn) item("continue") { WatchHeading(string(R.string.watch_continue), "watch_home_continue") { nav.open(WatchRoute.History) }
                     LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.under)) { items(begun, { it.key }) { WatchContinueCard(it, model::play, onMenu) } } } }
@@ -167,6 +164,6 @@ private fun topicFeed(model: WatchModel, home: WatchFeed, chosen: String): Watch
     var picked by remember { mutableStateOf(model.topicsChosen) }
     Column(Modifier.fillMaxWidth().padding(WatchLook.edge), verticalArrangement = Arrangement.spacedBy(WatchLook.edge)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { WatchSubject.entries.forEach { one -> WatchChip(string(one.label), one in picked, "watch_pick:${one.name}") { picked = if (one in picked) picked - one else picked + one } } }
-        PillAction(Icons.Rounded.Check, if (picked.size < LEAST_TOPICS) string(R.string.watch_pick_more, LEAST_TOPICS - picked.size) else string(R.string.watch_pick_done), "watch_pick_done", light = true, enabled = picked.size >= LEAST_TOPICS) { model.chooseTopics(picked); onDone() }
+        PillAction(WatchSigns.Tick, if (picked.size < LEAST_TOPICS) string(R.string.watch_pick_more, LEAST_TOPICS - picked.size) else string(R.string.watch_pick_done), "watch_pick_done", light = true, enabled = picked.size >= LEAST_TOPICS) { model.chooseTopics(picked); onDone() }
     }
 }

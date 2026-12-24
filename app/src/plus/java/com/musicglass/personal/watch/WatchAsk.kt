@@ -19,8 +19,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -103,7 +101,7 @@ internal fun readAnswer(root: JsonElement?): String = root.every("youChatItemVie
         if (words.isNotBlank()) SummaryCard(words, open = true) else { val wanted = string(R.string.watch_ask_overview); val waits = overview != null && overview.trouble == null
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).clickable(!waits, role = Role.Button) { uiHaptic(); ask.sumUp(wanted) }
                 .animateContentSize(GlassMotion.settle(LocalMotionPolicy.current)).padding(WatchLook.badgeEdge).testTag("watch_overview"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-                if (waits) CircularProgressIndicator(Modifier.size(WatchLook.card), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV) else Icon(Icons.Rounded.AutoAwesome, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.card))
+                if (waits) CircularProgressIndicator(Modifier.size(WatchLook.card), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV) else Icon(WatchSigns.Star, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.card))
                 Column(Modifier.weight(1f)) { Text(string(R.string.watch_summary), color = White, style = WatchLook.button)
                     Text(if (waits) string(R.string.watch_ask_thinking) else overview?.trouble?.let { it.ifBlank { string(R.string.watch_ask_none) } + " " + string(R.string.watch_ask_again) } ?: string(R.string.watch_overview_get), color = WatchLook.dim, style = WatchLook.small) } } }
     }

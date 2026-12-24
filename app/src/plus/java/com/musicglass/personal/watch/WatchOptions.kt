@@ -1,6 +1,5 @@
 package com.musicglass.personal.watch
 
-import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -14,16 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.ClosedCaption
-import androidx.compose.material.icons.rounded.DirectionsWalk
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.HighQuality
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -74,19 +63,19 @@ internal enum class WatchOption { All, Quality, Speed, Words, More }
             WatchOption.Words -> { Named(R.string.fs_captions, back); WordChoices(video, model, onClose) }
             WatchOption.All -> {
                 // The file of the user's own server plays as it is.
-                if (!ownServer(video.id)) WatchMenuRow(Icons.Rounded.HighQuality, string(R.string.fs_quality), "watch_option_quality", qualityWords(model, video, high)) { page = WatchOption.Quality }
-                if (!video.live) WatchMenuRow(Icons.Rounded.Speed, string(R.string.playback_speed), "watch_option_speed", playbackSpeedLabel(playback.state.speed)) { page = WatchOption.Speed }
-                WatchMenuRow(Icons.Rounded.ClosedCaption, string(R.string.fs_captions), "watch_option_captions", string(if (PlaybackModes.captions) R.string.watch_on else R.string.watch_off)) { page = WatchOption.Words }
-                if (model.open) WatchMenuRow(Icons.Rounded.DirectionsWalk, string(R.string.watch_listening), "watch_option_listening") { onClose(); model.full = false; model.listening = true }
-                WatchMenuRow(Icons.Rounded.Headphones, string(R.string.watch_sound_only), "watch_option_sound", string(if (PlaybackModes.watch) R.string.watch_off else R.string.watch_on)) { PlaybackModes.watch = !PlaybackModes.watch; onClose() }
-                WatchMenuRow(Icons.Rounded.MoreHoriz, string(R.string.watch_more_short), "watch_option_more") { page = WatchOption.More }
+                if (!ownServer(video.id)) WatchMenuRow(WatchSigns.Sliders, string(R.string.fs_quality), "watch_option_quality", qualityWords(model, video, high)) { page = WatchOption.Quality }
+                if (!video.live) WatchMenuRow(WatchSigns.Speed, string(R.string.playback_speed), "watch_option_speed", playbackSpeedLabel(playback.state.speed)) { page = WatchOption.Speed }
+                WatchMenuRow(WatchSigns.Words, string(R.string.fs_captions), "watch_option_captions", string(if (PlaybackModes.captions) R.string.watch_on else R.string.watch_off)) { page = WatchOption.Words }
+                if (model.open) WatchMenuRow(WatchSigns.Ears, string(R.string.watch_listening), "watch_option_listening") { onClose(); model.full = false; model.listening = true }
+                WatchMenuRow(WatchSigns.Sound, string(R.string.watch_sound_only), "watch_option_sound", string(if (PlaybackModes.watch) R.string.watch_off else R.string.watch_on)) { PlaybackModes.watch = !PlaybackModes.watch; onClose() }
+                WatchMenuRow(WatchSigns.Dots, string(R.string.watch_more_short), "watch_option_more") { page = WatchOption.More }
             }
             WatchOption.More -> { Named(R.string.watch_more_short, back)
                 val repeats = playback.state.repeat
-                if (!video.live) WatchMenuRow(Icons.Rounded.Repeat, string(R.string.watch_repeat), "watch_option_repeat", string(if (repeats == Player.REPEAT_MODE_OFF) R.string.watch_off else R.string.watch_on)) { model.repeats(repeats == Player.REPEAT_MODE_OFF) }
+                if (!video.live) WatchMenuRow(WatchSigns.Loop, string(R.string.watch_repeat), "watch_option_repeat", string(if (repeats == Player.REPEAT_MODE_OFF) R.string.watch_off else R.string.watch_on)) { model.repeats(repeats == Player.REPEAT_MODE_OFF) }
                 val follows = model.choices.on(WatchSwitch.Autoplay)
-                if (model.tuned == null) WatchMenuRow(Icons.Rounded.SkipNext, string(R.string.watch_set_autoplay), "watch_option_autoplay", string(if (follows) R.string.watch_on else R.string.watch_off)) { model.choices.set(WatchSwitch.Autoplay, !follows) }
-                WatchMenuRow(Icons.Rounded.Bedtime, string(R.string.sleep_timer), "watch_option_timer") { timer = true }
+                if (model.tuned == null) WatchMenuRow(WatchSigns.Next, string(R.string.watch_set_autoplay), "watch_option_autoplay", string(if (follows) R.string.watch_on else R.string.watch_off)) { model.choices.set(WatchSwitch.Autoplay, !follows) }
+                WatchMenuRow(WatchSigns.Moon, string(R.string.sleep_timer), "watch_option_timer") { timer = true }
             }
         }
     } }
@@ -96,7 +85,7 @@ private fun qualityWords(model: WatchModel, video: WatchVideo, high: Int): Strin
     return if (all != null && all.isEmpty()) if (high > 0) "${high}p" else "" else if (now == VideoQuality.Auto) if (high > 0) string(R.string.watch_quality_auto_x, "${high}p") else string(now.labelRes) else string(now.labelRes) }
 
 @Composable private fun Named(name: Int, onBack: () -> Unit) = Row(Modifier.fillMaxWidth().padding(start = WatchLook.gap, end = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) {
-    Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.back), "watch_options_back", onBack), contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = White) }
+    Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.back), "watch_options_back", onBack), contentAlignment = Alignment.Center) { Icon(WatchSigns.Back, null, tint = White) }
     Text(string(name), color = White, style = WatchLook.heading, modifier = Modifier.semantics { heading() }) }
 
 /** Only what the video has, the largest first. */

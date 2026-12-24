@@ -1,7 +1,5 @@
 package com.musicglass.personal.watch
 
-import com.musicglass.personal.NavIcons
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.runtime.mutableIntStateOf
@@ -22,13 +20,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.aspectRatio
 import com.musicglass.personal.LocalPageBackdrop
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.runtime.rememberUpdatedState
 import com.musicglass.personal.PlaybackStatus
-import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,11 +43,6 @@ import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChatBubble
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -116,7 +106,7 @@ import kotlinx.coroutines.delay
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("watch_shorts")) {
         if (shorts.isEmpty()) Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = WatchLook.edge), contentAlignment = Alignment.Center) { if (feed.failure != null) ContentProblem(feed.failure?.message, feed::retry) else CircularProgressIndicator(color = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) }
         else VerticalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, flingBehavior = PagerDefaults.flingBehavior(pager, snapPositionalThreshold = GIVES_WAY), key = { shorts[it].id }) { page -> Short(shorts[page], page == landed, model, nav, padding, onMenu) { model.shortTalk = it } }
-        if (first != null) WatchRound(Icons.AutoMirrored.Rounded.ArrowBack, string(R.string.back), "watch_back", Modifier.padding(top = padding.calculateTopPadding() + WatchLook.gap, start = WatchLook.gap), onClick = nav::back)
+        if (first != null) WatchRound(WatchSigns.Back, string(R.string.back), "watch_back", Modifier.padding(top = padding.calculateTopPadding() + WatchLook.gap, start = WatchLook.gap), onClick = nav::back)
     }
 }
 private const val SETTLE_MS = 40L
@@ -148,11 +138,11 @@ private const val UPRIGHT_HIGH = 16f / 9f
                 if (!came) AsyncImage(if (upright) short.picture else watchPicture(short.id), null, Modifier.fillMaxSize().background(Color.Black), contentScale = ContentScale.Fit, onError = { upright = false }) } }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .35f), .18f to Color.Transparent, .6f to Color.Transparent, 1f to Color.Black.copy(alpha = .8f))))
         val stands = here && mine && !wants
-        if (stands) Box(Modifier.align(Alignment.Center).size(WatchLook.standsDisc).overPicture(), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Pause, null, tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) }
+        if (stands) Box(Modifier.align(Alignment.Center).size(WatchLook.standsDisc).overPicture(), contentAlignment = Alignment.Center) { Icon(WatchSigns.Pause, null, tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) }
         Row(Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = clear }.fillMaxWidth().padding(top = padding.calculateTopPadding()).padding(start = WatchLook.touch, end = WatchLook.badgePadV), verticalAlignment = Alignment.CenterVertically) {
             Text(if (stands) string(R.string.watch_shorts) else "", color = Color.White, style = WatchLook.heading, modifier = Modifier.weight(1f).padding(start = WatchLook.gap))
             WatchRound(WatchSigns.Seek, string(R.string.search), "watch_short_search") { nav.choose(WatchRoot.Search) }
-            WatchRound(Icons.Rounded.MoreHoriz, string(R.string.watch_options), "watch_short_more") { onMenu((details?.video ?: short.asVideo()).copy(short = true)) } }
+            WatchRound(WatchSigns.Dots, string(R.string.watch_options), "watch_short_more") { onMenu((details?.video ?: short.asVideo()).copy(short = true)) } }
         Row(Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = clear }.fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.gap, bottom = padding.calculateBottomPadding()), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f).padding(bottom = WatchLook.gap), verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
                 details?.channel?.let { channel -> Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); nav.open(WatchRoute.Channel(channel.id, channel.name)) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {

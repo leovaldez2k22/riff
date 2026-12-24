@@ -1,10 +1,7 @@
 package com.musicglass.personal.watch
 
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.outlined.PersonSearch
 import com.musicglass.personal.RiffBackHandler
 import com.musicglass.personal.LocalMotionPolicy
-import com.musicglass.personal.NavIcons
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -13,7 +10,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.material.icons.rounded.ManageSearch
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
@@ -45,9 +41,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -93,8 +86,8 @@ import com.musicglass.personal.uiHaptic
     var before by remember(route.id) { mutableStateOf<String?>(null) }; LaunchedEffect(chosen?.title) { val now = chosen?.title ?: return@LaunchedEffect; if (before != null && before != now && list.firstVisibleItemIndex >= TABS_AT) list.scrollToItem(TABS_AT); before = now }
     CompositionLocalProvider(LocalOwnPage provides true) { WatchGround { Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
         // The bar and the tabs below it stay; everything else goes under them.
-        WatchTop(if (gone) page?.channel?.name ?: route.name else "", "watch_channel_top", nav::back) { if (page != null) { WatchRound(Icons.Rounded.ManageSearch, string(R.string.watch_find_in_channel), "watch_channel_find") { sought = if (sought == null) "" else null }
-            WatchRound(WatchSigns.Seek, string(R.string.search), "watch_channel_search") { nav.choose(WatchRoot.Search) }; WatchRound(Icons.Rounded.MoreVert, string(R.string.watch_options), "watch_channel_dots") { about = true } } }
+        WatchTop(if (gone) page?.channel?.name ?: route.name else "", "watch_channel_top", nav::back) { if (page != null) { WatchRound(WatchSigns.SeekPerson, string(R.string.watch_find_in_channel), "watch_channel_find") { sought = if (sought == null) "" else null }
+            WatchRound(WatchSigns.Seek, string(R.string.search), "watch_channel_search") { nav.choose(WatchRoot.Search) }; WatchRound(WatchSigns.DotsUp, string(R.string.watch_options), "watch_channel_dots") { about = true } } }
         sought?.let { words -> InChannel(words, { sought = it }, route.id, page?.channel, model, nav, PaddingValues(bottom = padding.calculateBottomPadding()), onMenu) { sought = null }; return@Column }
         LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watch_channel_page"), list, PaddingValues(bottom = padding.calculateBottomPadding())) {
         // Always there, or it would come in above what already shows, out of sight.
@@ -144,7 +137,7 @@ private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private co
         Text(page.channel.name, color = White, style = WatchLook.heading, modifier = Modifier.semantics { heading() })
         val text = known?.text?.ifBlank { null } ?: page.channel.about; if (text.isNotBlank()) SelectionContainer { Text(remember(text) { written(text, emptyList(), {}, ::open) }, color = White.copy(alpha = .9f), style = WatchLook.body) }
         known?.links?.forEach { (name, url) -> Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(role = Role.Button) { uiHaptic(); open(url) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
-            Icon(Icons.Rounded.Link, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.roundIcon)); Text(name, color = WatchLook.accent, style = WatchLook.name, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+            Icon(WatchSigns.Link, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.roundIcon)); Text(name, color = WatchLook.accent, style = WatchLook.name, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
         (known?.facts ?: listOf(page.channel.subscribers, page.channel.videos)).filter { it.isNotBlank() }.forEach { Text(it, color = WatchLook.dim, style = WatchLook.body) }
     }
 }
