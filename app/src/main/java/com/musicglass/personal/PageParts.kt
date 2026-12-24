@@ -18,7 +18,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+
+/** The font of a page that does not use Riff's own; null for Riff's own. The shared parts that name their font take it with [here]. */
+internal val LocalPageFont = staticCompositionLocalOf<FontFamily?> { null }
+/** This style in the font of the page it stands on. */
+@Composable internal fun TextStyle.here(): TextStyle = LocalPageFont.current?.let { copy(fontFamily = it, letterSpacing = TextUnit.Unspecified) } ?: this
 
 /** A round button on a page in a cover's colour. */
 @Composable internal fun RoundAction(icon: ImageVector, label: String, tag: String, light: Boolean = false, enabled: Boolean = true, size: Dp = RiffArtist.action, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
@@ -31,7 +40,7 @@ import androidx.compose.ui.unit.Dp
     Row(Modifier.heightIn(min = RiffArtist.action).clip(CircleShape).background(if (light) White else White.copy(alpha = .17f)).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .padding(start = RiffSpace.block, end = RiffSpace.screenEdge).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
         val ink = (if (light) Color.Black else White).copy(alpha = if (enabled) 1f else .5f)
-        Icon(icon, null, tint = ink); Text(label, color = ink, style = RiffArtist.button, maxLines = 1)
+        Icon(icon, null, tint = ink); Text(label, color = ink, style = RiffArtist.button.here(), maxLines = 1)
     }
 }
 /** One of two or three ways to look at a section. */

@@ -1,5 +1,16 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.ui.unit.dp
+import com.musicglass.personal.hapticClick
+import com.musicglass.personal.here
+import com.musicglass.personal.RiffMenu
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Brush
@@ -102,7 +113,6 @@ import com.musicglass.personal.QuickTile
 import com.musicglass.personal.R
 import com.musicglass.personal.SettingIcon
 import com.musicglass.personal.SettingsSearch
-import com.musicglass.personal.White
 import com.musicglass.personal.keep.KeepCopy
 import com.musicglass.personal.keep.KeepStore
 import com.musicglass.personal.keep.Keeping
@@ -139,16 +149,16 @@ internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetti
 @Composable internal fun WatchSettingsScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues) {
     val choices = model.choices; var sought by rememberSaveable { mutableStateOf("") }; val found = settingsWith(sought) { string(it) }
     WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_settings"), contentPadding = padding) {
-        item("top") { WatchTop(string(R.string.settings), "watch_settings_title", nav::back) }
-        item("quick") { Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+        item("top") { SetTop(string(R.string.settings), "watch_settings_title", nav::back) }
+        item("quick") { Row(Modifier.fillMaxWidth().padding(horizontal = SetLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
             @Composable fun quick(which: WatchSwitch, label: Int, icon: ImageVector) = QuickTile(string(label), icon, choices.on(which), "watch_quick:${which.key}", Modifier.weight(1f), WatchLook.accent, WatchLook.onChosen) { choices.set(which, it) }
             quick(WatchSwitch.Parts, R.string.watch_set_skipping, Icons.Rounded.SkipNext); quick(WatchSwitch.Autoplay, R.string.watch_set_autoplay, Icons.Rounded.PlayArrow)
             QuickTile(string(R.string.watch_quick_previews), Icons.Rounded.Visibility, choices.pick(WatchPick.Previews) != 2, "watch_quick:previews", Modifier.weight(1f), WatchLook.accent, WatchLook.onChosen) { choices.set(WatchPick.Previews, if (it) WatchPick.Previews.first else 2) }
             quick(WatchSwitch.Private, R.string.watch_quick_private, Icons.Rounded.Lock) } }
-        item("search") { SettingsSearch(sought, { sought = it }, Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge), WatchLook.accent) }
-        if (sought.isNotBlank()) item("found") { if (found.isEmpty()) Text(string(R.string.watch_no_settings), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap))
+        item("search") { SettingsSearch(sought, { sought = it }, Modifier.padding(horizontal = SetLook.edge, vertical = WatchLook.badgeEdge), WatchLook.accent) }
+        if (sought.isNotBlank()) item("found") { if (found.isEmpty()) Text(string(R.string.watch_no_settings), color = WatchLook.dim, style = SetLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap))
             else Card { found.forEach { row -> Line(string(row.label), string(row.group.label), true, "watch_found:${row.key}") { nav.open(WatchRoute.Settings(row.group, row.key)) } } } }
-        else WatchGroup.entries.chunked(2).forEach { pair -> item(pair.first().name) { Box(Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeRise)) {
+        else WatchGroup.entries.chunked(2).forEach { pair -> item(pair.first().name) { Box(Modifier.padding(horizontal = SetLook.edge).padding(bottom = WatchLook.badgeRise)) {
             if (pair.size == 2) BentoPair({ Tile(pair[0], choices, it, nav) }, { Tile(pair[1], choices, it, nav) }) else Tile(pair[0], choices, Modifier.fillMaxWidth(), nav) } } }
     } }
 }
@@ -174,23 +184,23 @@ internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetti
     val folders = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree -> if (tree != null) tried(model) { context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION); KeepCopy.folder(context, tree); folder = KeepCopy.folderName(context) } }
     val loads = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> if (from != null) scope.launch { val read = readCopy(context, from)?.let(choices::read) == true; if (read) secondIcon(context, choices.on(WatchSwitch.SecondIcon)); model.notice(string(if (read) R.string.watch_copy_loaded else R.string.watch_copy_not_loaded)) } }
     WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_settings_page"), list, padding) {
-        item("top") { WatchTop(string(group.label), "watch_settings_title", nav::back) { if (now != before) WatchRound(Icons.AutoMirrored.Rounded.Undo, string(R.string.undo), "watch_set_undo") { choices.restore(group, before); if (group == WatchGroup.Sides) secondIcon(context, choices.on(WatchSwitch.SecondIcon)) } } }
-        group.parts.forEachIndexed { at, part -> item("part$at") { if (part.label != null) WatchHeading(string(part.label), "watch_set:${group.name}:$at")
+        item("top") { SetTop(string(group.label), "watch_settings_title", nav::back) { if (now != before) GlassRound(Icons.AutoMirrored.Rounded.Undo, string(R.string.undo), "watch_set_undo") { choices.restore(group, before); if (group == WatchGroup.Sides) secondIcon(context, choices.on(WatchSwitch.SecondIcon)) } } }
+        group.parts.forEachIndexed { at, part -> item("part$at") { if (part.label != null) SetHeading(string(part.label), "watch_set:${group.name}:$at")
             Card { if (at == 0 && group == WatchGroup.Words) Turn(string(R.string.watch_set_words), null, PlaybackModes.captions, true, "watch_set:words") { PlaybackModes.captions = it }
                 part.rows.forEach { which -> val usable = which.needs?.let(choices::on) != false; when (which) {
                     is WatchSwitch -> Turn(string(which.label), which.help?.let { string(it) }, choices.on(which), usable, "watch_set:${which.key}", lit(which.key), group.color.takeIf { choices.changed(which) }) { set(which, it) }
                     is WatchPick -> Line(string(which.label), which.words(choices.pick(which)), usable, "watch_pick:${which.key}", lit(which.key), WatchLook.accent, group.color.takeIf { choices.changed(which) }) { picking = which } } } } } }
         when (group) {
-            WatchGroup.Skipping -> { item("parts") { WatchHeading(string(R.string.watch_set_each_part), "watch_set_each_part")
-                Card { PartKind.entries.forEach { kind -> Row(Modifier.fillMaxWidth().alpha(if (choices.on(WatchSwitch.Parts)) 1f else .38f).heightIn(min = WatchLook.setRow).clickable(choices.on(WatchSwitch.Parts), role = Role.Button) { uiHaptic(); asked = kind }.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeRise).testTag("watch_part:${kind.key}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
-                    Box(Modifier.size(WatchLook.badgeEdge).clip(CircleShape).background(kind.color)); Column(Modifier.weight(1f)) { Text(string(kind.label), color = White, style = WatchLook.name); Text(string(choices.way(kind).words), color = WatchLook.accent, style = WatchLook.small) }; Icon(Icons.Rounded.ChevronRight, null, tint = WatchLook.dim) } } } }
+            WatchGroup.Skipping -> { item("parts") { SetHeading(string(R.string.watch_set_each_part), "watch_set_each_part")
+                Card { PartKind.entries.forEach { kind -> Row(Modifier.fillMaxWidth().alpha(if (choices.on(WatchSwitch.Parts)) 1f else .38f).heightIn(min = WatchLook.setRow).clickable(choices.on(WatchSwitch.Parts), role = Role.Button) { uiHaptic(); asked = kind }.padding(horizontal = SetLook.edge, vertical = WatchLook.badgeRise).testTag("watch_part:${kind.key}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
+                    Box(Modifier.size(WatchLook.badgeEdge).clip(CircleShape).background(kind.color)); Column(Modifier.weight(1f)) { Text(string(kind.label), color = White, style = SetLook.name); Text(string(choices.way(kind).words), color = WatchLook.accent, style = SetLook.small) }; Icon(Icons.Rounded.ChevronRight, null, tint = WatchLook.dim) } } } }
                 if (choices.alone.isNotEmpty()) item("alone") { Card { Line(string(R.string.watch_set_alone), "${choices.alone.size}", true, "watch_set_alone") { spared = true } } } }
-            WatchGroup.Hide -> { item("words") { WatchHeading(string(R.string.watch_set_hide_words), "watch_set_hide_words"); Card { HiddenWords(choices) } }
+            WatchGroup.Hide -> { item("words") { SetHeading(string(R.string.watch_set_hide_words), "watch_set_hide_words"); Card { HiddenWords(choices) } }
                 if (hidden.isNotEmpty()) item("hidden") { Card { Line(string(R.string.watch_set_unhide), "${hidden.size}", true, "watch_unhide") { sure = R.string.watch_set_unhide } } } }
             WatchGroup.Downloads -> item("kept") { Card { var free by remember { mutableStateOf(KeepStore.wifiOnly(context)) }; Turn(string(R.string.watch_set_wifi), null, free, true, "watch_set:keep_wifi") { free = it; KeepStore.wifiOnly(context, it); if (!it) Keeping.resume(context) }; Line(string(R.string.watch_your_downloads), "", true, "watch_set_kept") { nav.open(WatchRoute.Server("kept")) }; Line(string(R.string.keep_copy_where), folder, true, "watch_set_copies") { placing = true } } }
             WatchGroup.Privacy -> item("clear") { Card { Line(string(R.string.watch_clear_history), "", true, "watch_set_clear_history") { sure = R.string.watch_clear_history }; Line(string(R.string.watch_clear_searches), "", true, "watch_set_clear_searches") { sure = R.string.watch_clear_searches } } }
             WatchGroup.Sides -> item("intro") { LocalIntro.current?.let { play -> val other = LocalOtherSide.current; if (other != null) Card { Line(string(R.string.watch_set_intro), "", true, "watch_set_intro") { play { other.straight() } } } } }
-            WatchGroup.Advanced -> item("copy") { WatchHeading(string(R.string.watch_set_yours), "watch_set_yours"); Card {
+            WatchGroup.Advanced -> item("copy") { SetHeading(string(R.string.watch_set_yours), "watch_set_yours"); Card {
                 Line(string(R.string.watch_copy_save), string(R.string.watch_copy_save_help), true, "watch_copy_save") { tried(model) { saves.launch("riff-watch-settings.json") } }
                 Line(string(R.string.watch_copy_load), "", true, "watch_copy_load") { tried(model) { loads.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) } }
                 Line(string(R.string.watch_set_reset), "", true, "watch_set_reset") { sure = R.string.watch_set_reset } } }
@@ -198,27 +208,27 @@ internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetti
         }
     } }
     picking?.let { which -> GlassSheet({ picking = null }) {
-        Text(string(which.label), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
-        which.answers.forEach { answer -> WatchMenuRow(null, which.words(answer), "watch_answer:$answer", if (choices.pick(which) == answer) "✓" else "") { choices.set(which, answer); picking = null } }
+        Text(string(which.label), color = White, style = SetLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
+        which.answers.forEach { answer -> SetRow(null, which.words(answer), "watch_answer:$answer", if (choices.pick(which) == answer) "✓" else "") { choices.set(which, answer); picking = null } }
         Box(Modifier.size(WatchLook.gap)) } }
     if (placing) GlassSheet({ placing = false }) { val own = KeepCopy.folder(context) != null
-        Text(string(R.string.keep_copy_where), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
-        WatchMenuRow(null, "Download / Riff", "keep_copy_usual", if (own) "" else "✓") { placing = false; KeepCopy.folder(context, null); folder = KeepCopy.folderName(context) }
-        WatchMenuRow(null, string(R.string.keep_copy_other), "keep_copy_other", if (own) folder else "") { placing = false; tried(model) { folders.launch(null) } }
+        Text(string(R.string.keep_copy_where), color = White, style = SetLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
+        SetRow(null, "Download / Riff", "keep_copy_usual", if (own) "" else "✓") { placing = false; KeepCopy.folder(context, null); folder = KeepCopy.folderName(context) }
+        SetRow(null, string(R.string.keep_copy_other), "keep_copy_other", if (own) folder else "") { placing = false; tried(model) { folders.launch(null) } }
         Box(Modifier.size(WatchLook.gap)) }
     if (spared) GlassSheet({ spared = false }) {
-        Text(string(R.string.watch_set_alone_help), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap))
-        choices.alone.toList().sortedBy { it.second.lowercase() }.forEach { (id, name) -> WatchMenuRow(Icons.Rounded.Close, name, "watch_alone:$id") { choices.leaveAlone(id, null); if (choices.alone.isEmpty()) spared = false } }
+        Text(string(R.string.watch_set_alone_help), color = White, style = SetLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap))
+        choices.alone.toList().sortedBy { it.second.lowercase() }.forEach { (id, name) -> SetRow(Icons.Rounded.Close, name, "watch_alone:$id") { choices.leaveAlone(id, null); if (choices.alone.isEmpty()) spared = false } }
         Box(Modifier.size(WatchLook.gap)) }
     sure?.let { what -> GlassSheet({ sure = null }) {
-        Text(string(when (what) { R.string.watch_clear_history -> R.string.watch_clear_history_ask; R.string.watch_clear_searches -> R.string.watch_clear_searches_ask; R.string.watch_set_reset -> R.string.watch_set_reset_ask; else -> R.string.watch_set_unhide_ask }), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap))
-        WatchMenuRow(Icons.Rounded.Check, string(what), "watch_sure") { when (what) { R.string.watch_clear_history -> model.change { clear(model.owner) }; R.string.watch_clear_searches -> keepWords(context, emptyList()); R.string.watch_set_reset -> { choices.reset(); secondIcon(context, false) }; else -> model.change { unhide(model.owner) } }; sure = null }
+        Text(string(when (what) { R.string.watch_clear_history -> R.string.watch_clear_history_ask; R.string.watch_clear_searches -> R.string.watch_clear_searches_ask; R.string.watch_set_reset -> R.string.watch_set_reset_ask; else -> R.string.watch_set_unhide_ask }), color = White, style = SetLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap))
+        SetRow(Icons.Rounded.Check, string(what), "watch_sure") { when (what) { R.string.watch_clear_history -> model.change { clear(model.owner) }; R.string.watch_clear_searches -> keepWords(context, emptyList()); R.string.watch_set_reset -> { choices.reset(); secondIcon(context, false) }; else -> model.change { unhide(model.owner) } }; sure = null }
         Box(Modifier.size(WatchLook.gap)) } }
     asked?.let { kind -> GlassSheet({ asked = null }) {
-        Text(string(kind.label), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
+        Text(string(kind.label), color = White, style = SetLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
         val ways = if (kind == PartKind.Best) listOf(PartWay.Button, PartWay.Bar, PartWay.Leave) else PartWay.entries
         ways.forEach { way -> Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.menuRow).clickable(role = Role.RadioButton) { uiHaptic(HapticCue.Selection); choices.set(kind, way); asked = null }.padding(horizontal = WatchLook.card).testTag("watch_way:${way.name}"), verticalAlignment = Alignment.CenterVertically) {
-            Text(string(way.words), color = White, style = WatchLook.name, modifier = Modifier.weight(1f)); if (choices.way(kind) == way) Icon(Icons.Rounded.Check, null, tint = WatchLook.accent) } }
+            Text(string(way.words), color = White, style = SetLook.name, modifier = Modifier.weight(1f)); if (choices.way(kind) == way) Icon(Icons.Rounded.Check, null, tint = WatchLook.accent) } }
     } }
 }
 private const val SHINE_MS = 1_600
@@ -232,22 +242,33 @@ private const val MOST_BYTES = 1 shl 20
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun ColumnScope.HiddenWords(choices: WatchChoices) { var typed by remember { mutableStateOf("") }; val name = string(R.string.watch_set_hide_words_add)
     fun add() { if (typed.isNotBlank()) { uiHaptic(); choices.hideWord(typed.trim(), true); typed = "" } }
-    if (choices.hiddenWords.isNotEmpty()) FlowRow(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(top = WatchLook.badgeEdge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-        choices.hiddenWords.forEach { word -> Row(Modifier.heightIn(min = WatchLook.touch).watchPane().clickable(onClickLabel = string(R.string.remove), role = Role.Button) { uiHaptic(); choices.hideWord(word, false) }.padding(horizontal = WatchLook.chipEdge).testTag("watch_hidden_word:$word"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-            Text(word, color = White, style = WatchLook.button); Icon(Icons.Rounded.Close, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.chipEdge)) } } }
-    Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.setRow).padding(start = WatchLook.edge, end = WatchLook.gap), verticalAlignment = Alignment.CenterVertically) {
-        BasicTextField(typed, { typed = it.take(40) }, Modifier.weight(1f).semantics { contentDescription = name }.testTag("watch_hide_word"), textStyle = WatchLook.name.copy(color = White), cursorBrush = SolidColor(WatchLook.accent), singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { add() }) { field -> if (typed.isEmpty()) Text(name, color = WatchLook.dim, style = WatchLook.name); field() }
+    if (choices.hiddenWords.isNotEmpty()) FlowRow(Modifier.fillMaxWidth().padding(horizontal = SetLook.edge).padding(top = WatchLook.badgeEdge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+        choices.hiddenWords.forEach { word -> Row(Modifier.heightIn(min = WatchLook.touch).watchPane().clickable(onClickLabel = string(R.string.remove), role = Role.Button) { uiHaptic(); choices.hideWord(word, false) }.padding(horizontal = SetLook.chipEdge).testTag("watch_hidden_word:$word"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+            Text(word, color = White, style = SetLook.button); Icon(Icons.Rounded.Close, null, tint = WatchLook.dim, modifier = Modifier.size(SetLook.chipEdge)) } } }
+    Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.setRow).padding(start = SetLook.edge, end = WatchLook.gap), verticalAlignment = Alignment.CenterVertically) {
+        BasicTextField(typed, { typed = it.take(40) }, Modifier.weight(1f).semantics { contentDescription = name }.testTag("watch_hide_word"), textStyle = SetLook.name.copy(color = White), cursorBrush = SolidColor(WatchLook.accent), singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { add() }) { field -> if (typed.isEmpty()) Text(name, color = WatchLook.dim, style = SetLook.name); field() }
         Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(typed.isNotBlank(), role = Role.Button) { add() }.testTag("watch_hide_word_add"), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, name, tint = if (typed.isBlank()) WatchLook.dim else WatchLook.accent) } } }
 
-@Composable private fun Card(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge).settingsPane(WatchLook.cardCorner), content = content)
-@Composable private fun Name(label: String, dot: Color?) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Text(label, color = White, style = WatchLook.name, modifier = Modifier.weight(1f, fill = false)); if (dot != null) Dot(dot) }
+@Composable private fun Card(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = SetLook.edge).padding(bottom = WatchLook.badgeEdge).settingsPane(WatchLook.cardCorner), content = content)
+@Composable private fun Name(label: String, dot: Color?) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Text(label, color = White, style = SetLook.name, modifier = Modifier.weight(1f, fill = false)); if (dot != null) Dot(dot) }
 @Composable private fun Turn(label: String, help: String?, on: Boolean, usable: Boolean, tag: String, modifier: Modifier = Modifier, dot: Color? = null, onChange: (Boolean) -> Unit) = Row(modifier.fillMaxWidth().heightIn(min = WatchLook.setRow).alpha(if (usable) 1f else .38f)
-    .toggleable(on, enabled = usable, role = Role.Switch) { uiHaptic(if (it) HapticCue.ToggleOn else HapticCue.ToggleOff); onChange(it) }.semantics(mergeDescendants = true) {}.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeRise).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
-    Column(Modifier.weight(1f)) { Name(label, dot); if (help != null) Text(help, color = WatchLook.dim, style = WatchLook.small) }
+    .toggleable(on, enabled = usable, role = Role.Switch) { uiHaptic(if (it) HapticCue.ToggleOn else HapticCue.ToggleOff); onChange(it) }.semantics(mergeDescendants = true) {}.padding(horizontal = SetLook.edge, vertical = WatchLook.badgeRise).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
+    Column(Modifier.weight(1f)) { Name(label, dot); if (help != null) Text(help, color = WatchLook.dim, style = SetLook.small) }
     GlassSwitch(on, color = WatchLook.accent)
 }
 @Composable private fun Line(label: String, value: String, usable: Boolean, tag: String, modifier: Modifier = Modifier, ink: Color = WatchLook.dim, dot: Color? = null, onOpen: () -> Unit) = Row(modifier.fillMaxWidth().heightIn(min = WatchLook.setRow).alpha(if (usable) 1f else .38f).clickable(usable, role = Role.Button) { uiHaptic(); onOpen() }
-    .padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeRise).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
-    Column(Modifier.weight(1f)) { Name(label, dot); if (value.isNotEmpty()) Text(value, color = ink, style = WatchLook.small) }; Icon(Icons.Rounded.ChevronRight, null, tint = WatchLook.dim)
+    .padding(horizontal = SetLook.edge, vertical = WatchLook.badgeRise).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
+    Column(Modifier.weight(1f)) { Name(label, dot); if (value.isNotEmpty()) Text(value, color = ink, style = SetLook.small) }; Icon(Icons.Rounded.ChevronRight, null, tint = WatchLook.dim)
 }
+
+@Composable private fun SetTop(title: String, tag: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) = Row(Modifier.fillMaxWidth().padding(start = WatchLook.gap, end = WatchLook.badgeEdge, top = WatchLook.barTop, bottom = WatchLook.gap), verticalAlignment = Alignment.CenterVertically) {
+    GlassRound(Icons.AutoMirrored.Rounded.ArrowBack, string(R.string.back), "watch_back", Modifier.padding(end = WatchLook.gap), onBack)
+    Text(title, color = White, style = SetLook.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() }.testTag(tag)); actions() }
+@Composable private fun SetHeading(title: String, tag: String) = Text(title, color = White, style = SetLook.heading, modifier = Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).padding(horizontal = SetLook.edge).wrapContentHeight().semantics { heading() }.testTag(tag))
+@Composable private fun SetRow(icon: ImageVector?, label: String, tag: String, value: String = "", onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = RiffMenu.row).clickable(role = Role.Button, onClick = hapticClick(onClick)).padding(horizontal = RiffMenu.edge, vertical = WatchLook.headingTop).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffMenu.iconGap)) {
+    if (icon != null) Icon(icon, null, tint = White, modifier = Modifier.size(RiffMenu.icon)); Text(label, color = White, style = RiffMenu.text.here(), modifier = Modifier.weight(1f))
+    if (value.isNotEmpty()) Text(value, color = WatchLook.dim, style = SetLook.button) }
+/** A round button of glass, for the settings and the chooser; flat where there is no glass. */
+@Composable internal fun GlassRound(icon: ImageVector, label: String, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) = Box(modifier.size(WatchLook.touch).clip(CircleShape).clickable(role = Role.Button, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(WatchLook.round).then(if (LocalFlatGlass.current) Modifier.watchPane() else Modifier.riffGlass(GlassRole.Button, backdrop = LocalPageBackdrop.current, kyant = true)), contentAlignment = Alignment.Center) { Icon(icon, label, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) } }

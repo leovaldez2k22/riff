@@ -1,5 +1,14 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
 import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.RiffBackHandler
 import androidx.compose.runtime.rememberUpdatedState
@@ -15,7 +24,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
-import com.musicglass.personal.GlassSheet
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
@@ -92,7 +100,6 @@ import com.musicglass.personal.HapticCue
 import com.musicglass.personal.PillAction
 import com.musicglass.personal.R
 import com.musicglass.personal.RiffShell
-import com.musicglass.personal.White
 import com.musicglass.personal.blockTouchesBelow
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
@@ -158,17 +165,19 @@ private data class TalkPage(val part: TalkPart, val title: String, val token: St
     val pager = rememberPagerState { pages.size }; val scope = rememberCoroutineScope(); var began by remember(token) { mutableStateOf(start == TalkPart.Comments) }
     LaunchedEffect(pages, began) { if (!began) { val at = pages.indexOfFirst { it.part == start }; if (at >= 0) { pager.scrollToPage(at); began = true } } }
     val here = pages.getOrElse(pager.targetPage) { pages.first() }; LaunchedEffect(here.part) { if (here.part != TalkPart.Comments) sought = null }
-    var topic by remember(token) { mutableStateOf<CommentTopic?>(null) }
+    var topic by remember(token) { mutableStateOf<CommentTopic?>(null) }; var reads by remember(token) { mutableStateOf(false) }; val goes = remember(token) { object : NestedScrollConnection { override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { if (consumed.y < -2f) reads = true else if (consumed.y > 2f) reads = false; return Offset.Zero } } }; LaunchedEffect(pager.currentPage) { reads = false }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().then(pulls).padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) {
-            val words = sought; if (words == null) Row(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Text(string(R.string.watch_comments), color = White, style = WatchLook.heading); if (count.isNotBlank()) Text(count, color = WatchLook.dim, style = WatchLook.name) }
+            val words = sought; if (words == null) Text(string(R.string.watch_comments), color = White, style = WatchLook.heading, modifier = Modifier.weight(1f).semantics { heading(); if (count.isNotBlank()) stateDescription = count })
             else { val name = string(R.string.watch_find_comments); val focus = remember { FocusRequester() }; LaunchedEffect(Unit) { focus.requestFocus() }
                 BasicTextField(words, { sought = it }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = name }.testTag("watch_talk_field"), textStyle = WatchLook.name.copy(color = White), cursorBrush = SolidColor(WatchLook.accent), singleLine = true) { field -> if (words.isEmpty()) Text(name, color = WatchLook.dim, style = WatchLook.name, maxLines = 1); field() } }
             if (here.part == TalkPart.Comments) Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.watch_find_comments), "watch_talk_find") { sought = if (words == null) "" else null }, contentAlignment = Alignment.Center) { Icon(if (words == null) Icons.Rounded.Search else Icons.Rounded.SearchOff, null, tint = White) }
             Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.close), "watch_talk_close", onClose), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = White) }
         }
-        if (pages.size > 1) WatchChips(pages, here, "watch_talk_sort", { if (it.part == TalkPart.Topics) "✨ ${it.title}" else it.title }) { one -> val at = pages.indexOf(one); scope.launch { pager.animateScrollToPage(at) } }
-        HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f).testTag("watch_talk_pages"), key = { at -> pages.getOrNull(at)?.let { "${it.part}:${it.token}" } ?: at }) { at -> val page = pages.getOrNull(at) ?: return@HorizontalPager; when (page.part) {
+        // Reading on puts the orders away, coming back brings them.
+        AnimatedVisibility(pages.size > 1 && !reads, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) { WatchChips(pages, here, "watch_talk_sort", { if (it.part == TalkPart.Topics) "✨ ${it.title}" else it.title }) { one -> val at = pages.indexOf(one); scope.launch { pager.animateScrollToPage(at) } } }
+        WatchHairline()
+        HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f).nestedScroll(goes).testTag("watch_talk_pages"), key = { at -> pages.getOrNull(at)?.let { "${it.part}:${it.token}" } ?: at }) { at -> val page = pages.getOrNull(at) ?: return@HorizontalPager; when (page.part) {
             TalkPart.Comments -> TalkList(page.token ?: token, model, nav, sought, token) { more -> if (more.sorts.isNotEmpty() && sorts.isEmpty()) sorts = more.sorts; if (more.count.isNotBlank()) count = more.count }
             TalkPart.Topics -> topic.let { one -> if (one == null) TopicsPage(topics) { topic = it } else { RiffBackHandler(true, LocalMotionPolicy.current.reduced) { topic = null }
                 Column(Modifier.fillMaxSize()) { Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(onClickLabel = string(R.string.watch_topics_back), role = Role.Button) { uiHaptic(); topic = null }.padding(horizontal = WatchLook.edge).testTag("watch_topic_back"), Arrangement.spacedBy(WatchLook.gap), Alignment.CenterVertically) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = White, modifier = Modifier.size(WatchLook.roundIcon)); Text(one.title, color = White, style = WatchLook.name) }
@@ -193,6 +202,8 @@ private data class TalkPage(val part: TalkPart, val title: String, val token: St
     val branches = remember(token) { mutableStateMapOf<String, TalkBranch>() }; val folded = remember(token) { mutableStateMapOf<String, Boolean>() }
     fun unfold(top: WatchComment) { val from = all?.list.orEmpty(); val at = from.indexOfFirst { it.id == top.id }; val branch = TalkBranch(top, if (at < 0) emptyList() else from.drop(at + 1).takeWhile { it.level > 0 }); branches[top.id] = branch; scope.launch { branch.ask(model.catalog) } }
     var edited by remember(token) { mutableStateOf<WatchComment?>(null) }
+    // Replies that came along with a comment stand open under it at once.
+    val seen = remember(token) { HashSet<String>() }; LaunchedEffect(all) { val from = all?.list.orEmpty(); from.forEachIndexed { i, one -> if (one.level == 0 && from.getOrNull(i + 1)?.let { it.level > 0 } == true && seen.add(one.id) && one.id !in branches) branches[one.id] = TalkBranch(one, from.drop(i + 1).takeWhile { it.level > 0 }) } }
     suspend fun post(text: String): Boolean { edited?.let { one -> return model.mine.reword(one, text).also { if (it) { edited = null; model.notice(string(R.string.watch_edited)) } } }; val to = answered; val sent = if (to != null) model.acts.reply(to.first.replyParams ?: return false, text) else model.acts.comment(write ?: return false, text)
         sent.onSuccess { said -> answered = null; if (said != null && to != null && to.first.level > 0) branches[to.second]?.put(to.first.id, listOf(said.copy(level = to.first.level + 1))) else if (said != null) { val at = to?.second; mine[at] = if (at == null) listOf(said) + mine[at].orEmpty() else mine[at].orEmpty() + said; if (at != null && at !in branches) (all?.list.orEmpty() + mine[null].orEmpty()).firstOrNull { it.id == at }?.let(::unfold) }; model.notice(string(R.string.watch_posted)); if (to == null) list.scrollToItem(0) }.onFailure { model.notice(it.message.orEmpty()) }; return sent.isSuccess }
     // Looking for a word goes through what is there and a few pages more; further on only when asked.
@@ -215,7 +226,7 @@ private data class TalkPage(val part: TalkPart, val title: String, val token: St
             else if (branch.asking) Box(Modifier.heightIn(min = WatchLook.touch), contentAlignment = Alignment.CenterStart) { CircularProgressIndicator(Modifier.size(WatchLook.card), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV) }
             else Row(horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
                 if (branch.next != null) TalkWord(string(R.string.watch_more_replies), "watch_more_replies:${one.id}") { scope.launch { branch.ask(model.catalog) } }
-                TalkWord(string(R.string.watch_hide_replies), "watch_hide_replies:${one.id}") { branches.remove(one.id) } } } }
+                TalkWord(string(R.string.watch_hide_replies), "watch_hide_replies:${one.id}", more = false) { branches.remove(one.id) } } } }
     }
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watch_talk_list"), list, PaddingValues(bottom = WatchLook.under + if (writes) RiffShell.none else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())) {
@@ -237,7 +248,7 @@ private const val LOOKS = 10
 /** Every word of [sought] is in it, or in who wrote it. */
 internal fun WatchComment.says(sought: String): Boolean = sought.split(' ').all { it.isBlank() || text.contains(it, ignoreCase = true) || author.contains(it, ignoreCase = true) }
 
-@Composable private fun TalkWord(words: String, tag: String, onClick: () -> Unit) = Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); onClick() }.padding(horizontal = WatchLook.gap).testTag(tag), contentAlignment = Alignment.Center) { Text(words, color = WatchLook.accent, style = WatchLook.button) }
+@Composable private fun TalkWord(words: String, tag: String, more: Boolean = true, onClick: () -> Unit) = Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); onClick() }.padding(horizontal = WatchLook.gap).testTag(tag), contentAlignment = Alignment.Center) { Row(verticalAlignment = Alignment.CenterVertically) { Text(words, color = White, style = WatchLook.button); if (more) Icon(Icons.Rounded.KeyboardArrowDown, null, tint = White, modifier = Modifier.size(WatchLook.card)) } }
 /** Where a comment's face begins: a reply's under the words of what it answers, but never so far in that no room is left for its own. */
 private fun inset(deep: Int): Dp = if (deep == 0) WatchLook.edge else WatchLook.edge + WatchLook.talkFace + WatchLook.talkGap + (WatchLook.replyFace + WatchLook.replyGap) * (minOf(deep, DEEPEST) - 1)
 private fun face(deep: Int): Dp = if (deep == 0) WatchLook.talkFace else WatchLook.replyFace
@@ -257,41 +268,41 @@ private fun Modifier.joined(depth: Int, on: Int, at: Dp): Modifier = drawBehind 
 
 /** The way to more answers of one reply, where they will stand. */
 @Composable private fun MoreUnder(parent: WatchComment, deep: Int, on: Int, asking: Boolean, onMore: () -> Unit) = Box(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).joined(deep, on, WatchLook.touch / 2).padding(start = inset(deep)), contentAlignment = Alignment.CenterStart) {
-    if (asking) CircularProgressIndicator(Modifier.size(WatchLook.card), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV) else TalkWord(string(R.string.watch_more_replies), "watch_more_under:${parent.id}", onMore) }
+    if (asking) CircularProgressIndicator(Modifier.size(WatchLook.card), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV) else TalkWord(string(R.string.watch_more_replies), "watch_more_under:${parent.id}", onClick = onMore) }
 
 /** A reply folded to one line, with how many went with it. */
 @Composable private fun Folded(reply: WatchComment, deep: Int, on: Int, below: Int, onUnfold: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).joined(deep, on, WatchLook.touch / 2).clickable(onClickLabel = string(R.string.watch_unfold_reply), role = Role.Button, onClick = onUnfold).padding(start = inset(deep), end = WatchLook.edge).testTag("watch_folded:${reply.id}"), Arrangement.spacedBy(WatchLook.replyGap), Alignment.CenterVertically) {
     WatchFace(reply.avatar, reply.author.removePrefix("@"), WatchLook.replyFace)
-    Text(listOf(reply.author, reply.age).filter { it.isNotBlank() }.joinToString(" • "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-    if (below > 0) Text(quantity(R.plurals.watch_n_replies, below), color = WatchLook.accent, style = WatchLook.small, maxLines = 1) }
+    Text(listOf(reply.author, reply.age).filter { it.isNotBlank() }.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+    if (below > 0) Text(quantity(R.plurals.watch_n_replies, below), color = White, style = WatchLook.small, maxLines = 1) }
 
 /** One comment, or one reply [deep] in the tree under it, as YouTube's app shows them. The line under its face folds what hangs on it. */
 @Composable private fun Comment(comment: WatchComment, model: WatchModel, nav: WatchNav, answers: Int, onReply: (WatchComment) -> Unit, onEdit: (WatchComment) -> Unit, deep: Int = 0, on: Int = 0, open: Boolean = false, onFold: (() -> Unit)? = null, onReplies: () -> Unit = {}) {
     var whole by remember(comment.id) { mutableStateOf(false) }; var cut by remember(comment.id) { mutableStateOf(false) }; var menu by remember(comment.id) { mutableStateOf(false) }; var sure by remember(comment.id) { mutableStateOf(false) }; val context = LocalContext.current
     val reworded = model.mine.reworded[comment.id]; val text = reworded ?: comment.text; val face = face(deep); val lines = if (deep == 0) { if (open) 1 else 0 } else on; val hangs = lines shr minOf(deep, DEEPEST) and 1 == 1
     if (menu) WrittenMenu(comment.author, text, comment.authorId?.let { id -> { model.open = false; nav.open(WatchRoute.Channel(id, comment.author)) } }, if (watchActs && comment.own && comment.editParams != null) ({ onEdit(comment) }) else null, if (watchActs && comment.own && comment.deleteAction != null) ({ sure = true }) else null) { menu = false }
-    if (sure) GlassSheet({ sure = false }) { Text(string(R.string.watch_delete_comment_sure), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap)); WatchMenuRow(Icons.Rounded.Delete, string(R.string.delete), "watch_delete_comment") { sure = false; model.mine.remove(comment) }; Box(Modifier.size(WatchLook.gap)) }
+    if (sure) WatchPanel({ sure = false }) { Text(string(R.string.watch_delete_comment_sure), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap)); WatchMenuRow(Icons.Rounded.Delete, string(R.string.delete), "watch_delete_comment") { sure = false; model.mine.remove(comment) }; Box(Modifier.size(WatchLook.gap)) }
     Box(Modifier.fillMaxWidth().joined(deep, lines, WatchLook.badgeRise + face / 2)) {
         Row(Modifier.fillMaxWidth().combinedClickable(remember { MutableInteractionSource() }, null, onLongClickLabel = string(R.string.watch_options), onLongClick = { uiHaptic(HapticCue.Peek); menu = true }) {}.padding(start = inset(deep), top = WatchLook.badgeRise).testTag("watch_comment:${comment.id}"), horizontalArrangement = Arrangement.spacedBy(if (deep == 0) WatchLook.talkGap else WatchLook.replyGap)) {
             WatchFace(comment.avatar, comment.author.removePrefix("@"), face, if (comment.authorId == null) Modifier else Modifier.clip(CircleShape).clickable(onClickLabel = comment.author, role = Role.Button) { uiHaptic(); model.open = false; nav.open(WatchRoute.Channel(comment.authorId, comment.author)) })
             Column(Modifier.weight(1f)) {
                 if (comment.pinned) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgePadH)) { Icon(Icons.Rounded.PushPin, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.badgeEdge)); Text(string(R.string.watch_pinned), color = WatchLook.dim, style = WatchLook.small) }
-                Text(listOf(comment.author, comment.age).filter { it.isNotBlank() }.joinToString(" • "), color = if (comment.byCreator) WatchLook.accent else WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = WatchLook.touch))
-                Text(remember(comment, reworded) { written(text, if (reworded == null) comment.links else emptyList(), { model.playback.seekTo(it * 1000L) }) { openWritten(context, it, model.choices.on(WatchSwitch.Straight)) } }, color = White, style = WatchLook.body, maxLines = if (whole) Int.MAX_VALUE else COMMENT_LINES, overflow = TextOverflow.Ellipsis, onTextLayout = { if (it.hasVisualOverflow) cut = true }, modifier = Modifier.padding(top = WatchLook.badgePadV, end = WatchLook.edge))
+                Text(listOf(comment.author, comment.age).filter { it.isNotBlank() }.joinToString(" · "), color = if (comment.byCreator) WatchLook.accent else WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = WatchLook.touch))
+                Text(remember(comment, reworded) { written(text, if (reworded == null) comment.links else emptyList(), { model.playback.seekTo(it * 1000L) }) { openWritten(context, it, model.choices.on(WatchSwitch.Straight)) } }, color = White, style = WatchLook.talk, maxLines = if (whole) Int.MAX_VALUE else COMMENT_LINES, overflow = TextOverflow.Ellipsis, onTextLayout = { if (it.hasVisualOverflow) cut = true }, modifier = Modifier.padding(top = WatchLook.badgePadV, end = WatchLook.edge))
                 if (cut) Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); whole = !whole }.testTag("watch_comment_more"), contentAlignment = Alignment.CenterStart) { Text(string(if (whole) R.string.watch_read_less else R.string.watch_read_more), color = WatchLook.dim, style = WatchLook.button) }
                 Row(Modifier.heightIn(min = WatchLook.touch), verticalAlignment = Alignment.CenterVertically) {
                     val liked = model.mine.liked[comment.id] ?: comment.liked; val likes = if (liked && comment.likesOwn.isNotBlank()) comment.likesOwn else comment.likes; val cheer = rememberCheer(comment.id)
                     if (likes.isNotBlank() || watchActs) Row(Modifier.heightIn(min = WatchLook.touch).then(if (!watchActs) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.watch_like), role = Role.Button) { if (!model.signedIn || comment.likeAction == null) model.notice(string(R.string.watch_sign_in_comments)) else { uiHaptic(if (liked) HapticCue.ToggleOff else HapticCue.ToggleOn); if (!liked) cheer.go(); model.mine.like(comment) } }).padding(end = WatchLook.badgeEdge).testTag("watch_like:${comment.id}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.headingTop)) {
                         Box(Modifier.likeBurst(cheer)) { LikeThumb(liked, cheer, WatchLook.card, White, string(R.string.watch_likes)) }; if (likes.isNotBlank()) Text(likes, color = White.copy(alpha = .86f), style = WatchLook.small) }
                     if (watchActs) { val down = model.mine.disliked[comment.id] ?: comment.disliked
-                        Mark(if (down) Icons.Rounded.ThumbDown else Icons.Outlined.ThumbDown, string(R.string.watch_dislike), "watch_dislike:${comment.id}") { if (!model.signedIn || comment.dislikeAction == null) model.notice(string(R.string.watch_sign_in_comments)) else { uiHaptic(if (down) HapticCue.ToggleOff else HapticCue.ToggleOn); model.mine.dislike(comment) } }
-                        Mark(Icons.AutoMirrored.Outlined.Comment, string(R.string.watch_reply), "watch_reply:${comment.id}") { if (comment.replyParams == null) model.notice(string(R.string.watch_sign_in_comments)) else { uiHaptic(); onReply(comment) } } }
+                        Mark(if (down) WatchSigns.Disliked else WatchSigns.Dislike, string(R.string.watch_dislike), "watch_dislike:${comment.id}") { if (!model.signedIn || comment.dislikeAction == null) model.notice(string(R.string.watch_sign_in_comments)) else { uiHaptic(if (down) HapticCue.ToggleOff else HapticCue.ToggleOn); model.mine.dislike(comment) } }
+                        Mark(WatchSigns.Talk, string(R.string.watch_reply), "watch_reply:${comment.id}") { if (comment.replyParams == null) model.notice(string(R.string.watch_sign_in_comments)) else { uiHaptic(); onReply(comment) } } }
                     if (comment.hearted) Icon(Icons.Rounded.Favorite, string(R.string.watch_hearted), tint = WatchLook.live, modifier = Modifier.padding(start = WatchLook.gap).size(WatchLook.chipEdge))
                 }
-                if (deep == 0 && answers > 0 && !open) Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(onClickLabel = string(R.string.watch_show_replies), role = Role.Button, onClick = onReplies).padding(end = WatchLook.gap).testTag("watch_replies:${comment.id}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgePadV)) { Text(quantity(R.plurals.watch_n_replies, answers), color = WatchLook.accent, style = WatchLook.button); Icon(Icons.Rounded.KeyboardArrowDown, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.card)) }
+                if (deep == 0 && answers > 0 && !open) Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(onClickLabel = string(R.string.watch_show_replies), role = Role.Button, onClick = onReplies).padding(end = WatchLook.gap).testTag("watch_replies:${comment.id}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgePadV)) { Text(quantity(R.plurals.watch_n_replies, answers), color = White, style = WatchLook.button); Icon(Icons.Rounded.KeyboardArrowDown, null, tint = White, modifier = Modifier.size(WatchLook.card)) }
             }
         }
-        Box(Modifier.align(Alignment.TopEnd).size(WatchLook.touch).clickableRound(string(R.string.watch_options), "watch_comment_menu:${comment.id}") { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.MoreHoriz, null, tint = White.copy(alpha = .86f), modifier = Modifier.size(WatchLook.card)) }
+        Box(Modifier.align(Alignment.TopEnd).size(WatchLook.touch).clickableRound(string(R.string.watch_options), "watch_comment_menu:${comment.id}") { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.MoreHoriz, null, tint = White, modifier = Modifier.size(WatchLook.card)) }
         // The line under its face, as wide as a finger.
         val folds = if (deep == 0) onReplies else onFold
         if (hangs && folds != null) Box(Modifier.matchParentSize().padding(top = WatchLook.badgeRise + face + WatchLook.badgePadV)) { val said = string(R.string.watch_fold_reply)
@@ -299,4 +310,4 @@ private fun Modifier.joined(depth: Int, on: Int, at: Dp): Modifier = drawBehind 
     }
 }
 @Composable private fun Mark(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, tag: String, onClick: () -> Unit) = Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, name, tint = White, modifier = Modifier.size(WatchLook.card)) }
-private const val COMMENT_LINES = 5
+private const val COMMENT_LINES = 4

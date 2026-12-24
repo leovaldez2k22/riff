@@ -63,11 +63,9 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import com.musicglass.personal.GlassMotion
-import com.musicglass.personal.GlassSheet
 import com.musicglass.personal.HapticCue
 import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.R
-import com.musicglass.personal.White
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 import kotlin.math.cos
@@ -83,7 +81,7 @@ import kotlinx.coroutines.launch
     if (!here) LaunchedEffect(video.id) { model.acts.lists(video.id).onSuccess { asked = it }.onFailure { failed = true; model.notice(it.message.orEmpty()) } }
     val lists = (if (here) own else asked)?.let { all -> if (all.any { it.id == LATER }) all.map { if (it.id == LATER) it.copy(name = later) else it }.sortedByDescending { it.id == LATER } else listOf(SaveList(LATER, later, false)) + all }
     if (naming) return NewList({ naming = false }, here) { name, privacy -> model.newList(name, privacy, video); onClose() }
-    GlassSheet(onClose) {
+    WatchPanel(onClose) {
         Text(string(R.string.watch_add_to_list), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
         if (lists == null && !failed) Box(Modifier.fillMaxWidth().padding(WatchLook.under), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(WatchLook.menuIcon), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV) }
         lists?.forEach { list -> val on = mine.saved["${list.id}|${video.id}"]?.takeIf { !here } ?: list.holds
@@ -98,7 +96,7 @@ import kotlinx.coroutines.launch
 internal const val LATER = "WL"
 private val PRIVACY = listOf(Triple("PRIVATE", R.string.watch_private_list, R.string.watch_private_list_help), Triple("UNLISTED", R.string.watch_unlisted, R.string.watch_unlisted_help), Triple("PUBLIC", R.string.watch_public, R.string.watch_public_help))
 
-@Composable private fun NewList(onClose: () -> Unit, here: Boolean, onCreate: (String, String) -> Unit) = GlassSheet(onClose) {
+@Composable private fun NewList(onClose: () -> Unit, here: Boolean, onCreate: (String, String) -> Unit) = WatchPanel(onClose) {
     var name by remember { mutableStateOf("") }; var privacy by remember { mutableStateOf(PRIVACY.first()) }; val said = string(R.string.watch_list_name); val focus = remember { FocusRequester() }; LaunchedEffect(Unit) { focus.requestFocus() }
     Column(Modifier.imePadding()) {
         Text(string(R.string.watch_new_list), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
@@ -123,14 +121,14 @@ private val FACES = listOf("❤️", "😂", "😍", "🔥", "👏")
     // The words of one's own comment come back to be changed; put away, they leave the field.
     var changed by remember { mutableStateOf(false) }; LaunchedEffect(edit?.first) { if (edit != null) { typed = TextFieldValue(edit.second, TextRange(edit.second.length)); changed = true; focus.requestFocus() } else if (changed) { changed = false; typed = TextFieldValue("") } }
     fun insert(text: String) { val at = typed.selection.max; val room = typed.text.take(at).let { if (it.isEmpty() || it.last().isWhitespace() || text.first().code > 0x2000) "" else " " }; val more = room + text; typed = TextFieldValue(typed.text.take(at) + more + typed.text.drop(at), TextRange(at + more.length)) }
-    Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().testTag(tag)) {
+    Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().testTag(tag)) { WatchHairline()
         if (!signedIn) { Text(hint, color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge)); return@Column }
         if (to != null || edit != null) Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) { Text(if (to == null) string(R.string.watch_editing) else string(R.string.watch_replying_to_x, to), color = WatchLook.accent, style = WatchLook.small, modifier = Modifier.weight(1f)); Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.cancel), "${tag}_nobody", onNobody), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.card)) } }
         if (here && faces) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), verticalAlignment = Alignment.CenterVertically) {
             FACES.forEach { face -> Box(Modifier.size(WatchLook.touch).clickableRound(face, "${tag}_face:$face") { insert(face) }, contentAlignment = Alignment.Center) { Text(face, style = WatchLook.heading) } }
             if (moment != null) Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); insert(moment() + " ") }.testTag("${tag}_moment"), contentAlignment = Alignment.Center) { Text(string(R.string.watch_add_moment), color = WatchLook.accent, style = WatchLook.button, modifier = Modifier.padding(horizontal = WatchLook.gap)) } }
         Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.gap, top = WatchLook.gap, bottom = WatchLook.gap), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(WatchLook.touch / 2)).background(WatchLook.soft).heightIn(min = WatchLook.touch).padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeRise), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(WatchLook.pairHigh / 2)).background(WatchLook.soft).heightIn(min = WatchLook.pairHigh).padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeRise), contentAlignment = Alignment.CenterStart) {
                 BasicTextField(typed, { if (!busy) typed = it }, Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { here = it.isFocused }.semantics { contentDescription = hint }.testTag("${tag}_field"), textStyle = WatchLook.body.copy(color = White), cursorBrush = SolidColor(WatchLook.accent), maxLines = 5,
                     keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)) { field -> if (typed.text.isEmpty()) Text(hint, color = WatchLook.dim, style = WatchLook.body); field() } }
             val ready = typed.text.isNotBlank() && !busy

@@ -1,5 +1,11 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.foundation.layout.navigationBarsPadding
 import com.musicglass.personal.GlassRole
 import androidx.compose.foundation.background
@@ -60,7 +66,6 @@ import com.musicglass.personal.HapticCue
 import com.musicglass.personal.PillAction
 import com.musicglass.personal.R
 import com.musicglass.personal.RiffShell
-import com.musicglass.personal.White
 import com.musicglass.personal.blockTouchesBelow
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
@@ -139,35 +144,43 @@ private const val CHAT_KEPT = 300
 }
 
 /** Live chat over the page while the video plays on. It follows the newest message, and waits while the user reads further up. */
-@Composable internal fun WatchChat(feed: ChatFeed, model: WatchModel, nav: WatchNav, pulls: Modifier, onClose: () -> Unit) {
+@Composable internal fun WatchChat(feed: ChatFeed, model: WatchModel, nav: WatchNav, pulls: Modifier, watching: String = "", onClose: () -> Unit) {
     val scope = rememberCoroutineScope(); val writes = watchActs && !feed.over && (feed.write != null || !model.signedIn)
     val list = rememberLazyListState(); val atEnd by remember(list) { derivedStateOf { list.firstVisibleItemIndex <= 1 } }; val newest = feed.lines.lastOrNull()?.id
     // The list stands on its head: the newest is its first, so new lines never push away what is being read.
     LaunchedEffect(newest) { if (atEnd && !list.isScrollInProgress) list.scrollToItem(0) }
     Column(Modifier.fillMaxSize()) {
-        SheetHeading(string(R.string.watch_live_chat), "watch_chat_close", pulls, onClose)
-        if (feed.sorts.size > 1) { val chosen = feed.sorts.firstOrNull { it.token == feed.from } ?: feed.sorts.firstOrNull { it.selected } ?: feed.sorts.first(); WatchChips(feed.sorts, chosen, "watch_chat_sort", { it.title }) { feed.choose(it) } }
-        feed.pinned?.let { Box(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.gap).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.soft).testTag("watch_chat_pinned")) { Line(it, model, nav) } }
+        val chosen = feed.sorts.firstOrNull { it.token == feed.from } ?: feed.sorts.firstOrNull { it.selected } ?: feed.sorts.firstOrNull(); var sifts by remember { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth().then(pulls).padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text(string(R.string.watch_live_chat), color = White, style = WatchLook.heading, modifier = Modifier.semantics { heading() })
+                Row(horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), verticalAlignment = Alignment.CenterVertically) { if (chosen != null) Text(chosen.title, color = WatchLook.dim, style = WatchLook.small, maxLines = 1)
+                    if (watching.any(Char::isDigit)) { Icon(Icons.Outlined.Person, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.chipEdge)); Text(watching.substringBefore(' '), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, modifier = Modifier.semantics { contentDescription = watching }) } } }
+            if (feed.sorts.size > 1) Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.watch_chat_filter), "watch_chat_sort") { sifts = true }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Tune, null, tint = White) }
+            Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.close), "watch_chat_close", onClose), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = White) }
+        }
+        if (sifts) WatchPanel({ sifts = false }) { Text(string(R.string.watch_chat_filter), color = White, style = WatchLook.heading, modifier = Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap))
+            feed.sorts.forEachIndexed { i, one -> WatchChoiceRow(one.title, one == chosen, "watch_chat_sort:$i", string(if (i == 0) R.string.watch_chat_top_help else R.string.watch_chat_all_help)) { feed.choose(one); sifts = false } }; Box(Modifier.size(WatchLook.gap)) }
         Box(Modifier.weight(1f)) {
             val under = WatchLook.gap + if (writes) RiffShell.none else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             if (feed.lines.isEmpty() && feed.failure != null) ContentProblem(feed.failure?.message, feed::again, Modifier.padding(horizontal = WatchLook.edge))
             else if (feed.lines.isEmpty()) { if (feed.over) Text(string(R.string.watch_chat_over), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(WatchLook.edge)) else WatchRowsWaiting(6) }
             else LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = under), reverseLayout = true) { items(feed.lines.asReversed(), { it.id }) { Line(it, model, nav) } }
-            if (!atEnd) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = under)) { PillAction(Icons.Rounded.KeyboardArrowDown, string(R.string.watch_chat_newest), "watch_chat_newest", light = true) { uiHaptic(); scope.launch { list.scrollToItem(0) } } }
+            if (!atEnd) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = under)) { Box(Modifier.size(WatchLook.touch).clip(CircleShape).background(WatchLook.chosen).clickableRound(string(R.string.watch_chat_newest), "watch_chat_newest") { scope.launch { list.scrollToItem(0) } }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.ArrowDownward, null, tint = WatchLook.onChosen) } }
         }
+        feed.pinned?.let { Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.gap).clip(RoundedCornerShape(WatchLook.panelCorner)).background(WatchLook.soft).testTag("watch_chat_pinned")) { Line(it, model, nav, brief = true) } }
         if (writes && feed.shut.isNotBlank() && model.signedIn) Text(feed.shut, color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge).testTag("watch_chat_shut"))
         else if (writes) WriteBar(string(if (model.signedIn) R.string.watch_chat_as_you else R.string.watch_sign_in_chat), model.signedIn, "watch_chat_write") { text -> val params = feed.write ?: return@WriteBar false
             model.acts.say(params, text).onSuccess { it?.let(feed::add); list.scrollToItem(0) }.onFailure { model.notice(it.message.orEmpty()) }.isSuccess }
     }
 }
-@Composable private fun Line(line: ChatLine, model: WatchModel, nav: WatchNav) { var menu by remember(line.id) { mutableStateOf(false) }
+@Composable private fun Line(line: ChatLine, model: WatchModel, nav: WatchNav, brief: Boolean = false) { var menu by remember(line.id) { mutableStateOf(false) }
     if (menu) WrittenMenu(line.author, line.words, line.authorId?.let { id -> { model.open = false; nav.open(WatchRoute.Channel(id, line.author)) } }) { menu = false }
-    Row(Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = string(R.string.watch_options), onLongClick = { uiHaptic(HapticCue.Peek); menu = true }) {}.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgePadH).testTag("watch_chat_line"), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+    Row(Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = string(R.string.watch_options), onLongClick = { uiHaptic(HapticCue.Peek); menu = true }) {}.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgePadV * 2).testTag("watch_chat_line"), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
     WatchFace(line.avatar, line.author.removePrefix("@"), WatchLook.menuIcon, if (line.authorId == null) Modifier else Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = line.author, role = Role.Button) { uiHaptic(); model.open = false; nav.open(WatchRoute.Channel(line.authorId, line.author)) })
-    val color = when { line.owner -> WatchLook.chatOwner; line.moderator -> WatchLook.accent; line.member -> WatchLook.chatMember; else -> WatchLook.dim }
+    val color = when { line.owner -> WatchLook.onChosen; line.moderator -> WatchLook.accent; line.member -> WatchLook.chatMember; else -> WatchLook.dim }
     Column(Modifier.weight(1f)) {
         if (line.paid.isNotBlank()) Text(line.paid, color = WatchLook.ground, style = WatchLook.button, modifier = Modifier.clip(RoundedCornerShape(WatchLook.badgeCorner)).background(WatchLook.chatOwner).padding(horizontal = WatchLook.badgePadH))
-        Text(buildAnnotatedString { withStyle(SpanStyle(color = color)) { append(line.author) }; append("  "); line.pieces.forEach { if (it.picture == null) append(it.text) else appendInlineContent(it.picture, it.text) } }, color = White, style = WatchLook.body,
+        Text(buildAnnotatedString { withStyle(SpanStyle(color = color, background = if (line.owner) WatchLook.chosen else Color.Unspecified)) { append(if (line.owner) "\u00A0${line.author}\u00A0" else line.author) }; append("  "); line.pieces.forEach { if (it.picture == null) append(it.text) else appendInlineContent(it.picture, it.text) } }, color = White, style = WatchLook.body, maxLines = if (brief) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis,
             inlineContent = line.pieces.mapNotNull { it.picture }.distinct().associateWith { url -> InlineTextContent(Placeholder(WatchLook.body.lineHeight, WatchLook.body.lineHeight, PlaceholderVerticalAlign.Center)) { name -> AsyncImage(url, name, Modifier.fillMaxSize()) } })
     }
 } }
@@ -176,6 +189,6 @@ private const val CHAT_KEPT = 300
 @Composable internal fun ChatPreview(feed: ChatFeed, onOpen: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(vertical = WatchLook.chipEdge).testTag("watch_chat_preview")) {
         Text(string(R.string.watch_live_chat), color = White, style = WatchLook.button, modifier = Modifier.padding(horizontal = WatchLook.chipEdge))
-        val last = feed.lines.lastOrNull(); if (last != null) Text(last.author + "  " + last.words, color = Color.White.copy(alpha = .8f), style = WatchLook.small, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = WatchLook.chipEdge).padding(top = WatchLook.gap))
+        val last = feed.lines.lastOrNull(); if (last != null) Text(last.author + "  " + last.words, color = Color.White.copy(alpha = .8f), style = WatchLook.small, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = WatchLook.chipEdge).padding(top = WatchLook.gap))
     }
 }

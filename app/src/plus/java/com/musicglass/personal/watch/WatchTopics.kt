@@ -1,5 +1,13 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.LocalMotionPolicy
+import com.musicglass.personal.GlassMotion
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +57,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.musicglass.personal.ContentProblem
 import com.musicglass.personal.HapticCue
 import com.musicglass.personal.R
-import com.musicglass.personal.White
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 import kotlinx.coroutines.launch
@@ -108,7 +115,7 @@ internal enum class TalkPart { Comments, Topics, Hype }
     val youTube = { if (!openInYouTube(context, details.video.id)) model.notice(string(R.string.watch_no_youtube)) }
     LazyColumn(Modifier.fillMaxSize().testTag("watch_hype_page"), contentPadding = PaddingValues(start = WatchLook.edge, end = WatchLook.edge, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under), verticalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
         item("points") { Column(Modifier.fillMaxWidth().padding(top = WatchLook.edge), Arrangement.spacedBy(WatchLook.badgePadV), Alignment.CenterHorizontally) {
-            Box(Modifier.size(WatchLook.bigPlay).clip(CircleShape).background(WatchLook.pill), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Whatshot, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.bigPlayIcon)) }
+            Box(Modifier.size(WatchLook.bigPlay).clip(CircleShape).background(WatchLook.pill), contentAlignment = Alignment.Center) { HypeStar(Modifier.size(WatchLook.bigPlayIcon)) }
             val much = details.hype.substringBefore(' '); val counted = much.any(Char::isDigit)
             Text(if (counted) much else details.hype, color = White, style = WatchLook.title, modifier = Modifier.semantics { heading() }); if (counted) Text(details.hype.substringAfter(' '), color = WatchLook.dim, style = WatchLook.small) } }
         val known = panel
@@ -124,5 +131,8 @@ internal enum class TalkPart { Comments, Topics, Hype }
     }
 }
 
-/** The dots that say how many cards lie beside each other, and which one shows. */
-@Composable internal fun PageDots(count: Int, at: Int) = Row(horizontalArrangement = Arrangement.spacedBy(WatchLook.badgePadV), verticalAlignment = Alignment.CenterVertically) { repeat(count) { Box(Modifier.size(WatchLook.badgePadH).background(if (it == at) White else Color.White.copy(alpha = .3f), CircleShape)) } }
+/** The dots that say how many cards lie beside each other; the one that shows is drawn out. */
+@Composable internal fun PageDots(count: Int, at: Int) = Row(horizontalArrangement = Arrangement.spacedBy(WatchLook.badgePadH), verticalAlignment = Alignment.CenterVertically) { repeat(count) { val wide by animateDpAsState(if (it == at) WatchLook.inset else WatchLook.dot, GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current), label = "page dot"); Box(Modifier.size(wide, WatchLook.dot).background(if (it == at) White else Color.White.copy(alpha = .3f), CircleShape)) } }
+/** The star of the hype, the only colour on its card. */
+@Composable internal fun HypeStar(modifier: Modifier) = Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent(); drawRect(Brush.linearGradient(HYPE), blendMode = BlendMode.SrcIn) })
+private val HYPE = listOf(Color(0xFFFFC83D), Color(0xFFFF7A3C), Color(0xFFFF4D9D))

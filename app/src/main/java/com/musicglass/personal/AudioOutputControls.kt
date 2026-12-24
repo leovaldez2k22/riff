@@ -266,7 +266,7 @@ internal fun AudioOutputControls(onLyrics: (() -> Unit)?, onQueue: (() -> Unit)?
             .padding(horizontal = RiffSpace.rowGap).semantics { contentDescription = outputLabel }.testTag("fs_output"),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.chipGap, Alignment.CenterHorizontally)) {
             Icon(routeKind.icon, null, tint = White, modifier = Modifier.size(RiffPlayer.volumeIcon))
-            if (!brief) Text(routeName, color = White, style = RiffFullPlayer.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = RiffFullPlayer.volumeWidth))
+            if (!brief) Text(routeName, color = White, style = RiffFullPlayer.subtitle.here(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = RiffFullPlayer.volumeWidth))
         }
         if (!brief) Row(Modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).background(RiffFullPlayer.pill).padding(horizontal = RiffSpace.rowGap),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.chipGap)) {

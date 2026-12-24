@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +43,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.media3.common.Player
 import com.musicglass.personal.CapsuleSlider
 import com.musicglass.personal.GlassMotion
-import com.musicglass.personal.GlassSheet
 import com.musicglass.personal.HapticCue
 import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.PlaybackModes
@@ -52,14 +52,13 @@ import com.musicglass.personal.WATCH_SPEED_MIN
 import com.musicglass.personal.SleepTimerDialog
 import com.musicglass.personal.SliderHaptics
 import com.musicglass.personal.VideoQuality
-import com.musicglass.personal.White
 import com.musicglass.personal.ownServer
 import com.musicglass.personal.playbackSpeedLabel
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 
 /** The pages of the options; the buttons for quality and speed open theirs at once. */
-internal enum class WatchOption { All, Quality, Speed, Words }
+internal enum class WatchOption { All, Quality, Speed, Words, More }
 
 /** Quality, speed, captions, sleep timer, sound only and repeat: a sheet that comes up from below, whose rows open in place. */
 @Composable internal fun OptionsSheet(model: WatchModel, video: WatchVideo, first: WatchOption = WatchOption.All, onClose: () -> Unit) {
@@ -67,7 +66,7 @@ internal enum class WatchOption { All, Quality, Speed, Words }
     if (timer) { SleepTimerDialog(playback) { timer = false; onClose() }; return }
     // How tall the picture is that plays now, for what "Auto" came to.
     var high by remember { mutableIntStateOf(0) }; LaunchedEffect(video.id) { model.learnSizes(video); playback.nerdStats()?.let { high = minOf(it.getInt("width"), it.getInt("height")) } }
-    GlassSheet(onClose, full = true) { Column(Modifier.fillMaxWidth().animateContentSize(GlassMotion.settle(LocalMotionPolicy.current)).verticalScroll(rememberScrollState()).padding(bottom = WatchLook.badgeEdge).testTag("watch_options_sheet")) {
+    WatchPanel(onClose, full = true) { Column(Modifier.fillMaxWidth().animateContentSize(GlassMotion.settle(LocalMotionPolicy.current)).verticalScroll(rememberScrollState()).padding(bottom = WatchLook.badgeEdge).testTag("watch_options_sheet")) {
         val back = { if (first == WatchOption.All) page = WatchOption.All else onClose() }
         when (page) {
             WatchOption.Quality -> { Named(R.string.fs_quality, back); Qualities(model, video, high, onClose) }
@@ -78,13 +77,16 @@ internal enum class WatchOption { All, Quality, Speed, Words }
                 if (!ownServer(video.id)) WatchMenuRow(Icons.Rounded.HighQuality, string(R.string.fs_quality), "watch_option_quality", qualityWords(model, video, high)) { page = WatchOption.Quality }
                 if (!video.live) WatchMenuRow(Icons.Rounded.Speed, string(R.string.playback_speed), "watch_option_speed", playbackSpeedLabel(playback.state.speed)) { page = WatchOption.Speed }
                 WatchMenuRow(Icons.Rounded.ClosedCaption, string(R.string.fs_captions), "watch_option_captions", string(if (PlaybackModes.captions) R.string.watch_on else R.string.watch_off)) { page = WatchOption.Words }
-                WatchMenuRow(Icons.Rounded.Bedtime, string(R.string.sleep_timer), "watch_option_timer") { timer = true }
-                WatchMenuRow(Icons.Rounded.Headphones, string(R.string.watch_sound_only), "watch_option_sound", string(if (PlaybackModes.watch) R.string.watch_off else R.string.watch_on)) { PlaybackModes.watch = !PlaybackModes.watch; onClose() }
                 if (model.open) WatchMenuRow(Icons.Rounded.DirectionsWalk, string(R.string.watch_listening), "watch_option_listening") { onClose(); model.full = false; model.listening = true }
+                WatchMenuRow(Icons.Rounded.Headphones, string(R.string.watch_sound_only), "watch_option_sound", string(if (PlaybackModes.watch) R.string.watch_off else R.string.watch_on)) { PlaybackModes.watch = !PlaybackModes.watch; onClose() }
+                WatchMenuRow(Icons.Rounded.MoreHoriz, string(R.string.watch_more_short), "watch_option_more") { page = WatchOption.More }
+            }
+            WatchOption.More -> { Named(R.string.watch_more_short, back)
                 val repeats = playback.state.repeat
                 if (!video.live) WatchMenuRow(Icons.Rounded.Repeat, string(R.string.watch_repeat), "watch_option_repeat", string(if (repeats == Player.REPEAT_MODE_OFF) R.string.watch_off else R.string.watch_on)) { model.repeats(repeats == Player.REPEAT_MODE_OFF) }
                 val follows = model.choices.on(WatchSwitch.Autoplay)
                 if (model.tuned == null) WatchMenuRow(Icons.Rounded.SkipNext, string(R.string.watch_set_autoplay), "watch_option_autoplay", string(if (follows) R.string.watch_on else R.string.watch_off)) { model.choices.set(WatchSwitch.Autoplay, !follows) }
+                WatchMenuRow(Icons.Rounded.Bedtime, string(R.string.sleep_timer), "watch_option_timer") { timer = true }
             }
         }
     } }

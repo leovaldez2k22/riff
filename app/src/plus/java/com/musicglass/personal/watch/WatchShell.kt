@@ -1,5 +1,9 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.foundation.layout.widthIn
@@ -175,13 +179,13 @@ import kotlinx.coroutines.launch
     LaunchedEffect(model) { snapshotFlow { PlaybackModes.seen }.collect { seen -> if (!seen && model.video != null && playback.state.watch && !model.choices.on(WatchSwitch.GoesOn)) playback.pause(); if (model.choices.on(WatchSwitch.ShortsDark)) model.circles(seen) } }
     LaunchedEffect(model, model.choices.revision) { model.wish(); if (model.choices.on(WatchSwitch.HideMade)) { val had = MadeChannels.now != null; if (MadeChannels.ready(context) && !had) model.choices.stir() } }
     CompositionLocalProvider(LocalFloats provides floating, LocalMotionPolicy provides motion, LocalAccessibilitySettings provides accessibility, LocalWatchChoices provides model.choices, LocalWatchPlaces provides watched, LocalRiffBackdrop provides backdrop, LocalPageBackdrop provides null, LocalWatchTouch provides touch, LocalGlassStyle provides flat, LocalFlatGlass provides true,
-        LocalFrostedBackdrop provides null, LocalFrostedIntensity provides -1f) { RiffTheme {
+        LocalFrostedBackdrop provides null, LocalFrostedIntensity provides -1f, LocalPageFont provides WatchLook.font) { RiffTheme { MaterialTheme(typography = WatchLook.type) {
         val density = LocalDensity.current; val keyboard = WindowInsets.ime.getBottom(density) > 0
         // While a Short plays the video that was watched waits out of sight; it is back in the bar once Shorts are left.
         val shorts = nav.onShorts; val waits = shorts && model.shortPlays && !model.open; val shrunk = model.video != null && !waits
         val bars = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val bottom = bars + WatchLook.navRise + WatchLook.nav + WatchLook.under + if (shrunk) WatchLook.mini + WatchLook.gap else RiffShell.none
-        val folds = accessibility.collapseBottomBar && shrunk && !model.open && !shorts && liquidTabs(motion, accessibility, glass)
+        val folds = accessibility.collapseBottomBar && !model.open && !shorts
         SideEffect { with(density) { collapse.setThresholds(RiffChromeCollapse.collapseThreshold.toPx(), RiffChromeCollapse.expandThreshold.toPx()) }; collapse.enabled = folds }
         LaunchedEffect(nav.root, nav.route, folds) { collapse.reset() }
         val pageBack = RiffBackHandler(nav.canGoBack && !model.open, motion.reduced) { nav.back() }
@@ -194,7 +198,7 @@ import kotlinx.coroutines.launch
             Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) {
                 GlassScene(backdrop) { Box(Modifier.fillMaxSize().nestedScroll(collapse.connection).pageBackPreview(pageBack)) { WatchPages(model, nav, bottom, onListen, onMenu = { menu = it }) }
                     if (!shorts) EdgeFades(accessibility.solidControls) } }
-            if (!keyboard && !covered) CompositionLocalProvider(LocalGlassStyle provides glass, LocalFlatGlass provides false) { WatchChrome(model, nav, stage, collapse, Modifier.align(Alignment.BottomCenter).padding(horizontal = WatchLook.navEdge).padding(bottom = bars + WatchLook.navRise).widthIn(max = WatchLook.barMost)) }
+            if (!keyboard && !covered) CompositionLocalProvider(LocalGlassStyle provides glass, LocalFlatGlass provides false) { WatchChrome(model, nav, stage, collapse, bars + WatchLook.navRise, Modifier.align(Alignment.BottomCenter).padding(horizontal = WatchLook.navEdge).padding(bottom = bars + WatchLook.navRise).widthIn(max = WatchLook.barMost)) }
             // A Short's comments come up over the bar, as far as leaves a good part of it to be seen.
             val talk = model.shortTalk; val lastTalk = remember { arrayOfNulls<String>(1) }; if (talk != null) lastTalk[0] = talk
             if (talk != null) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.close)) { model.shortTalk = null })
@@ -212,7 +216,7 @@ import kotlinx.coroutines.launch
             if (floating) FloatingPicture(model)
             else SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).padding(WindowInsets.safeDrawing.asPaddingValues()).padding(top = WatchLook.badgeEdge)) { GlassNotice(it, null, WatchLook.accent) }
         }
-    } }
+    } } }
 }
 /** How much of the screen a Short's comments take. */
 private const val SHORT_TALK = .64f
@@ -236,12 +240,13 @@ private fun liquidTabs(motion: MotionPolicy, accessibility: AccessibilitySetting
                 WatchRoute.History -> WatchHistoryScreen(model, nav, padding, onMenu)
                 is WatchRoute.Settings -> SettingsGlass { if (route.group == null) WatchSettingsScreen(model, nav, padding) else WatchSettingsGroup(route.group, route.found, model, nav, padding) }
                 WatchRoute.Playlists -> WatchPlaylistWall(model, nav, padding)
+                WatchRoute.Channels -> WatchChannelsScreen(model, nav, padding)
                 is WatchRoute.Short -> WatchShortsScreen(model, nav, padding, onMenu, WatchShort(route.id, route.title))
                 is WatchRoute.Server -> if (route.kind == "kept") WatchKeptScreen(model, nav, padding) else WatchServerScreen(route, model, nav, padding)
                 null -> when (root) {
                     WatchRoot.Home -> WatchHomeScreen(model, nav, padding, onListen, onMenu)
                     WatchRoot.Shorts -> WatchShortsScreen(model, nav, padding, onMenu)
-                    WatchRoot.Subs -> WatchSubsScreen(model, nav, padding, onMenu)
+                    WatchRoot.Subs -> WatchSubsScreen(model, nav, padding, onListen, onMenu)
                     WatchRoot.You -> WatchYouScreen(model, nav, padding, onListen, onMenu)
                     WatchRoot.Search -> WatchSearchScreen(model, nav, padding, onMenu)
                 }
@@ -253,20 +258,10 @@ private fun liquidTabs(motion: MotionPolicy, accessibility: AccessibilitySetting
 private class WatchTabLook(val root: WatchRoot, val label: Int, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, NavIcons.Home), WatchTabLook(WatchRoot.Shorts, R.string.watch_shorts, WatchIcons.Shorts), WatchTabLook(WatchRoot.Subs, R.string.watch_subs, WatchIcons.Subs), WatchTabLook(WatchRoot.You, R.string.watch_you, WatchIcons.You))
 
-/** The bar of the shrunk video over the tabs; scrolling down folds both into one row, as in Listen. */
-@Composable private fun WatchChrome(model: WatchModel, nav: WatchNav, stage: WatchStage, collapse: ChromeCollapseController, modifier: Modifier) {
-    val motion = LocalMotionPolicy.current; val video = model.video.takeUnless { nav.onShorts && model.shortPlays && !model.open }; val last = remember { arrayOfNulls<WatchVideo>(1) }; if (video != null) last[0] = video
-    val folded by animateFloatAsState(if (collapse.collapsed && video != null) 1f else 0f, GlassMotion.chromeCollapse(motion), label = "watch fold"); SideEffect { stage.folded = { folded } }
-    Layout({
-        Box(Modifier.graphicsLayer { alpha = 1f - motionRamp(stage.at, 0f, .5f) }) { WatchTabs(nav, model.choices.on(WatchSwitch.ShowShorts), { folded }, collapse::expand) }
-        // Measured out here, where nothing grows or shrinks: the picture goes exactly there.
-        Box(Modifier.onGloballyPositioned { stage.bar = it.boundsInRoot() }) { AnimatedVisibility(video != null, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) + scaleIn(GlassMotion.timed(GlassMotion.selectionMs, motion), .94f), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion)) + scaleOut(GlassMotion.exit(GlassMotion.selectionMs, motion), .94f)) {
-            last[0]?.let { WatchMini(it, model, stage, { folded }, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - motionRamp(stage.at, 0f, .3f); translationY = stage.sunk }) } } }
-    }, modifier.fillMaxWidth()) { pieces, limits ->
-        val place = chromeCollapseLayout(limits.maxWidth.toFloat(), WatchLook.mini.toPx(), WatchLook.nav.toPx(), WatchLook.gap.toPx(), folded)
-        val bar = pieces[0].measure(Constraints.fixed(limits.maxWidth, WatchLook.nav.roundToPx())); val mini = pieces.getOrNull(1)?.measure(Constraints.fixed(place.miniWidth.roundToInt().coerceAtLeast(1), place.miniHeight.roundToInt().coerceAtLeast(1)))
-        layout(limits.maxWidth, place.totalHeight.roundToInt().coerceAtLeast(1)) { bar.placeRelative(0, place.navY.roundToInt()); mini?.placeRelative(place.miniX.roundToInt(), place.miniY.roundToInt()) }
-    }
+/** The tabs. Scrolling down they leave the screen to the videos, scrolling up brings them back. */
+@Composable private fun WatchChrome(model: WatchModel, nav: WatchNav, stage: WatchStage, collapse: ChromeCollapseController, below: Dp, modifier: Modifier) {
+    val motion = LocalMotionPolicy.current; val folded by animateFloatAsState(if (collapse.collapsed) 1f else 0f, GlassMotion.chromeCollapse(motion), label = "watch fold"); SideEffect { stage.folded = { folded } }
+    Box(modifier.offset { IntOffset(0, ((WatchLook.nav + below) * folded).roundToPx()) }.fillMaxWidth().height(WatchLook.nav).graphicsLayer { alpha = 1f - motionRamp(stage.at, 0f, .5f) }) { WatchTabs(nav, model.choices.on(WatchSwitch.ShowShorts), { 0f }, collapse::expand) }
 }
 
 /** Listen's liquid bar with Watch's tabs; a plain row of glass for who asked for less motion or solid controls. */
@@ -309,34 +304,8 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, NavIcon
     }
 }
 
-/** The video shrunk to a bar: its name, play and close. Its picture is the page's own, which stands over the space left for it. */
-@Composable private fun WatchMini(video: WatchVideo, model: WatchModel, stage: WatchStage, folded: () -> Float, modifier: Modifier) {
-    val playback = model.playback; val fold = folded(); val touch = LocalWatchTouch.current
-    // After Shorts, or before it begins, the player holds something else than this video.
-    val mine by remember(playback, video.id) { derivedStateOf { playback.state.mediaId == mediaIdOf(video.id) } }; val playing by remember(playback, video.id) { derivedStateOf { mine && playback.state.watch && playback.state.wantsPlayback } }
-    Surface(shape = RoundedCornerShape(WatchLook.miniCorner), color = Color.Transparent, modifier = modifier.riffGlass(GlassRole.Bar, kyant = true, cornerRadius = WatchLook.miniCorner).testTag("watch_mini")) {
-        Row(Modifier.fillMaxSize().drawBehind {
-            val length = playback.state.durationMs; val at = if (mine && length > 0) playback.positionMs.toFloat() / length else if (!mine) model.heldPart else return@drawBehind
-            // Between the round ends, where all of it is seen.
-            val high = WatchLook.badgePadV.toPx(); val from = WatchLook.miniCorner.toPx(); val wide = size.width - from * 2; val part = at.coerceIn(0f, 1f)
-            drawRoundRect(Color.White.copy(alpha = .18f), Offset(from, size.height - high), Size(wide, high), CornerRadius(high / 2)); drawRoundRect(WatchLook.accent, Offset(if (layoutDirection == LayoutDirection.Rtl) from + wide * (1 - part) else from, size.height - high), Size(wide * part, high), CornerRadius(high / 2))
-        }.pullsVideo(stage, model).clickable(onClickLabel = string(R.string.watch_open_video)) { uiHaptic(HapticCue.PlayerOpen); touch.from = null; model.open = true }.padding(start = WatchLook.badgeRise, end = WatchLook.badgePadH), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(lerp(WatchLook.miniPicture, WatchLook.miniPictureFolded, fold)))
-            Column(Modifier.weight(1f).padding(start = WatchLook.badgeRise)) { Text(shownTitle(video.id, video.title), color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (video.channel.isNotEmpty() && fold < .5f) Text(video.channel, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = 1f - fold * 2 }) }
-            Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(if (playing) HapticCue.Pause else HapticCue.Play); if (mine) playback.toggle() else model.wake() }.testTag("watch_mini_play"), contentAlignment = Alignment.Center) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (playing) R.string.pause else R.string.play), tint = White) }
-            if (fold < .5f) Box(Modifier.size(WatchLook.touch).graphicsLayer { alpha = 1f - fold * 2 }.clip(CircleShape).clickable(role = Role.Button) { uiHaptic(HapticCue.Dismiss); model.close() }.testTag("watch_mini_close"), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, string(R.string.close), tint = White) }
-        }
-    }
-}
-
 /** What holding a video offers, or its three dots. */
 @Composable private fun WatchMenu(video: WatchVideo, model: WatchModel, nav: WatchNav, context: Context, onUndoable: (String, () -> Unit) -> Unit, onGone: () -> Unit) = WatchFloatingMenu(string(R.string.watch_options), onGone) { onClose ->
-    Row(Modifier.fillMaxWidth().padding(horizontal = RiffMenu.edge).padding(top = WatchLook.headingTop).padding(bottom = WatchLook.badgeEdge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(WatchLook.sheetPicture).aspectRatio(WIDE).clip(RoundedCornerShape(WatchLook.miniPictureCorner))) { WatchStill(video.id, Modifier.fillMaxSize(), large = false) }
-        Column(Modifier.weight(1f)) { Text(video.title, color = White, style = WatchLook.button, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(watchLine(video), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    }
-    SongActionDivider()
     fun hide(id: String, said: Int) { onClose(); model.change { hide(model.owner, id, true) }; val told = if (id == video.id) model.refuse(video) else null; onUndoable(string(said)) { told?.cancel(); model.change { hide(model.owner, id, false) } } }
     if (nav.onShorts && !model.open) WatchMenuRow(Icons.Rounded.Tune, string(R.string.watch_options), "watch_menu_options") { onClose(); model.tuned = video }
     if (!video.short && !video.upcoming && !nav.onShorts && video.id != model.video?.id) {
@@ -354,7 +323,6 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, NavIcon
         WatchMenuRow(Icons.Rounded.Subscriptions, string(R.string.watch_open_channel), "watch_menu_channel") { onClose(); model.open = false; nav.open(WatchRoute.Channel(id, video.channel)) } }
     if (model.choices.on(WatchSwitch.Parts) && !ownServer(video.id)) video.channelId?.let { id -> val alone = id in model.choices.alone
         WatchMenuRow(Icons.Rounded.SkipNext, string(if (alone) R.string.watch_menu_skip_again else R.string.watch_menu_skip_never), "watch_menu_alone") { model.choices.leaveAlone(id, if (alone) null else video.channel); onClose() } }
-    SongActionDivider()
     if (nav.route == WatchRoute.History && !model.open) WatchMenuRow(Icons.Rounded.Close, string(R.string.watch_forget), "watch_menu_forget") { onClose(); model.change { forget(model.owner, video.id) }; model.notice(string(R.string.watch_forgotten)) }
     WatchMenuRow(Icons.Rounded.Block, string(R.string.not_interested), "watch_menu_hide") { hide(video.id, R.string.watch_video_hidden) }
     video.channelId?.let { id -> WatchMenuRow(Icons.Rounded.PersonOff, string(R.string.watch_hide_channel), "watch_menu_hide_channel") { hide(id, R.string.watch_channel_hidden) } }

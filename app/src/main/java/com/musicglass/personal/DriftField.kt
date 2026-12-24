@@ -215,15 +215,15 @@ private val FAINT = Color.Black.copy(alpha = .1f)
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().drawBehind { drawRect(Brush.verticalGradient(0f to Color.Transparent, .5f to Color.Black.copy(alpha = .5f), 1f to Color.Black.copy(alpha = .62f))) }
         .padding(start = RiffArtist.edge, end = RiffArtist.edge, top = RiffPosters.captionTop, bottom = bottom + RiffSpace.rowPad), horizontalAlignment = Alignment.CenterHorizontally) {
         if (problem != null) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(problem, color = White, style = RiffArtist.small, modifier = Modifier.weight(1f, false))
+            Text(problem, color = White, style = RiffArtist.small.here(), modifier = Modifier.weight(1f, false))
             TextButton(hapticClick(onMore), Modifier.testTag("artist_shelf_retry")) { Text(string(R.string.try_again), color = White) }
         }
         Row(Modifier.widthIn(max = RiffArtist.widest), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = RiffSpace.rowGap)) {
-                Text(card.title, color = White, style = RiffArtist.heads, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("drift_title"))
+                Text(card.title, color = White, style = RiffArtist.heads.here(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("drift_title"))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.chipGap)) {
                     if (card.facts?.explicit == true) ExplicitMark()
-                    Text(line, color = PageColour.dim, style = RiffArtist.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("drift_line"))
+                    Text(line, color = PageColour.dim, style = RiffArtist.small.here(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("drift_line"))
                 }
             }
             if (onPlay != null) RoundAction(if (on) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (on) R.string.pause else R.string.play), "drift_play", light = true, enabled = !busy, onClick = onPlay)

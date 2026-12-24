@@ -56,7 +56,6 @@ import com.musicglass.personal.GlassMotion
 import com.musicglass.personal.HapticCue
 import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.R
-import com.musicglass.personal.White
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 import kotlin.math.PI
@@ -65,7 +64,7 @@ import kotlin.math.sin
 
 private const val LIKED_MS = 760
 private const val FOLLOWED_MS = 1_500
-private val LIKED = listOf(0xFFFF3B6B, 0xFFFFB03A, 0xFF7CC7FF, 0xFFB46BFF, 0xFF4BE38A).map(::Color)
+private val LIKED = listOf(0xFFFF3B6B, 0xFFFFB03A, 0xFF2F8FE0, 0xFFB46BFF, 0xFF4BE38A).map(::Color)
 private val FOLLOWED = listOf(0xFFFF2D75, 0xFFFF7A3C, 0xFFB14CFF, 0xFF4C8DFF, 0xFFFF2D75).map(::Color)
 
 /** Plays once each time something is liked or followed by hand; what was so before stays still. */
@@ -93,7 +92,7 @@ private fun swell(at: Float, from: Float, to: Float) = if (at <= from || at >= t
 @Composable internal fun LikeThumb(on: Boolean, cheer: Cheer, size: Dp, tint: Color, spoken: String? = null) { val show = cheer.show
     // The drawing has room around its thumb, so it is twice as large and reaches past its place.
     if (show != null && cheer.plays) Box(Modifier.size(size), contentAlignment = Alignment.Center) { LottieAnimation(show, { cheer.at.value }, Modifier.requiredSize(size * 2).testTag("watch_like_show")) }
-    else Icon(if (on) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, spoken, tint = tint, modifier = Modifier.size(size).graphicsLayer {
+    else Icon(if (on) WatchSigns.Liked else WatchSigns.Like, spoken, tint = tint, modifier = Modifier.size(size).graphicsLayer {
     val at = cheer.at.value; transformOrigin = TransformOrigin(.3f, .8f); val grown = 1f - .3f * swell(at, 0f, .22f) + .42f * swell(at, .16f, .62f); scaleX = grown; scaleY = grown; rotationZ = -24f * swell(at, .1f, .55f) + 7f * swell(at, .5f, .8f) }) }
 
 /** A ring and drops of light that fly from the thumb. It is drawn past its own edges, so nothing around it may cut it. */

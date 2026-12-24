@@ -49,9 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import coil3.compose.AsyncImage
 import com.musicglass.personal.ContentEmpty
 import com.musicglass.personal.ContentProblem
-import com.musicglass.personal.GlassSheet
 import com.musicglass.personal.R
-import com.musicglass.personal.White
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 
@@ -89,7 +87,7 @@ import com.musicglass.personal.uiHaptic
         val shelves = feed.page?.sifted(model.choices.sieve(WatchIn.Channel))?.shelves.orEmpty(); if (shelves.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
         shelves.forEachIndexed { i, one -> shelf(i, one, model, nav, onMenu, of = route.id) }; watchTail(feed)
     } } }
-    if (about && page != null) GlassSheet({ about = false }, full = true, tint = WatchLook.sheet) { ChannelAbout(page, model) }
+    if (about && page != null) WatchPanel({ about = false }, full = true) { ChannelAbout(page, model) }
 }
 private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private const val SHORTS = "Shorts"
 

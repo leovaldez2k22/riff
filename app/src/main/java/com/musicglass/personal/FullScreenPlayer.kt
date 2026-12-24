@@ -306,7 +306,7 @@ internal class FullScreenControls(
             val label = if (skipFeedback < 0) string(R.string.fs_skip_back_total, -skipFeedback) else string(R.string.fs_skip_fwd_total, skipFeedback)
             Box(Modifier.align(align).padding(horizontal = RiffFullPlayer.edge).clip(CircleShape).background(RiffFullPlayer.pill)
                 .padding(horizontal = RiffSpace.block, vertical = RiffSpace.rowGap).testTag("fs_double_tap_total")) {
-                Text(label, color = White, style = RiffFullPlayer.skipTotal)
+                Text(label, color = White, style = RiffFullPlayer.skipTotal.here())
             }
         }
         if (zoomPill && !locked) ZoomPill(zoom, Modifier.align(Alignment.TopCenter).padding(top = RiffSpace.block)) {
@@ -318,7 +318,7 @@ internal class FullScreenControls(
             val ch = chapters.getOrNull(chapterAt(chapters, at()))?.title.orEmpty()
             if (ch.isNotBlank()) Box(Modifier.align(Alignment.TopCenter).padding(top = RiffSpace.block).clip(CircleShape).background(RiffFullPlayer.pill)
                 .padding(horizontal = RiffSpace.block, vertical = RiffSpace.item).testTag("fs_scrub_chapter")) {
-                Text(ch, color = White, style = RiffFullPlayer.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(ch, color = White, style = RiffFullPlayer.title.here(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
 
@@ -366,8 +366,8 @@ internal class FullScreenControls(
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                     RoomButton(Icons.AutoMirrored.Rounded.ArrowBack, string(R.string.leave_full_screen), "fs_back", ground = RiffFullPlayer.pill, size = RiffSpace.touch) { uiHaptic(); onClose() }
                     Column(Modifier.weight(1f)) {
-                        Text(title, color = White, style = RiffFullPlayer.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (subtitle.isNotBlank()) Text(subtitle, color = Muted, style = RiffFullPlayer.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(title, color = White, style = RiffFullPlayer.title.here(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (subtitle.isNotBlank()) Text(subtitle, color = Muted, style = RiffFullPlayer.subtitle.here(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     FullScreenAudioControls(onNotice, { playback.state.playing }, onInteraction = { interactionTick++ },
                         onPickerOpenChange = { open -> commitOverlay { outputOpen = open; if (open) { settingsOpen = false; chaptersOpen = false }; interactionTick++ } })
@@ -435,17 +435,17 @@ private const val LOCKED_LINE_PX = 3f
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
             if (isLive) {
                 Box(Modifier.clip(CircleShape).background(RiffFullPlayer.liveBadge).padding(horizontal = RiffFullPlayer.badgePadH, vertical = RiffFullPlayer.badgePadV).testTag("fs_live_badge")) {
-                    Text(string(R.string.fs_live_badge), color = White, style = RiffFullPlayer.badge)
+                    Text(string(R.string.fs_live_badge), color = White, style = RiffFullPlayer.badge.here())
                 }
                 if (shouldShowGoLive(liveOffsetMs)) {
-                    Text(formatBehindLive(liveOffsetMs), color = White, style = RiffFullPlayer.clock, modifier = Modifier.testTag("fs_behind_text"))
+                    Text(formatBehindLive(liveOffsetMs), color = White, style = RiffFullPlayer.clock.here(), modifier = Modifier.testTag("fs_behind_text"))
                     GoLiveButton(onGoLive)
                 }
             } else {
-                Text(episodeClock(second * 1000L) + " / " + episodeClock(durationMs), color = White, style = RiffFullPlayer.clock, modifier = Modifier.testTag("fs_clock"))
+                Text(episodeClock(second * 1000L) + " / " + episodeClock(durationMs), color = White, style = RiffFullPlayer.clock.here(), modifier = Modifier.testTag("fs_clock"))
                 val currentChapter = chapters.getOrNull(chapterAt(chapters, second * 1000L))?.title.orEmpty()
                 if (currentChapter.isNotBlank()) {
-                    Text(currentChapter, color = White, style = RiffFullPlayer.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text(currentChapter, color = White, style = RiffFullPlayer.subtitle.here(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false).heightIn(min = RiffSpace.touch).wrapContentHeight().clickable(role = Role.Button, onClick = onChapters).testTag("fs_chapter_pill"))
                 }
             }
@@ -453,7 +453,7 @@ private const val LOCKED_LINE_PX = 3f
         if (!isLive) {
             Box(Modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).background(RiffFullPlayer.pill).clickable(role = Role.Button, onClick = onSettings)
                 .padding(horizontal = RiffSpace.rowGap).testTag("fs_speed"), contentAlignment = Alignment.Center) {
-                Text(playbackSpeedLabel(speed), color = White, style = RiffFullPlayer.clock)
+                Text(playbackSpeedLabel(speed), color = White, style = RiffFullPlayer.clock.here())
             }
             if (chapters.isNotEmpty()) RoomButton(Icons.AutoMirrored.Rounded.List, string(R.string.fs_chapters), "fs_chapters", ground = RiffFullPlayer.pill, size = RiffSpace.touch, onClick = onChapters)
         }
@@ -468,7 +468,7 @@ private const val LOCKED_LINE_PX = 3f
         .padding(horizontal = RiffSpace.rowGap).testTag("fs_go_live"),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.chipGap)) {
         Box(Modifier.size(RiffFullPlayer.liveDot).clip(CircleShape).background(RiffFullPlayer.pink))
-        Text(string(R.string.fs_go_live), color = Color.Black, style = RiffArtist.title, maxLines = 1)
+        Text(string(R.string.fs_go_live), color = Color.Black, style = RiffArtist.title.here(), maxLines = 1)
     }
 }
 
@@ -480,7 +480,7 @@ private const val LOCKED_LINE_PX = 3f
         .testTag(if (back) "fs_back15" else "fs_fwd30"), contentAlignment = Alignment.Center) {
         Icon(Icons.Rounded.Replay, null, tint = White, modifier = Modifier.size(RiffFullPlayer.skipIcon).graphicsLayer { if (!back) scaleX = -1f })
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1f)) {
-            Text(n.toString(), color = White, style = RiffPodcast.skip, modifier = Modifier.padding(top = RiffSpace.progressLine))
+            Text(n.toString(), color = White, style = RiffPodcast.skip.here(), modifier = Modifier.padding(top = RiffSpace.progressLine))
         }
     }
 }
@@ -501,7 +501,7 @@ private const val LOCKED_LINE_PX = 3f
         .padding(horizontal = RiffSpace.block).semantics { contentDescription = unlockText }.testTag("fs_unlock"),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
         Icon(Icons.Rounded.LockOpen, null, tint = White, modifier = Modifier.size(RiffSpace.icon))
-        Text(unlockText, color = White, style = RiffArtist.title)
+        Text(unlockText, color = White, style = RiffArtist.title.here())
     }
 }
 
@@ -518,6 +518,6 @@ private const val LOCKED_LINE_PX = 3f
         .clickable(role = Role.Button, enabled = zoom.zoomed, onClick = onFit)
         .semantics { contentDescription = spoken }
         .padding(horizontal = RiffSpace.block, vertical = RiffSpace.item).testTag("fs_zoom_pill"), contentAlignment = Alignment.Center) {
-        Text(label, color = White, style = RiffFullPlayer.subtitle)
+        Text(label, color = White, style = RiffFullPlayer.subtitle.here())
     }
 }

@@ -30,7 +30,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import com.musicglass.personal.R
-import com.musicglass.personal.White
 import com.musicglass.personal.string
 import java.util.Locale
 import kotlinx.serialization.json.JsonElement

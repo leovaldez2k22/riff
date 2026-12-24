@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.RiffShell
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.rememberUpdatedState
@@ -51,7 +54,6 @@ import com.musicglass.personal.ContentProblem
 import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.PillAction
 import com.musicglass.personal.R
-import com.musicglass.personal.White
 import com.musicglass.personal.keep.KeepState
 import com.musicglass.personal.keep.kept
 import com.musicglass.personal.quantity
@@ -120,20 +122,23 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
     val limit = model.choices.pick(WatchPick.Break); var anyway by rememberSaveable { mutableStateOf(false) }; val rests = limit > 0 && model.choices.opened() >= limit && !anyway
     val beside = cardsBeside(); val movable = remember(videos) { videos.filter { !it.live && !it.upcoming }.associate { it.key to it.id } }
     val preview = rememberPreview(model, list, model.open || rests || choosing || model.playback.state.wantsPlayback) { movable[it] }
-    CompositionLocalProvider(LocalPreview provides preview) { WatchGround {
-        PullToRefreshBox(feed.loading && feed.page != null && feed.page?.next == null, { feed.start(again = true) }, Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxSize().testTag("watch_home"), state = list, contentPadding = padding) {
-                item("top") { WatchTop(string(R.string.home), "watch_home_title") { WatchToListen("watch_listen", onListen); WatchYouFace(model) { nav.choose(WatchRoot.You) } } }
+    val withChips = topics.isNotEmpty() && !choosing && !rests
+    CompositionLocalProvider(LocalPreview provides preview) { UnderBars(list, padding, WatchLook.bar + if (withChips) WatchLook.touch else RiffShell.none, bars = {
+        WatchMainBar(model, nav, "watch_home_title", onListen)
+        if (withChips) { val all = string(R.string.all); WatchChips(listOf(all) + topics.filter { it != all }, topic ?: all, "watch_topic", { it }) { topic = it.takeIf { it != all } } }
+    }) { under ->
+        val turning = rememberPullToRefreshState(); val fresh = feed.loading && feed.page != null && feed.page?.next == null
+        PullToRefreshBox(fresh, { feed.start(again = true) }, Modifier.fillMaxSize(), turning, indicator = { PullToRefreshDefaults.Indicator(turning, fresh, Modifier.align(Alignment.TopCenter).padding(top = under.calculateTopPadding()), containerColor = WatchLook.raised, color = WatchLook.accent) }) {
+            LazyColumn(Modifier.fillMaxSize().testTag("watch_home"), state = list, contentPadding = under) {
                 if (choosing) { item("topics") { TopicPicker(model) }; return@LazyColumn }
                 if (rests) { item("rests") { Column(Modifier.fillMaxWidth().padding(WatchLook.edge).testTag("watch_rests"), verticalArrangement = Arrangement.spacedBy(WatchLook.edge)) { Text(string(R.string.watch_rests, quantity(R.plurals.watch_videos, model.choices.opened())), color = White, style = WatchLook.heading); Text(string(R.string.watch_rests_help), color = WatchLook.dim, style = WatchLook.body)
                     PillAction(Icons.Rounded.Check, string(R.string.watch_rests_anyway), "watch_rests_anyway") { anyway = true } } }; return@LazyColumn }
-                if (topics.isNotEmpty()) item("chips") { val all = string(R.string.all); WatchChips(listOf(all) + topics.filter { it != all }, topic ?: all, "watch_topic", { it }) { topic = it.takeIf { it != all } } }
                 if (watchFirst(feed)) { if (feed.failure != null && here.isNotEmpty()) { item("kept") { WatchHeading(string(R.string.watch_downloads), "watch_home_kept") { nav.open(WatchRoute.Server("kept")) } }; items(here, { "kept:${it.id}" }) { WatchRow(it, model::play, onMenu) } }; return@LazyColumn }
                 if (videos.isEmpty() && shorts.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
                 @Composable fun card(video: WatchVideo) = WatchCard(video, { nav.show(it, model, preview?.placeOf(it.id, begun.any { old -> old.id == video.id }) ?: 0L) }, onMenu, { it.openChannel(nav) })
                 cards(videos.take(beside), beside) { card(it) }
-                fun shortsRow() { if (shorts.isNotEmpty()) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_home_shorts")
-                    LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { LaunchedEffect(it.id) { model.learn(it) }; WatchShortCard(model.named(it), onOpen = nav::openShort) } } } }
+                fun shortsRow() { if (shorts.isNotEmpty()) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_home_shorts", WatchIcons.Shorts) { nav.choose(WatchRoot.Shorts) }
+                    LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { LaunchedEffect(it.id) { model.learn(it) }; WatchShortCard(model.named(it), onMenu = onMenu, onOpen = nav::openShort) } } } }
                 fun continueRow() { if (topic == null && goesOn) item("continue") { WatchHeading(string(R.string.watch_continue), "watch_home_continue") { nav.open(WatchRoute.History) }
                     LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.under)) { items(begun, { it.key }) { WatchContinueCard(it, model::play, onMenu) } } } }
                 if (goesFirst) { continueRow(); shortsRow() } else { shortsRow(); continueRow() }
@@ -164,8 +169,4 @@ private fun topicFeed(model: WatchModel, home: WatchFeed, chosen: String): Watch
         FlowRow(horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { WatchSubject.entries.forEach { one -> WatchChip(string(one.label), one in picked, "watch_pick:${one.name}") { picked = if (one in picked) picked - one else picked + one } } }
         PillAction(Icons.Rounded.Check, if (picked.size < LEAST_TOPICS) string(R.string.watch_pick_more, LEAST_TOPICS - picked.size) else string(R.string.watch_pick_done), "watch_pick_done", light = true, enabled = picked.size >= LEAST_TOPICS) { model.chooseTopics(picked); onDone() }
     }
-}
-@Composable internal fun WatchYouFace(model: WatchModel, onOpen: () -> Unit) {
-    val profile = model.provider.accountProfile.takeIf { model.signedIn }
-    Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.watch_you), "watch_face", onOpen), contentAlignment = Alignment.Center) { WatchFace(profile?.artworkUrl, profile?.name ?: "R", WatchLook.round) }
 }

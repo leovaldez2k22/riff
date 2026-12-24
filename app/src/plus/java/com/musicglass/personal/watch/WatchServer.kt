@@ -63,7 +63,6 @@ import coil3.compose.AsyncImage
 import com.musicglass.personal.ContentEmpty
 import com.musicglass.personal.ContentProblem
 import com.musicglass.personal.R
-import com.musicglass.personal.White
 import com.musicglass.personal.hapticClick
 import com.musicglass.personal.jellyfin.JellyfinAccounts
 import com.musicglass.personal.jellyfin.JellyfinException

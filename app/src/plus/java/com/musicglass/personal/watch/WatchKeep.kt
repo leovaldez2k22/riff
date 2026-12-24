@@ -28,10 +28,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musicglass.personal.ContentEmpty
-import com.musicglass.personal.GlassSheet
 import com.musicglass.personal.HapticCue
 import com.musicglass.personal.R
-import com.musicglass.personal.White
 import com.musicglass.personal.jellyfin.asFilm
 import com.musicglass.personal.keep.KeepAction
 import com.musicglass.personal.keep.KeepCopy
@@ -60,7 +58,7 @@ internal fun Kept.asKeptVideo() = if (ownServer(id)) asFilm().asVideo() else Wat
 internal fun keepVideo(context: Context, video: WatchVideo, high: Int, model: WatchModel) { val playing = model.playback.state.takeIf { it.mediaId == mediaIdOf(video.id) }?.durationMs ?: 0L
     Keeping.add(context, listOf(video.copy(seconds = maxOf(video.seconds, (playing / 1000).toInt())).toKeep(high))); model.notice(string(R.string.keep_began)) }
 /** Which quality to keep [video] in. */
-@Composable internal fun WatchKeepSheet(video: WatchVideo, model: WatchModel, onClose: () -> Unit) { val context = LocalContext.current; GlassSheet(onClose) {
+@Composable internal fun WatchKeepSheet(video: WatchVideo, model: WatchModel, onClose: () -> Unit) { val context = LocalContext.current; WatchPanel(onClose) {
     Text(string(R.string.keep_add), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card))
     Text(string(R.string.watch_keep_up_to), color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
     WatchPick.KeepQuality.answers.filter { it >= 0 }.forEach { high -> WatchMenuRow(if (high == 0) Icons.Rounded.Headphones else Icons.Rounded.Download, WatchPick.KeepQuality.words(high), "keep_quality:$high") { onClose(); uiHaptic(HapticCue.Confirm); keepVideo(context, video, high, model) } }
@@ -75,7 +73,7 @@ internal fun keepVideo(context: Context, video: WatchVideo, high: Int, model: Wa
         items(mine, { it.id }) { one -> Column { WatchRow(one.asKeptVideo(), { if (one.state == KeepState.Done) model.play(it) else chosen = one }, { chosen = one })
             (copying[one.id]?.let { if (it < 0) string(R.string.keep_waiting) else string(R.string.keep_copying_x, (it * 100).toInt()) } ?: standing(one) ?: sizeOf(context, listOf(one)).takeIf { one.got > 0 })?.let { Text(it, color = when { one.state == KeepState.Failed -> WatchLook.record; one.state == KeepState.Done && copying[one.id] == null -> WatchLook.dim; else -> WatchLook.accent }, style = WatchLook.small, modifier = Modifier.padding(start = WatchLook.edge, bottom = WatchLook.gap).testTag("watch_kept_state")) } } }
     } }
-    chosen?.let { one -> GlassSheet({ chosen = null }) {
+    chosen?.let { one -> WatchPanel({ chosen = null }) {
         Text(one.title, color = White, style = WatchLook.button, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
         if (one.state == KeepState.Failed) WatchMenuRow(Icons.Rounded.Refresh, string(R.string.keep_again), "keep_again") { chosen = null; Keeping.add(context, listOf(one)) }
         if (one.state == KeepState.Done) WatchMenuRow(Icons.Rounded.SaveAlt, string(R.string.keep_copy), "keep_copy", KeepCopy.folderName(context)) { chosen = null; model.copy(one) }

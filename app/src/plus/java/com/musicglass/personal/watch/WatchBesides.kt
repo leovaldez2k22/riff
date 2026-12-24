@@ -57,7 +57,6 @@ import com.musicglass.personal.GlassMotion
 import com.musicglass.personal.GlassSheet
 import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.R
-import com.musicglass.personal.White
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 

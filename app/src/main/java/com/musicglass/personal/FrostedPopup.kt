@@ -148,12 +148,12 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.menuRim(cornerRadiu
             CompositionLocalProvider(LocalRiffBackdrop provides dialogBackdrop,LocalPageBackdrop provides dialogBackdrop) {
                 Column(Modifier.padding(RiffDialog.padding)) {
                     CompositionLocalProvider(LocalContentColor provides White) {
-                        ProvideTextStyle(RiffMenu.title) {
+                        ProvideTextStyle(RiffMenu.title.here()) {
                             Box(Modifier.padding(bottom=RiffDialog.titleBottom)) {title()}
                         }
                     }
                     CompositionLocalProvider(LocalContentColor provides White.copy(alpha=.85f)) {
-                        ProvideTextStyle(RiffDialog.bodyText) {
+                        ProvideTextStyle(RiffDialog.bodyText.here()) {
                             Box(Modifier.weight(1f,fill=false).padding(bottom=RiffDialog.textBottom)) {text()}
                         }
                     }
@@ -181,9 +181,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.menuRim(cornerRadiu
     Row(Modifier.padding(horizontal=RiffSpace.block).fillMaxWidth().riffGlass(GlassRole.Menu,RiffRadius.card,backdrop=backdrop,kyant=true)
         .clip(shape).background(Color.Black.copy(alpha=.35f)).heightIn(min=RiffSpace.touch).padding(start=RiffSpace.block,end=RiffSpace.tight),
         verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-        Text(data.visuals.message,color=White,style=RiffText.body,modifier=Modifier.weight(1f).padding(vertical=RiffSpace.rowGap))
+        Text(data.visuals.message,color=White,style=RiffText.body.here(),modifier=Modifier.weight(1f).padding(vertical=RiffSpace.rowGap))
         data.visuals.actionLabel?.let {label->
-            TextButton({data.performAction()}) {Text(label,color=accent,style=RiffText.body)}
+            TextButton({data.performAction()}) {Text(label,color=accent,style=RiffText.body.here())}
         } ?: Spacer(Modifier.width(RiffSpace.rowGap))
     }
 }

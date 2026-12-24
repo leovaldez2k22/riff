@@ -1,6 +1,6 @@
 package com.musicglass.personal.watch
 
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -24,9 +24,8 @@ class WatchMovesTest {
         assertTrue(sheetLeaves(.05f, 1_500f)); assertTrue(sheetLeaves(.4f, 0f)); assertFalse(sheetLeaves(.1f, 0f))
         assertFalse("Thrown back up it stays, however low it was", sheetLeaves(.6f, -1_500f))
     }
-    @Test fun thePictureStandsInTheMiddleOfTheBarAtItsStart() {
-        val bar = Rect(48f, 2000f, 1032f, 2180f)
-        val left = barPicture(bar, 240f, 30f, rightToLeft = false); assertEquals(78f, left.left, .01f); assertEquals(bar.center.y, left.center.y, .01f); assertEquals(135f, left.height, .01f)
-        assertEquals("From the right where one reads that way", 1032f - 30f, barPicture(bar, 240f, 30f, rightToLeft = true).right, .01f)
+    @Test fun theShrunkVideoFloatsAtTheSideOfTheThumb() {
+        val card = Size(528f, 297f); val right = cardPlace(1080f, 2400f, card, 22f, 200f, rightToLeft = false); assertEquals(1058f, right.right, .01f); assertEquals(2200f, right.bottom, .01f); assertEquals(528f, right.width, .01f)
+        assertEquals("On the other side where one reads that way", 22f, cardPlace(1080f, 2400f, card, 22f, 200f, rightToLeft = true).left, .01f)
     }
 }

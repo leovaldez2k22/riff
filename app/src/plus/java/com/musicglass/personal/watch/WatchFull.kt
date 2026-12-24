@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
@@ -203,10 +206,12 @@ internal fun talks(details: WatchDetails, video: WatchVideo) = video.live && det
     val aside by animateDpAsState(if (talk && !upright) WatchLook.talkWide else RiffShell.none, GlassMotion.timed(GlassMotion.screenMs, motion), label = "watch full aside")
     val below by animateFloatAsState(if (talk && upright) TALK_HIGH else 0f, GlassMotion.timed(GlassMotion.screenMs, motion), label = "watch full below")
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        Box(Modifier.fillMaxWidth().fillMaxHeight(1f - below).padding(end = aside)) {
+        // The light of the picture, in what a picture of another shape leaves free of the screen.
+        var room by remember { mutableStateOf(IntSize.Zero) }; val glow = rememberGlow(model, PlaybackModes.picture, freeBeside(room.width.toFloat(), room.height.toFloat(), playback.state.videoAspectRatio))
+        Box(Modifier.fillMaxWidth().fillMaxHeight(1f - below).padding(end = aside).onSizeChanged { room = it }) {
         CompositionLocalProvider(LocalFullScreenTint provides WatchLook.accent) { FullScreenPlayer(title = shownTitle(video.id, video.title), subtitle = video.channel, isLive = video.live, playback = remember(playback, model) { object : PlaybackGateway by playback { override fun setPlaybackSpeed(speed: Float) = model.pickSpeed(speed) } }, film = rememberFrames(model, video, if (playback.state.mediaId == mediaIdOf(video.id)) playback.state.durationMs else 0L, true), chapters = remember(details) { details?.chapters.orEmpty().map { Chapter(it.startSeconds * 1000L, it.title) } },
             onSoundOnly = { PlaybackModes.watch = false; model.full = false }, onNotice = model.notice, onClose = { model.full = false }, backSeconds = model.choices.pick(WatchPick.DoubleTap), forwardSeconds = model.choices.pick(WatchPick.DoubleTap), slides = slides, marks = model.skipper?.marks.orEmpty(), upright = upright, skipMark = { total -> if (total > 0) SideEffect { if (jumped[0] != total) { jumped[0] = total; jumps++ } } else jumped[0] = 0; JumpShade(total) },
-            controls = { on -> WatchFullControls(on, video, details, model, talk, next.isNotEmpty(), { more = true }) { talk = !talk } }) { zoom -> if (!LocalFloats.current) NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom) } }
+            controls = { on -> WatchFullControls(on, video, details, model, talk, next.firstOrNull(), { more = true }) { talk = !talk } }) { zoom -> Box(Modifier.fillMaxSize().glows(glow, aside = true)); if (!LocalFloats.current) NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom, ground = if (glow == null) Color.Black else Color.Transparent) } }
         if (model.choices.on(WatchSwitch.Facts)) WatchFacts(playback, video.id, Modifier.align(Alignment.TopStart).padding(top = WatchLook.nav, start = WatchLook.levelIn))
         SkipButton(model.skipper, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.levelIn, bottom = WatchLook.levelHigh))
         JumpAhead(model, jumps, playback, Modifier.align(Alignment.BottomCenter).padding(bottom = WatchLook.levelHigh))
@@ -214,13 +219,13 @@ internal fun talks(details: WatchDetails, video: WatchVideo) = video.live && det
         if (playback.state.mediaId == mediaIdOf(video.id) && playback.state.playback.status == PlaybackStatus.Ended) Coming(model)
         if (talk) BackHandler { talk = false }
         if (details != null && talks(details, video)) AnimatedVisibility(talk, Modifier.align(if (upright) Alignment.BottomCenter else Alignment.CenterEnd), enter = if (upright) slideInVertically(GlassMotion.timed(GlassMotion.screenMs, motion)) { it } else slideInHorizontally(GlassMotion.timed(GlassMotion.screenMs, motion)) { it }, exit = if (upright) slideOutVertically(GlassMotion.exit(GlassMotion.screenMs, motion)) { it } else slideOutHorizontally(GlassMotion.exit(GlassMotion.screenMs, motion)) { it }) {
-            Box((if (upright) Modifier.fillMaxWidth().fillMaxHeight(TALK_HIGH) else Modifier.width(WatchLook.talkWide).fillMaxHeight()).background(WatchLook.ground).blockTouchesBelow().imePadding().testTag("watch_full_talk")) { if (video.live && details.chat != null) WatchChat(rememberChat(details.chat, model, details.channel?.id ?: video.channelId, video.id), model, nav, Modifier) { talk = false } else details.comments?.let { WatchTalk(it, model, nav, Modifier, details) { talk = false } } } }
+            Box((if (upright) Modifier.fillMaxWidth().fillMaxHeight(TALK_HIGH) else Modifier.width(WatchLook.talkWide).fillMaxHeight()).background(WatchLook.ground).blockTouchesBelow().imePadding().testTag("watch_full_talk")) { if (video.live && details.chat != null) WatchChat(rememberChat(details.chat, model, details.channel?.id ?: video.channelId, video.id), model, nav, Modifier, video.views) { talk = false } else details.comments?.let { WatchTalk(it, model, nav, Modifier, details) { talk = false } } } }
         if (more) { BackHandler { more = false }
             Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.close)) { more = false }.testTag("watch_more_scrim")) }
         AnimatedVisibility(more && next.isNotEmpty(), Modifier.align(Alignment.BottomCenter), enter = if (motion.reduced) fadeIn() else fadeIn() + slideInVertically(GlassMotion.timed(GlassMotion.screenMs, motion)) { it },
             exit = if (motion.reduced) fadeOut() else fadeOut() + slideOutVertically(GlassMotion.exit(GlassMotion.screenMs, motion)) { it }) {
             Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, .35f to Color.Black.copy(alpha = .86f), 1f to Color.Black)).padding(top = WatchLook.under * 2, bottom = WatchLook.badgeEdge).testTag("watch_more_videos")) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) { Text(string(R.string.watch_up_next), color = Color.White, style = WatchLook.heading, modifier = Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { FadingLine(shownTitle(video.id, video.title), WatchLook.page); if (video.channel.isNotBlank()) Text(video.channel, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.close), "watch_more_close") { more = false }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = Color.White) } }
                 LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) { items(next, { it.id }) { WatchContinueCard(it, { chosen -> more = false; model.play(chosen) }, {}) } }
             }

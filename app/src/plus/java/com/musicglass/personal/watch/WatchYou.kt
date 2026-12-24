@@ -64,11 +64,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
-import com.musicglass.personal.GlassSheet
 import com.musicglass.personal.HapticCue
 import com.musicglass.personal.R
 import com.musicglass.personal.SessionState
-import com.musicglass.personal.White
 import com.musicglass.personal.jellyfin.JellyfinAccounts
 import com.musicglass.personal.keep.KeepState
 import com.musicglass.personal.keep.KeepStore
@@ -134,7 +132,7 @@ internal fun library(found: List<WatchPlaylist>, liked: WatchPlaylist, later: Wa
         if (only == null && server != null) item("server") { LibraryPlace(Icons.Rounded.Dns, server.server.name, null, "watch_open_server") { nav.open(WatchRoute.Server()) } }
         if (only == null && !signedIn) item("topics") { LibraryPlace(Icons.Rounded.Tune, string(R.string.watch_change_topics), null, "watch_open_topics") { topics = true } }
     } }
-    if (topics) GlassSheet({ topics = false }) { TopicChoice(model) { topics = false } }
+    if (topics) WatchPanel({ topics = false }) { TopicChoice(model) { topics = false } }
     if (ordering) WatchFloatingMenu(string(R.string.watch_you_order), { ordering = false }) { close -> LibraryOrder.entries.forEach { one -> WatchMenuRow(null, string(one.label), "watch_you_order:${one.name}", if (one == order) "✓" else "") { close(); order = one } } }
     if (accounts) { val quiet = LocalQuietly.current; WatchFloatingMenu(string(R.string.watch_you_accounts), { accounts = false }) { close ->
         if (profile != null) Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.card, vertical = WatchLook.badgeEdge), Arrangement.spacedBy(WatchLook.badgeEdge), Alignment.CenterVertically) { WatchFace(profile.artworkUrl, profile.name, WatchLook.avatar); Column(Modifier.weight(1f)) { Text(profile.name, color = White, style = WatchLook.button); if (!profile.handle.isNullOrBlank()) Text(profile.handle, color = WatchLook.dim, style = WatchLook.small) }; Text("✓", color = White, style = WatchLook.name) }
@@ -155,15 +153,6 @@ private const val MUSIC = "Music"
     Text(label, color = White, style = WatchLook.button); Icon(icon, null, tint = White, modifier = Modifier.size(WatchLook.card)) }
 @Composable private fun Wide(label: String, tag: String, light: Boolean, modifier: Modifier, onClick: () -> Unit) = Box(modifier.heightIn(min = WatchLook.touch).clip(CircleShape).then(if (light) Modifier.background(WatchLook.chosen) else Modifier.border(WatchLook.thinLine, Color.White.copy(alpha = .24f), CircleShape)).clickable(role = Role.Button) { uiHaptic(); onClick() }.padding(horizontal = WatchLook.badgeEdge).testTag(tag), contentAlignment = Alignment.Center) {
     Text(label, color = if (light) WatchLook.onChosen else White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-
-/** A still with the edge of another card looking out behind it, as lists are drawn at YouTube, in [stack]'s colour. */
-@Composable private fun Stacked(picture: String?, stack: Int?, icon: ImageVector) = Box(Modifier.width(WatchLook.listPicture)) {
-    Box(Modifier.fillMaxWidth().padding(horizontal = WatchLook.badgeEdge).height(WatchLook.under).clip(RoundedCornerShape(WatchLook.miniPictureCorner)).background(stack?.let { Color(it).copy(alpha = 1f) } ?: WatchLook.stack))
-    Box(Modifier.padding(top = WatchLook.gap).background(WatchLook.ground, RoundedCornerShape(WatchLook.rowCorner)).padding(top = WatchLook.thinLine).fillMaxWidth().aspectRatio(LIST_SHAPE).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.raised)) {
-        if (picture != null) { AsyncImage(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.align(Alignment.BottomEnd).padding(WatchLook.gap).clip(CircleShape).background(WatchLook.badge).padding(horizontal = WatchLook.badgeRise, vertical = WatchLook.badgePadH)) { Icon(icon, null, tint = White, modifier = Modifier.size(WatchLook.card)) } }
-        else Icon(icon, null, tint = WatchLook.dim, modifier = Modifier.align(Alignment.Center).size(WatchLook.jumpIcon)) } }
-private const val LIST_SHAPE = 16f / 9f
 
 @Composable private fun LibraryRow(one: WatchPlaylist, model: WatchModel, onMenu: () -> Unit, onOpen: () -> Unit) {
     val liked = one.id == "LL"; val later = one.id == "WL" || one.id == LATER; var first by remember(one.id) { mutableStateOf<String?>(null) }

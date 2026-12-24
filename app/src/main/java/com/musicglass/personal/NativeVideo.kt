@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.first
     scale: Float = 1f,
     words: Boolean = true,
     blends: Boolean = false,
+    /** Behind a picture that leaves room; without one what lies there shows. */
+    ground: Color = Color.Black,
 ) {
     val context = LocalContext.current
     val frosted = LocalFrostedBackdrop.current
@@ -58,7 +60,7 @@ import kotlinx.coroutines.flow.first
         }
     }
     // A zoomed picture overflows its box on purpose; the screen's edge is what cuts it.
-    BoxWithConstraints(modifier.background(Color.Black).then(if (zoom == null) Modifier.clipToBounds() else Modifier), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.background(ground).then(if (zoom == null) Modifier.clipToBounds() else Modifier), contentAlignment = Alignment.Center) {
         val ratio = playback.state.videoAspectRatio.coerceIn(.3f, 4f)
         val width = if (fill) maxOf(maxWidth, maxHeight * ratio) else minOf(maxWidth, maxHeight * ratio)
         if (zoom != null) {

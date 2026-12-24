@@ -28,7 +28,7 @@ internal class SettingPart(val label: Int?, vararg val rows: WatchSetting)
 internal val WatchGroup.parts: List<SettingPart> get() = LAYOUT.getValue(this)
 private val LAYOUT: Map<WatchGroup, List<SettingPart>> by lazy { mapOf(
     WatchGroup.Skipping to listOf(SettingPart(null, WatchSwitch.Parts), SettingPart(R.string.watch_part_behaves, WatchSwitch.PartsTold, WatchSwitch.PartsBrief, WatchSwitch.PartsLength, WatchSwitch.PartsKept, WatchPick.ShortParts, WatchSwitch.PartsCounted)),
-    WatchGroup.Playback to listOf(SettingPart(R.string.watch_part_picture, WatchPick.QualityWifi, WatchPick.QualityMobile, WatchSwitch.KeepsQuality, WatchSwitch.Sharp, WatchSwitch.Hdr), SettingPart(R.string.watch_side_speed, WatchPick.Speed, WatchSwitch.KeepsSpeed, WatchPick.Fast, WatchSwitch.MusicNormal),
+    WatchGroup.Playback to listOf(SettingPart(R.string.watch_part_picture, WatchPick.QualityWifi, WatchPick.QualityMobile, WatchSwitch.KeepsQuality, WatchSwitch.Sharp, WatchSwitch.Hdr, WatchSwitch.Glow), SettingPart(R.string.watch_side_speed, WatchPick.Speed, WatchSwitch.KeepsSpeed, WatchPick.Fast, WatchSwitch.MusicNormal),
         SettingPart(R.string.watch_part_sound, WatchSwitch.Original, WatchSwitch.Evens, WatchSwitch.NoSilence, WatchPick.Late), SettingPart(R.string.watch_part_next, WatchSwitch.Autoplay, WatchSwitch.ListsGoOn, WatchSwitch.RepeatAll), SettingPart(R.string.watch_part_leaving, WatchSwitch.Floats, WatchSwitch.GoesOn)),
     WatchGroup.Gestures to listOf(SettingPart(R.string.watch_part_sliding, WatchPick.SlideLeft, WatchPick.SlideRight, WatchPick.SlideFar, WatchSwitch.AutoLight, WatchSwitch.KeepLight, WatchSwitch.Louder, WatchSwitch.Across), SettingPart(R.string.watch_part_swiping, WatchSwitch.UpOpens, WatchSwitch.DownLeaves),
         SettingPart(R.string.watch_part_tapping, WatchPick.DoubleTap, WatchSwitch.Pinch, WatchSwitch.Fills, WatchSwitch.Felt)),
@@ -56,6 +56,7 @@ internal enum class WatchSwitch(override val key: String, override val group: Wa
     KeepsSpeed("keeps_speed", WatchGroup.Playback, R.string.watch_set_keeps_speed, false, R.string.watch_set_keeps_speed_help),
     Sharp("sharp", WatchGroup.Playback, R.string.watch_set_sharp, true, R.string.watch_set_sharp_help),
     Hdr("hdr", WatchGroup.Playback, R.string.watch_set_hdr, true),
+    Glow("glow", WatchGroup.Playback, R.string.watch_set_glow, true, R.string.watch_set_glow_help),
     Original("original", WatchGroup.Playback, R.string.watch_set_original, true, R.string.watch_set_original_help),
     Evens("evens", WatchGroup.Playback, R.string.watch_set_evens, true),
     MusicNormal("music_normal", WatchGroup.Playback, R.string.watch_set_music_normal, false, R.string.watch_set_music_normal_help),

@@ -59,8 +59,8 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
     suspend fun list(list: WatchList, token: String? = null): Result<WatchPage> =
         ask({ session.innerTube.browse(client, browseId = list.browseId.takeIf { token == null }, continuation = token, setLogin = signedIn) }, ::readPage)
 
-    suspend fun search(query: String, filter: WatchFilter = WatchFilter.All, token: String? = null): Result<WatchSearch> =
-        ask({ session.innerTube.search(client, query = query.trim().take(100).takeIf { token == null }, params = filter.params?.takeIf { token == null }, continuation = token, setLogin = signedIn) }, ::readSearch)
+    suspend fun search(query: String, filter: WatchFilter = WatchFilter.All, token: String? = null, sift: SearchSift = SearchSift()): Result<WatchSearch> =
+        ask({ session.innerTube.search(client, query = query.trim().take(100).takeIf { token == null }, params = (sift.params ?: filter.params)?.takeIf { token == null }, continuation = token, setLogin = signedIn) }, ::readSearch)
 
     /** A channel, opened on the tab that [params] names, or on its home. */
     suspend fun channel(id: String, params: String? = null): Result<WatchChannelPage> =

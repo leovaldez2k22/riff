@@ -90,12 +90,12 @@ internal fun watchMenuPosition(anchor: IntRect, window: IntSize, panel: IntSize,
     val x = (anchor.right - panel.width).coerceIn(margin, (window.width - panel.width - margin).coerceAtLeast(margin))
     return IntOffset(x, (if (anchor.top <= most) anchor.top else anchor.bottom - panel.height).coerceIn(least, most))
 }
-/** Listen's floating menu, flat here, unfolding from where the finger is. [content] is given the way to close it. */
+/** The small black menu, unfolding from where the finger is. [content] is given the way to close it. */
 @Composable internal fun WatchFloatingMenu(name: String, onGone: () -> Unit, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
     val motion = LocalMotionPolicy.current; val touch = LocalWatchTouch.current; val reach = with(androidx.compose.ui.platform.LocalDensity.current) { WatchLook.touch.roundToPx() }
     val anchor = remember { touch.anchor(reach) }; var open by remember { mutableStateOf(true) }; val gone by rememberUpdatedState(onGone); val close = remember { { open = false } }
     LaunchedEffect(open) { if (!open) { if (!motion.reduced) delay((GlassMotion.exitMs(GlassMotion.selectionMs) * motion.scale).toLong()); gone() } }
-    PlayerActionMenu(open, close, anchor, ::watchMenuPosition, name) { content(close) }
+    WatchDotsMenu(open, anchor, name, close) { content(close) }
 }
 
 /** What is new in a list fades in, and what moves glides. */
@@ -129,9 +129,9 @@ private const val FLICK = 900f
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = if (source == NestedScrollSource.UserInput && available.y > 0) Offset(0f, sheet.by(available.y)) else Offset.Zero
         override suspend fun onPreFling(available: Velocity): Velocity { if (sheet.low <= 0f) return Velocity.Zero; letGo(available.y); return available } } }
     val pulls = Modifier.draggable(rememberDraggableState { sheet.by(it) }, Orientation.Vertical, onDragStopped = { letGo(it) })
-    val top = RoundedCornerShape(topStart = WatchLook.cardCorner, topEnd = WatchLook.cardCorner)
-    Column(modifier.onSizeChanged { sheet.high = it.height.coerceAtLeast(1) }.offset { IntOffset(0, ((sheet.low + back.progress.value * PEEK * (1 - sheet.low)) * sheet.high).roundToInt()) }.blockTouchesBelow().testTag(tag).clip(top).background(WatchLook.sheet).border(RiffMenu.rimWidth, RiffMenu.rim, top).nestedScroll(scrolls)) {
-        Box(Modifier.fillMaxWidth().then(pulls).padding(vertical = WatchLook.badgeRise), contentAlignment = Alignment.Center) { Box(Modifier.size(RiffSheet.handle).clip(CircleShape).background(White.copy(alpha = .4f))) }
+    val top = RoundedCornerShape(topStart = WatchLook.panelCorner, topEnd = WatchLook.panelCorner)
+    Column(modifier.onSizeChanged { sheet.high = it.height.coerceAtLeast(1) }.offset { IntOffset(0, ((sheet.low + back.progress.value * PEEK * (1 - sheet.low)) * sheet.high).roundToInt()) }.blockTouchesBelow().testTag(tag).clip(top).glows(LocalGlow.current, BEHIND_SHEET).nestedScroll(scrolls)) {
+        Box(Modifier.fillMaxWidth().then(pulls).padding(top = WatchLook.badgeRise, bottom = WatchLook.badgePadV), contentAlignment = Alignment.Center) { Box(Modifier.size(RiffSheet.handle).clip(CircleShape).background(WatchLook.handle)) }
         content(pulls)
     }
 }

@@ -1,5 +1,9 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material.icons.rounded.Close
 import com.musicglass.personal.VideoQuality
 import com.musicglass.personal.ownServer
@@ -101,8 +105,8 @@ import kotlin.math.roundToInt
     val moves = PlayerPresentationState()
     /** 0 in the bar, 1 on its page. */
     val at: Float get() = moves.morph.position.value
-    /** Where the bar stands, and how far it is folded into one row with the tabs. */
-    var bar by mutableStateOf<Rect?>(null); var folded by mutableStateOf<() -> Float>({ 0f })
+    /** How far the tabs have gone down, 0 to 1; the shrunk video sinks into their place. */
+    var folded by mutableStateOf<() -> Float>({ 0f })
     /** How far the bar is pulled down, in pixels; far enough closes the video. */
     var sunk by mutableFloatStateOf(0f)
     /** The picture pulled up on its page: at 1 letting go opens full screen. */
@@ -113,11 +117,8 @@ import kotlin.math.roundToInt
     var reach: () -> Int = { 1 }
 }
 
-/** The picture's place in the bar. */
-internal fun barPicture(bar: Rect, wide: Float, gap: Float, rightToLeft: Boolean): Rect {
-    val left = if (rightToLeft) bar.right - gap - wide else bar.left + gap
-    return Rect(Offset(left, bar.center.y - wide / WIDE / 2), Size(wide, wide / WIDE))
-}
+/** The place of the shrunk video on a screen of [wide] by [high]: [edge] from its side, [above] from its lower end. */
+internal fun cardPlace(wide: Float, high: Float, card: Size, edge: Float, above: Float, rightToLeft: Boolean) = Rect(Offset(if (rightToLeft) edge else wide - edge - card.width, high - above - card.height), card)
 /** The page grows out of [now], with its corners. */
 private class StageShape(private val now: Rect, private val corner: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = Outline.Rounded(RoundRect(now, CornerRadius(corner)))
@@ -169,11 +170,12 @@ private enum class Pull { Opens, Sinks, Shrinks, Lifts }
         // The picture begins at the very top, behind the camera.
         val wide = constraints.maxWidth.toFloat(); val high = constraints.maxHeight.toFloat(); val across = minOf(wide, high * PICTURE_MOST * WIDE)
         val full = Rect(Offset((wide - across) / 2, 0f), Size(across, across / WIDE)); val all = Rect(0f, 0f, wide, high)
-        fun bar(): Rect = stage.bar ?: with(density) { val low = high - bars - (WatchLook.navRise + WatchLook.nav + WatchLook.gap).toPx(); val edge = maxOf(WatchLook.navEdge.toPx(), (wide - WatchLook.barMost.toPx()) / 2); Rect(edge, low - WatchLook.mini.toPx(), wide - edge, low) }
-        fun seat(): Rect = touch.from?.takeIf { model.open || stage.at > HERE } ?: with(density) { barPicture(bar(), dpBetween(WatchLook.miniPicture, WatchLook.miniPictureFolded, stage.folded()).toPx(), WatchLook.badgeRise.toPx(), rightToLeft) }
+        fun bar(): Rect = with(density) { val card = Size(WatchLook.miniWide.toPx(), WatchLook.mini.toPx()); val edge = maxOf(WatchLook.gap.toPx(), (wide - WatchLook.barMost.toPx()) / 2)
+            cardPlace(wide, high, card, edge, bars + WatchLook.gap.toPx() + (WatchLook.navRise + WatchLook.nav).toPx() * (1f - stage.folded()), rightToLeft) }
+        fun seat(): Rect = touch.from?.takeIf { model.open || stage.at > HERE } ?: bar()
         fun at() = minOf(stage.at * (1f - if (model.open) back.progress.value * BACK_SHRINKS else 0f), stage.leftAt ?: 1f)
         SideEffect { stage.reach = { ((seat().top - full.top).coerceAtLeast(high * .3f) / .55f).toInt() } }
-        if (there) Box(Modifier.fillMaxSize().graphicsLayer { val m = at(); if (m < 1f) { val from = touch.from?.takeIf { model.open } ?: bar(); shape = StageShape(between(from, all, m), lerp(minOf(from.height / 2, WatchLook.mini.toPx() / 2), 0f, m)); clip = true; alpha = motionRamp(m, 0f, .2f) } }
+        if (there) Box(Modifier.fillMaxSize().graphicsLayer { val m = at(); if (m < 1f) { val from = touch.from?.takeIf { model.open } ?: bar(); shape = StageShape(between(from, all, m), lerp(WatchLook.miniPictureCorner.toPx(), 0f, m)); clip = true; alpha = motionRamp(m, 0f, .2f) } }
             .blockTouchesBelow().testTag("watch_video").semantics { paneTitle = video.title }) {
             WatchVideoPage(model, nav, with(density) { full.bottom.toDp() }, Modifier.graphicsLayer { val m = at(); translationY = lerp(seat().bottom, full.bottom, m) - full.bottom; alpha = motionRamp(m, .35f, .95f) }, { model.options = WatchOption.All }, onMenu) }
         WatchPicture(video, model, stage, there, { model.options = it }, Modifier.offset { IntOffset(full.left.roundToInt(), full.top.roundToInt()) }.size(with(density) { full.width.toDp() }, with(density) { full.height.toDp() })
@@ -181,8 +183,25 @@ private enum class Pull { Opens, Sinks, Shrinks, Lifts }
                 val m = at(); val seat = seat(); val part = lerp(seat.width / size.width, 1f, m); val grown = part * (1f + stage.pulled * PULL_GROWS); transformOrigin = TransformOrigin(0f, 0f); scaleX = grown; scaleY = grown
                 translationX = lerp(seat.left, full.left, m) - full.left - (grown - part) * size.width / 2; translationY = lerp(seat.top, full.top, m) - full.top - (grown - part) * size.height / 2 + stage.sunk
                 if (m < 1f) { shape = RoundedCornerShape(lerp(WatchLook.miniPictureCorner.toPx(), 0f, m) / part); clip = true } })
+        if (!hidden) MiniParts(video, model, stage, Modifier.offset { val seat = bar(); IntOffset(seat.left.roundToInt(), (seat.top + stage.sunk).roundToInt()) }.size(WatchLook.miniWide, WatchLook.mini).graphicsLayer { alpha = 1f - motionRamp(stage.at, 0f, .3f) })
     }
 }
+
+/** What stands on the shrunk video: play and close at its upper corners, and how far it is along its lower edge. A tap opens it. */
+@Composable private fun MiniParts(video: WatchVideo, model: WatchModel, stage: WatchStage, modifier: Modifier) {
+    val small by remember(stage, model) { derivedStateOf { !model.open && stage.at < HERE } }; if (!small) return
+    val playback = model.playback; val touch = LocalWatchTouch.current
+    // After Shorts, or before it begins, the player holds something else than this video.
+    val mine by remember(playback, video.id) { derivedStateOf { playback.state.mediaId == mediaIdOf(video.id) } }; val playing by remember(playback, video.id) { derivedStateOf { mine && playback.state.watch && playback.state.wantsPlayback } }
+    Box(modifier.clip(RoundedCornerShape(WatchLook.miniPictureCorner)).drawBehind {
+        val length = playback.state.durationMs; val at = if (mine && length > 0) playback.positionMs.toFloat() / length else if (!mine) model.heldPart else return@drawBehind; val high = WatchLook.line.toPx(); val part = at.coerceIn(0f, 1f); val top = size.height - high
+        drawRect(Color.White.copy(alpha = .28f), Offset(0f, top), Size(size.width, high)); drawRect(WatchLook.accent, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width * (1 - part) else 0f, top), Size(size.width * part, high))
+    }.pullsVideo(stage, model).clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.watch_open_video)) { uiHaptic(HapticCue.PlayerOpen); touch.from = null; model.open = true }.semantics { contentDescription = video.title }.testTag("watch_mini")) {
+        CardButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (playing) R.string.pause else R.string.play), "watch_mini_play", Modifier.align(Alignment.TopStart)) { uiHaptic(if (playing) HapticCue.Pause else HapticCue.Play); if (mine) playback.toggle() else model.wake() }
+        CardButton(Icons.Rounded.Close, string(R.string.close), "watch_mini_close", Modifier.align(Alignment.TopEnd)) { uiHaptic(HapticCue.Dismiss); model.close() }
+    }
+}
+@Composable private fun CardButton(icon: ImageVector, label: String, tag: String, modifier: Modifier, onClick: () -> Unit) = Box(modifier.size(WatchLook.touch).clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) { Box(Modifier.size(WatchLook.chip).overPicture(), contentAlignment = Alignment.Center) { Icon(icon, label, tint = Color.White, modifier = Modifier.size(WatchLook.roundIcon)) } }
 
 private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 700L
 
@@ -236,12 +255,12 @@ private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; priv
                     Over(if (PlaybackModes.captions) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionDisabled, string(R.string.fs_captions), "watch_captions", Modifier) { touched++; PlaybackModes.captions = !PlaybackModes.captions }
                     Over(Icons.Rounded.Settings, string(R.string.watch_options), "watch_options", Modifier) { onOptions(WatchOption.All) }
                     Over(Icons.Rounded.Close, string(R.string.watch_hide_controls), "watch_hide_controls", Modifier) { controls = false } } }
-                if (scrub == null) PlayRow(model, Modifier.align(Alignment.Center), WatchLook.bigPlay, WatchLook.badgeRise, { touched++ }, if (video.live || length == 0L) null else { seconds -> uiHaptic(if (seconds > 0) HapticCue.Skip else HapticCue.SkipBack); playback.seekTo((playback.positionMs + seconds * 1000L).coerceIn(0, (length - 500).coerceAtLeast(0))) }) { size -> if (waiting) Box(size) else Box(size.overPicture().clickable(role = Role.Button) {
+                if (scrub == null) PlayRow(model, Modifier.align(Alignment.Center).fillMaxWidth(), WatchLook.bigPlay, null, { touched++ }, if (video.live || length == 0L) null else { seconds -> uiHaptic(if (seconds > 0) HapticCue.Skip else HapticCue.SkipBack); playback.seekTo((playback.positionMs + seconds * 1000L).coerceIn(0, (length - 500).coerceAtLeast(0))) }) { size -> if (waiting) Box(size) else Box(size.overPicture().clickable(role = Role.Button) {
                     touched++; uiHaptic(if (wants) HapticCue.Pause else HapticCue.Play); if (ended) { playback.seekTo(0); playback.resume() } else if (!mine) model.play(video) else playback.toggle() }.testTag("watch_play"), contentAlignment = Alignment.Center) {
                     Icon(if (ended) Icons.Rounded.Replay else if (wants) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (ended) R.string.watch_replay else if (wants) R.string.pause else R.string.play), tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) } }
-                if (!video.live && length > 0) Clock(playback, length, model.skipper?.takeIf { model.choices.on(WatchSwitch.PartsLength) }?.lengthWithout(length), { scrub }, Modifier.align(Alignment.BottomStart))
                 scrub?.let { ScrubLook(film, it, length, chapters) }
-                if (scrub == null) Row(Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.badgePadH, bottom = WatchLook.badgePadH)) {
+                if (scrub == null) Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.badgePadH, bottom = WatchLook.badgePadH), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f)) { if (video.live) LivePane() else if (length > 0) TimePane({ playback.positionMs }, length, chapters, Modifier, "watch_clock", model.skipper?.takeIf { model.choices.on(WatchSwitch.PartsLength) }?.lengthWithout(length)) { uiHaptic(); model.asksParts = true } }
                     if (!video.live) { val speed by remember(playback) { derivedStateOf { playback.state.speed } }; WordPane(playbackSpeedLabel(speed), string(R.string.playback_speed), "watch_speed_pane") { uiHaptic(); onOptions(WatchOption.Speed) } }
                     if (!ownServer(video.id)) { LaunchedEffect(video.id) { model.learnSizes(video) }; val now = model.qualityNow(video, PlaybackModes.quality)
                         // A video on the phone has only itself.

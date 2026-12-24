@@ -218,7 +218,7 @@ class WatchScreenTest {
     }
     @Test fun aVideoPutInTheQueueComesNext() {
         show(); openFirst(); waitFor("watch_about"); back(); waitFor("watch_mini"); val first = player.state.mediaId
-        val second = compose.onAllNodes(some("watch_dots:*")).fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag] }.first { it != "watch_dots:" + first.removePrefix("yt:") }
+        val second = compose.onAllNodes(some("watch_card:*")).fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag].replace("watch_card:", "watch_dots:") }.first { it != "watch_dots:" + first.removePrefix("yt:") }
         act(second); waitFor("watch_menu_queue"); act("watch_menu_queue"); compose.onNodeWithTag("watch_mini").performClick(); waitFor("watch_line_card"); act("watch_line_card"); waitFor("watch_unqueue:*")
         act("watch_unqueue:*"); compose.waitUntil(5_000) { count("watch_line_card") == 0 }; assertEquals("What plays goes on", first, player.state.mediaId)
     }

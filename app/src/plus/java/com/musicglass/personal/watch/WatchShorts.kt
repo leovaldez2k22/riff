@@ -189,9 +189,9 @@ internal fun shortPlace(whole: Float, from: Float, high: Float, under: Float, ta
 }
 
 /** Shorts beside each other, as many as fit: a channel's tab of them, or what a search for them found. */
-internal fun LazyListScope.shortsWall(key: String, shorts: List<WatchShort>, onOpen: (WatchShort) -> Unit) = items(shorts.chunked(SHORTS_BESIDE), { "$key:${it.first().key}" }, { "shorts" }) { row ->
+internal fun LazyListScope.shortsWall(key: String, shorts: List<WatchShort>, onMenu: ((WatchVideo) -> Unit)? = null, onOpen: (WatchShort) -> Unit) = items(shorts.chunked(SHORTS_BESIDE), { "$key:${it.first().key}" }, { "shorts" }) { row ->
     Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.gap).padding(bottom = WatchLook.headingTop), horizontalArrangement = Arrangement.spacedBy(WatchLook.headingTop)) {
-        row.forEach { WatchShortCard(it, Modifier.weight(1f).aspectRatio(UPRIGHT_CARD), onOpen) }; repeat(SHORTS_BESIDE - row.size) { Box(Modifier.weight(1f)) } } }
+        row.forEach { WatchShortCard(it, Modifier.weight(1f).aspectRatio(UPRIGHT_CARD), onMenu, onOpen) }; repeat(SHORTS_BESIDE - row.size) { Box(Modifier.weight(1f)) } } }
 private const val SHORTS_BESIDE = 3; private const val UPRIGHT_CARD = 9f / 16f
 
 @Composable private fun Side(icon: ImageVector, label: String, spoken: String, tag: String, on: Boolean = false, cheer: Cheer? = null, onClick: (() -> Unit)?) = Box(Modifier.size(WatchLook.nav)) {

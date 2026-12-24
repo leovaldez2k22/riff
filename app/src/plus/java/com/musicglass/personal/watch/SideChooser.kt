@@ -152,12 +152,12 @@ internal fun chooserHalf(at: Offset, w: Float, h: Float): AppSide { val x = at.x
         for (side in AppSide.entries) Column(Modifier.align(Alignment.Center).graphicsLayer { val at = motion.places(motion.tall).of(side); val half = motion.half
             translationX = at[0] * half; translationY = -(at[1] - at[2] * .93f) * half + size.height / 2; val grown = 1 + .08f * if (side == AppSide.Listen) motion.heatListen else motion.heatWatch; scaleX = grown; scaleY = grown
             alpha = (motion.open * 2 - 1).coerceIn(0f, 1f) * if (motion.won == null) 1f else 1 - MeteorShow.seg(motion.fill, 0f, .45f); alpha *= Intro.names(motion.intro) }
-            .clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { choose(side) }.padding(horizontal = WatchLook.edge).testTag("choose_${side.name}"), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(string(if (side == AppSide.Listen) R.string.watch_side_listen else R.string.watch_side_watch), color = Color.White, style = WatchLook.choose, maxLines = 1); Text(if (side == here) string(R.string.watch_you_are_here) else "", color = Color.White, style = WatchLook.button) }
+            .clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { choose(side) }.padding(horizontal = WatchLook.inset).testTag("choose_${side.name}"), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(string(if (side == AppSide.Listen) R.string.watch_side_listen else R.string.watch_side_watch), color = Color.White, style = WatchLook.choose, maxLines = 1); Text(if (side == here) string(R.string.watch_you_are_here) else "", color = Color.White, style = WatchLook.chooseMore) }
         val shown = Modifier.graphicsLayer { alpha = (motion.open * 2 - 1).coerceIn(0f, 1f) * if (motion.won == null) 1f else 1 - MeteorShow.seg(motion.fill, 0f, .3f); alpha *= Intro.names(motion.intro) }
-        if (last == null) Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(WatchLook.gap).then(shown)) { WatchRound(Icons.Rounded.Close, string(R.string.close), "choose_close", onClick = ::close) }
-        else Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = WatchLook.edge).then(shown).clip(CircleShape).background(WatchLook.badge).toggleable(last, role = Role.Checkbox) { uiHaptic(HapticCue.Selection); onLast(it) }.heightIn(min = WatchLook.touch).padding(horizontal = WatchLook.edge).testTag("choose_last"),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Icon(if (last) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, null, tint = Color.White); Text(string(R.string.watch_choose_last), color = Color.White, style = WatchLook.button) }
+        if (last == null) Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(WatchLook.gap).then(shown)) { GlassRound(Icons.Rounded.Close, string(R.string.close), "choose_close", onClick = ::close) }
+        else Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = WatchLook.inset).then(shown).clip(CircleShape).background(WatchLook.badge).toggleable(last, role = Role.Checkbox) { uiHaptic(HapticCue.Selection); onLast(it) }.heightIn(min = WatchLook.touch).padding(horizontal = WatchLook.inset).testTag("choose_last"),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Icon(if (last) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, null, tint = Color.White); Text(string(R.string.watch_choose_last), color = Color.White, style = WatchLook.chooseMore) }
         if (plays) IntroWords(motion, ::skip)
     }
 }
@@ -169,8 +169,8 @@ internal fun chooserHalf(at: Offset, w: Float, h: Float): AppSide { val x = at.x
         Column(Modifier.weight(1 - now.rise).fillMaxWidth().graphicsLayer { val came = now.came(motion.intro); val went = now.went(motion.intro); alpha = came * (1 - went); translationY = (1 - came) * WatchLook.introRise.toPx(); scaleX = 1 + .12f * went; scaleY = scaleX; transformOrigin = TransformOrigin(.5f, 0f) }
             .padding(horizontal = WatchLook.introEdge).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.testTag("intro_line"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
             Text(string(now.title), color = Color.White, style = WatchLook.intro, textAlign = TextAlign.Center); Text(string(now.more), color = Color.White, style = WatchLook.introMore, textAlign = TextAlign.Center) } } }
-    if (skips) Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(WatchLook.edge).graphicsLayer { alpha = 1 - MeteorShow.seg(motion.intro, Intro.TO_BOTH, Intro.TO_BOTH + .4f) }.clip(CircleShape).background(WatchLook.badge).clickable(role = Role.Button, onClick = onSkip)
-        .heightIn(min = WatchLook.touch).padding(horizontal = WatchLook.card).testTag("intro_skip"), contentAlignment = Alignment.Center) { Text(string(R.string.intro_skip), color = Color.White, style = WatchLook.name) }
+    if (skips) Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(WatchLook.inset).graphicsLayer { alpha = 1 - MeteorShow.seg(motion.intro, Intro.TO_BOTH, Intro.TO_BOTH + .4f) }.clip(CircleShape).background(WatchLook.badge).clickable(role = Role.Button, onClick = onSkip)
+        .heightIn(min = WatchLook.touch).padding(horizontal = WatchLook.card).testTag("intro_skip"), contentAlignment = Alignment.Center) { Text(string(R.string.intro_skip), color = Color.White, style = WatchLook.introSkip) }
 }
 /** Until its first picture, at most. */
 private const val DRAWS_MS = 700L

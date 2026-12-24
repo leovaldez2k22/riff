@@ -1,14 +1,13 @@
 package com.musicglass.personal.watch
 
-import com.musicglass.personal.riffGlass
-import com.musicglass.personal.LocalPageBackdrop
-import com.musicglass.personal.GlassRole
-import com.musicglass.personal.LocalFlatGlass
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.staticCompositionLocalOf
-import com.musicglass.personal.RiffMenu
 import androidx.compose.material.icons.rounded.SwapHoriz
 import com.musicglass.personal.LocalOtherSide
 import androidx.compose.ui.draw.alpha
@@ -46,7 +45,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -77,7 +75,6 @@ import androidx.compose.ui.unit.Dp
 import coil3.compose.AsyncImage
 import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.R
-import com.musicglass.personal.White
 import com.musicglass.personal.hapticClick
 import com.musicglass.personal.navIcon
 import com.musicglass.personal.string
@@ -101,42 +98,42 @@ internal fun watchLine(video: WatchVideo, channel: Boolean = true): String = lis
 internal fun shareVideo(context: Context, id: String, title: String) =
     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$title\nhttps://youtu.be/$id"), string(R.string.share)))
 
-@Composable internal fun WatchRound(icon: ImageVector, label: String, tag: String, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
-    Box(modifier.size(WatchLook.touch).clip(CircleShape).combinedClickable(role = Role.Button, onLongClick = onHold, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(WatchLook.round).then(if (LocalFlatGlass.current) Modifier.watchPane() else Modifier.riffGlass(GlassRole.Button, backdrop = LocalPageBackdrop.current, kyant = true)), contentAlignment = Alignment.Center) { Icon(icon, label, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) }
-    }
-}
+/** A plain sign on the page, as large to the finger as any button. */
+@Composable internal fun WatchRound(icon: ImageVector, label: String, tag: String, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, onClick: () -> Unit) =
+    Box(modifier.size(WatchLook.touch).clip(CircleShape).combinedClickable(role = Role.Button, onLongClick = onHold, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, label, tint = White, modifier = Modifier.size(WatchLook.menuIcon)) }
 
 /** To Listen: a tap asks "Listen or Watch?", holding goes there at once. */
 @Composable internal fun WatchToListen(tag: String, onListen: () -> Unit) { val other = LocalOtherSide.current; if (LocalWatchChoices.current?.onlySide == AppSide.Watch) return
     WatchRound(Icons.Rounded.SwapHoriz, string(R.string.watch_go_to_listen), tag, onHold = { uiHaptic(); onListen() }) { if (other == null) onListen() else other.choose(onListen) } }
 
-/** A page's name with what stands beside it; [onBack] on a page over a tab. */
+/** The bar over a page: the way back, what it is, and what can be done with it. Without [onBack] it is the name over a tab. */
 @Composable internal fun WatchTop(title: String, tag: String, onBack: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(start = if (onBack == null) WatchLook.edge else WatchLook.gap, end = WatchLook.badgeEdge, top = WatchLook.barTop, bottom = WatchLook.gap), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(WatchLook.bar).padding(start = if (onBack == null) WatchLook.inset else WatchLook.headingTop, end = WatchLook.headingTop), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) WatchRound(Icons.AutoMirrored.Rounded.ArrowBack, string(R.string.back), "watch_back", Modifier.padding(end = WatchLook.gap), onClick = onBack)
-        Text(title, color = White, style = WatchLook.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() }.testTag(tag))
+        Text(title, color = White, style = if (onBack == null) WatchLook.title else WatchLook.barName, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() }.testTag(tag))
         actions()
     }
 }
 
-@Composable internal fun WatchHeading(title: String, tag: String, onAll: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).padding(start = WatchLook.edge, end = WatchLook.gap), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = White, style = WatchLook.heading, modifier = Modifier.weight(1f).semantics { heading() }.testTag(tag))
-        if (onAll != null) Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button, onClick = hapticClick(onAll)).testTag("$tag:all").padding(horizontal = WatchLook.gap), contentAlignment = Alignment.Center) {
-            Text(string(R.string.see_all), color = WatchLook.accent, style = WatchLook.button) }
+/** The name of a part of a page; with an arrow right behind it when there is more, and then all of it opens. */
+@Composable internal fun WatchHeading(title: String, tag: String, sign: ImageVector? = null, edge: Dp = WatchLook.edge, onAll: (() -> Unit)? = null) {
+    Row(Modifier.padding(start = edge - WatchLook.badgePadH).heightIn(min = WatchLook.touch).clip(RoundedCornerShape(WatchLook.chipCorner)).then(if (onAll == null) Modifier else Modifier.clickable(role = Role.Button, onClick = hapticClick(onAll)).testTag("$tag:all")).padding(horizontal = WatchLook.badgePadH), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgePadH)) {
+        if (sign != null) Icon(sign, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.menuIcon))
+        Text(title, color = White, style = WatchLook.heading, modifier = Modifier.weight(1f, fill = false).semantics { heading() }.testTag(tag))
+        if (onAll != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, string(R.string.see_all), tint = White, modifier = Modifier.size(WatchLook.menuIcon))
     }
 }
 
-@Composable internal fun WatchChip(label: String, chosen: Boolean, tag: String, solid: Boolean = false, onClick: () -> Unit) {
-    Box(Modifier.height(WatchLook.touch).clip(CircleShape).selectable(chosen, role = Role.Tab, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) {
-        Box(Modifier.height(WatchLook.chip).clip(CircleShape).background(if (chosen) WatchLook.chosen else if (solid) WatchLook.raised else WatchLook.pill).padding(horizontal = WatchLook.chipEdge), contentAlignment = Alignment.Center) {
-            Text(label, color = if (chosen) WatchLook.onChosen else White, style = WatchLook.button, maxLines = 1) }
+/** [arrow]: it opens a choice. */
+@Composable internal fun WatchChip(label: String, chosen: Boolean, tag: String, arrow: Boolean = false, onClick: () -> Unit) {
+    Box(Modifier.height(WatchLook.touch).selectable(chosen, remember { MutableInteractionSource() }, null, role = Role.Tab, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) {
+        Row(Modifier.heightIn(min = WatchLook.chip).clip(RoundedCornerShape(WatchLook.chipCorner)).background(if (chosen) WatchLook.chosen else WatchLook.pill).padding(horizontal = WatchLook.chipEdge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgePadH)) {
+            val ink = if (chosen) WatchLook.onChosen else White; Text(label, color = ink, style = WatchLook.button, maxLines = 1); if (arrow) Icon(Icons.Rounded.KeyboardArrowDown, null, tint = ink, modifier = Modifier.size(WatchLook.card)) }
     }
 }
-@Composable internal fun <T> WatchChips(all: List<T>, chosen: T, tag: String, label: (T) -> String, solid: Boolean = false, onChoose: (T) -> Unit) =
-    LazyRow(Modifier.fillMaxWidth().testTag(tag), contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-        items(all) { one -> WatchChip(label(one), one == chosen, "$tag:${label(one)}", solid) { onChoose(one) } } }
+@Composable internal fun <T> WatchChips(all: List<T>, chosen: T, tag: String, label: (T) -> String, edge: Dp = WatchLook.edge, onChoose: (T) -> Unit) =
+    LazyRow(Modifier.fillMaxWidth().testTag(tag), contentPadding = PaddingValues(horizontal = edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+        items(all) { one -> WatchChip(label(one), one == chosen, "$tag:${label(one)}") { onChoose(one) } } }
 
 /** A video's still: the sharp one, or the small one that every video has. */
 @Composable internal fun WatchStill(id: String, modifier: Modifier = Modifier, large: Boolean = true) {
@@ -154,7 +151,7 @@ internal fun shareVideo(context: Context, id: String, title: String) =
 /** Over a still: its length or that it is live, and how much of it was watched. */
 @Composable internal fun BoxScope.StillMarks(video: WatchVideo) {
     val text = when { video.live -> string(R.string.watch_live); video.upcoming -> string(R.string.watch_upcoming); video.seconds > 0 -> clock(video.seconds); else -> null }
-    if (text != null) Box(Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.badgeEdge, bottom = WatchLook.badgeRise).clip(RoundedCornerShape(WatchLook.badgeCorner)).background(if (video.live) WatchLook.live else WatchLook.badge)
+    if (text != null) Box(Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.gap, bottom = WatchLook.gap).clip(RoundedCornerShape(WatchLook.badgeCorner)).background(if (video.live) WatchLook.live else WatchLook.badge)
         .padding(horizontal = WatchLook.badgePadH, vertical = WatchLook.badgePadV)) { Text(text, color = Color.White, style = WatchLook.length) }
     val watched = watchedPart(video)
     if (watched > 0 && LocalWatchChoices.current?.on(WatchSwitch.Places) != false) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(WatchLook.line).background(Color.White.copy(alpha = .3f))) {
@@ -184,21 +181,19 @@ internal fun LazyListScope.cards(videos: List<WatchVideo>, beside: Int, card: @C
 @Composable internal fun WatchCard(video: WatchVideo, onOpen: (WatchVideo) -> Unit, onMenu: (WatchVideo) -> Unit, onChannel: ((WatchVideo) -> Unit)? = null, modifier: Modifier = Modifier) {
     val still = rememberStillPlace(); val touch = LocalWatchTouch.current
     Column(modifier.fillMaxWidth().combinedClickable(onLongClick = { uiHaptic(HapticCue.Peek); onMenu(video) }, onLongClickLabel = string(R.string.watch_options), role = Role.Button) { uiHaptic(); touch.from = still.bounds(); onOpen(video) }
-        .semantics(mergeDescendants = true) { contentDescription = spoken(video) }.padding(bottom = WatchLook.under).testTag("watch_card:${video.id}")) {
+        .semantics(mergeDescendants = true) { contentDescription = spoken(video) }.padding(bottom = WatchLook.cardUnder).testTag("watch_card:${video.id}")) {
         Box(Modifier.fillMaxWidth().aspectRatio(WIDE).stillPlace(still)) { WatchStill(video.id, Modifier.fillMaxSize().seen(video)); val preview = LocalPreview.current; if (preview?.of != video.id || !preview.moves) StillMarks(video); if (preview != null) MovingStill(preview, video.id) }
         Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge, top = WatchLook.textTop), horizontalArrangement = Arrangement.spacedBy(WatchLook.avatarGap)) {
             val faced = onChannel != null && video.channelId != null; val own = LocalOwnPage.current
             if (video.channel.isNotBlank() && !own) WatchFace(video.avatar, video.channel, WatchLook.avatar, if (faced) Modifier.clip(CircleShape).clickable(onClickLabel = video.channel, role = Role.Button) { uiHaptic(); onChannel!!(video) } else Modifier)
             Column(Modifier.weight(1f)) {
                 Text(shownTitle(video.id, video.title), color = White, style = WatchLook.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(watchLine(video, channel = !own), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.badgePadV))
+                CardFacts(if (own) "" else video.channel, video.views, video.age, video.live, Modifier.padding(top = WatchLook.badgePadH))
             }
-            Dots(video, onMenu)
+            WatchDots("watch_dots:${video.id}") { onMenu(video) }
         }
     }
 }
-@Composable private fun Dots(video: WatchVideo, onMenu: (WatchVideo) -> Unit) = Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); onMenu(video) }.testTag("watch_dots:${video.id}"), contentAlignment = Alignment.TopCenter) {
-    Icon(Icons.Rounded.MoreVert, string(R.string.watch_options), tint = White, modifier = Modifier.size(WatchLook.roundIcon)) }
 
 /** The small row: Up next, search inside lists, history. */
 @Composable internal fun WatchRow(video: WatchVideo, onOpen: (WatchVideo) -> Unit, onMenu: (WatchVideo) -> Unit, modifier: Modifier = Modifier) {
@@ -206,12 +201,12 @@ internal fun LazyListScope.cards(videos: List<WatchVideo>, beside: Int, card: @C
     Row(modifier.fillMaxWidth().combinedClickable(onLongClick = { uiHaptic(HapticCue.Peek); onMenu(video) }, onLongClickLabel = string(R.string.watch_options), role = Role.Button) { uiHaptic(); touch.from = still.bounds(); onOpen(video) }
         .semantics(mergeDescendants = true) { contentDescription = spoken(video) }.padding(start = WatchLook.edge, top = WatchLook.headingTop, bottom = WatchLook.headingTop).testTag("watch_row:${video.id}"), horizontalArrangement = Arrangement.spacedBy(WatchLook.rowGap)) {
         Box(Modifier.width(WatchLook.rowPicture).aspectRatio(WIDE).stillPlace(still).clip(RoundedCornerShape(WatchLook.rowCorner))) { WatchStill(video.id, Modifier.fillMaxSize().seen(video), large = false); StillMarks(video) }
-        Column(Modifier.weight(1f)) {
-            Text(shownTitle(video.id, video.title), color = White, style = WatchLook.button, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(video.channel, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.badgePadV))
-            Text(watchLine(video, channel = false), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f).padding(top = WatchLook.badgePadV)) { val own = LocalOwnPage.current
+            Text(shownTitle(video.id, video.title), color = White, style = WatchLook.name, maxLines = if (own) 3 else 2, overflow = TextOverflow.Ellipsis)
+            if (!own && video.channel.isNotBlank()) Text(video.channel, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.badgePadH))
+            CardFacts("", video.views, video.age, video.live, Modifier.padding(top = WatchLook.badgePadH))
         }
-        Dots(video, onMenu)
+        WatchDots("watch_dots:${video.id}") { onMenu(video) }
     }
 }
 
@@ -221,13 +216,13 @@ internal fun LazyListScope.cards(videos: List<WatchVideo>, beside: Int, card: @C
     Column(Modifier.width(WatchLook.continueCard).combinedClickable(onLongClick = { uiHaptic(HapticCue.Peek); onMenu(video) }, onLongClickLabel = string(R.string.watch_options), role = Role.Button) { uiHaptic(); touch.from = still.bounds(); onOpen(video) }
         .semantics(mergeDescendants = true) { contentDescription = spoken(video) }.testTag("watch_continue:${video.id}")) {
         Box(Modifier.fillMaxWidth().aspectRatio(WIDE).stillPlace(still).clip(RoundedCornerShape(WatchLook.rowCorner))) { WatchStill(video.id, Modifier.fillMaxSize().seen(video), large = false); StillMarks(video) }
-        Row { Text(shownTitle(video.id, video.title), color = White, style = WatchLook.button, maxLines = 2, minLines = if (dots) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(top = WatchLook.gap)); if (dots) Dots(video, onMenu) }
-        Text(watchLine(video, channel = named || video.views.isBlank()), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row { Text(shownTitle(video.id, video.title), color = White, style = WatchLook.button, maxLines = 2, minLines = if (dots) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(top = WatchLook.gap)); if (dots) WatchDots("watch_dots:${video.id}") { onMenu(video) } }
+        CardFacts(if (named || video.views.isBlank()) video.channel else "", if (dots) "" else video.views, if (dots) "" else video.age, video.live, Modifier.padding(top = WatchLook.badgePadV))
     }
 }
 
 /** A Short's upright still with its title on it. */
-@Composable internal fun WatchShortCard(short: WatchShort, modifier: Modifier = Modifier.size(WatchLook.shortWide, WatchLook.shortHigh), onOpen: (WatchShort) -> Unit) {
+@Composable internal fun WatchShortCard(short: WatchShort, modifier: Modifier = Modifier.size(WatchLook.shortWide, WatchLook.shortHigh), onMenu: ((WatchVideo) -> Unit)? = null, onOpen: (WatchShort) -> Unit) {
     var upright by remember(short.id) { mutableStateOf(true) }
     Box(modifier.clip(RoundedCornerShape(WatchLook.shortCorner)).background(WatchLook.slot).clickable(role = Role.Button) { uiHaptic(); onOpen(short) }.testTag("watch_short:${short.id}")) {
         AsyncImage(if (upright) short.picture else watchPicture(short.id, large = false), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onError = { upright = false })
@@ -236,6 +231,7 @@ internal fun LazyListScope.cards(videos: List<WatchVideo>, beside: Int, card: @C
             Text(shownTitle(short.id, short.title), color = Color.White, style = WatchLook.button, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (short.views.isNotBlank()) Text(short.views, color = Color.White, style = WatchLook.small, maxLines = 1)
         }
+        if (onMenu != null) WatchDots("watch_dots:${short.id}", Modifier.align(Alignment.TopEnd).padding(top = WatchLook.gap), upright = true) { onMenu(short.asVideo().copy(short = true)) }
     }
 }
 
@@ -250,13 +246,10 @@ internal fun LazyListScope.cards(videos: List<WatchVideo>, beside: Int, card: @C
     }
 }
 @Composable internal fun WatchPlaylistRow(playlist: WatchPlaylist, onOpen: (WatchPlaylist) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { uiHaptic(); onOpen(playlist) }.padding(horizontal = WatchLook.edge, vertical = WatchLook.headingTop).testTag("watch_playlist:${playlist.id}"), horizontalArrangement = Arrangement.spacedBy(WatchLook.rowGap)) {
-        Box(Modifier.width(WatchLook.rowPicture).aspectRatio(WIDE).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.slot)) {
-            AsyncImage(playlist.picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            if (playlist.count.isNotBlank()) Box(Modifier.align(Alignment.BottomEnd).padding(WatchLook.gap).clip(RoundedCornerShape(WatchLook.badgeCorner)).background(WatchLook.badge).padding(horizontal = WatchLook.badgePadH, vertical = WatchLook.badgePadV)) {
-                Text(playlist.count, color = Color.White, style = WatchLook.length) } }
-        Column(Modifier.weight(1f)) { Text(playlist.title, color = White, style = WatchLook.button, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(playlist.channel.ifBlank { string(R.string.watch_playlist) }, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.badgePadV)) }
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { uiHaptic(); onOpen(playlist) }.padding(horizontal = WatchLook.edge, vertical = WatchLook.headingTop).testTag("watch_playlist:${playlist.id}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.rowGap)) {
+        Stacked(playlist.picture, playlist.stack, Icons.AutoMirrored.Rounded.PlaylistPlay, WatchLook.rowPicture, playlist.count)
+        Column(Modifier.weight(1f)) { Text(playlist.title, color = White, style = WatchLook.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOf(playlist.channel, string(R.string.watch_playlist)).filter { it.isNotBlank() }.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.badgePadH)) }
     }
 }
 
@@ -273,8 +266,8 @@ internal fun WatchNav.show(video: WatchVideo, model: WatchModel, startMs: Long =
 internal fun WatchVideo.openChannel(nav: WatchNav) { channelId?.let { nav.open(WatchRoute.Channel(it, channel)) } }
 
 @Composable internal fun ColumnScope.WatchMenuRow(icon: ImageVector?, label: String, tag: String, value: String = "", onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = RiffMenu.row).clickable(role = Role.Button, onClick = hapticClick(onClick)).padding(horizontal = RiffMenu.edge, vertical = WatchLook.headingTop).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffMenu.iconGap)) {
-        if (icon != null) Icon(icon, null, tint = White, modifier = Modifier.size(RiffMenu.icon)); Text(label, color = White, style = RiffMenu.text, modifier = Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(role = Role.Button, onClick = hapticClick(onClick)).padding(horizontal = WatchLook.inset, vertical = WatchLook.headingTop).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.inset)) {
+        if (icon != null) Icon(icon, null, tint = White, modifier = Modifier.size(WatchLook.menuIcon)); Text(label, color = White, style = WatchLook.menu, modifier = Modifier.weight(1f))
         if (value.isNotEmpty()) Text(value, color = WatchLook.dim, style = WatchLook.button)
     }
 }
