@@ -56,12 +56,11 @@ import kotlinx.coroutines.launch
     LaunchedEffect(list, here == null) { if (here == null) while (true) { if (list.items == null) list.more() else list.again(); delay(LOOK_MS) } }
     fun enter(id: String?, name: String) { if (groups == null || us.busy) return; scope.launch { val trouble = us.enter(groups, id, name); uiHaptic(if (trouble == null) HapticCue.Confirm else HapticCue.Reject)
         trouble?.let { model.notice(string(if (it == JellyfinTrouble.Failed.said()) R.string.jf_would_not else it)) } } }
-    WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_together"), contentPadding = padding) {
-        item("top") { WatchTop(string(R.string.jf_together), "watch_server_title", nav::back) }
+    UnderTop(string(R.string.jf_together), "watch_server_title", nav, padding, "watch_together") {
         if (here != null) { item("ours") { Column(Modifier.padding(horizontal = WatchLook.edge), verticalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
             Text(here.name, color = White, style = WatchLook.page, modifier = Modifier.semantics { heading() }.testTag("server_group_name")); Text(string(R.string.jf_together_help), color = WatchLook.dim, style = WatchLook.body)
             Row(horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { ServerPress(string(R.string.jf_choose_film)) { nav.back() }; WatchWord(string(R.string.jf_leave_group), "server_group_leave") { us.leave() } } } }
-            item("who") { WatchHeading(string(R.string.jf_in_group), "server_group_people") }; items(here.people.distinct(), { it }) { Person(it) }; return@LazyColumn }
+            item("who") { WatchHeading(string(R.string.jf_in_group), "server_group_people") }; items(here.people.distinct(), { it }) { Person(it) }; return@UnderTop }
         item("new") { var name by remember { mutableStateOf("") }; val own = string(R.string.jf_group_of, account?.user.orEmpty()); Column(Modifier.padding(horizontal = WatchLook.edge), verticalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
             Text(string(R.string.jf_together_about), color = WatchLook.dim, style = WatchLook.body); com.musicglass.personal.jellyfin.JellyfinField(name, own, "server_group_field", icon = Icons.Rounded.Groups) { name = it.take(120) }
             ServerPress(string(R.string.jf_begin_group)) { enter(null, name.trim().ifEmpty { own }) } } }
@@ -71,7 +70,7 @@ import kotlinx.coroutines.launch
             Text(string(R.string.jf_join), color = WatchLook.accent, style = WatchLook.button) } }
         when { list.trouble != null -> item("state") { ContentProblem(string(list.trouble!!), { scope.launch { list.more() } }, Modifier.padding(horizontal = WatchLook.edge)) }
             list.items?.isEmpty() == true -> item("state") { ContentEmpty(string(R.string.jf_no_groups), Modifier.padding(horizontal = WatchLook.edge)) } }
-    } } }
+    } }
 @Composable private fun Person(name: String) = Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.gap).testTag("server_group_person"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) { WatchFace(null, name, WatchLook.touch); Text(name, color = White, style = WatchLook.name) }
 @Composable internal fun WatchWord(words: String, tag: String, onClick: () -> Unit) = Row(Modifier.watchPane().clickable(role = Role.Button, onClick = hapticClick(onClick)).padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge).testTag(tag), verticalAlignment = Alignment.CenterVertically) { Text(words, color = White, style = WatchLook.name, maxLines = 1) }
 

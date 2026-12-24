@@ -40,7 +40,7 @@ internal fun edgeFadeStops(peak: Float): Array<Pair<Float, Color>> = Array(EDGE_
  * Drawing only: it takes no touches and says nothing to a screen reader.
  */
 @Composable
-internal fun EdgeFades(highContrast: Boolean) {
+internal fun EdgeFades(highContrast: Boolean, atTop: Boolean = true) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + RiffEdgeFade.topExtra
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + RiffEdgeFade.bottomHeight
     val topBrush = remember(highContrast) { Brush.verticalGradient(*edgeFadeStops(if (highContrast) RiffEdgeFade.highContrastPeak else RiffEdgeFade.topPeak)) }
@@ -49,7 +49,7 @@ internal fun EdgeFades(highContrast: Boolean) {
     val ime = WindowInsets.ime; val density = LocalDensity.current
     val keyboard by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
     Box(Modifier.fillMaxSize().clearAndSetSemantics { }.testTag("edge_fades")) {
-        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top).background(topBrush))
+        if (atTop) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top).background(topBrush))
         // Over the keyboard there is no bar, only the page (Search's field stands there).
         if (!keyboard) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottom).background(bottomBrush))
     }

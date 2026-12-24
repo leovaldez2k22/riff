@@ -538,4 +538,6 @@
     <string name="watch_chat_filter">Chat filter</string>
     <string name="watch_chat_top_help">Some messages, such as spam, may be left out</string>
     <string name="watch_chat_all_help">Every message is shown</string>
+    <string name="watch_find_in_channel">Search this channel</string>
+    <string name="watch_transcript_show">Show transcript</string>
 </resources>

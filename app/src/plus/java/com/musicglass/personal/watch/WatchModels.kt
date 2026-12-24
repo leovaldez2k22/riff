@@ -79,6 +79,8 @@ internal data class WatchPost(
     val answers: List<String> = emptyList(),
     val votes: String = "",
     val links: List<WatchTextLink> = emptyList(),
+    /** "1K" comments, and what opens them. */
+    val talk: String = "", val talkToken: String? = null,
 ) : WatchItem {
     override val key get() = "o:$id"
 }
@@ -170,6 +172,8 @@ internal data class WatchDetails(
     val notes: List<WatchNote> = emptyList(),
     /** What the panel about its hype is asked with. */
     val hypeParams: String? = null,
+    /** The way to give it points, where the video's own answer brings one. */
+    val hypeGive: HypeCommand? = null,
     /** The animation its like button has instead of the usual one, a ball for a game or a clapperboard for a film. */
     val cheer: String? = null,
 )

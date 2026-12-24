@@ -1,5 +1,25 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.RiffBackHandler
+import com.musicglass.personal.LocalMotionPolicy
+import com.musicglass.personal.NavIcons
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.material.icons.rounded.ManageSearch
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ColumnScope
+import android.content.Intent
+import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -55,7 +75,7 @@ import com.musicglass.personal.uiHaptic
 
 /** A channel: who it is, then its own tabs, each in the order the user picks. */
 @Composable internal fun WatchChannelScreen(route: WatchRoute.Channel, model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
-    var tab by rememberSaveable { mutableStateOf<String?>(null) }; var about by remember { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf<String?>(route.tab.ifBlank { null }) }; var sought by rememberSaveable { mutableStateOf<String?>(null) }; val opened = remember(route.id) { mutableStateMapOf<Int, Boolean>() }; var about by remember { mutableStateOf(false) }
     var front by remember(route.id) { mutableStateOf<WatchChannelPage?>(null) }; var failed by remember(route.id) { mutableStateOf<Throwable?>(null) }; var tries by remember { mutableIntStateOf(0) }
     LaunchedEffect(route.id, tries) { failed = null; if (front == null) model.catalog.channel(route.id).onSuccess { front = it }.onFailure { failed = it } }
     val page = front; val shorts = model.choices.shortsIn(WatchIn.Channel); val tabs = page?.tabs.orEmpty().filter { it.params != null && it.title.isNotBlank() && (shorts || it.title != SHORTS) }
@@ -66,8 +86,13 @@ import com.musicglass.personal.uiHaptic
     val feed = if (page == null || ordered == null || ordered.selected) first else remember(page, chosen, ordered) { model.feed("channel:${route.id}:${chosen?.params}:${ordered.title}") { token -> model.catalog.more(token ?: ordered.token!!).map { it.by(page.channel) } } }
     LaunchedEffect(first) { first?.start() }; LaunchedEffect(feed) { feed?.start() }
     val list = rememberLazyListState(); feed?.let { LoadsMore(list, it) }
-    CompositionLocalProvider(LocalOwnPage provides true) { WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_channel_page"), list, padding) {
-        item("top") { WatchTop("", "watch_channel_top", nav::back) }
+    val gone by remember(list, page?.banner) { derivedStateOf { list.firstVisibleItemIndex > if (page?.banner != null) 1 else 0 } }
+    CompositionLocalProvider(LocalOwnPage provides true) { WatchGround { Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+        // The bar and the tabs below it stay; everything else goes under them.
+        WatchTop(if (gone) page?.channel?.name ?: route.name else "", "watch_channel_top", nav::back) { if (page != null) { WatchRound(Icons.Rounded.ManageSearch, string(R.string.watch_find_in_channel), "watch_channel_find") { sought = if (sought == null) "" else null }
+            WatchRound(NavIcons.Search, string(R.string.search), "watch_channel_search") { nav.choose(WatchRoot.Search) }; WatchDots("watch_channel_dots", upright = true) { about = true } } }
+        sought?.let { words -> InChannel(words, { sought = it }, route.id, page?.channel, model, nav, PaddingValues(bottom = padding.calculateBottomPadding()), onMenu) { sought = null }; return@Column }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watch_channel_page"), list, PaddingValues(bottom = padding.calculateBottomPadding())) {
         page?.banner?.let { banner -> item("banner") { AsyncImage(banner, null, Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).aspectRatio(BANNER).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.slot), contentScale = ContentScale.Crop) } }
         item("who") { val channel = page?.channel ?: WatchChannel(route.id, route.name)
             Column(Modifier.fillMaxWidth().padding(WatchLook.edge), verticalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
@@ -78,18 +103,30 @@ import com.musicglass.personal.uiHaptic
                         Text(listOf(channel.subscribers, channel.videos).filter { it.isNotBlank() }.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.badgePadV)) } }
                 if (page != null && (channel.about.isNotBlank() || page.more != null)) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(WatchLook.badgeCorner)).clickable(onClickLabel = string(R.string.watch_about_channel), role = Role.Button) { uiHaptic(); about = true }.testTag("watch_channel_about"), verticalAlignment = Alignment.Bottom) {
                     Text(channel.about.trim().lineSequence().filter { it.isNotBlank() }.joinToString(" ").ifBlank { string(R.string.watch_about_channel) }, color = WatchLook.dim, style = WatchLook.body, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)); Text("  " + string(R.string.watch_more), color = White, style = WatchLook.body) }
-                if (page != null) FollowButton(channel, model) } }
+                if (page != null) FollowButton(channel, model, wide = true) } }
         if (failed != null) { item("failed") { ContentProblem(failed?.message, { tries++ }, Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
-        if (tabs.size > 1 && chosen != null) item("tabs") { WatchChips(tabs, chosen, "watch_channel_tab", { it.title }) { tab = it.title } }
+        if (tabs.size > 1 && chosen != null) stickyHeader("tabs") { WordTabs(tabs, chosen, "watch_channel_tab", { it.title }, Modifier.background(WatchLook.ground)) { tab = it.title } }
         if (orders.size > 1 && ordered != null) item("orders") { WatchChips(orders, ordered, "watch_channel_order", { it.title }) { order = it.title } }
         if (feed == null) { item("waiting") { WatchWaiting(2) }; return@LazyColumn }
         if (watchFirst(feed)) return@LazyColumn
         val shelves = feed.page?.sifted(model.choices.sieve(WatchIn.Channel))?.shelves.orEmpty(); if (shelves.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
-        shelves.forEachIndexed { i, one -> shelf(i, one, model, nav, onMenu, of = route.id) }; watchTail(feed)
-    } } }
+        shelves.forEachIndexed { i, one -> shelf(i, one, model, nav, onMenu, of = route.id, opened) }; watchTail(feed)
+    } } } }
     if (about && page != null) WatchPanel({ about = false }, full = true) { ChannelAbout(page, model) }
 }
 private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private const val SHORTS = "Shorts"
+
+/** A search among what one channel has: the field, and what it found as rows. */
+@Composable private fun ColumnScope.InChannel(words: String, onWords: (String) -> Unit, id: String, channel: WatchChannel?, model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit, onClose: () -> Unit) {
+    val name = string(R.string.watch_find_in_channel); val focus = remember { FocusRequester() }; val keys = LocalSoftwareKeyboardController.current; var asked by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) { if (words.isEmpty()) focus.requestFocus() }; RiffBackHandler(true, LocalMotionPolicy.current.reduced, onBack = onClose)
+    Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.inset, vertical = WatchLook.gap).heightIn(min = WatchLook.seekField).clip(CircleShape).background(WatchLook.pill).padding(horizontal = WatchLook.badgeEdge), verticalAlignment = Alignment.CenterVertically) {
+        BasicTextField(words, onWords, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = name }.testTag("watch_channel_field"), textStyle = WatchLook.body.copy(color = White), cursorBrush = SolidColor(WatchLook.accent), singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { asked = words.trim(); keys?.hide() })) { field -> Box(Modifier.heightIn(min = WatchLook.seekField), contentAlignment = Alignment.CenterStart) { if (words.isEmpty()) Text(name, color = WatchLook.dim, style = WatchLook.body, maxLines = 1); field() } } }
+    if (asked.isEmpty()) return; val feed = remember(model, id, asked) { model.feed("channel:$id:find:$asked") { token -> (if (token == null) model.catalog.searchIn(id, asked) else model.catalog.more(token)).map { found -> channel?.let(found::by) ?: found } } }; LaunchedEffect(feed) { feed.start() }
+    val list = rememberLazyListState(); LoadsMore(list, feed)
+    LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watch_channel_found"), list, padding) { if (watchFirst(feed, small = true)) return@LazyColumn
+        val all = feed.page?.items.orEmpty(); if (all.isEmpty()) item("none") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }; items(all, { it.key }) { WatchAny(it, model, nav, onMenu, small = true) }; watchTail(feed) }
+}
 
 /** What the channel tells of itself: its words, its links, and its numbers. */
 @Composable private fun ChannelAbout(page: WatchChannelPage, model: WatchModel) {
@@ -108,21 +145,26 @@ private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private co
 /** What a channel wrote, with its pictures, its poll or the video it speaks of. */
 @Composable internal fun WatchPostCard(post: WatchPost, model: WatchModel, nav: WatchNav, onMenu: (WatchVideo) -> Unit) {
     val context = LocalContext.current; var whole by remember(post.id) { mutableStateOf(false) }; var cut by remember(post.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.headingTop).watchPane(WatchLook.card).padding(vertical = WatchLook.chipEdge).testTag("watch_post:${post.id}"), verticalArrangement = Arrangement.spacedBy(WatchLook.badgeRise)) {
+    Column(Modifier.fillMaxWidth().padding(top = WatchLook.badgeEdge).testTag("watch_post:${post.id}"), verticalArrangement = Arrangement.spacedBy(WatchLook.badgeRise)) {
         val inside = Modifier.padding(horizontal = WatchLook.chipEdge)
         Row(inside, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeRise)) { WatchFace(post.avatar, post.author, WatchLook.avatar)
             Column(Modifier.weight(1f)) { Text(post.author, color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(post.age, color = WatchLook.dim, style = WatchLook.small) } }
         if (post.text.isNotBlank()) Column(inside) {
             Text(remember(post) { written(post.text, post.links, {}) { openWritten(context, it, model.choices.on(WatchSwitch.Straight)) } }, color = White, style = WatchLook.body, maxLines = if (whole) Int.MAX_VALUE else POST_LINES, overflow = TextOverflow.Ellipsis, onTextLayout = { if (it.hasVisualOverflow) cut = true })
-            if (cut && !whole) Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); whole = true }.testTag("watch_post_more"), contentAlignment = Alignment.CenterStart) { Text(string(R.string.watch_read_more), color = WatchLook.accent, style = WatchLook.button) } }
+            if (cut && !whole) Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); whole = true }.testTag("watch_post_more"), contentAlignment = Alignment.CenterStart) { Text(string(R.string.watch_read_more), color = WatchLook.dim, style = WatchLook.button) } }
         if (post.pictures.isNotEmpty()) { val pages = rememberPagerState { post.pictures.size }
             Box { HorizontalPager(pages, Modifier.fillMaxWidth().aspectRatio(1f)) { AsyncImage(post.pictures[it], null, Modifier.fillMaxSize().background(WatchLook.slot), contentScale = ContentScale.Crop) }
                 if (post.pictures.size > 1) Text("${pages.currentPage + 1}/${post.pictures.size}", color = White, style = WatchLook.length, modifier = Modifier.align(Alignment.TopEnd).padding(WatchLook.badgeRise).clip(CircleShape).background(WatchLook.badge).padding(horizontal = WatchLook.badgeRise, vertical = WatchLook.badgePadV)) } }
         // Voting belongs to YouTube; here the answers are only read.
         if (post.answers.isNotEmpty()) Column(inside, verticalArrangement = Arrangement.spacedBy(WatchLook.headingTop)) { post.answers.forEach { Text(it, color = White, style = WatchLook.body, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.soft).padding(horizontal = WatchLook.badgeEdge, vertical = WatchLook.badgeRise)) }
             if (post.votes.isNotBlank()) Text(post.votes, color = WatchLook.dim, style = WatchLook.small) }
-        when (val shown = post.shows) { is WatchVideo -> WatchRow(shown, { nav.show(it, model) }, onMenu); is WatchPlaylist -> WatchPlaylistRow(shown) { nav.open(WatchRoute.Playlist(it.id, it.title)) }; else -> Unit }
-        if (post.likes.isNotBlank()) Row(inside, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.headingTop)) { Icon(Icons.Rounded.ThumbUp, string(R.string.watch_likes), tint = WatchLook.dim, modifier = Modifier.size(WatchLook.chipEdge)); Text(post.likes, color = WatchLook.dim, style = WatchLook.small) }
+        when (val shown = post.shows) { is WatchVideo -> WatchCard(shown, { nav.show(it, model) }, onMenu, { it.openChannel(nav) }); is WatchPlaylist -> WatchPlaylistRow(shown) { nav.open(WatchRoute.Playlist(it.id, it.title)) }; else -> Unit }
+        Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.badgePadV).heightIn(min = WatchLook.touch), Arrangement.spacedBy(WatchLook.headingTop), Alignment.CenterVertically) {
+            if (post.likes.isNotBlank()) { Icon(WatchSigns.Like, string(R.string.watch_likes), tint = White, modifier = Modifier.size(WatchLook.roundIcon)); Text(post.likes, color = White, style = WatchLook.small) }; Spacer(Modifier.weight(1f))
+            WatchRound(WatchSigns.Share, string(R.string.share), "watch_post_share:${post.id}") { sharePost(context, post) }
+            post.talkToken?.let { token -> Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(onClickLabel = string(R.string.watch_comments), role = Role.Button) { uiHaptic(); model.shortAbout = null; model.shortTalk = token }.padding(horizontal = WatchLook.badgeEdge).testTag("watch_post_talk:${post.id}"), Arrangement.spacedBy(WatchLook.headingTop), Alignment.CenterVertically) { Icon(WatchSigns.Talk, string(R.string.watch_comments), tint = White, modifier = Modifier.size(WatchLook.roundIcon)); if (post.talk.isNotBlank()) Text(post.talk, color = White, style = WatchLook.small) } } }
+        WatchHairline()
     }
 }
-private const val POST_LINES = 6
+private const val POST_LINES = 4
+private fun sharePost(context: Context, post: WatchPost) = context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "${post.author}\nhttps://www.youtube.com/post/${post.id}"), string(R.string.share)))

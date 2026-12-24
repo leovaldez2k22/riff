@@ -272,13 +272,11 @@ private val HASH = Regex("(?<!\\S)#[\\p{L}\\p{N}_]+")
             video.views.takeIf { it.isNotBlank() }?.let { val said = words(it); Fact(said[0], said.getOrElse(1) { "" }) }
             details.date.ifBlank { video.age }.takeIf { it.isNotBlank() }?.let { Fact(it, "") } } }
         if (ask != null && ask.summary.isNotBlank()) item("summary") { SummaryCard(ask.summary, Modifier.padding(bottom = WatchLook.gap)) }
-        if (details.description.isNotBlank()) item("text") { Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).padding(WatchLook.badgeEdge)) { SelectionContainer { Text(remember(details) { written(details.description, details.links, onSeek) { openWritten(context, it, model.choices.on(WatchSwitch.Straight)) } }, color = White.copy(alpha = .9f), style = WatchLook.body) } } }
+        if (details.description.isNotBlank()) item("text") { Written(details, onSeek) { openWritten(context, it, model.choices.on(WatchSwitch.Straight)) } }
         items(details.notes) { note -> NoteCard(note) { openWritten(context, it, model.choices.on(WatchSwitch.Straight)) } }
-        if (!video.live) item("transcript") { Box(Modifier.padding(top = WatchLook.gap)) { Action(Icons.Rounded.Subject, string(R.string.watch_transcript), "watch_transcript_open", onClick = onTranscript) } }
+        if (details.chapters.isNotEmpty()) { item("chapters") { SheetPart(string(R.string.watch_chapters)); ChapterCards(video, details.chapters, model, onSeek) } }
+        if (!video.live) item("transcript") { SheetPart(string(R.string.watch_transcript)); WideOutlined(string(R.string.watch_transcript_show), "watch_transcript_open", onTranscript) }
         details.named.forEach { part -> item("named:${part.title}") { Column(Modifier.padding(top = WatchLook.edge)) { if (part.title.isNotBlank()) Text(part.title, color = White, style = WatchLook.heading, modifier = Modifier.semantics { heading() }); part.all.forEach { NamedRow(it) } } } }
-        if (details.chapters.isNotEmpty()) { item("chapters") { Text(string(R.string.watch_chapters), color = White, style = WatchLook.heading, modifier = Modifier.padding(top = WatchLook.edge, bottom = WatchLook.headingTop).semantics { heading() }) }
-            items(details.chapters) { chapter -> Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(role = Role.Button) { uiHaptic(); onSeek(chapter.startSeconds) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
-                Text(clock(chapter.startSeconds), color = WatchLook.accent, style = WatchLook.button); Text(chapter.title, color = White, style = WatchLook.body) } } }
         // The channel comes last, with how many follow it.
         items(makers(video, details), { "maker:${it.id}" }) { one -> Box(Modifier.padding(top = WatchLook.gap)) { WatchChannelRow(one, { model.open = false; nav.open(WatchRoute.Channel(it.id, it.name)) }) { FollowButton(one, model) } } }
     }
@@ -294,17 +292,17 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
 @Composable private fun MakersSheet(all: List<WatchChannel>, model: WatchModel, onOpen: (WatchChannel) -> Unit, onClose: () -> Unit) = WatchPanel(onClose) { Column(Modifier.fillMaxWidth().testTag("watch_makers")) {
     Text(string(R.string.watch_collaborators), color = White, style = WatchLook.heading, modifier = Modifier.padding(horizontal = WatchLook.edge).semantics { heading() }); all.forEach { one -> WatchChannelRow(one, onOpen) { FollowButton(one, model) } } } }
 /** Signed out, following is kept on the phone. Signed in it is the account's; leaving a channel is asked about once more. */
-@Composable internal fun FollowButton(channel: WatchChannel, model: WatchModel) {
+@Composable internal fun FollowButton(channel: WatchChannel, model: WatchModel, wide: Boolean = false) {
     var sure by remember(channel.id) { mutableStateOf(false) }
     if (model.signedIn) { val on = model.mine.follows[channel.id] ?: channel.subscribed ?: return
         if (!watchActs) { if (on) Text(string(R.string.watch_subscribed), color = WatchLook.dim, style = WatchLook.button); return }
-        FollowPill(on) { if (on) sure = true else model.mine.follow(channel, true) }
+        FollowPill(on, wide) { if (on) sure = true else model.mine.follow(channel, true) }
         if (sure) WatchPanel({ sure = false }) { Text(string(R.string.watch_unsubscribe_x, channel.name), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap)); WatchMenuRow(null, string(R.string.watch_unsubscribe), "watch_unfollow") { sure = false; model.mine.follow(channel, false) }; Box(Modifier.size(WatchLook.gap)) }
         return }
     val read = model.kept(null as Set<String>?) { followed(model.owner).mapTo(HashSet()) { it.id } }; SideEffect { if (read != null) model.followedLast = model.owner to read }
     val followed = read ?: model.followedLast?.takeIf { it.first == model.owner }?.second ?: return
     val on = channel.id in followed
-    FollowPill(on) { model.change { if (on) unfollow(model.owner, channel.id) else follow(model.owner, channel, System.currentTimeMillis()) } }
+    FollowPill(on, wide) { model.change { if (on) unfollow(model.owner, channel.id) else follow(model.owner, channel, System.currentTimeMillis()) } }
 }
 /** Who made it, whether it is followed, and what can be done with the video, in one row that a finger moves. */
 @Composable private fun Actions(video: WatchVideo, details: WatchDetails?, model: WatchModel, nav: WatchNav, place: ScrollState, ask: VideoAsk?, onAsk: () -> Unit, onOptions: () -> Unit) {

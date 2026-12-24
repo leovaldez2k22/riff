@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.animation.core.spring
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -109,16 +110,16 @@ internal fun Modifier.likeBurst(cheer: Cheer): Modifier = drawBehind {
 }
 
 /** Subscribe, and what it becomes: colours run around the button and over it, and the bell rings. */
-@Composable internal fun FollowPill(on: Boolean, onClick: () -> Unit) {
+@Composable internal fun FollowPill(on: Boolean, wide: Boolean = false, onClick: () -> Unit) {
     val cheer = rememberCheer(Unit, follows = true); val motion = LocalMotionPolicy.current
-    Box(Modifier.heightIn(min = WatchLook.touch).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { uiHaptic(if (on) HapticCue.ToggleOff else HapticCue.ToggleOn); if (!on) cheer.go(); onClick() }.testTag("watch_follow"), contentAlignment = Alignment.Center) {
-        Row(Modifier.drawBehind { val at = cheer.at.value; if (at >= 1f) return@drawBehind
+    Box((if (wide) Modifier.fillMaxWidth() else Modifier).heightIn(min = WatchLook.touch).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { uiHaptic(if (on) HapticCue.ToggleOff else HapticCue.ToggleOn); if (!on) cheer.go(); onClick() }.testTag("watch_follow"), contentAlignment = Alignment.Center) {
+        Row((if (wide) Modifier.fillMaxWidth() else Modifier).drawBehind { val at = cheer.at.value; if (at >= 1f) return@drawBehind
             // A glow of a few soft rings, turning as it fades.
             val lit = swell(at, -.12f, 1f); val turn = at * 2f; val round = size.height / 2; val brush = Brush.linearGradient(FOLLOWED, Offset(size.width * (turn - 1.4f), 0f), Offset(size.width * (turn + .6f), size.height), TileMode.Mirror)
             repeat(4) { i -> val out = (i + 1) * WatchLook.badgePadV.toPx() * .8f; drawRoundRect(brush, Offset(-out, -out), Size(size.width + out * 2, size.height + out * 2), CornerRadius(round + out), alpha = lit * (.5f - i * .11f)) }
-        }.height(WatchLook.chip).clip(CircleShape).background(if (on) WatchLook.pill else WatchLook.chosen).drawBehind { val at = cheer.at.value; if (at >= 1f) return@drawBehind
+        }.height(if (wide) WatchLook.pairHigh else WatchLook.chip).clip(CircleShape).background(if (on) WatchLook.pill else WatchLook.chosen).drawBehind { val at = cheer.at.value; if (at >= 1f) return@drawBehind
             val x = size.width * (at * 2.2f - .6f); drawRect(Brush.linearGradient(listOf(Color.Transparent, FOLLOWED[0], FOLLOWED[2], Color.Transparent), Offset(x - size.width * .5f, 0f), Offset(x + size.width * .5f, size.height)), alpha = .85f * (1f - at)) }
-            .animateContentSize(GlassMotion.settle(motion)).padding(horizontal = WatchLook.chipEdge), Arrangement.spacedBy(WatchLook.badgePadH), Alignment.CenterVertically) {
+            .animateContentSize(GlassMotion.settle(motion)).padding(horizontal = WatchLook.chipEdge), Arrangement.spacedBy(WatchLook.badgePadH, Alignment.CenterHorizontally), Alignment.CenterVertically) {
             if (on) Icon(Icons.Rounded.Notifications, null, tint = White, modifier = Modifier.size(WatchLook.card).graphicsLayer { val at = cheer.at.value; transformOrigin = TransformOrigin(.5f, .1f); rotationZ = if (at >= 1f) 0f else sin(at * 9f * PI).toFloat() * 26f * (1f - at) })
             Text(string(if (on) R.string.watch_subscribed else R.string.watch_subscribe), color = if (on) White else WatchLook.onChosen, style = WatchLook.button, maxLines = 1) }
     }

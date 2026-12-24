@@ -119,7 +119,7 @@ private fun item(id: String) = JellyfinId.of(id)?.item.orEmpty()
 
 @Composable internal fun WatchServerScreen(route: WatchRoute.Server, model: WatchModel, nav: WatchNav, padding: PaddingValues) {
     val videos = serverVideos()
-    if (videos == null) { WatchGround { LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) { item("top") { WatchTop(string(R.string.jf_name), "watch_server_title", nav::back) }; item("none") { ContentEmpty(string(R.string.jf_signed_out), Modifier.padding(horizontal = WatchLook.edge)) } } }; return }
+    if (videos == null) { UnderTop(string(R.string.jf_name), "watch_server_title", nav, padding, "watch_server") { item("none") { ContentEmpty(string(R.string.jf_signed_out), Modifier.padding(horizontal = WatchLook.edge)) } }; return }
     when (route.kind) {
         "films" -> Posters(JellyfinKind.Film, videos, nav, padding); "series" -> Posters(JellyfinKind.Series, videos, nav, padding)
         "tv" -> WatchTvPage(model, nav, padding); "together" -> WatchTogetherPage(model, nav, padding); "channel" -> WatchChannelPage(route, model, nav, padding); "videos" -> Posters(JellyfinKind.Video, videos, nav, padding)
@@ -149,11 +149,10 @@ private suspend fun playFrom(film: JellyfinFilm, videos: JellyfinVideos, model: 
     LaunchedEffect(model.told) { if (model.told > 0) { going.again(); next.again() } }
     val kept = kept(); val mine = remember(kept) { kept.values.filter { it.film && it.state == KeepState.Done && com.musicglass.personal.ownServer(it.id) }.sortedWith(compareBy({ it.by }, { it.order }, { it.title })).map { it.asFilm() } }
     var picture by rememberSaveable { mutableStateOf<String?>(null) }; (going.items?.firstOrNull() ?: films.items?.firstOrNull())?.let { picture = watchPicture(it.id, large = false) }
-    WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_server"), contentPadding = padding) {
-        item("top") { WatchTop(string(R.string.jf_name), "watch_server_title", nav::back) { WatchRound(Icons.Rounded.Groups, string(R.string.jf_together), "server_together") { nav.open(WatchRoute.Server("together")) } } }
+    UnderTop(string(R.string.jf_name), "watch_server_title", nav, padding, "watch_server", actions = { WatchRound(Icons.Rounded.Groups, string(R.string.jf_together), "server_together") { nav.open(WatchRoute.Server("together")) } }) {
         item("together") { TogetherLine(model) { nav.open(WatchRoute.Server("together")) } }
         item("field") { JellyfinField(words, string(R.string.jf_search), "server_field", Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge)) { words = it } }
-        if (clean.isNotEmpty()) { wall(found.items.orEmpty(), across, nav); end(found, R.string.jf_no_match) { scope.launch { found.more() } }; return@LazyColumn }
+        if (clean.isNotEmpty()) { wall(found.items.orEmpty(), across, nav); end(found, R.string.jf_no_match) { scope.launch { found.more() } }; return@UnderTop }
         fun wide(name: Int, tag: String, list: JellyfinParts<JellyfinFilm>) { val found = list.items.orEmpty(); if (found.isEmpty()) return
             item(tag) { WatchHeading(string(name), tag); LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.badgeEdge)) {
                 items(found, { it.id }) { film -> WatchContinueCard(film.asVideo(), { scope.launch { playFrom(film, videos, model) } }, { nav.openServer(film) }) } } } }
@@ -170,7 +169,7 @@ private suspend fun playFrom(film: JellyfinFilm, videos: JellyfinVideos, model: 
         else if (all.all { it.items.orEmpty().isEmpty() } && tv?.items.isNullOrEmpty()) item("empty") { ContentEmpty(string(R.string.jf_no_videos), Modifier.padding(horizontal = WatchLook.edge)) }
         // Photos and books stand here, but do not open yet (owner, 23 December).
         item("later") { Row(Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge).alpha(.45f), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) { Later(Icons.Rounded.PhotoLibrary, R.string.jf_photos, "server_photos"); Later(Icons.AutoMirrored.Rounded.MenuBook, R.string.jf_books, "server_books") } }
-    } }
+    }
 }
 @Composable private fun RowScope.Later(icon: ImageVector, name: Int, tag: String) = Row(Modifier.weight(1f).watchPane(WatchLook.rowCorner).padding(WatchLook.badgeEdge).semantics(mergeDescendants = true) { disabled() }.testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
     Icon(icon, null, tint = White, modifier = Modifier.size(WatchLook.menuIcon)); Column { Text(string(name), color = White, style = WatchLook.name); Text(string(R.string.jf_later), color = White, style = WatchLook.small) } }
@@ -199,11 +198,10 @@ private fun LazyListScope.wall(films: List<JellyfinFilm>, across: Int, nav: Watc
 @Composable private fun Posters(kind: JellyfinKind, videos: JellyfinVideos, nav: WatchNav, padding: PaddingValues) {
     val list = remember(videos, kind) { JellyfinParts { videos.all(kind, it) } }; val scope = rememberCoroutineScope(); LaunchedEffect(list) { if (list.items == null) list.more() }
     val across = across()
-    WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_server_wall"), contentPadding = padding) {
-        item("top") { WatchTop(string(when (kind) { JellyfinKind.Film -> R.string.jf_films; JellyfinKind.Series -> R.string.jf_series; else -> R.string.jf_videos }), "watch_server_title", nav::back) }
+    UnderTop(string(when (kind) { JellyfinKind.Film -> R.string.jf_films; JellyfinKind.Series -> R.string.jf_series; else -> R.string.jf_videos }), "watch_server_title", nav, padding, "watch_server_wall") {
         wall(list.items.orEmpty(), across, nav)
         end(list) { scope.launch { list.more() } }
-    } }
+    }
 }
 private fun LazyListScope.end(list: JellyfinParts<*>, none: Int = R.string.jf_no_videos, more: () -> Unit) { val trouble = list.trouble
     when { trouble != null -> item("state") { ContentProblem(string(trouble), more, Modifier.padding(horizontal = WatchLook.edge)) }

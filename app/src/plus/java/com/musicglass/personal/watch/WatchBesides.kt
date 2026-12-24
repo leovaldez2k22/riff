@@ -1,5 +1,10 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.border
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -105,3 +110,18 @@ internal fun openInYouTube(context: Context, id: String): Boolean {
 }
 /** Lines with words in them, each once: captions made by a machine carry some of them twice. */
 internal fun List<SpokenLine>.whole(): List<SpokenLine> { var before = ""; return filter { line -> val said = line.parts.joinToString("") { it.second }.trim(); (said.isNotEmpty() && said != before).also { if (it) before = said } } }
+
+@Composable internal fun SheetPart(name: String) = Text(name, color = White, style = WatchLook.heading, modifier = Modifier.padding(top = WatchLook.inset, bottom = WatchLook.badgeEdge).semantics { heading() })
+/** What its maker wrote, on a card of its own: the first lines, and all of it once asked for. */
+@Composable internal fun Written(details: WatchDetails, onSeek: (Int) -> Unit, onOpen: (String) -> Unit) { var whole by rememberSaveable(details.description) { mutableStateOf(false) }; var cut by remember(details) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).padding(WatchLook.badgeEdge)) {
+        SelectionContainer { Text(remember(details) { written(details.description, details.links, onSeek, onOpen) }, color = White.copy(alpha = .9f), style = WatchLook.body, maxLines = if (whole) Int.MAX_VALUE else WRITTEN_LINES, overflow = TextOverflow.Ellipsis, onTextLayout = { if (it.hasVisualOverflow) cut = true }) }
+        if (cut) Box(Modifier.heightIn(min = WatchLook.touch).clickable(role = Role.Button) { uiHaptic(); whole = !whole }.testTag("watch_description_whole"), contentAlignment = Alignment.CenterStart) { Text(string(if (whole) R.string.watch_read_less else R.string.watch_more_dots), color = White, style = WatchLook.button) } } }
+private const val WRITTEN_LINES = 8
+/** The chapters beside each other, the one that plays now with a white edge. */
+@Composable internal fun ChapterCards(video: WatchVideo, all: List<WatchChapter>, model: WatchModel, onSeek: (Int) -> Unit) { val playback = model.playback; val now by remember(all) { derivedStateOf { all.indexOfLast { it.startSeconds * 1000L <= playback.positionMs } } }
+    LazyRow(Modifier.fillMaxWidth().testTag("watch_chapter_cards"), rememberLazyListState(now.coerceAtLeast(0)), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { itemsIndexed(all) { at, one ->
+        Column(Modifier.width(WatchLook.chapterCard).clip(RoundedCornerShape(WatchLook.rowCorner)).clickable(role = Role.Button) { uiHaptic(); onSeek(one.startSeconds) }.testTag("watch_chapter:$at"), Arrangement.spacedBy(WatchLook.badgePadH)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.slot).then(if (at == now) Modifier.border(WatchLook.badgePadV, White, RoundedCornerShape(WatchLook.rowCorner)) else Modifier)) { if (one.picture != null) AsyncImage(one.picture, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) else WatchStill(video.id, Modifier.matchParentSize(), large = false) }
+            Text(one.title, color = White, style = WatchLook.small, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(clock(one.startSeconds), color = WatchLook.accent, style = WatchLook.small) } } } }
+@Composable internal fun WideOutlined(label: String, tag: String, onClick: () -> Unit) = Box(Modifier.fillMaxWidth().heightIn(min = WatchLook.pairHigh).clip(CircleShape).border(WatchLook.thinLine, White.copy(alpha = .24f), CircleShape).clickable(role = Role.Button) { uiHaptic(); onClick() }.testTag(tag), contentAlignment = Alignment.Center) { Text(label, color = White, style = WatchLook.button) }

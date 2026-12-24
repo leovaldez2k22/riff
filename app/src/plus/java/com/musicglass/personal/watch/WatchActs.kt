@@ -92,7 +92,7 @@ internal class WatchActs(private val session: ProviderSessionManager) {
 
     suspend fun rate(videoId: String, to: Rating): Result<Unit> = send(when (to) { Rating.Up -> "like/like"; Rating.Down -> "like/dislike"; Rating.None -> "like/removelike" }, true, { putJsonObject("target") { put("videoId", videoId) } }) {}
     /** The panel about a video's hype as the account sees it, with the way to give points when it may. */
-    suspend fun hypePanel(params: String): Result<HypePanel> = send(ASKING, false, { put("panelId", HYPE_PANEL); put("params", params) }) { root -> if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "hype commands=" + root.every("apiUrl").mapNotNull { it.string }.distinct().take(12)); checkNotNull(readHype(root)) { string(R.string.youtube_music_could_not_load_this_content) } }
+    suspend fun hypePanel(params: String): Result<HypePanel> = send(ASKING, false, { put("panelId", HYPE_PANEL); put("params", params) }) { root -> if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "hype panel=" + hypeNames(root).take(20) + " commands=" + root.every("apiUrl").mapNotNull { it.string }.distinct().take(12) + " gives=" + (givesHype(root) != null)); checkNotNull(readHype(root)) { string(R.string.youtube_music_could_not_load_this_content) } }
     suspend fun hype(give: HypeCommand): Result<Unit> = send(give.path, true, { give.body.forEach { (name, value) -> put(name, value) } }) {}
     suspend fun subscribe(channelId: String, on: Boolean): Result<Unit> = send(if (on) "subscription/subscribe" else "subscription/unsubscribe", true, { putJsonArray("channelIds") { add(channelId) } }) {}
 

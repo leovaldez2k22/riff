@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import kotlinx.serialization.json.JsonArray
 import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.GlassMotion
 import androidx.compose.ui.graphics.graphicsLayer
@@ -84,16 +85,21 @@ internal fun readHype(root: JsonElement?): HypePanel? {
         if (head.isNotBlank() && below.size == 1 && below[0]["headline"] == null) facts += head to below[0]["text"]["content"].string.orEmpty().trim()
         else below.forEach { part -> val title = part["headline"]["content"].string.orEmpty().trim(); val text = part["text"]["content"].string.orEmpty().trim(); if (title.isNotBlank() && text.isNotBlank()) parts += title to text } }
     if (facts.isEmpty() && parts.isEmpty()) return null
-    return HypePanel(facts, parts, root.every("innertubeCommand").firstNotNullOfOrNull(::hypeCommand))
+    return HypePanel(facts, parts, givesHype(root))
 }
-/** Only a command that itself is about hype counts; anything else in the panel is left alone. */
+/** The command in [root], a panel or the answer to a video, that gives points. */
+internal fun givesHype(root: JsonElement?): HypeCommand? = when (root) { is JsonObject -> (if ("commandMetadata" in root) hypeCommand(root) else null) ?: root.values.firstNotNullOfOrNull(::givesHype); is JsonArray -> root.firstNotNullOfOrNull(::givesHype); else -> null }
+/** What in [root] is named after hype: names and paths alone, never what they hold. */
+internal fun hypeNames(root: JsonElement?): Set<String> = buildSet { fun look(node: JsonElement?) { when (node) { is JsonArray -> node.forEach(::look); is JsonObject -> node.forEach { (name, value) -> if (name.contains("hype", true)) add(name); if (name == "apiUrl") value.string?.takeIf { it.contains("hype", true) }?.let(::add); look(value) }; else -> Unit } }; look(root) }
+/** Only a command that itself is about hype counts, and none that merely asks for something; anything else is left alone. */
 internal fun hypeCommand(command: JsonElement?): HypeCommand? {
     val path = command["commandMetadata"]["webCommandMetadata"]["apiUrl"].string?.removePrefix("/youtubei/v1/") ?: return null
-    if (!path.contains("hype", ignoreCase = true) || !SAFE_PATH.matches(path)) return null
+    if (!path.contains("hype", ignoreCase = true) || !SAFE_PATH.matches(path) || ASKS.containsMatchIn(path)) return null
     val body = (command as? JsonObject)?.entries?.firstOrNull { (name, value) -> value is JsonObject && (name.endsWith("Endpoint") || name.endsWith("Command")) }?.value as? JsonObject ?: return null
     return HypeCommand(path, body)
 }
 private val SAFE_PATH = Regex("[a-z_]+(/[a-z_]+)*")
+private val ASKS = Regex("(^|[/_])(get|list|browse|leaderboard)([/_]|$)")
 
 /** The parts of the comments that lie beside each other. */
 internal enum class TalkPart { Comments, Topics, Hype }
@@ -122,7 +128,7 @@ internal enum class TalkPart { Comments, Topics, Hype }
         if (known == null) item("wait") { if (trouble != null) ContentProblem(trouble?.message, { tries++ }) else Box(Modifier.fillMaxWidth().padding(WatchLook.under), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(WatchLook.menuIcon), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV) } }
         else {
             if (known.facts.isNotEmpty()) item("facts") { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(WatchLook.gap)) { known.facts.forEach { (much, what) -> Column(Modifier.weight(1f).clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).padding(WatchLook.badgeEdge), horizontalAlignment = Alignment.CenterHorizontally) { Text(much, color = White, style = WatchLook.page, maxLines = 1); Text(what, color = WatchLook.dim, style = WatchLook.small, maxLines = 1) } } } }
-            item("give") { val give = known.give
+            item("give") { val give = known.give ?: details.hypeGive
                 if (give != null && watchActs) Box(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clip(CircleShape).background(if (given) WatchLook.pill else WatchLook.chosen).clickable(enabled = !gives && !given, role = Role.Button) { uiHaptic(HapticCue.Confirm); gives = true
                     scope.launch { model.acts.hype(give).onSuccess { given = true; model.notice(string(R.string.watch_hyped)) }.onFailure { model.notice(it.message.orEmpty()) }; gives = false } }.testTag("watch_hype_give"), contentAlignment = Alignment.Center) { Text(string(if (given) R.string.watch_hyped else R.string.watch_hype_this), color = if (given) White else WatchLook.onChosen, style = WatchLook.button) }
                 else Column(Modifier.fillMaxWidth()) { if (!model.signedIn) Text(string(R.string.watch_hype_sign_in), color = WatchLook.dim, style = WatchLook.small); WatchMenuRow(Icons.Rounded.OpenInNew, string(R.string.watch_open_youtube), "watch_open_youtube") { youTube() } } }

@@ -66,13 +66,12 @@ internal fun keepVideo(context: Context, video: WatchVideo, high: Int, model: Wa
 
 /** Everything Watch keeps on the phone: YouTube's videos, and films of the user's own server. */
 @Composable internal fun WatchKeptScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues) { val context = LocalContext.current; val all = kept(); val copying by KeepCopy.going.collectAsStateWithLifecycle(); val mine = remember(all) { all.values.filter { it.film }.sortedByDescending { it.at } }; var chosen by remember { mutableStateOf<Kept?>(null) }
-    WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_kept"), contentPadding = padding) {
-        item("top") { WatchTop(string(R.string.watch_downloads), "watch_kept_title", nav::back) }
-        if (mine.isEmpty()) { item("empty") { ContentEmpty(string(R.string.watch_no_downloads), Modifier.padding(horizontal = WatchLook.edge)) }; item("find") { Box(Modifier.padding(horizontal = WatchLook.edge)) { PillAction(Icons.Rounded.Search, string(R.string.watch_find_videos), "watch_kept_find") { nav.choose(WatchRoot.Search) } } }; return@LazyColumn }
+    UnderTop(string(R.string.watch_downloads), "watch_kept_title", nav, padding, "watch_kept") {
+        if (mine.isEmpty()) { item("empty") { ContentEmpty(string(R.string.watch_no_downloads), Modifier.padding(horizontal = WatchLook.edge)) }; item("find") { Box(Modifier.padding(horizontal = WatchLook.edge)) { PillAction(Icons.Rounded.Search, string(R.string.watch_find_videos), "watch_kept_find") { nav.choose(WatchRoot.Search) } } }; return@UnderTop }
         item("size") { Text(string(R.string.watch_downloads_size, sizeOf(context, mine)), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap)) }
         items(mine, { it.id }) { one -> Column { WatchRow(one.asKeptVideo(), { if (one.state == KeepState.Done) model.play(it) else chosen = one }, { chosen = one })
             (copying[one.id]?.let { if (it < 0) string(R.string.keep_waiting) else string(R.string.keep_copying_x, (it * 100).toInt()) } ?: standing(one) ?: sizeOf(context, listOf(one)).takeIf { one.got > 0 })?.let { Text(it, color = when { one.state == KeepState.Failed -> WatchLook.record; one.state == KeepState.Done && copying[one.id] == null -> WatchLook.dim; else -> WatchLook.accent }, style = WatchLook.small, modifier = Modifier.padding(start = WatchLook.edge, bottom = WatchLook.gap).testTag("watch_kept_state")) } } }
-    } }
+    }
     chosen?.let { one -> WatchPanel({ chosen = null }) {
         Text(one.title, color = White, style = WatchLook.button, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
         if (one.state == KeepState.Failed) WatchMenuRow(Icons.Rounded.Refresh, string(R.string.keep_again), "keep_again") { chosen = null; Keeping.add(context, listOf(one)) }

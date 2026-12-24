@@ -82,25 +82,38 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
     suspend fun moreRelated(token: String): Result<WatchPage> = ask({ session.innerTube.next(client, videoId = null, continuation = token) }, ::readPage)
 
     /** Comments, their other order, more of them, or the replies to one: each is a token of the page before. */
-    suspend fun comments(token: String): Result<WatchComments> = ask({
+    suspend fun comments(token: String): Result<WatchComments> = if (token.startsWith(POST_TALK)) postTalk(token.removePrefix(POST_TALK)) else ask({
         suspend fun more() = session.innerTube.next(client, videoId = null, continuation = token)
         // Turned down because of the trials it names: once more without them, and so from now on.
         try { more() } catch (e: InnerTubeHttpException) { if (e.status.value != 400 || tree.off) throw e; tree.off = true; more() }
     }, ::readComments)
+
+    /** The comments of a post are asked for where pages are: first its own page, which names them, then each token of theirs. */
+    private suspend fun postTalk(what: String): Result<WatchComments> = session.providerResult {
+        val token = if (what.startsWith(POST_PAGE)) site("browse") { put("browseId", POST_DETAIL); put("params", what.removePrefix(POST_PAGE)) }.at("contents").every("continuationItemRenderer").firstNotNullOfOrNull { it.first("continuationCommand")["token"].string } else what
+        if (token == null) WatchComments(emptyList()) else readComments(site("browse") { put("continuation", token) }).let { said -> fun own(one: String?) = one?.let { POST_TALK + it }
+            // How a new comment under a post is sent is not known, so none is offered.
+            said.copy(list = said.list.map { it.copy(repliesToken = own(it.repliesToken)) }, next = own(said.next), sorts = said.sorts.map { it.copy(token = own(it.token)) }, write = null) }
+    }.onWatch()
+    /** What a channel has on [words]. */
+    suspend fun searchIn(id: String, words: String): Result<WatchPage> = session.providerResult { readPage(site("browse") { put("browseId", id); put("params", IN_CHANNEL); put("query", words.trim().take(100)) }.at("contents")) }.onWatch()
+
+    /** Asks YouTube's site itself, as the account that is signed in. */
+    private suspend fun site(what: String, fill: JsonObjectBuilder.() -> Unit): JsonElement {
+        val revision = session.authRevision; val account = if (signedIn) session.innerTube.sessionSnapshot().takeIf { !it.cookie.isNullOrBlank() && !it.sapisid.isNullOrBlank() } else null
+        val body = buildJsonObject { put("context", session.json.encodeToJsonElement(client.toContext(session.innerTube.locale, account?.visitorData ?: session.innerTube.visitorData, account?.dataSyncId))); fill() }
+        val response = session.http.post("https://www.youtube.com/youtubei/v1/$what?prettyPrint=false") { if (account != null) signed(account, client); setBody(TextContent(body.toString(), ContentType.Application.Json)) }
+        if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
+        val root = session.json.parseToJsonElement(response.bodyAsText()); providerEnvelopeError(root)?.let { throw it }
+        check(revision == session.authRevision) { string(R.string.account_changed_while_loading) }; return root
+    }
 
     /**
      * Shorts one after another, as YouTube picks them for the account that is signed in; [token] asks for what follows.
      * The first is asked for without naming any, as its own site begins, and says where the row goes on.
      */
     suspend fun shorts(token: String? = null): Result<WatchPage> = session.providerResult {
-        val revision = session.authRevision; val account = if (signedIn) session.innerTube.sessionSnapshot().takeIf { !it.cookie.isNullOrBlank() && !it.sapisid.isNullOrBlank() } else null
-        suspend fun reel(what: String, fill: JsonObjectBuilder.() -> Unit): JsonElement {
-            val body = buildJsonObject { put("context", session.json.encodeToJsonElement(client.toContext(session.innerTube.locale, account?.visitorData ?: session.innerTube.visitorData, account?.dataSyncId))); fill() }
-            val response = session.http.post("https://www.youtube.com/youtubei/v1/reel/$what?prettyPrint=false") { if (account != null) signed(account, client); setBody(TextContent(body.toString(), ContentType.Application.Json)) }
-            if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
-            val root = session.json.parseToJsonElement(response.bodyAsText()); providerEnvelopeError(root)?.let { throw it }
-            check(revision == session.authRevision) { string(R.string.account_changed_while_loading) }; return root
-        }
+        suspend fun reel(what: String, fill: JsonObjectBuilder.() -> Unit) = site("reel/$what", fill)
         if (token != null) return@providerResult readShorts(reel("reel_watch_sequence") { put("continuation", token) })
         val first = try { readFirstShort(reel("reel_item_watch") { put("disablePlayerResponse", true); put("inputType", "REEL_WATCH_INPUT_TYPE_SEEDLESS"); put("params", FIRST_SHORTS) }) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
@@ -128,3 +141,9 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
     }
     private companion object { const val FIRST_SHORTS = "CA8%3D" }
 }
+
+/** Before a token of a post's comments, which are asked for elsewhere than a video's; and before what only names the post. */
+internal const val POST_TALK = "post:"; internal const val POST_PAGE = "page:"
+private const val POST_DETAIL = "FEpost_detail"
+/** YouTube's name for the search inside a channel. */
+private const val IN_CHANNEL = "EgZzZWFyY2jyBgQKAloA"

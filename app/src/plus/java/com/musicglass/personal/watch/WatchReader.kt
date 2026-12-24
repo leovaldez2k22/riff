@@ -140,7 +140,8 @@ private fun post(node: JsonElement): WatchPost? {
         url?.let { WatchTextLink(from, at, it) } }
     return WatchPost(id, words(node["authorText"]), channelIdIn(node["authorEndpoint"] ?: node["authorText"]), picture(node["authorThumbnail"]), words(node["contentText"]), words(node["publishedTimeText"]), words(node["voteCount"]),
         hung.every("backstageImageRenderer").mapNotNull { picture(it["image"]) }, hung["videoRenderer"]?.let(::renderedVideo) ?: hung["playlistRenderer"]?.let(::playlistCard) ?: hung["lockupViewModel"]?.let(::lockup),
-        poll["choices"].list.map { words(it["text"]) }.filter { it.isNotBlank() }, words(poll["totalVotes"]), links)
+        poll["choices"].list.map { words(it["text"]) }.filter { it.isNotBlank() }, words(poll["totalVotes"]), links,
+        words(node["actionButtons"].first("replyButton").first("text")), node["actionButtons"].first("replyButton").first("browseEndpoint")["params"].string?.let { POST_TALK + POST_PAGE + it })
 }
 
 internal fun readAbout(root: JsonElement?): WatchAbout? = root.first("aboutChannelViewModel")?.let { all ->
@@ -263,7 +264,7 @@ internal fun readDetails(root: JsonElement?, id: String): WatchDetails? {
         words(talk.first("contextualInfo")), if (makers.size > 1) makers else emptyList(), readHeat(root, id), talkOrders(talk),
         readSummary(root),
         first["superTitleLink"]["runs"].list.firstOrNull { it.first("showEngagementPanelEndpoint").first("tag").string.orEmpty().contains("hype") }["text"].string.orEmpty().trim(), readNamed(root), readNotes(root),
-        hypeParams = first["superTitleLink"]["runs"].list.firstNotNullOfOrNull { run -> run.first("showEngagementPanelEndpoint")?.takeIf { it["identifier"]["tag"].string == HYPE_PANEL }["globalConfiguration"]["params"].string },
+        hypeGive = givesHype(root), hypeParams = first["superTitleLink"]["runs"].list.firstNotNullOfOrNull { run -> run.first("showEngagementPanelEndpoint")?.takeIf { it["identifier"]["tag"].string == HYPE_PANEL }["globalConfiguration"]["params"].string },
         cheer = root.at("frameworkUpdates", "entityBatchUpdate", "mutations").list.firstNotNullOfOrNull { it["payload"]["likeButtonAnimationEntity"]["animationDarkUrl"].string })
 }
 private fun readNamed(root: JsonElement?): List<WatchNamed> = root["engagementPanels"].every("structuredDescriptionContentRenderer").flatMap { it["items"].list }.mapNotNull { part ->
@@ -280,7 +281,7 @@ internal fun readSummary(root: JsonElement?): String = root["engagementPanels"].
 internal fun partsOf(root: JsonElement?): String = listOf("panels" to root["engagementPanels"].every("engagementPanelSectionListRenderer").mapNotNull { it["panelIdentifier"].string ?: it["targetId"].string },
     "about" to root["engagementPanels"].every("structuredDescriptionContentRenderer").flatMap { it["items"].list }.mapNotNull { (it as? JsonObject)?.keys?.firstOrNull() },
     "actions" to root["contents"].first("videoActions").let { it.every("iconName") + it.every("iconType") }.mapNotNull { it.string },
-    "topics" to listOf("${readTopics(root.first("secondaryResults")).size}")).joinToString(" ") { (name, all) -> name + "=" + all.distinct().joinToString(",") { it.filter { c -> c.isLetterOrDigit() || c in "-_" }.take(48) } }
+    "topics" to listOf("${readTopics(root.first("secondaryResults")).size}"), "hype" to hypeNames(root).toList()).joinToString(" ") { (name, all) -> name + "=" + all.distinct().joinToString(",") { it.filter { c -> c.isLetterOrDigit() || c in "-_" }.take(48) } }
 /** Written around names so that Arabic and English do not mix up; they are not for showing. */
 private const val MARKS_OF_DIRECTION = "\u200e\u200f\u2066\u2067\u2068\u2069"
 private fun readHeat(root: JsonElement?, id: String): List<WatchHeat> = root.at("frameworkUpdates", "entityBatchUpdate", "mutations").list.mapNotNull { it["payload"]["macroMarkersListEntity"] }.firstOrNull { it["externalVideoId"].string == id && it["markersList"]["markerType"].string == "MARKER_TYPE_HEATMAP" }.let { it["markersList"]["markers"] }.list.mapNotNull { one ->

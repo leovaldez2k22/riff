@@ -190,7 +190,7 @@ class WatchScreenTest {
         compose.waitUntil(20_000) { runCatching { list.performScrollToNode(hasTestTag("watch_playlist:PLmade00")) }.isSuccess }; act("watch_list_dots:PLmade00"); waitFor("watch_list_next"); act("watch_list_last"); compose.waitUntil(5_000) { count("watch_list_next") == 0 }
         list.performScrollToNode(hasTestTag("watch_you_chips")); act("watch_you_only:kept"); compose.waitUntil(5_000) { count("watch_open_liked") == 0 }; act("watch_you_only:kept"); waitFor("watch_open_liked")
         act("watch_you_order"); waitFor("watch_you_order:Down"); act("watch_you_order:Down"); compose.waitUntil(5_000) { count("watch_you_order:Down") == 0 }
-        list.performScrollToNode(hasTestTag("watch_you_title")); act("watch_you_title"); waitFor("watch_you_switch")
+        act("watch_you_title"); waitFor("watch_you_switch")
     }
     @Test fun neitherSettingsPageLeadsToTheOtherSide() {
         show(); waitFor("watch_card:*"); compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_you"); compose.onNodeWithTag("watch_open_settings").performClick(); waitFor("watch_settings"); assertEquals(0, count("settings_side*") + count("settings_side:*"))

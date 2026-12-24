@@ -91,6 +91,9 @@ internal object WatchLook {
     val shortWide = 166.dp
     val shortHigh = 276.dp
     val shortCorner = 8.dp
+    val chapterCard = 136.dp
+    val seenShortWide = 107.dp
+    val seenShortHigh = 160.dp
     val sheetPicture = 104.dp
     val menuRow = 52.dp
     val menuIcon = 24.dp

@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -75,3 +78,6 @@ internal class TopBars(private val list: LazyListState) : NestedScrollConnection
 }
 /** Where the sound and the picture go. */
 @Composable internal fun WatchCast(model: WatchModel) = Box(Modifier.size(WatchLook.touch), contentAlignment = Alignment.Center) { FullScreenAudioControls(model.notice, { model.playback.state.playing }, brief = true, ground = Modifier) }
+/** A page below a bar with the way back and its name, which stays while the page scrolls. */
+@Composable internal fun UnderTop(title: String, tag: String, nav: WatchNav, padding: PaddingValues, page: String, actions: @Composable () -> Unit = {}, content: LazyListScope.() -> Unit) { val list = rememberLazyListState()
+    UnderBars(list, padding, stays = true, bars = { WatchTop(title, tag, nav::back, actions) }) { under -> LazyColumn(Modifier.fillMaxSize().testTag(page), list, under, content = content) } }

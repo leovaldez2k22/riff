@@ -37,6 +37,17 @@ class WatchPagesTest {
             "frameworkUpdates":{"entityBatchUpdate":{"mutations":[{"payload":{"other":{}}},{"payload":{"likeButtonAnimationEntity":{"animationLightUrl":"L","animationDarkUrl":"D"}}}]}}}""")
         val known = readDetails(root, "abcdefghijk")!!; assertEquals("175K hype points", known.hype); assertEquals("P", known.hypeParams); assertEquals("D", known.cheer)
     }
+    @Test fun aHypeCommandIsAlsoFoundInTheVideosOwnAnswerButNotOneThatOnlyAsks() {
+        fun answer(url: String) = json("""{"contents":{"videoPrimaryInfoRenderer":{"title":{"runs":[{"text":"A game"}]}},"videoSecondaryInfoRenderer":{},"slim":[{"button":{"onTap":{"commandMetadata":{"webCommandMetadata":{"apiUrl":"$url"}},"hypeVideoEndpoint":{"videoId":"v"}}}}]}}""")
+        assertEquals("hype/hype_video", readDetails(answer("/youtubei/v1/hype/hype_video"), "abcdefghijk")!!.hypeGive?.path)
+        listOf("/youtubei/v1/hype/get_hype_rules", "/youtubei/v1/hype/list", "/youtubei/v1/hype_leaderboard", "/youtubei/v1/like/like").forEach { assertNull(it, readDetails(answer(it), "abcdefghijk")!!.hypeGive) }
+        assertEquals("names and paths, never what they hold", setOf("hypeVideoEndpoint", "/youtubei/v1/hype/hype_video"), hypeNames(answer("/youtubei/v1/hype/hype_video")))
+    }
+    @Test fun aPostTellsItsCommentsAndWhereTheyAre() {
+        val post = readPage(json("""{"backstagePostThreadRenderer":{"post":{"backstagePostRenderer":{"postId":"P1","authorText":{"runs":[{"text":"Someone"}]},"contentText":{"runs":[{"text":"Hello"}]},"voteCount":{"simpleText":"12K"},
+            "actionButtons":{"commentActionButtonsRenderer":{"replyButton":{"buttonRenderer":{"text":{"simpleText":"1K"},"navigationEndpoint":{"browseEndpoint":{"browseId":"FEpost_detail","params":"PP"}}}}}}}}}}""")).items.single() as WatchPost
+        assertEquals("1K", post.talk); assertEquals("post:page:PP", post.talkToken); assertEquals("12K", post.likes)
+    }
     @Test fun theLibraryStandsAsYouTubesDoes() {
         val liked = WatchPlaylist("LL", "Liked"); val later = WatchPlaylist("WL", "Later"); val found = listOf(WatchPlaylist("b", "boats"), WatchPlaylist("WL", "Watch later", picture = "p"), WatchPlaylist("a", "Ants"))
         assertEquals(listOf("LL", "b", "WL", "a"), library(found, liked, later, LibraryOrder.Recent).map { it.id }); assertEquals("p", library(found, liked, later, LibraryOrder.Recent)[2].picture)

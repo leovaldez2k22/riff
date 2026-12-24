@@ -104,9 +104,8 @@ internal fun LazyListScope.tvShelf(channels: List<JellyfinChannel>, model: Watch
 /** Every channel, what it shows now, and its guide. */
 @Composable internal fun WatchTvPage(model: WatchModel, nav: WatchNav, padding: PaddingValues) { val tv = serverTv(); val list = rememberChannels(tv); val scope = rememberCoroutineScope(); val now = now(); val context = LocalContext.current
     val timers = remember(tv) { JellyfinParts { tv!!.timers().let { JellyfinPage(it, 0) } } }; if (tv != null) LaunchedEffect(timers) { if (timers.items == null) timers.more() }
-    WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_tv"), contentPadding = padding) {
-        item("top") { WatchTop(string(R.string.jf_tv), "watch_server_title", nav::back) }
-        if (list == null) { item("none") { ContentEmpty(string(R.string.jf_signed_out), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
+    UnderTop(string(R.string.jf_tv), "watch_server_title", nav, padding, "watch_tv") {
+        if (list == null) { item("none") { ContentEmpty(string(R.string.jf_signed_out), Modifier.padding(horizontal = WatchLook.edge)) }; return@UnderTop }
         items(list.items.orEmpty(), { it.id }) { one -> Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = hapticClick { model.play(one.asVideo()) }).padding(start = WatchLook.edge, top = WatchLook.gap, bottom = WatchLook.gap).testTag("server_channel"), verticalAlignment = Alignment.CenterVertically) {
             Logo(one, Modifier.width(WatchLook.poster).aspectRatio(WIDE))
             Column(Modifier.weight(1f).padding(start = WatchLook.badgeEdge)) { Text(one.name, color = White, style = WatchLook.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -117,7 +116,7 @@ internal fun LazyListScope.tvShelf(channels: List<JellyfinChannel>, model: Watch
             list.items!!.isEmpty() -> item("state") { ContentEmpty(string(R.string.jf_no_tv), Modifier.padding(horizontal = WatchLook.edge)) } }
         val planned = timers.items.orEmpty(); if (planned.isNotEmpty()) { item("planned") { WatchHeading(string(R.string.jf_planned), "server_planned") }
             items(planned, { it.id }) { one -> Line(one.title, "${day(context, one.startMs, now)} · ${DateFormat.getTimeFormat(context).format(Date(one.startMs))} · ${one.channel}", one.running, null, Icons.Rounded.Close, string(R.string.jf_unrecord)) { act(scope, model, R.string.jf_unrecorded, { tv!!.unrecord(one.id) }) { timers.again() } } } }
-    } }
+    }
 }
 
 private fun day(context: Context, at: Long, now: Long): String = if (DateUtils.isToday(at)) string(R.string.jf_today) else DateUtils.formatDateTime(context, at, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL)
@@ -147,6 +146,6 @@ private fun act(scope: CoroutineScope, model: WatchModel, done: Int, work: () ->
             coming.isEmpty() -> ContentEmpty(string(R.string.jf_no_guide), Modifier.padding(horizontal = WatchLook.edge)) }
     }
 }
-@Composable internal fun WatchChannelPage(route: WatchRoute.Server, model: WatchModel, nav: WatchNav, padding: PaddingValues) = WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_channel_guide"), contentPadding = padding) {
-    item("top") { WatchTop(route.title, "watch_server_title", nav::back) }; item("play") { Row(Modifier.heightIn(min = WatchLook.touch).padding(horizontal = WatchLook.edge)) { ServerPress(string(R.string.jf_watch_now)) { model.play(WatchVideo(route.id, route.title, live = true)) } } }
-    item("guide") { ChannelGuide(route.id, model) } } }
+@Composable internal fun WatchChannelPage(route: WatchRoute.Server, model: WatchModel, nav: WatchNav, padding: PaddingValues) = UnderTop(route.title, "watch_server_title", nav, padding, "watch_channel_guide") {
+        item("play") { Row(Modifier.heightIn(min = WatchLook.touch).padding(horizontal = WatchLook.edge)) { ServerPress(string(R.string.jf_watch_now)) { model.play(WatchVideo(route.id, route.title, live = true)) } } }
+        item("guide") { ChannelGuide(route.id, model) } }

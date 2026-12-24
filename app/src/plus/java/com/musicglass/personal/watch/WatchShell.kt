@@ -198,7 +198,8 @@ import kotlinx.coroutines.launch
         Box(Modifier.fillMaxSize().background(WatchLook.ground).watchTouches(touch).semantics { testTagsAsResourceId = true }.testTag("watch")) {
             Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) {
                 GlassScene(backdrop) { Box(Modifier.fillMaxSize().nestedScroll(collapse.connection).pageBackPreview(pageBack)) { WatchPages(model, nav, bottom, onListen, onMenu = { menu = it }) }
-                    if (!shorts) EdgeFades(accessibility.solidControls) } }
+                    // Every page but the settings has a bar of its own under the clock.
+                    if (!shorts) EdgeFades(accessibility.solidControls, atTop = nav.route is WatchRoute.Settings) } }
             if (!keyboard && !covered) CompositionLocalProvider(LocalGlassStyle provides glass, LocalFlatGlass provides false) { WatchChrome(model, nav, stage, collapse, bars + WatchLook.navRise, Modifier.align(Alignment.BottomCenter).padding(horizontal = WatchLook.navEdge).padding(bottom = bars + WatchLook.navRise).widthIn(max = WatchLook.barMost)) }
             // A Short's comments come up over the bar, as far as leaves a good part of it to be seen.
             val talk = model.shortTalk; val lastTalk = remember { arrayOfNulls<String>(1) }; if (talk != null) lastTalk[0] = talk
