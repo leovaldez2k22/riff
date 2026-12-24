@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.material.icons.outlined.Settings
 import com.musicglass.personal.NavIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -108,7 +109,7 @@ internal fun library(found: List<WatchPlaylist>, liked: WatchPlaylist, later: Wa
         else if (signedIn) library(found, liked, later, order) else library(phone, later, later, order).distinctBy { it.id } }
     UnderBars(list, padding, stays = true, bars = { Row(Modifier.fillMaxWidth().height(WatchLook.bar).padding(start = WatchLook.inset, end = WatchLook.badgePadV), verticalAlignment = Alignment.CenterVertically) {
             Edged(string(R.string.watch_you_accounts), "watch_you_title", Icons.Rounded.ExpandMore) { accounts = true }; Spacer(Modifier.weight(1f)); WatchToListen("watch_you_listen", onListen)
-            WatchRound(NavIcons.Search, string(R.string.search), "watch_you_search") { nav.choose(WatchRoot.Search) }; WatchRound(Icons.Rounded.Settings, string(R.string.settings), "watch_open_settings") { nav.open(WatchRoute.Settings()) } } }) { under -> LazyColumn(Modifier.fillMaxSize().testTag("watch_you"), list, under) {
+            WatchRound(WatchSigns.Seek, string(R.string.search), "watch_you_search") { nav.choose(WatchRoot.Search) }; WatchRound(Icons.Outlined.Settings, string(R.string.settings), "watch_open_settings") { nav.open(WatchRoute.Settings()) } } }) { under -> LazyColumn(Modifier.fillMaxSize().testTag("watch_you"), list, under) {
         item("who") { Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.under)) { WatchFace(profile?.artworkUrl, profile?.name ?: "R", WatchLook.ownFace)
             Column(Modifier.weight(1f), Arrangement.spacedBy(WatchLook.badgePadV)) { Text(profile?.name?.takeIf { it.isNotBlank() } ?: string(if (signedIn) R.string.your_account else R.string.watch_signed_out), color = White, style = WatchLook.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }.testTag("watch_you_name"))
                 val said = if (signedIn && model.provider.sessionState == SessionState.Expired) string(R.string.your_youtube_music_session_has_expired_sign) else if (!signedIn) string(R.string.watch_signed_out_body) else profile?.handle.orEmpty()

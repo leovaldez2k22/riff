@@ -82,6 +82,11 @@ internal object WatchLook {
     val menuWide = 267.dp
     val panelCorner = 12.dp
     val rowPicture = 160.dp
+    val ownPicture = 176.dp
+    /** The maker's face before the button that follows it. */
+    val makerWide = 34.dp
+    /** How far the dots of a card stand in from the edge. */
+    val dotsIn = 12.dp
     val rowCorner = 8.dp
     val rowGap = 12.dp
     val continueCard = 144.dp
@@ -197,7 +202,8 @@ internal object WatchLook {
     val listName = TextStyle(fontFamily = font, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
     val page = TextStyle(fontFamily = font, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
     /** A row of a menu, and what a line of a post or a comment says. */
-    val menu = TextStyle(fontFamily = font, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
+    val menu = TextStyle(fontFamily = font, fontSize = 16.sp, lineHeight = 22.sp)
+    val rowName = TextStyle(fontFamily = font, fontSize = 14.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
     val small = TextStyle(fontFamily = font, fontSize = 12.sp, lineHeight = 16.sp)
     val body = TextStyle(fontFamily = font, fontSize = 14.sp, lineHeight = 20.sp)
     /** What somebody wrote under a video. */

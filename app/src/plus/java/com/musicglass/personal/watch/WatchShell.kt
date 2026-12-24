@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.material.icons.outlined.PersonOff
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.WatchLater
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -319,16 +322,16 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, NavIcon
     if (!ownServer(video.id) && !video.upcoming && (watchActs || !model.signedIn)) {
         val list = (nav.route as? WatchRoute.Playlist)?.takeIf { !model.open }; val kept = model.kept(emptyList()) { savedIn(model.owner, video.id) }
         val later = if (model.signedIn) model.mine.saved["$LATER|${video.id}"] ?: (list?.id == LATER) else kept.any { it.id == LATER && it.holds }
-        WatchMenuRow(Icons.Rounded.WatchLater, string(if (later) R.string.watch_not_later else R.string.watch_later), "watch_menu_later") { onClose(); model.save(LATER, video, !later); model.notice(string(if (later) R.string.watch_removed_later else R.string.watch_saved_later)) }
+        WatchMenuRow(Icons.Outlined.WatchLater, string(if (later) R.string.watch_not_later else R.string.watch_later), "watch_menu_later") { onClose(); model.save(LATER, video, !later); model.notice(string(if (later) R.string.watch_removed_later else R.string.watch_saved_later)) }
         if (list != null && list.id.startsWith(ON_PHONE)) WatchMenuRow(Icons.Rounded.Close, string(R.string.watch_remove_from_x, list.title), "watch_menu_remove") { onClose(); model.save(list.id, video, false) }
-        WatchMenuRow(Icons.Rounded.Add, string(R.string.watch_add_to_list), "watch_menu_lists") { onClose(); model.saving = video } }
+        WatchMenuRow(WatchSigns.Save, string(R.string.watch_add_to_list), "watch_menu_lists") { onClose(); model.saving = video } }
     if (!video.live && !video.upcoming) WatchKeepAction(video, model, onClose) { icon, words, tag, onClick -> WatchMenuRow(icon, words, tag, onClick = onClick) }
-    WatchMenuRow(Icons.Rounded.Share, string(R.string.share), "watch_menu_share") { onClose(); shareVideo(context, video.id, video.title) }
+    WatchMenuRow(WatchSigns.Share, string(R.string.share), "watch_menu_share") { onClose(); shareVideo(context, video.id, video.title) }
     video.channelId?.let { id ->
-        WatchMenuRow(Icons.Rounded.Subscriptions, string(R.string.watch_open_channel), "watch_menu_channel") { onClose(); model.open = false; nav.open(WatchRoute.Channel(id, video.channel)) } }
+        WatchMenuRow(Icons.Outlined.AccountCircle, string(R.string.watch_open_channel), "watch_menu_channel") { onClose(); model.open = false; nav.open(WatchRoute.Channel(id, video.channel)) } }
     if (model.choices.on(WatchSwitch.Parts) && !ownServer(video.id)) video.channelId?.let { id -> val alone = id in model.choices.alone
         WatchMenuRow(Icons.Rounded.SkipNext, string(if (alone) R.string.watch_menu_skip_again else R.string.watch_menu_skip_never), "watch_menu_alone") { model.choices.leaveAlone(id, if (alone) null else video.channel); onClose() } }
     if (nav.route == WatchRoute.History && !model.open) WatchMenuRow(Icons.Rounded.Close, string(R.string.watch_forget), "watch_menu_forget") { onClose(); model.change { forget(model.owner, video.id) }; model.notice(string(R.string.watch_forgotten)) }
     WatchMenuRow(Icons.Rounded.Block, string(R.string.not_interested), "watch_menu_hide") { hide(video.id, R.string.watch_video_hidden) }
-    video.channelId?.let { id -> WatchMenuRow(Icons.Rounded.PersonOff, string(R.string.watch_hide_channel), "watch_menu_hide_channel") { hide(id, R.string.watch_channel_hidden) } }
+    video.channelId?.let { id -> WatchMenuRow(Icons.Outlined.PersonOff, string(R.string.watch_hide_channel), "watch_menu_hide_channel") { hide(id, R.string.watch_channel_hidden) } }
 }

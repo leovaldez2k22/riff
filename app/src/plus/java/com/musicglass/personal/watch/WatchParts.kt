@@ -179,12 +179,12 @@ internal fun LazyListScope.cards(videos: List<WatchVideo>, beside: Int, card: @C
 }
 
 /** The big card: the still from edge to edge, then who, what and when. */
-@Composable internal fun WatchCard(video: WatchVideo, onOpen: (WatchVideo) -> Unit, onMenu: (WatchVideo) -> Unit, onChannel: ((WatchVideo) -> Unit)? = null, modifier: Modifier = Modifier) {
+@Composable internal fun WatchCard(video: WatchVideo, onOpen: (WatchVideo) -> Unit, onMenu: (WatchVideo) -> Unit, onChannel: ((WatchVideo) -> Unit)? = null, modifier: Modifier = Modifier, under: Dp = WatchLook.cardUnder) {
     val still = rememberStillPlace(); val touch = LocalWatchTouch.current
     Column(modifier.fillMaxWidth().combinedClickable(onLongClick = { uiHaptic(HapticCue.Peek); onMenu(video) }, onLongClickLabel = string(R.string.watch_options), role = Role.Button) { uiHaptic(); touch.from = still.bounds(); onOpen(video) }
-        .semantics(mergeDescendants = true) { contentDescription = spoken(video) }.padding(bottom = WatchLook.cardUnder).testTag("watch_card:${video.id}")) {
+        .semantics(mergeDescendants = true) { contentDescription = spoken(video) }.padding(bottom = under).testTag("watch_card:${video.id}")) {
         Box(Modifier.fillMaxWidth().aspectRatio(WIDE).stillPlace(still)) { WatchStill(video.id, Modifier.fillMaxSize().seen(video)); val preview = LocalPreview.current; if (preview?.of != video.id || !preview.moves) StillMarks(video); if (preview != null) MovingStill(preview, video.id) }
-        Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge, top = WatchLook.textTop), horizontalArrangement = Arrangement.spacedBy(WatchLook.avatarGap)) {
+        Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.dotsIn, top = WatchLook.textTop), horizontalArrangement = Arrangement.spacedBy(WatchLook.avatarGap)) {
             val faced = onChannel != null && video.channelId != null; val own = LocalOwnPage.current
             if (video.channel.isNotBlank() && !own) WatchFace(video.avatar, video.channel, WatchLook.avatar, if (faced) Modifier.clip(CircleShape).clickable(onClickLabel = video.channel, role = Role.Button) { uiHaptic(); onChannel!!(video) } else Modifier)
             Column(Modifier.weight(1f)) {
@@ -196,18 +196,22 @@ internal fun LazyListScope.cards(videos: List<WatchVideo>, beside: Int, card: @C
     }
 }
 
+/** How a row stands: as in most lists, close together on a channel's Home, or as History has it. */
+internal enum class RowKind { Plain, Close, Seen }
 /** The small row: Up next, search inside lists, history. */
-@Composable internal fun WatchRow(video: WatchVideo, onOpen: (WatchVideo) -> Unit, onMenu: (WatchVideo) -> Unit, modifier: Modifier = Modifier) {
+@Composable internal fun WatchRow(video: WatchVideo, onOpen: (WatchVideo) -> Unit, onMenu: (WatchVideo) -> Unit, modifier: Modifier = Modifier, kind: RowKind = RowKind.Plain) {
     val still = rememberStillPlace(); val touch = LocalWatchTouch.current
     Row(modifier.fillMaxWidth().combinedClickable(onLongClick = { uiHaptic(HapticCue.Peek); onMenu(video) }, onLongClickLabel = string(R.string.watch_options), role = Role.Button) { uiHaptic(); touch.from = still.bounds(); onOpen(video) }
         .semantics(mergeDescendants = true) { contentDescription = spoken(video) }.padding(start = WatchLook.edge, top = WatchLook.headingTop, bottom = WatchLook.headingTop).testTag("watch_row:${video.id}"), horizontalArrangement = Arrangement.spacedBy(WatchLook.rowGap)) {
-        Box(Modifier.width(WatchLook.rowPicture).aspectRatio(WIDE).stillPlace(still).clip(RoundedCornerShape(WatchLook.rowCorner))) { WatchStill(video.id, Modifier.fillMaxSize().seen(video), large = false); StillMarks(video) }
-        Column(Modifier.weight(1f).padding(top = WatchLook.badgePadV)) { val own = LocalOwnPage.current
-            Text(shownTitle(video.id, video.title), color = White, style = WatchLook.name, maxLines = if (own) 3 else 2, overflow = TextOverflow.Ellipsis)
-            if (!own && video.channel.isNotBlank()) Text(video.channel, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.badgePadH))
-            CardFacts("", video.views, video.age, video.live, Modifier.padding(top = WatchLook.badgePadH))
+        val own = LocalOwnPage.current; val close = kind != RowKind.Plain
+        Box(Modifier.width(if (own && !close) WatchLook.ownPicture else WatchLook.rowPicture).aspectRatio(WIDE).stillPlace(still).clip(RoundedCornerShape(WatchLook.rowCorner))) { WatchStill(video.id, Modifier.fillMaxSize().seen(video), large = false); StillMarks(video) }
+        Column(Modifier.weight(1f).padding(top = WatchLook.badgePadV)) {
+            Text(shownTitle(video.id, video.title), color = White, style = if (close) WatchLook.rowName else WatchLook.name, maxLines = if (kind == RowKind.Seen || own && !close) 3 else 2, overflow = TextOverflow.Ellipsis)
+            if ((!own || close) && video.channel.isNotBlank()) Text(video.channel, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.badgePadH))
+            if (close) { val facts = listOf(video.views, video.age).filter { it.isNotBlank() }.joinToString(" · "); if (facts.isNotEmpty()) Text(facts, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            else CardFacts("", video.views, video.age, video.live, Modifier.padding(top = WatchLook.badgePadH))
         }
-        WatchDots("watch_dots:${video.id}") { onMenu(video) }
+        WatchDots("watch_dots:${video.id}", upright = kind == RowKind.Seen) { onMenu(video) }
     }
 }
 
@@ -232,7 +236,7 @@ internal fun LazyListScope.cards(videos: List<WatchVideo>, beside: Int, card: @C
             if (!bare) Text(shownTitle(short.id, short.title), color = Color.White, style = WatchLook.button, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (short.views.isNotBlank()) Text(short.views, color = Color.White, style = WatchLook.small, maxLines = 1)
         }
-        if (onMenu != null) WatchDots("watch_dots:${short.id}", Modifier.align(Alignment.TopEnd).padding(top = WatchLook.gap), upright = true) { onMenu(short.asVideo().copy(short = true)) }
+        if (onMenu != null) WatchDots("watch_dots:${short.id}", Modifier.align(Alignment.TopEnd).padding(top = WatchLook.gap)) { onMenu(short.asVideo().copy(short = true)) }
     }
 }
 
@@ -255,8 +259,8 @@ internal fun LazyListScope.cards(videos: List<WatchVideo>, beside: Int, card: @C
 }
 
 /** One of any kind, as it stands in search results and on channels. */
-@Composable internal fun WatchAny(item: WatchItem, model: WatchModel, nav: WatchNav, onMenu: (WatchVideo) -> Unit, small: Boolean = false) = when (item) {
-    is WatchVideo -> if (small) WatchRow(item, { nav.show(it, model) }, onMenu) else WatchCard(item, { nav.show(it, model) }, onMenu, { it.openChannel(nav) })
+@Composable internal fun WatchAny(item: WatchItem, model: WatchModel, nav: WatchNav, onMenu: (WatchVideo) -> Unit, small: Boolean = false, kind: RowKind = RowKind.Plain) = when (item) {
+    is WatchVideo -> if (small) WatchRow(item, { nav.show(it, model) }, onMenu, kind = kind) else WatchCard(item, { nav.show(it, model) }, onMenu, { it.openChannel(nav) })
     is WatchShort -> WatchRow(WatchVideo(item.id, item.title, views = item.views, channelId = item.channelId), { nav.openShort(item) }, onMenu)
     is WatchChannel -> WatchChannelRow(item, { nav.open(WatchRoute.Channel(it.id, it.name)) })
     is WatchPost -> WatchPostCard(item, model, nav, onMenu)

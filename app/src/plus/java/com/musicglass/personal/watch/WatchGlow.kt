@@ -68,28 +68,32 @@ private fun even(part: Float) = part.coerceIn(0f, 1f).let { it * it * (3 - 2 * i
 /** How bright a colour is to the eye, 0 to 1. */
 internal fun luminance(r: Float, g: Float, b: Float) = .2126f * r.pow(2.2f) + .7152f * g.pow(2.2f) + .0722f * b.pow(2.2f)
 
-/** The mean around ([u], [v]) of the [light] of a copy, [far] across and [tall] down; both in parts of the picture. */
-private fun around(light: FloatArray, u: Float, v: Float, far: Float, tall: Float, into: FloatArray) {
-    var r = 0f; var g = 0f; var b = 0f; var all = 0f
-    val overX = FloatArray(COPY_WIDE) { val d = ((it + .5f) / COPY_WIDE - u) / far; exp(-d * d / 2) }
-    for (y in 0 until COPY_HIGH) { val d = ((y + .5f) / COPY_HIGH - v) / tall; val down = exp(-d * d / 2); if (down < .01f) continue
-        for (x in 0 until COPY_WIDE) { val much = down * overX[x]; val i = (y * COPY_WIDE + x) * 3; r += light[i] * much; g += light[i + 1] * much; b += light[i + 2] * much; all += much } }
-    if (all > 0f) { into[0] = r / all; into[1] = g / all; into[2] = b / all } else into.fill(0f)
+/** How much each of [many] cells counts for what lies at [at], [far] parts of the picture wide; together 1. */
+private fun weights(many: Int, at: Float, far: Float): FloatArray { val all = FloatArray(many) { val d = ((it + .5f) / many - at) / far; exp(-d * d / 2) }; val sum = all.sum(); if (sum > 0f) for (i in all.indices) all[i] /= sum; return all }
+/** A blur of the copy into [wide] by [high] cells. Down first and then across, with weights that are worked out once: it runs ten times a second. */
+private class Blur(val wide: Int, val high: Int, down: (Int) -> FloatArray, across: (Int, Int) -> FloatArray) {
+    private val down = Array(high, down); private val across = Array(high) { y -> Array(wide) { x -> across(x, y) } }; private val row = FloatArray(COPY_WIDE * 3); private val rgb = FloatArray(3)
+    fun run(light: FloatArray, into: IntArray, colour: (Int, FloatArray) -> Int) { for (y in 0 until high) { row.fill(0f); val much = down[y]
+        for (from in 0 until COPY_HIGH) { val by = much[from]; if (by < LEAST) continue; val start = from * COPY_WIDE * 3; for (i in row.indices) row[i] += light[start + i] * by }
+        for (x in 0 until wide) { val beside = across[y][x]; var r = 0f; var g = 0f; var b = 0f; for (i in 0 until COPY_WIDE) { val by = beside[i]; r += row[i * 3] * by; g += row[i * 3 + 1] * by; b += row[i * 3 + 2] * by }
+            rgb[0] = r; rgb[1] = g; rgb[2] = b; into[y * wide + x] = colour(y, rgb) } } }
+    private companion object { const val LEAST = .0005f }
 }
 private fun colour(rgb: FloatArray, bright: Float, most: Float): Int { val r = rgb[0] * bright; val g = rgb[1] * bright; val b = rgb[2] * bright; val shines = luminance(r, g, b); val less = if (shines > most) (most / shines).pow(1 / 2.2f) else 1f
     fun part(value: Float) = (value * less * 255).roundToInt().coerceIn(0, 255)
     return -0x1000000 or (part(r) shl 16) or (part(g) shl 8) or part(b) }
 
 /** The page under the picture: right below it the colours of its lower edge, further down those of its middle, and at last nearly one colour. */
-internal fun pageLight(light: FloatArray, into: IntArray = IntArray(PAGE_WIDE * PAGE_HIGH)): IntArray { val rgb = FloatArray(3)
-    for (y in 0 until PAGE_HIGH) { val down = (y + .5f) / PAGE_HIGH; val row = 1f - minOf(down / .55f, 1f) * .5f; val far = .07f + .4f * even(down); val tall = .06f + .22f * even(down); val bright = .9f - .1f * even(down / .6f); val most = EDGE_MOST + (PAGE_MOST - EDGE_MOST) * even(down / .08f)
-        for (x in 0 until PAGE_WIDE) { around(light, (x + .5f) / PAGE_WIDE, row, far, tall, rgb); into[y * PAGE_WIDE + x] = colour(rgb, bright, most) } }
-    return into }
+internal fun pageLight(light: FloatArray, into: IntArray = IntArray(PAGE_WIDE * PAGE_HIGH)): IntArray { synchronized(PAGE) { PAGE.run(light, into) { y, rgb -> val down = downAt(y); colour(rgb, .9f - .1f * even(down / .6f), EDGE_MOST + (PAGE_MOST - EDGE_MOST) * even(down / .08f)) } }; return into }
+private fun downAt(y: Int) = (y + .5f) / PAGE_HIGH
+private val PAGE by lazy { Blur(PAGE_WIDE, PAGE_HIGH, { y -> val down = downAt(y); weights(COPY_HIGH, 1f - minOf(down / .55f, 1f) * .5f, .06f + .22f * even(down)) }, { x, y -> weights(COPY_WIDE, (x + .5f) / PAGE_WIDE, .07f + .4f * even(downAt(y))) }) }
 /** A whole screen around a picture that leaves [side] of its width free at each side and [over] of its height above and below: what is beside it mirrors it. */
-internal fun sideLight(light: FloatArray, side: Float, over: Float, into: IntArray = IntArray(SIDE_WIDE * SIDE_HIGH)): IntArray { val rgb = FloatArray(3)
+internal fun sideLight(light: FloatArray, side: Float, over: Float, into: IntArray = IntArray(SIDE_WIDE * SIDE_HIGH)): IntArray { val free = side to over
     fun mirrored(at: Float, free: Float): Float { val p = (at - free) / (1f - 2 * free).coerceAtLeast(.1f); return if (p < 0f) -p else if (p > 1f) 2f - p else p }
-    for (y in 0 until SIDE_HIGH) for (x in 0 until SIDE_WIDE) { around(light, mirrored((x + .5f) / SIDE_WIDE, side), mirrored((y + .5f) / SIDE_HIGH, over), .07f, .1f, rgb); into[y * SIDE_WIDE + x] = colour(rgb, .8f, SIDE_MOST) }
-    return into }
+    val blur = sides?.takeIf { it.first == free }?.second ?: run { val across = Array(SIDE_WIDE) { x -> weights(COPY_WIDE, mirrored((x + .5f) / SIDE_WIDE, side), .07f) }; Blur(SIDE_WIDE, SIDE_HIGH, { y -> weights(COPY_HIGH, mirrored((y + .5f) / SIDE_HIGH, over), .1f) }, { x, _ -> across[x] }) }.also { sides = free to it }
+    synchronized(blur) { blur.run(light, into) { _, rgb -> colour(rgb, .8f, SIDE_MOST) } }; return into }
+/** The last room's weights: it changes only when the phone is turned or the picture has another shape. */
+@Volatile private var sides: Pair<Pair<Float, Float>, Blur>? = null
 
 /** How much of a room a picture of [shape] leaves free: at each side of it, and above and below it, in parts of the room. */
 internal fun freeBeside(wide: Float, high: Float, shape: Float): Pair<Float, Float> { if (wide <= 0f || high <= 0f || shape <= 0f) return 0f to 0f; val room = wide / high
@@ -117,7 +121,7 @@ internal fun freeBeside(wide: Float, high: Float, shape: Float): Pair<Float, Flo
     fun out() { lit = false; shown = FloatArray(0) }
     fun DrawScope.draw(much: Float, aside: Boolean) { if (!lit) return; val two = (if (aside) sides else page) ?: return; turn
         drawImage(now(two).asImageBitmap(), dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = (much * calm.value).coerceIn(0f, 1f), filterQuality = FilterQuality.Low) }
-    private companion object { const val STILL = .006f }
+    private companion object { const val STILL = .012f }
 }
 /** The light of the page that is shown; null where there is none. */
 internal val LocalGlow = staticCompositionLocalOf<Glow?> { null }

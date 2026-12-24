@@ -147,7 +147,7 @@ internal fun Modifier.fadesOut(over: Boolean = true): Modifier = if (!over) this
     LaunchedEffect(at, wide) { places[at]?.let { (from, long) -> scroll.animateScrollTo((from + long / 2 - wide / 2).coerceAtLeast(0), GlassMotion.timed(GlassMotion.selectionMs, motion)) } }
     Row(modifier.fillMaxWidth().onSizeChanged { wide = it.width }.drawBehind { val high = WatchLook.thinLine.toPx(); drawRect(WatchLook.soft, Offset(0f, size.height - high), Size(size.width, high)) }.horizontalScroll(scroll).testTag(tag)) {
         all.forEachIndexed { i, one -> val on = one == chosen; Box(Modifier.height(WatchLook.touch).onSizeChanged { size -> places[i] = 0 to size.width; var from = 0; for (n in all.indices) { val long = places[n]?.second ?: break; places[n] = from to long; from += long } }
-            .selectable(on, role = Role.Tab, onClick = hapticClick { onChoose(one) }).testTag("$tag:${label(one)}").drawBehind { if (on) { val high = WatchLook.badgePadV.toPx(); drawRect(White, Offset(0f, size.height - high), Size(size.width, high)) } }.padding(horizontal = WatchLook.edge), contentAlignment = Alignment.Center) {
+            .selectable(on, role = Role.Tab, onClick = hapticClick { onChoose(one) }).testTag("$tag:${label(one)}").drawBehind { if (on) { val high = WatchLook.badgePadV.toPx(); val in_ = WatchLook.edge.toPx(); drawRect(White, Offset(in_, size.height - high), Size(size.width - in_ * 2, high)) } }.padding(horizontal = WatchLook.edge), contentAlignment = Alignment.Center) {
             Text(label(one), color = if (on) White else WatchLook.dim, style = WatchLook.name, maxLines = 1) } } }
 }
 

@@ -151,8 +151,8 @@ private const val UPRIGHT_HIGH = 16f / 9f
         if (stands) Box(Modifier.align(Alignment.Center).size(WatchLook.standsDisc).overPicture(), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Pause, null, tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) }
         Row(Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = clear }.fillMaxWidth().padding(top = padding.calculateTopPadding()).padding(start = WatchLook.touch, end = WatchLook.badgePadV), verticalAlignment = Alignment.CenterVertically) {
             Text(if (stands) string(R.string.watch_shorts) else "", color = Color.White, style = WatchLook.heading, modifier = Modifier.weight(1f).padding(start = WatchLook.gap))
-            WatchRound(NavIcons.Search, string(R.string.search), "watch_short_search") { nav.choose(WatchRoot.Search) }
-            WatchDots("watch_short_more", upright = true) { onMenu((details?.video ?: short.asVideo()).copy(short = true)) } }
+            WatchRound(WatchSigns.Seek, string(R.string.search), "watch_short_search") { nav.choose(WatchRoot.Search) }
+            WatchRound(Icons.Rounded.MoreHoriz, string(R.string.watch_options), "watch_short_more") { onMenu((details?.video ?: short.asVideo()).copy(short = true)) } }
         Row(Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = clear }.fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.gap, bottom = padding.calculateBottomPadding()), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f).padding(bottom = WatchLook.gap), verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
                 details?.channel?.let { channel -> Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); nav.open(WatchRoute.Channel(channel.id, channel.name)) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {

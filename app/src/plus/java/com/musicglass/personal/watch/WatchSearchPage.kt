@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import com.musicglass.personal.VoiceSearchController
 import com.musicglass.personal.RiffShell
 import com.musicglass.personal.HapticCue
@@ -120,8 +121,8 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
     var recent by remember { mutableStateOf(recentWords(context)) }; var offered by remember { mutableStateOf(emptyList<String>()) }; var correction by remember(asked) { mutableStateOf<WatchCorrection?>(null) }
     var sifting by remember { mutableStateOf(false) }; var more by remember { mutableStateOf(false) }; var forgets by remember { mutableStateOf<String?>(null) }
     fun keep(words: List<String>) { recent = tidyWords(words); keepWords(context, recent) }
-    fun ask(words: String) { val clean = words.trim(); if (clean.isEmpty()) return
-        focusManager.clearFocus(); val video = linkedVideo(clean); if (video != null) { model.play(WatchVideo(video, string(R.string.watch_video))); return }
+    val board = LocalSoftwareKeyboardController.current; fun ask(words: String) { val clean = words.trim(); if (clean.isEmpty()) return
+        focusManager.clearFocus(); board?.hide(); val video = linkedVideo(clean); if (video != null) { model.play(WatchVideo(video, string(R.string.watch_video))); return }
         if (clean != asked) sift = SearchSift(); field.setTextAndPlaceCursorAtEnd(clean); asked = clean; if (!model.choices.on(WatchSwitch.Private)) keep(listOf(clean) + recent) }
     val voice = remember(context) { VoiceSearchController(context) }; DisposableEffect(voice) { onDispose { voice.close() } }; fun listen() = voice.start { ask(it) }
     val mayListen = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) listen() else voice.permissionDenied() }
@@ -179,6 +180,6 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
 private const val TYPING_MS = 180L; private const val SHORTS_AFTER = 3
 /** Words that can be asked again; the arrow puts them into the field instead. */
 @Composable private fun WordsRow(icon: ImageVector, shown: AnnotatedString, words: String, picture: String?, onHold: (() -> Unit)? = null, onAsk: () -> Unit, onUse: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).combinedClickable(role = Role.Button, onLongClick = onHold?.let { hold -> { uiHaptic(HapticCue.Peek); hold() } }) { uiHaptic(); onAsk() }.padding(start = WatchLook.edge).testTag("watch_words:$words"), verticalAlignment = Alignment.CenterVertically) {
-    Icon(icon, null, tint = White, modifier = Modifier.size(WatchLook.menuIcon)); Text(shown, color = White, style = WatchLook.name, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = WatchLook.menuIcon, end = WatchLook.gap, top = WatchLook.headingTop, bottom = WatchLook.headingTop))
+    Icon(icon, null, tint = White, modifier = Modifier.size(WatchLook.menuIcon)); Text(shown, color = White, style = WatchLook.name, fontWeight = FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = WatchLook.menuIcon, end = WatchLook.gap, top = WatchLook.headingTop, bottom = WatchLook.headingTop))
     if (picture != null) WatchStill(picture, Modifier.width(WatchLook.wordsPicture).aspectRatio(WIDE).clip(RoundedCornerShape(WatchLook.headingTop)), large = false)
     Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.watch_use_words), "watch_use:$words") { uiHaptic(); onUse() }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.NorthWest, null, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) } }

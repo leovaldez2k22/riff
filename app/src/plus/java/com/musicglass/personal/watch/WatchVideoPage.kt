@@ -263,14 +263,13 @@ private val HASH = Regex("(?<!\\S)#[\\p{L}\\p{N}_]+")
 /** What its maker wrote, with the numbers in front and the chapters after it. */
 @Composable private fun ColumnScope.AboutSheet(video: WatchVideo, details: WatchDetails, model: WatchModel, nav: WatchNav, pulls: Modifier, ask: VideoAsk?, onTranscript: () -> Unit, onClose: () -> Unit, onSeek: (Int) -> Unit) {
     val context = LocalContext.current
-    SheetHeading(string(R.string.watch_description), "watch_description_close", pulls, onClose)
+    SheetHeading(shownTitle(video.id, video.title), "watch_description_close", pulls, onClose)
     LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watch_description_text"), contentPadding = PaddingValues(start = WatchLook.edge, end = WatchLook.edge, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
-        item("title") { Text(shownTitle(video.id, video.title), color = White, style = WatchLook.page) }
         item("facts") { Row(Modifier.fillMaxWidth().padding(vertical = WatchLook.edge), horizontalArrangement = Arrangement.SpaceEvenly) {
             fun words(line: String) = line.trim().split(' ', limit = 2)
             details.likes.takeIf { it.isNotBlank() }?.let { Fact(it, string(R.string.watch_likes)) }
             video.views.takeIf { it.isNotBlank() }?.let { val said = words(it); Fact(said[0], said.getOrElse(1) { "" }) }
-            details.date.ifBlank { video.age }.takeIf { it.isNotBlank() }?.let { Fact(it, "") } } }
+            details.date.ifBlank { video.age }.takeIf { it.isNotBlank() }?.let { day -> val cut = day.lastIndexOf(", "); if (cut > 0) Fact(day.take(cut), day.drop(cut + 2)) else Fact(day, "") } } }
         if (ask != null && ask.summary.isNotBlank()) item("summary") { SummaryCard(ask.summary, Modifier.padding(bottom = WatchLook.gap)) }
         if (details.description.isNotBlank()) item("text") { Written(details, onSeek) { openWritten(context, it, model.choices.on(WatchSwitch.Straight)) } }
         items(details.notes) { note -> NoteCard(note) { openWritten(context, it, model.choices.on(WatchSwitch.Straight)) } }
@@ -281,10 +280,10 @@ private val HASH = Regex("(?<!\\S)#[\\p{L}\\p{N}_]+")
         items(makers(video, details), { "maker:${it.id}" }) { one -> Box(Modifier.padding(top = WatchLook.gap)) { WatchChannelRow(one, { model.open = false; nav.open(WatchRoute.Channel(it.id, it.name)) }) { FollowButton(one, model) } } }
     }
 }
-@Composable private fun Fact(much: String, what: String) = Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(much, color = White, style = WatchLook.name); if (what.isNotEmpty()) Text(what, color = WatchLook.dim, style = WatchLook.small) }
+@Composable private fun Fact(much: String, what: String) = Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(much, color = White, style = WatchLook.page); if (what.isNotEmpty()) Text(what, color = WatchLook.dim, style = WatchLook.small) }
 /** What a sheet is, and the cross that closes it; a finger on it pulls the sheet. */
 @Composable internal fun SheetHeading(title: String, tag: String, pulls: Modifier, onClose: () -> Unit) = Row(Modifier.fillMaxWidth().then(pulls).padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) {
-    Text(title, color = White, style = WatchLook.heading, modifier = Modifier.weight(1f).semantics { heading() }); Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.close), tag, onClose), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = White) } }
+    Text(title, color = White, style = WatchLook.heading, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = WatchLook.headingTop).semantics { heading() }); Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.close), tag, onClose), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = White) } }
 
 /** The channels of [video], as far as they are known: several when it was made together. */
 private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel> = details?.makers?.ifEmpty { null } ?: listOfNotNull(details?.channel ?: video.channelId?.let { WatchChannel(it, video.channel, video.avatar) })
@@ -312,8 +311,8 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
     if (together) MakersSheet(makers, model, { together = false; open(it) }) { together = false }
     // A plain row, for a lazy one would leave the likes, which come later, out of sight to the left.
     Row(Modifier.fillMaxWidth().horizontalScroll(place).padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-        makers.firstOrNull()?.let { one -> Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(onClickLabel = one.name, role = Role.Button) { uiHaptic(); if (makers.size > 1) together = true else open(one) }.semantics { contentDescription = makers.joinToString { it.name } }.testTag("watch_channel:${one.id}"), contentAlignment = Alignment.CenterStart) {
-                if (makers.size > 1) WatchFace(makers[1].avatar, makers[1].name, WatchLook.menuIcon, Modifier.align(Alignment.BottomEnd)); WatchFace(one.avatar, one.name, if (makers.size > 1) WatchLook.menuIcon + WatchLook.headingTop else WatchLook.avatar) }
+        makers.firstOrNull()?.let { one -> Box(Modifier.size(WatchLook.makerWide, WatchLook.touch).clip(CircleShape).clickable(onClickLabel = one.name, role = Role.Button) { uiHaptic(); if (makers.size > 1) together = true else open(one) }.semantics { contentDescription = makers.joinToString { it.name } }.testTag("watch_channel:${one.id}"), contentAlignment = Alignment.CenterStart) {
+                if (makers.size > 1) WatchFace(makers[1].avatar, makers[1].name, WatchLook.menuIcon, Modifier.align(Alignment.BottomEnd)); WatchFace(one.avatar, one.name, if (makers.size > 1) WatchLook.menuIcon + WatchLook.headingTop else WatchLook.chip) }
             FollowButton(one, model) }
         val votes = model.votes; val rates = watchActs; val rating = model.mine.rating(details); val cheer = rememberCheer(video.id, address = details?.cheer)
         fun rate(to: Rating) { if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else if (details != null) { if (to == Rating.Up && rating != to) cheer.go(); model.mine.rate(details, if (rating == to) Rating.None else to) } }
@@ -356,7 +355,8 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
     Box(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.inset).clip(RoundedCornerShape(WatchLook.panelCorner)).background(WatchLook.pill)) {
         HorizontalPager(pager, Modifier.fillMaxWidth().testTag("watch_talk_cards"), key = { parts.getOrNull(it) ?: it }, verticalAlignment = Alignment.Top) { at -> val part = parts.getOrElse(at) { TalkPart.Comments }
             Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { uiHaptic(); onOpen(part) }.padding(WatchLook.badgeEdge).testTag(when (part) { TalkPart.Comments -> "watch_comments"; TalkPart.Topics -> "watch_topics_card"; TalkPart.Hype -> "watch_hype_card" })) {
-                Text(when (part) { TalkPart.Comments -> listOf(string(R.string.watch_comments), first?.count.orEmpty().ifBlank { details.talk }).filter { it.isNotBlank() }.joinToString("  "); TalkPart.Topics -> string(R.string.watch_talk_topics) + "  " + topics.size; TalkPart.Hype -> string(R.string.watch_hype_this) }, color = White, style = WatchLook.button)
+                Row(horizontalArrangement = Arrangement.spacedBy(WatchLook.badgePadH), verticalAlignment = Alignment.CenterVertically) { Text(string(when (part) { TalkPart.Comments -> R.string.watch_comments; TalkPart.Topics -> R.string.watch_talk_topics; TalkPart.Hype -> R.string.watch_hype_this }), color = White, style = WatchLook.button)
+                    val many = when (part) { TalkPart.Comments -> first?.count.orEmpty().ifBlank { details.talk }; TalkPart.Topics -> topics.size.toString(); TalkPart.Hype -> "" }; if (many.isNotBlank()) Text(many, color = WatchLook.dim, style = WatchLook.small) }
                 if (brief && (top != null || !asked || part != TalkPart.Comments)) Row(Modifier.padding(top = WatchLook.gap).heightIn(min = WatchLook.chip), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { when {
                     part == TalkPart.Topics -> { Icon(Icons.Rounded.AutoAwesome, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.menuIcon)); Text(topics.joinToString(" · ") { it.title }, color = White.copy(alpha = .86f), style = WatchLook.small, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     part == TalkPart.Hype -> { HypeStar(Modifier.size(WatchLook.menuIcon)); Text(details.hype, color = White, style = WatchLook.name, minLines = 1, maxLines = 1, overflow = TextOverflow.Ellipsis) }
