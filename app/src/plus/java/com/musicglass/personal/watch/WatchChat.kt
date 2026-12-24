@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import kotlinx.coroutines.flow.drop
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
@@ -32,7 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -137,12 +139,19 @@ private const val CHAT_KEPT = 300
     return feed
 }
 
+/** Keeps [list], which stands on its head, at its newest line until the user scrolls away, however many lines come at once. True while it does. */
+@Composable internal fun followsNewest(list: LazyListState, newest: String?, from: Any?): Boolean {
+    var follows by remember(list, from) { mutableStateOf(true) }
+    LaunchedEffect(list, from) { snapshotFlow { list.isScrollInProgress }.drop(1).collect { moves -> if (!moves) follows = list.firstVisibleItemIndex <= 1 } }
+    LaunchedEffect(newest, follows) { if (follows && !list.isScrollInProgress) list.scrollToItem(0) }
+    return follows
+}
+
 /** Live chat over the page while the video plays on. It follows the newest message, and waits while the user reads further up. */
 @Composable internal fun WatchChat(feed: ChatFeed, model: WatchModel, nav: WatchNav, pulls: Modifier, watching: String = "", onClose: () -> Unit) {
     val scope = rememberCoroutineScope(); val writes = watchActs && !feed.over && (feed.write != null || !model.signedIn)
-    val list = rememberLazyListState(); val atEnd by remember(list) { derivedStateOf { list.firstVisibleItemIndex <= 1 } }; val newest = feed.lines.lastOrNull()?.id
+    val list = rememberLazyListState(); val atEnd = followsNewest(list, feed.lines.lastOrNull()?.id, feed.from)
     // The list stands on its head: the newest is its first, so new lines never push away what is being read.
-    LaunchedEffect(newest) { if (atEnd && !list.isScrollInProgress) list.scrollToItem(0) }
     Column(Modifier.fillMaxSize()) {
         val chosen = feed.sorts.firstOrNull { it.token == feed.from } ?: feed.sorts.firstOrNull { it.selected } ?: feed.sorts.firstOrNull(); var sifts by remember { mutableStateOf(false) }
         Row(Modifier.fillMaxWidth().then(pulls).padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) {

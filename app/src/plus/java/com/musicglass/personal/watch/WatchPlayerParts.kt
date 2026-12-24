@@ -77,8 +77,8 @@ import kotlinx.coroutines.delay
     val at by animateFloatAsState(if (on) 1f else 0f, GlassMotion.settle(LocalMotionPolicy.current), label = "autoplay"); val said = string(R.string.watch_set_autoplay)
     Box(modifier.size(WatchLook.touch).clip(CircleShape).toggleable(on, role = Role.Switch) { uiHaptic(if (it) HapticCue.ToggleOn else HapticCue.ToggleOff); onChange(it) }.semantics { contentDescription = said }.testTag(tag), contentAlignment = Alignment.Center) {
         Box(Modifier.size(WatchLook.switchWide, WatchLook.switchHigh).clip(CircleShape).background(Color.White.copy(alpha = .42f)))
-        Box(Modifier.offset { IntOffset(((at - .5f) * (WatchLook.switchWide - WatchLook.switchDot).toPx() * 1.15f).roundToInt(), 0) }.size(WatchLook.switchDot).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-            Icon(if (on) WatchSigns.Play else WatchSigns.Pause, null, tint = WatchLook.onChosen, modifier = Modifier.size(WatchLook.chipEdge)) } }
+        Box(Modifier.offset { IntOffset(((at - .5f) * (WatchLook.switchWide - WatchLook.switchDot).toPx() * 1.15f).roundToInt(), 0) }.size(WatchLook.switchDot).clip(CircleShape).background(if (on) Color.White else WatchLook.dim), contentAlignment = Alignment.Center) {
+            Icon(if (on) WatchSigns.Play else WatchSigns.Pause, null, tint = if (on) WatchLook.onChosen else Color.White, modifier = Modifier.size(WatchLook.chipEdge)) } }
 }
 
 /** What double taps skipped: a light over that side of the picture with a round edge, arrows that run, and the seconds. 0 shows nothing. */

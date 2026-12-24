@@ -84,8 +84,8 @@ internal object WatchLook {
     val rowPicture = 160.dp
     val ownPicture = 176.dp
     /** How far captions rise over what stands along the lower edge, on the page and in full screen. */
-    val wordsOver = 44.dp
-    val wordsOverFull = 104.dp
+    val wordsOver = 36.dp
+    val wordsOverFull = 88.dp
     /** The maker's face before the button that follows it. */
     val makerWide = 34.dp
     /** How far the dots of a card stand in from the edge. */
@@ -218,7 +218,7 @@ internal object WatchLook {
     /** Small words straight on a moving picture, bright or dark. */
     val onPicture = tab.copy(shadow = Shadow(Color.Black.copy(alpha = .7f), blurRadius = 8f))
     val beside = small.copy(shadow = Shadow(Color.Black.copy(alpha = .7f), blurRadius = 8f))
-    val jump = TextStyle(fontFamily = font, fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold)
+    val jump = TextStyle(fontFamily = font, fontSize = 10.5.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp)
     val length = TextStyle(fontFamily = font, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
 }
 
