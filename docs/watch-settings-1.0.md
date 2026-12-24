@@ -70,7 +70,7 @@ Approved by the owner on 22 December 2026 (page 10 of the Watch review). Generat
 
 | Setting | Choices | Default | Needs | Help text |
 |---|---|---|---|---|
-| Home: Silent previews | Always, Only on Wi-Fi, Never | Only on Wi-Fi |  | The video in the middle plays without sound |
+| Home: Moving previews | Always, Only on Wi-Fi, Never | Only on Wi-Fi |  | The video in the middle plays; its sound is a tap away |
 | Home: Continue watching | On, Off | On |  | A row of videos you haven’t finished |
 | Home: Continue watching above Shorts | On, Off | Off | ctn |  |
 | Every list: Show how far you got | On, Off | On |  | A line under the picture |

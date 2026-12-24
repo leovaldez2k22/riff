@@ -37,7 +37,7 @@ The version is still 0.50.1 (code 40). It becomes `1.0.0`, with a new code, when
 1. **Riff island.** It works inside Riff and over other apps. **Set aside by the owner on 23 December, after the demo video was assessed** ([assessment](riff-island-assessment-2026-12-23.md)). Do not start on it until the owner says so.
 2. **Slower phones** (plan, phase 3, steps 3 and 4). The "Visual effects" setting and the choice for phones with 4 GB or less are built. Measuring, fixing what that shows and a new Baseline Profile are not. The owner has no slower phone and is looking for some.
 
-Not built in Watch, and not promised: editing or deleting one's own comments, names instead of handles, and live chat that translates by itself.
+Not built in Watch, and not promised: names instead of handles, and live chat that translates by itself.
 
 ## Needs the owner before release
 

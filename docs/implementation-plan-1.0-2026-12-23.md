@@ -317,4 +317,21 @@ Seen on the Android 12 emulator, signed out: the bar and its folding, opening an
 
 *Tests:* 148 for Watch and the full-screen player, then 175 for Watch and Jellyfin, none failed; Riff Lite compiles; static checks clean. Test build 4 is made from `f8b44785`. Not done: everything signed in, retrying a download that really failed, live chat in full screen, casting, a page in two columns for tablets.
 
+**Watch, the owner's list for Home and the video page (24 December).** The owner goes through Riff section by section; these are the first two, with a screenshot of the YouTube app on their phone (signed in, version of that day) as the example.
+
+- **Home:** previews have a sound button and a line that a finger moves, and the video opens at the preview's place. Shorts have a row on Home also when YouTube's own Home brings none; it comes from the feed of the Shorts tab.
+- **Player:** the picture begins at the very top, behind the camera. Above it: shrink, download, autoplay, cast, captions, settings, in two halves so that nothing stands under a camera in the middle. In the middle: previous, back, play, ahead, next; back and ahead go by the seconds chosen for double taps. Below: speed, quality, full screen. The dot lies on the line. A double tap lights that side with the seconds, and more taps add up; full screen does the same (it always counted in 15 and 30 before, whatever was chosen).
+- **Qualities:** only what a video has, from YouTube's player answer. Settings are a sheet from below, the same in full screen.
+- **Page:** the maker's name is under the title and stays when YouTube leaves it out; a video of several channels names them all. One row holds the channel, Subscribe, likes and dislikes, and the rest, in flat tones instead of glass. Up next is as wide as Home. Rows that scroll away come back as they were.
+- **Like and Subscribe** move as YouTube's do: a thumb that springs with sparks, colours that run over the button, a bell that rings.
+- **Queue** (Play next, Add to queue), **listening controls** (YouTube's "on the go") and **Jump ahead** to the moment most viewers look at next.
+- **Shorts** no longer end the video that was watched: it waits, and is in the bar again once Shorts are left.
+- **Comments:** replies open under their comment as a tree; each folds with the line beside it. One's own comments can be changed and deleted, after a question.
+
+*Tests:* 204 for Watch, Jellyfin, the full-screen player and the shared sound, with new ones for each of these; Riff Lite compiles; static checks clean. Seen on the emulator signed out (API 31). *Not seen:* editing and deleting on a real account (only against made-up answers, for YouTube shows those commands to the comment's owner alone), and liking while signed in; Android 16.
+
+*Starting cold:* the first video waits for YouTube's security token, 9 to 11 s on the emulator, the same in test builds 4 and 5. Twice a video gave up, both times right after the emulator had started or while its system was crashing; pressing play again worked. Watch for it on slower phones.
+
+*My calls:* while a Short plays the waiting video is out of sight, not in a bar over it. A queued video plays next even where lists do not go on by themselves. Where YouTube does not say which reply another answers, a name at its beginning decides.
+
 **Still open.** The Riff island (set aside by the owner, 23 December: [assessment](riff-island-assessment-2026-12-23.md)); measuring on slower phones and the Baseline Profile; account changes tried by the owner; the `models-1` release; then the full check, the emulator lanes (API 30, 31, 33, 36), the upgrades from 0.50.1 and from Lite to the full Riff, licences and release notes. By the owner's word (23 December) no full check runs before every feature is final.
