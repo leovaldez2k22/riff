@@ -67,6 +67,12 @@ internal class DesktopHost(
     /** Feature 33: a whole podcast show; feature 22: a live station's listeners now. */
     val podcastShelf:PodcastShelf get()=context.podcastShelf
     val worldRadio:WorldRadio get()=context.worldRadio
+    /** Feature 56: what MusicBrainz knows of the song's relations; empty when it knows none or did not answer. */
+    suspend fun songFamily(song:SongItem):SongFamily = if(song.isLive||song.isEpisode)SongFamily() else
+        try{context.songFamilies.value.find(song.title,song.artist,song.durationMs)}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){SongFamily()}
+    /** The same song on YouTube Music, or null when it has none that matches. */
+    suspend fun familySong(wanted:FamilySong):SongItem? =
+        familyMatch(wanted,(context.searchProvider?.invoke("${wanted.title} ${wanted.artist}")?:context.publicCatalogProvider.value.searchResults("${wanted.title} ${wanted.artist}").tracks))
     /** Feature 59: the pages of an album's sleeve; empty when none are known or the lookup failed. */
     suspend fun albumBooklet(title:String,artist:String,tracks:Int):List<SleevePage> =
         try{context.albumBooklets.value.find(title,artist,tracks)}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){emptyList()}

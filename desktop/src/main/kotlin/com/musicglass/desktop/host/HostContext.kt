@@ -562,6 +562,8 @@ internal class HostContext(
     internal val openData:OpenData get()=openDataClient.value
     /** Feature 57. */
     internal val worldRadio=WorldRadio({openData.read(it)})
+    /** Feature 56. */
+    internal val songFamilies=lazy{val http=MetadataHttp();SongFamilies(File(directory,"song-family")){MusicBrainzGate.shared.awaitTurn();http.read(it)}}
     /** Feature 59. */
     internal val albumBooklets=lazy{val http=MetadataHttp();AlbumBooklets(File(directory,"album-sleeves"),{MusicBrainzGate.shared.awaitTurn();http.read(it)},{openData.read(it)})}
     /** Feature 22: null when YouTube did not say. */

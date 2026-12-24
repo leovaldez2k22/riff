@@ -12,6 +12,8 @@ internal fun metadataDestination(uri:URI):Boolean = uri.scheme=="https" && uri.u
     "www.wikidata.org" -> uri.rawPath=="/w/api.php"
     else -> uri.host?.matches(Regex("[a-z]{2,3}\\.wikipedia\\.org"))==true && uri.rawPath.startsWith("/api/rest_v1/page/summary/") && uri.rawPath.removePrefix("/api/rest_v1/page/summary/").let { it.isNotBlank() && '/' !in it && it !in listOf(".","..") }
 }
+/** A much covered song lists hundreds of recordings under its work. */
+private fun metadataLimit(uri:URI)=if(uri.host=="musicbrainz.org"&&uri.rawPath.startsWith("/ws/2/work/"))4*1024*1024 else 512*1024
 /** Isolated public-metadata client. Injectable exchange is the fake HTTP engine used by tests. */
 internal class MetadataHttp(private val exchange:(suspend(URI)->MetadataReply)?=null, private val gate:MusicBrainzGate=MusicBrainzGate.shared):AutoCloseable {
     private val client=lazy { HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER).build() }
@@ -27,13 +29,13 @@ internal class MetadataHttp(private val exchange:(suspend(URI)->MetadataReply)?=
         }
         if(reply.status==429 && uri.host=="musicbrainz.org")gate.coolDown(lyricsRetryAfterMs(reply.retryAfter))
         check(reply.status==200) { "Public metadata HTTP ${reply.status}" }
-        check(reply.body.size<=512*1024) { "Public metadata body too large" }
+        check(reply.body.size<=metadataLimit(uri)) { "Public metadata body too large" }
         return reply.body.toString(Charsets.UTF_8)
     }
     private suspend fun ask(uri:URI):MetadataReply = exchange?.invoke(uri) ?: runInterruptible(Dispatchers.IO) {
             val request=HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15)).header("Accept","application/json")
                 .header("User-Agent","RiffDesktop/${checkNotNull(DesktopBuildIdentity.version())} (https://github.com/leovaldez2k22/riff)").GET().build()
-            val future=client.value.sendAsync(request,HttpResponse.BodyHandler<ByteArray> { BoundedMediaBody(512*1024) })
+            val future=client.value.sendAsync(request,HttpResponse.BodyHandler<ByteArray> { BoundedMediaBody(metadataLimit(uri).toLong()) })
             try { val r=future.get(20,TimeUnit.SECONDS); MetadataReply(r.statusCode(),r.body(),r.headers().firstValue("Retry-After").orElse(null)) }
             finally { if(!future.isDone)future.cancel(true) }
         }

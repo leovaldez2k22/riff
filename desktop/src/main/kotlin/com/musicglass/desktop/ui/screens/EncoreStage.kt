@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
         value = try { source.encoreForgotten() } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (_: Exception) { emptyList() }
     }
     var openDay by remember { mutableStateOf<LocalDate?>(null) }
+    var yearOpen by remember { mutableStateOf(false) }
     val period=remember(range,anchor,historyStart){EncorePeriod.containing(range,anchor,first,historyStart)}
     LaunchedEffect(source,period,state.initialized,state.historyPrivacy){
         summary=null;error=null
@@ -109,11 +110,13 @@ import kotlinx.coroutines.withContext
         onGoalHours = { dispatch(DesktopCommand.SetEncoreGoal(it)) },
         loved = loved,
         onOpenDay = { openDay = it },
+        onYearCards = summary?.takeIf { yearReady(it, today) }?.let { { yearOpen = true } },
         genresOn = state.historyPrivacy.genreLookup,
         genreProgress = genreProgress,
         modifier = modifier,
         onOpenCloseup = onOpenCloseup,
         externalCloseupOpen = externalCloseupOpen,
     )
+    summary?.takeIf { yearOpen && yearReady(it, today) }?.let { year -> YearCardsDialog(year) { yearOpen = false } }
     openDay?.let { day -> EncoreDayDialog(day, source, dispatch) { openDay = null } }
 }

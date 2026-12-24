@@ -43,6 +43,7 @@ internal fun backgroundSections(value:SongBackground):List<BackgroundSection> = 
         RiffText("About this song",style=RiffText.sectionHeading,maxLines=2)
         RiffText("${track.title} · ${track.artist}",maxLines=3,color=RiffColors.muted)
         about?.let {AboutTop(it,track,host!!::dispatch)}
+        host?.let {h->SongFamilySection(track,h::songFamily,h::familySong,h::dispatch)}
         BackgroundContent(found,openLink= openLink,onRetry=if(actual==null)null else ({attempt++}))
     }
 }
@@ -80,6 +81,46 @@ internal fun backgroundSections(value:SongBackground):List<BackgroundSection> = 
         }
     }
 }
+
+private data class FamilyGroup(val heading:String,val songs:List<SongItem>)
+/**
+ * Feature 56. MusicBrainz is asked with the panel; YouTube Music only after a press, one song after the other, and only
+ * what it has is shown. A song with no known relations has no such section.
+ */
+@Composable internal fun SongFamilySection(track:SongItem,family:suspend(SongItem)->SongFamily,find:suspend(FamilySong)->SongItem?,dispatch:HostCommandSink) {
+    val known by produceState<SongFamily?>(null,track.id) {value=null;value=family(track)}
+    val found=known?.takeIf{!it.isEmpty}?:return
+    var asked by remember(track.id) {mutableStateOf(false)}
+    var looking by remember(track.id) {mutableStateOf(false)}
+    val groups=remember(track.id) {mutableStateListOf<FamilyGroup>()}
+    RiffText("Song family",style=RiffText.rowTitle)
+    RiffText(familyWords(found),color=RiffColors.muted,maxLines=3)
+    if(!asked)BackgroundLink("Show them") {asked=true}
+    else LaunchedEffect(track.id,found) {
+        looking=true;groups.clear()
+        try {
+            for((heading,songs) in listOf("Samples" to found.samples,"The original" to listOfNotNull(found.original),"Sampled by" to found.sampledBy,"Covers" to found.covers))for(wanted in songs) {
+                val song=try {find(wanted)} catch(c:CancellationException) {throw c} catch(_:Exception) {null}?:continue
+                if(song.id==track.id||groups.any{g->g.songs.any{it.id==song.id}})continue
+                val at=groups.indexOfFirst{it.heading==heading}
+                if(at<0)groups+=FamilyGroup(heading,listOf(song)) else groups[at]=groups[at].copy(songs=groups[at].songs+song)
+            }
+        } finally {looking=false}
+    }
+    groups.forEach {group->
+        RiffText(group.heading,color=RiffColors.muted)
+        Column(Modifier.fillMaxWidth()) {group.songs.forEach {song->VersionRow(song,dispatch)}}
+    }
+    if(looking)RiffText("Looking for them on YouTube Music\u2026",color=RiffColors.muted)
+    else if(asked&&groups.isEmpty())RiffText("YouTube Music has none of them.",color=RiffColors.muted)
+    RiffText("Facts: MusicBrainz",color=RiffColors.muted)
+}
+internal fun familyWords(family:SongFamily):String=listOfNotNull(
+    family.samples.takeIf{it.isNotEmpty()}?.let{"samples "+it.joinToString(" and "){s->"\u201c${s.title}\u201d by ${s.artist}"}},
+    family.original?.let{"first by ${it.artist}"},
+    family.sampledBy.takeIf{it.isNotEmpty()}?.let{"sampled by ${it.size}"+(if(it.size==1)" song" else " songs")},
+    family.coverCount.takeIf{it>0}?.let{"covered by "+counted(it,"artist")},
+).joinToString(", ").replaceFirstChar{it.uppercase()}
 
 @Composable internal fun BackgroundContent(found:SongBackground?,openLink:(String)->Unit,onRetry:(()->Unit)?=null) {
     var linkError by remember { mutableStateOf(false) }

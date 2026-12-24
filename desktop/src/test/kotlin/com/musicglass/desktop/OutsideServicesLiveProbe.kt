@@ -39,4 +39,25 @@ class OutsideServicesLiveProbe {
         }
         data.close()
     }
+
+    /** Step 14: real songs' families, and how many of their songs YouTube Music has. Two groups so they can run side by side. */
+    @Test fun `families are read and found on YouTube Music`() {
+        val group = System.getenv("RIFF_FAMILY_PROBE")?.toIntOrNull() ?: return
+        val folder = Files.createTempDirectory("family").toFile(); val http = MetadataHttp()
+        val families = SongFamilies(folder) { MusicBrainzGate.shared.awaitTurn(); http.read(it) }
+        DesktopProvider(folder).use { provider -> runBlocking {
+            for ((title, artist, seconds) in listOf(Triple("Hung Up", "Madonna", 338), Triple("Hurt", "Johnny Cash", 218), Triple("Bitter Sweet Symphony", "The Verve", 358), Triple("Hallelujah", "Jeff Buckley", 414),
+                Triple("I Will Always Love You", "Whitney Houston", 271), Triple("Paper Planes", "M.I.A.", 205), Triple("Harder, Better, Faster, Stronger", "Daft Punk", 225), Triple("Yellow", "Coldplay", 267),
+                Triple("Tainted Love", "Soft Cell", 161), Triple("Crazy in Love (feat. JAY-Z)", "Beyonc\u00e9", 236)).drop(group * 5).take(5)) {
+                val family = runCatching { families.find(title, artist, seconds * 1000L) }.getOrElse { println("PROBE $title FAILED ${it.message}"); null } ?: continue
+                println("PROBE $title: ${familyWords(family)}")
+                for ((name, songs) in listOf("samples" to family.samples, "original" to listOfNotNull(family.original), "sampledBy" to family.sampledBy.take(4), "covers" to family.covers.take(6))) for (wanted in songs) {
+                    val found = runCatching { familyMatch(wanted, provider.searchResults("${wanted.title} ${wanted.artist}").tracks) }.getOrNull()
+                    println("PROBE    $name ${wanted.title} / ${wanted.artist} ${wanted.lengthMs / 1000}s -> ${found?.let { "${it.title} / ${it.artist} ${it.durationMs / 1000}s" } ?: "-"}")
+                    kotlinx.coroutines.delay(700)
+                }
+            }
+        } }
+        folder.deleteRecursively()
+    }
 }

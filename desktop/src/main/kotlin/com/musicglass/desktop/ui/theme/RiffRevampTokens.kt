@@ -2,6 +2,7 @@ package com.musicglass.desktop
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /** Geometry for the owner's 30-mockup desktop review. Existing type and motion tokens remain shared. */
 internal object RiffRevamp {
@@ -50,6 +51,27 @@ internal object BookletTokens {
     val width = 980.dp
     val stage = 560.dp
     val thumb = 72.dp
+}
+
+/** The year's pictures are drawn at one pixel to the dp, 1080 by 1350. */
+internal object YearCardTokens {
+    val pad = 72.dp
+    val gap = 24.dp
+    val rowGap = 32.dp
+    val corner = 24.dp
+    val cover = 640.dp
+    val coverSmall = 420.dp
+    val rowCover = 128.dp
+    val heading = 44.sp
+    val big = 104.sp
+    val bigLine = 112.sp
+    val row = 44.sp
+    val detail = 32.sp
+    val line = 52.sp
+    val dialog = 620.dp
+    val preview = 600.dp
+    const val coverPixels = 1024
+    const val topShade = .55f
 }
 
 internal object EncoreCardTokens {

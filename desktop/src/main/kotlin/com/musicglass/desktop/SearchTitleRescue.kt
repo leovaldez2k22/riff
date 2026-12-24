@@ -28,7 +28,7 @@ private fun plain(text: String): String =
     MARKS.replace(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKD), "").lowercase(java.util.Locale.ROOT)
 
 /** A title as compared: brackets ("(Official Audio)", "[feat. …]") and a trailing "feat. …" left out, then only letters and digits. */
-internal fun titleKey(text: String): String = lyricsNormalize(plain(text.replace(BRACKETED, "").replace(FEATURING, "")))
+internal fun titleKey(text: String): String = lyricsNormalize(plain(text.replace(BRACKETED, "").replace(FEATURING, ""))).ifEmpty { lyricsNormalize(plain(text)) }
 
 private fun titleWords(text: String): List<String> = TITLE_WORD.findAll(plain(text)).map { it.value }.toList()
 

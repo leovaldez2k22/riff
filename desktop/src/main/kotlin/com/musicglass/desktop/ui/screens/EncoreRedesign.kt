@@ -271,6 +271,8 @@ internal fun EncoreRedesignPage(
     externalCloseupOpen: Boolean = false,
     loved: List<EncoreItem> = emptyList(),
     onOpenDay: (LocalDate) -> Unit = {},
+    /** Feature 55: opens the year's pictures; null while the year holds too little. */
+    onYearCards: (() -> Unit)? = null,
 ) {
     val gallery = LocalEncoreGalleryOverride.current
     val scroll = rememberScrollState()
@@ -392,6 +394,11 @@ internal fun EncoreRedesignPage(
                                 }
                             },
                         )
+                    }
+
+                    if (onYearCards != null && gallery == null) {
+                        Spacer(Modifier.height(RiffRedesignEncore.bandGap))
+                        RiffButton("Your year in pictures", onYearCards, modifier = Modifier.testTag("encore_year_cards"))
                     }
 
                     // Band 2: Middle (Biggest day + Your hour clock)
