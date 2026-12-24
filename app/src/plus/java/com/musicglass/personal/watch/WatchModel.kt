@@ -138,6 +138,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     /** The comments of the Short that shows, while they are read. */
     var shortTalk by mutableStateOf<String?>(null)
     /** The Short whose comments are open. */
+    var shortNow by mutableStateOf<WatchDetails?>(null)
     var shortAbout by mutableStateOf<WatchDetails?>(null)
     /** How much of the screen a Short's comments cover now, in pixels. */
     var shortTalkHigh by mutableFloatStateOf(0f)

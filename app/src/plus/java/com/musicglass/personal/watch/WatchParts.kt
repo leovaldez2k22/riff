@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -222,13 +223,13 @@ internal fun LazyListScope.cards(videos: List<WatchVideo>, beside: Int, card: @C
 }
 
 /** A Short's upright still with its title on it. */
-@Composable internal fun WatchShortCard(short: WatchShort, modifier: Modifier = Modifier.size(WatchLook.shortWide, WatchLook.shortHigh), onMenu: ((WatchVideo) -> Unit)? = null, onOpen: (WatchShort) -> Unit) {
+@Composable internal fun WatchShortCard(short: WatchShort, modifier: Modifier = Modifier.size(WatchLook.shortWide, WatchLook.shortHigh), onMenu: ((WatchVideo) -> Unit)? = null, bare: Boolean = false, onOpen: (WatchShort) -> Unit) {
     var upright by remember(short.id) { mutableStateOf(true) }
-    Box(modifier.clip(RoundedCornerShape(WatchLook.shortCorner)).background(WatchLook.slot).clickable(role = Role.Button) { uiHaptic(); onOpen(short) }.testTag("watch_short:${short.id}")) {
+    Box(modifier.then(if (bare) Modifier.clipToBounds() else Modifier.clip(RoundedCornerShape(WatchLook.shortCorner))).background(WatchLook.slot).clickable(role = Role.Button, onClickLabel = short.title) { uiHaptic(); onOpen(short) }.testTag("watch_short:${short.id}")) {
         AsyncImage(if (upright) short.picture else watchPicture(short.id, large = false), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onError = { upright = false })
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.45f to Color.Transparent, 1f to Color.Black.copy(alpha = .85f))))
         Column(Modifier.align(Alignment.BottomStart).padding(WatchLook.badgeRise)) {
-            Text(shownTitle(short.id, short.title), color = Color.White, style = WatchLook.button, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (!bare) Text(shownTitle(short.id, short.title), color = Color.White, style = WatchLook.button, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (short.views.isNotBlank()) Text(short.views, color = Color.White, style = WatchLook.small, maxLines = 1)
         }
         if (onMenu != null) WatchDots("watch_dots:${short.id}", Modifier.align(Alignment.TopEnd).padding(top = WatchLook.gap), upright = true) { onMenu(short.asVideo().copy(short = true)) }

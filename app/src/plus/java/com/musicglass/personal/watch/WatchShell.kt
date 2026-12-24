@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.offset
@@ -202,7 +203,7 @@ import kotlinx.coroutines.launch
             // A Short's comments come up over the bar, as far as leaves a good part of it to be seen.
             val talk = model.shortTalk; val lastTalk = remember { arrayOfNulls<String>(1) }; if (talk != null) lastTalk[0] = talk
             if (talk != null) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.close)) { model.shortTalk = null })
-            lastTalk[0]?.let { token -> Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(SHORT_TALK)) { WatchRise(talk != null, "watch_talk", { model.shortTalk = null }, Modifier.fillMaxSize(), { model.shortTalkHigh = it }) { pulls -> WatchTalk(token, model, nav, pulls, model.shortAbout) { model.shortTalk = null } } } }
+            lastTalk[0]?.let { token -> Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(SHORT_TALK)) { WatchRise(talk != null, "watch_talk", { model.shortTalk = null }, Modifier.fillMaxSize(), { model.shortTalkHigh = it }) { pulls -> WatchTalk(token, model, nav, pulls, model.shortAbout, counts = true) { model.shortTalk = null } } } }
             WatchPlayer(stage, model, nav, videoBack[0]!!, keyboard, onMenu = { menu = it })
             AnimatedVisibility(model.full && model.video != null, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.pressMs, motion))) {
                 val shown = remember { model.video }; val video = model.video ?: shown ?: return@AnimatedVisibility
@@ -308,6 +309,9 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, NavIcon
 @Composable private fun WatchMenu(video: WatchVideo, model: WatchModel, nav: WatchNav, context: Context, onUndoable: (String, () -> Unit) -> Unit, onGone: () -> Unit) = WatchFloatingMenu(string(R.string.watch_options), onGone) { onClose ->
     fun hide(id: String, said: Int) { onClose(); model.change { hide(model.owner, id, true) }; val told = if (id == video.id) model.refuse(video) else null; onUndoable(string(said)) { told?.cancel(); model.change { hide(model.owner, id, false) } } }
     if (nav.onShorts && !model.open) WatchMenuRow(Icons.Rounded.Tune, string(R.string.watch_options), "watch_menu_options") { onClose(); model.tuned = video }
+    // YouTube's Shorts have no button for it; here it is one step away.
+    model.shortNow?.takeIf { nav.onShorts && !model.open && it.video.id == video.id && watchActs }?.let { known -> val down = model.mine.rating(known) == Rating.Down; val many by produceState<VideoVotes?>(null, video.id) { if (model.choices.on(WatchSwitch.Dislikes)) value = model.extras.votes(video.id) }
+        WatchMenuRow(if (down) WatchSigns.Disliked else WatchSigns.Dislike, string(R.string.watch_dislike), "watch_short_dislike", many?.dislikes?.takeIf { model.choices.on(WatchSwitch.ShortsNumbers) }?.let { "~" + shortNumber(it) }.orEmpty()) { onClose(); if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else model.mine.rate(known, if (down) Rating.None else Rating.Down) } }
     if (!video.short && !video.upcoming && !nav.onShorts && video.id != model.video?.id) {
         WatchMenuRow(Icons.AutoMirrored.Rounded.PlaylistPlay, string(R.string.watch_queue_next), "watch_menu_next") { onClose(); model.queue(video, next = true) }
         WatchMenuRow(Icons.AutoMirrored.Rounded.PlaylistAdd, string(R.string.watch_queue_add), "watch_menu_queue") { onClose(); model.queue(video, next = false) } }

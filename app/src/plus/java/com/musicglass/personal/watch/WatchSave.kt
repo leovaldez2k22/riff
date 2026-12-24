@@ -1,5 +1,12 @@
 package com.musicglass.personal.watch
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.LottieComposition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -137,21 +144,16 @@ private val FACES = listOf("❤️", "😂", "😍", "🔥", "👏")
     }
 }
 
-private val SPARKS = listOf(0xFFFF4D8D, 0xFFFF9F1C, 0xFFFFE14D, 0xFF4BE38A, 0xFF33D6FF, 0xFF7A8BFF, 0xFFD46BFF).map(::Color)
-private const val BURST_MS = 900
-private const val RAYS = 21
-/** A heart with sparks in every colour where a Short was tapped twice. [at] is new for every tap. */
-@Composable internal fun HeartBurst(at: Offset, onOver: () -> Unit) {
-    val motion = LocalMotionPolicy.current; val go = remember(at) { Animatable(0f) }; val lean = remember(at) { Random.nextInt(-15, 16).toFloat() }; val far = remember(at) { List(RAYS) { .55f + Random.nextFloat() * .45f } }
-    LaunchedEffect(at) { go.animateTo(1f, GlassMotion.timed(BURST_MS, motion)); onOver() }
+private const val HEART_MS = 1_200
+/** Where a Short was tapped twice, a little above the finger: what the video has of its own ([show]), or a big heart in Watch's blue. [at] is new for every tap. */
+@Composable internal fun HeartBurst(at: Offset, show: LottieComposition?, onOver: () -> Unit) {
+    val motion = LocalMotionPolicy.current; val go = remember(at) { Animatable(0f) }; val lean = remember(at) { Random.nextInt(-15, 16).toFloat() }; val own = show?.takeIf { !motion.reduced }
+    LaunchedEffect(at) { go.animateTo(1f, tween(own?.duration?.toInt()?.coerceIn(HEART_MS / 3, HEART_MS * 2) ?: HEART_MS, easing = LinearEasing)); onOver() }
+    if (own != null) { val high = WatchLook.ownShow; LottieAnimation(own, { go.value }, Modifier.offset { val half = high.toPx() / 2; IntOffset((at.x - half).roundToInt(), (at.y - half - WatchLook.under.toPx()).roundToInt()) }.size(high).testTag("watch_heart")); return }
     Canvas(Modifier.fillMaxSize().testTag("watch_heart")) {
-        val t = go.value; val big = WatchLook.heart.toPx(); val fade = if (t < .65f) 1f else 1f - (t - .65f) / .35f
-        if (!motion.reduced) repeat(RAYS) { i -> val turn = i * 2 * Math.PI.toFloat() / RAYS; val out = big * (.7f + 1.5f * far[i] * (1f - (1f - t) * (1f - t))); val tail = big * .22f * (1f - t)
-            val way = Offset(cos(turn), sin(turn)); drawLine(SPARKS[i % SPARKS.size], at + way * out, at + way * (out + tail), WatchLook.line.toPx() * 1.6f, StrokeCap.Round, alpha = fade) }
-        // Up past its size and back, as a heart beats.
-        val size = if (motion.reduced) 1f else if (t < .18f) t / .18f * 1.2f else if (t < .34f) 1.2f - (t - .18f) / .16f * .2f else 1f + (t - .34f) * .15f
-        translate(at.x - big / 2, at.y - big / 2) { val middle = Offset(big / 2, big / 2); rotate(lean, middle) { scale(size.coerceAtLeast(.01f), middle) {
-            val heart = heart(big); drawPath(heart, Brush.linearGradient(listOf(Color(0xFFFFD84D), Color(0xFFFF5C93), Color(0xFFA04DFF)), Offset.Zero, Offset(big, big)), alpha = fade); drawPath(heart, Color.White, alpha = fade, style = Stroke(WatchLook.badgePadV.toPx(), join = StrokeJoin.Round)) } } }
+        val t = go.value; val big = WatchLook.heart.toPx() * .7f; val fade = if (t < .7f) 1f else 1f - (t - .7f) / .3f; val grown = (t / .2f).coerceAtMost(1f); val size = if (motion.reduced) 1f else grown * (1.6f - .6f * grown)
+        translate(at.x - big / 2, at.y - big / 2 - WatchLook.under.toPx()) { val middle = Offset(big / 2, big / 2); rotate(lean, middle) { scale(size.coerceAtLeast(.01f), middle) { drawPath(heart(big), Brush.linearGradient(listOf(WatchLook.accent, HEART_LIGHT), Offset(big * .35f, big * .7f), Offset(big, 0f)), alpha = fade) } } }
     }
 }
+private val HEART_LIGHT = Color(0xFF9AD4FF)
 private fun heart(size: Float) = Path().apply { val s = size / 24f; moveTo(12 * s, 20.5f * s); cubicTo(12 * s, 20.5f * s, 3.5f * s, 15.6f * s, 3.5f * s, 9.4f * s); cubicTo(3.5f * s, 5.2f * s, 9.4f * s, 2.9f * s, 12 * s, 6.6f * s); cubicTo(14.6f * s, 2.9f * s, 20.5f * s, 5.2f * s, 20.5f * s, 9.4f * s); cubicTo(20.5f * s, 15.6f * s, 12 * s, 20.5f * s, 12 * s, 20.5f * s); close() }

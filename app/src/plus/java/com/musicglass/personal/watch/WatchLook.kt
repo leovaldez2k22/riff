@@ -132,6 +132,12 @@ internal object WatchLook {
     val ownFace = 72.dp
     val listPicture = 147.dp
     val heart = 112.dp
+    /** One of the buttons beside a Short, and the disc in its middle while it stands. */
+    val sideHigh = 60.dp
+    val sideIcon = 26.dp
+    val standsDisc = 72.dp
+    /** What a video throws up of its own where it was tapped twice. */
+    val ownShow = 130.dp
     val face = 56.dp
     val faceSlot = 72.dp
     /** The comments beside a video that fills the screen. */
@@ -197,6 +203,7 @@ internal object WatchLook {
     val tab = TextStyle(fontFamily = font, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
     /** Small words straight on a moving picture, bright or dark. */
     val onPicture = tab.copy(shadow = Shadow(Color.Black.copy(alpha = .7f), blurRadius = 8f))
+    val beside = small.copy(shadow = Shadow(Color.Black.copy(alpha = .7f), blurRadius = 8f))
     val jump = TextStyle(fontFamily = font, fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold)
     val length = TextStyle(fontFamily = font, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
 }

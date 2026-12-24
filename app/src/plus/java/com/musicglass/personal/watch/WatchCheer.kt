@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.animation.core.spring
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.mutableStateOf
@@ -75,7 +76,7 @@ private val FOLLOWED = listOf(0xFFFF2D75, 0xFFFF7A3C, 0xFFB14CFF, 0xFF4C8DFF, 0x
     fun go() { asked++ }
     suspend fun burst() { at.snapTo(0f); at.animateTo(1f, tween(show?.duration?.toInt()?.coerceIn(300, SHOW_MOST_MS) ?: lasts, easing = LinearEasing)) }
 }
-private const val SHOW_MOST_MS = 3_000
+private const val SHOW_MOST_MS = 3_000; private const val HEART_SPRINGS = .45f; private const val HEART_STIFF = 420f
 /** [address] is where the video's own animation is, when it has one; it is fetched once the page rests. */
 @Composable internal fun rememberCheer(key: Any?, follows: Boolean = false, address: String? = null): Cheer { val cheer = remember(key) { Cheer(if (follows) FOLLOWED_MS else LIKED_MS) }; val still = LocalMotionPolicy.current.reduced
     LaunchedEffect(cheer, cheer.asked) { if (cheer.asked > 0 && !still) cheer.burst() }
@@ -89,11 +90,13 @@ private object Shows { private val known = HashMap<String, LottieComposition>()
 private fun swell(at: Float, from: Float, to: Float) = if (at <= from || at >= to) 0f else sin((at - from) / (to - from) * PI).toFloat()
 
 /** The thumb: it dips, springs up tilted, and settles. */
-@Composable internal fun LikeThumb(on: Boolean, cheer: Cheer, size: Dp, tint: Color, spoken: String? = null) { val show = cheer.show
+@Composable internal fun LikeThumb(on: Boolean, cheer: Cheer, size: Dp, tint: Color, spoken: String? = null, heart: Boolean = false) { val show = cheer.show
+    // After the video's own drawing the heart springs in, a little too large at first.
+    val pop = remember(cheer) { Animatable(1f) }; val still = LocalMotionPolicy.current.reduced; if (heart) LaunchedEffect(cheer, cheer.plays) { if (!cheer.plays && cheer.asked > 0 && show != null && !still) { pop.snapTo(.3f); pop.animateTo(1f, spring(HEART_SPRINGS, HEART_STIFF)) } }
     // The drawing has room around its thumb, so it is twice as large and reaches past its place.
     if (show != null && cheer.plays) Box(Modifier.size(size), contentAlignment = Alignment.Center) { LottieAnimation(show, { cheer.at.value }, Modifier.requiredSize(size * 2).testTag("watch_like_show")) }
-    else Icon(if (on) WatchSigns.Liked else WatchSigns.Like, spoken, tint = tint, modifier = Modifier.size(size).graphicsLayer {
-    val at = cheer.at.value; transformOrigin = TransformOrigin(.3f, .8f); val grown = 1f - .3f * swell(at, 0f, .22f) + .42f * swell(at, .16f, .62f); scaleX = grown; scaleY = grown; rotationZ = -24f * swell(at, .1f, .55f) + 7f * swell(at, .5f, .8f) }) }
+    else Icon(if (heart) { if (on) WatchSigns.Hearted else WatchSigns.Heart } else if (on) WatchSigns.Liked else WatchSigns.Like, spoken, tint = tint, modifier = Modifier.size(size).graphicsLayer {
+    val at = cheer.at.value; transformOrigin = TransformOrigin(.3f, .8f); val grown = 1f - .3f * swell(at, 0f, .22f) + .42f * swell(at, .16f, .62f); scaleX = grown * pop.value; scaleY = grown * pop.value; if (heart) { transformOrigin = TransformOrigin.Center; return@graphicsLayer }; rotationZ = -24f * swell(at, .1f, .55f) + 7f * swell(at, .5f, .8f) }) }
 
 /** A ring and drops of light that fly from the thumb. It is drawn past its own edges, so nothing around it may cut it. */
 internal fun Modifier.likeBurst(cheer: Cheer): Modifier = drawBehind {
