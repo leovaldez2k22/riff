@@ -9,7 +9,7 @@ import org.junit.Rule
 import org.junit.Test
 import kotlin.test.*
 
-/** R3.15: Add to queue on a queued song moves it, and Refresh suggestions replaces the autoplay tail. */
+/** R3.15: Play next on a queued song moves it, and Refresh suggestions replaces the autoplay tail. */
 class QueueActionsHostTest {
     @get:Rule internal val hosts=DesktopHostTestFixture()
 
@@ -48,6 +48,31 @@ class QueueActionsHostTest {
             assertEquals("Already playing",host.snapshot.notificationMessage)
             assertEquals(listOf("ea","eb","ec"),host.snapshot.queueEntries.map{it.queueId},"nothing moves for the song playing")
         } finally { host.close();bridge.close();root.deleteRecursively() }
+    }
+
+    @Test fun aReplacedQueueComesBackWhereItWas() {
+        hosts.create().use{host->
+            host.awaitIdle().get(20,TimeUnit.SECONDS)
+            host.dispatch(DesktopCommand.PlayCollection(listOf(song("aaaaaaaaaaa","Alpha"),song("bbbbbbbbbbb","Bravo"),song("ccccccccccc","Charlie")),1))
+            host.dispatch(DesktopCommand.SeekTo(42_000));host.awaitIdle().get(20,TimeUnit.SECONDS)
+            val mine=host.snapshot;val left=host.snapshot.replacedQueues
+            host.dispatch(DesktopCommand.PlayTrack(song("ddddddddddd","Delta")));host.awaitIdle().get(20,TimeUnit.SECONDS)
+            assertEquals(QUEUE_REPLACED,host.snapshot.notificationMessage);assertEquals(left+1,host.snapshot.replacedQueues)
+            assertNotNull(noticeUndo(host.snapshot){host.dispatch(it);Unit}).invoke();host.awaitIdle().get(20,TimeUnit.SECONDS)
+            assertEquals(mine.queueEntries,host.snapshot.queueEntries);assertEquals(mine.currentEntryId,host.snapshot.currentEntryId)
+            assertTrue(host.snapshot.playbackPositionMs in 42_000..43_000);assertNull(noticeUndo(host.snapshot){})
+            assertEquals(left,host.snapshot.replacedQueues)
+        }
+    }
+
+    @Test fun aSongAndItsRadioAreNotAQueueToKeep() {
+        hosts.create().use{host->
+            host.awaitIdle().get(20,TimeUnit.SECONDS)
+            host.dispatch(DesktopCommand.PlayTrack(song("aaaaaaaaaaa","Alpha")));host.dispatch(DesktopCommand.DismissNotification())
+            val kept=host.snapshot.replacedQueues
+            host.dispatch(DesktopCommand.PlayTrack(song("bbbbbbbbbbb","Bravo")));host.awaitIdle().get(20,TimeUnit.SECONDS)
+            assertEquals(kept,host.snapshot.replacedQueues);assertNull(host.snapshot.notificationMessage)
+        }
     }
 
     @Test fun refreshRemovesTheAutoplayTailAndFetchesAFreshBatchFromTheCurrentSong() {

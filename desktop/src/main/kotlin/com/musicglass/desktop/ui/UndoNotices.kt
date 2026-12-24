@@ -67,6 +67,9 @@ import kotlinx.coroutines.delay
 }
 
 internal const val REMOVED_FROM_QUEUE="Removed from queue"
+internal const val QUEUE_REPLACED="Queue replaced"
+/** Feature 24: how many replaced queues can be brought back. */
+internal const val REPLACED_QUEUES_KEPT=5
 internal const val SEARCHES_CLEARED="Recent searches cleared"
 internal const val PLAYLIST_UPDATED="Local playlist updated"
 internal const val DJ_ORDER_APPLIED="DJ order applied"
@@ -90,6 +93,7 @@ internal fun noticeUndo(snapshot:HostSnapshot, dispatch:HostCommandSink):(() -> 
         PLAYLIST_UPDATED -> if (snapshot.playlistUndoAvailable) ({ dispatch(DesktopCommand.UndoPlaylistEdit) }) else null
         DOWNLOAD_REMOVED -> if (snapshot.pendingDownloadRemoval != null) ({ dispatch(DesktopCommand.UndoDownloadRemoval) }) else null
         REMOVED_FROM_QUEUE -> if (snapshot.lastRemovedQueueItem != null) ({ dispatch(DesktopCommand.UndoQueueAction) }) else null
+        QUEUE_REPLACED -> if (snapshot.replacedQueues > 0) ({ dispatch(DesktopCommand.RestoreReplacedQueue) }) else null
         SEARCHES_CLEARED -> if (snapshot.clearedSearches != null) ({ dispatch(DesktopCommand.UndoClearSearchHistory) }) else null
         else -> null
     }

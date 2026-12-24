@@ -19,10 +19,10 @@ class QueueOrderTest {
         assertEquals(listOf("a","b","x","y","d"),unshuffledOrder(listOf("b","x","d","y","a"),original,"b"))
         assertEquals(listOf("x","y"),unshuffledOrder(listOf("x","y"),original,"x"))
     }
-    @Test fun additionsStayInUserOrderAndManualMovesEndTheInsertionRun() {
+    @Test fun aSongAlwaysGoesRightAfterTheOnePlaying() {
         val order=QueueOrder(Random(1));val ids=mutableListOf("a","b","c")
         for(id in listOf("first","second","same:0","same:1")){ids.add(order.nextSlot(ids,"a"),id);order.userAdded(id)}
-        assertEquals(listOf("a","first","second","same:0","same:1","b","c"),ids)
+        assertEquals(listOf("a","same:1","same:0","second","first","b","c"),ids)
         order.edited();assertEquals(1,order.nextSlot(ids,"a"))
         order.userAdded("first");order.removed("first");assertEquals(1,order.nextSlot(ids,"a"))
     }

@@ -1305,7 +1305,7 @@ private fun LibraryListItemRow(
             entries = listOf(
                 PopOutMenuEntry.Action("Open", RiffIcons.Open, onClick = onOpen),
                 PopOutMenuEntry.Action("Play", RiffIcons.Play, onClick = onPlay),
-                PopOutMenuEntry.Action("Add to queue", RiffIcons.Queue, onClick = onQueue),
+                PopOutMenuEntry.Action("Play next", RiffIcons.Queue, onClick = onQueue),
             ),
         )
     }

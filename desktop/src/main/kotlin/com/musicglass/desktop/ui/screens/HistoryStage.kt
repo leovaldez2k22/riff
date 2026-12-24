@@ -450,7 +450,7 @@ internal fun HistoryStage(
         if (openRow != null) {
             val actions = listOf(
                 MenuAction("play", "Play now", RiffIcons.Play) { dispatch(DesktopCommand.PlayTrack(openRow.song)) },
-                MenuAction("queue", "Add to queue", RiffIcons.Queue) { dispatch(DesktopCommand.AddTrackToQueue(openRow.song)) },
+                MenuAction("queue", "Play next", RiffIcons.Queue) { dispatch(DesktopCommand.AddTrackToQueue(openRow.song)) },
                 MenuAction("album", "Go to album", RiffIcons.AlbumDisc) { dispatch(DesktopCommand.OpenSongAlbum(openRow.song)) },
                 MenuAction("artist", "Go to artist", RiffIcons.Account) { dispatch(DesktopCommand.OpenSongArtist(openRow.song)) },
             )

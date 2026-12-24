@@ -108,7 +108,7 @@ class AccountWriteUiTest {
  }
 
  @Test fun accountSelectionActionIsHiddenWithoutAConnectionAndVisibleWithOne()=withOffscreenUi{ui->
-    var connected by mutableStateOf(false);var calls=0;val scene=ImageComposeScene(900,800,Density(1f),ui){RiffTheme(true){SelectionActionBar(2,onClear={},onNext={},onQueue={},onDownload={},onPlaylist={},onAccountPlaylist=if(connected)({calls++})else null)}}
+    var connected by mutableStateOf(false);var calls=0;val scene=ImageComposeScene(900,800,Density(1f),ui){RiffTheme(true){SelectionActionBar(2,onClear={},onNext={},onDownload={},onPlaylist={},onAccountPlaylist=if(connected)({calls++})else null)}}
     try{frames(scene);assertFalse(scene.renderedText().contains("Add to playlist (account)"));connected=true;frames(scene);click(scene,"Add to playlist (account)");assertEquals(1,calls)}finally{scene.close()};assertTrue(java.awt.Window.getWindows().isEmpty())
  }
  @Test fun shortcutCapturesTheDisplayedAccountAndReconnectsPrivateSourcesWhenExpired(){

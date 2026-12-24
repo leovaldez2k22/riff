@@ -15,10 +15,10 @@ class SongSelectionTest {
         selection.toggle("row:3");assertEquals(listOf("songBBBBBBB","songCCCCCCC","songBBBBBBB"),selection.resolve(selection.picks).map{it.title})
         selection.clear();assertTrue(selection.selected.isEmpty())
     }
-    @Test fun playNextLeavesOutQueuedSongsRepeatsAndLiveStreams(){
-        val result=playNextSelection(listOf(song("songBBBBBBB"),song("songDDDDDDD"),song("songBBBBBBB"),song("songAAAAAAA"),song("liveLLLLLLL",true)),listOf(song("songAAAAAAA")))
-        assertEquals(listOf("songBBBBBBB","songDDDDDDD"),result.tracks.map{it.title});assertEquals(3,result.skipped)
-        assertEquals(SelectionQueuePlan(emptyList(),0),playNextSelection(emptyList(),emptyList()))
+    @Test fun playNextLeavesOutTheSongPlayingRepeatsAndLiveStreams(){
+        val result=playNextPlan(listOf(QueueEntry("now",song("songAAAAAAA"))),"now",listOf(song("songBBBBBBB"),song("songDDDDDDD"),song("songBBBBBBB"),song("songAAAAAAA"),song("liveLLLLLLL",true)))
+        assertEquals(listOf("songBBBBBBB","songDDDDDDD"),result.placed.map{it.song.title});assertEquals(3,result.skipped)
+        assertEquals(PlayNextPlan(emptyList(),emptyList(),0,0),playNextPlan(emptyList(),null,emptyList()))
     }
     @Test fun reverseSortDoesNotReversePicksAndRangesAppendInListOrder(){
         val selection=RowSelection(listOf("A","B","C","D","E"))

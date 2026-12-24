@@ -1686,7 +1686,7 @@ private fun CollectionSongMenuPopup(
         ) {
             CollectionMenuRow(if (downloaded) RiffIcons.Trash else RiffIcons.Download, if (downloaded) "Remove download" else "Download song", onClick = onDownload)
             CollectionMenuRow(RiffIcons.Library, "Add to playlist", onClick = onAddToPlaylist)
-            CollectionMenuRow(RiffIcons.Queue, "Add to queue", onClick = onAddToQueue)
+            CollectionMenuRow(RiffIcons.Queue, "Play next", onClick = onAddToQueue)
             CollectionMenuRow(RiffIcons.Radio, "Start radio", onClick = onStartRadio)
             CollectionMenuDivider()
             CollectionMenuRow(RiffIcons.Account, "Go to artist", onClick = onGoToArtist)

@@ -1561,7 +1561,7 @@ private fun ThisPcSongMenuPopup(
                 .padding(vertical = RiffRedesignThisPc.menuPadY)
                 .testTag("this_pc_song_menu"),
         ) {
-            ThisPcMenuRow(RiffIcons.Queue, "Add to queue", onClick = onAddToQueue)
+            ThisPcMenuRow(RiffIcons.Queue, "Play next", onClick = onAddToQueue)
             ThisPcMenuRow(RiffIcons.ListBulleted, "Add to playlist", onClick = onAddToPlaylist)
             ThisPcMenuDivider()
             ThisPcMenuRow(RiffIcons.AlbumDisc, "Go to album", onClick = onGoToAlbum)

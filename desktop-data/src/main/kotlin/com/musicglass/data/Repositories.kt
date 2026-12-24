@@ -240,9 +240,11 @@ class HistoryRepository(private val store:SqliteLibraryRepository,private val zo
             it.getString(1) to it.getLong(2)
         }.toMap()
     }
+    /** While true no play is deleted for its age (the listener has been asked how long to keep them). */
+    @Volatile var agePaused=false
     fun retain(scope:String,now:Long=System.currentTimeMillis())=store.transaction {
         Scopes.validate(scope);ensureDaily(scope);encore.ensure(scope)
-        val prefs=privacy(scope);val cutoff=now-prefs.retentionDays*86_400_000L
+        val prefs=privacy(scope).let{if(agePaused)it.copy(retentionDays=0)else it};val cutoff=now-prefs.retentionDays*86_400_000L
         fun subtractDailySpan(startedMs:Long,listenedMs:Long){
             historyDayParts(startedMs,listenedMs,zone).forEach{(day,heard)->
                 execute("UPDATE daily_total SET listened_ms=max(0,listened_ms-?) WHERE scope=? AND day=?",heard,scope,day)

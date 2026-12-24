@@ -59,6 +59,7 @@ internal class PlaybackController(private val host: HostContext) {
                 }
                 is DesktopCommand.PlayCollection -> if (command.tracks.isNotEmpty()) { FirstPlayTrace.asked()
                     cancelLinkedResolution()
+                    replacingQueue {
                     val (tracks, start) = queueShare(command.tracks, command.startIndex, snapshot.isShuffle)
                     val entries = tracks.map { QueueEntry(song = it) }
                     val selected=entries[start].queueId
@@ -70,6 +71,7 @@ internal class PlaybackController(private val host: HostContext) {
                     val ordered = order.map(byId::getValue)
                     radioContinuation.onQueueReplaced(ordered)
                     commitQueue(ordered,selected,0,true)
+                    }
                 }
                 is DesktopCommand.ApplySyncHandoff -> if (command.tracks.isNotEmpty()) {
                     cancelLinkedResolution()

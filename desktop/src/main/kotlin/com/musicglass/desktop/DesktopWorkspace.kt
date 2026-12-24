@@ -537,7 +537,7 @@ private fun BoxScope.WorkspaceDockLayer(host: DesktopHost, hostState: State<Host
         Row(Modifier.fillMaxWidth()
             .padding(start = dockInset, end = dockInset, bottom = RiffPlayerBar.float)
             // O11: the queue moved into the full player, which covers the pages songs are dragged from, so the bar takes them.
-            .riffSongDropTarget("Add to the queue") { song -> host.dispatch(DesktopCommand.AddTrackToQueue(song)) },
+            .riffSongDropTarget("Play next") { song -> host.dispatch(DesktopCommand.AddTrackToQueue(song)) },
             verticalAlignment = Alignment.Bottom) {
             PlayerBar(
                 currentTrack = output.track, isPlaying = output.playing,

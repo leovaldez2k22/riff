@@ -1,6 +1,6 @@
 package com.musicglass.desktop
 
-/** What Add to queue does to the queue (phone QueueCoordinator.EnqueueOutcome, owner 13 Nov). */
+/** What Play next does to the queue (phone QueueCoordinator.EnqueueOutcome, owner 13 Nov). */
 internal enum class EnqueueOutcome { Added, MovedNext, Playing }
 
 /** One recording: the same video, or the same song by the same main artist from another upload. */
@@ -10,7 +10,7 @@ internal fun sameRecording(entry: QueueEntry, song: SongItem): Boolean =
         queueRecordingKey(entry.song.title, entry.song.artist) == queueRecordingKey(song.title, song.artist))
 
 /**
- * What Add to queue does to [entries] (its song at [current] playing), by the phone's rule: a recording already
+ * What Play next does to [entries] (its song at [current] playing), by the phone's rule: a recording already
  * queued is never added twice; it moves to play right after the current song instead, unless it is the song playing.
  */
 internal fun enqueueOutcome(entries: List<QueueEntry>, current: Int, song: SongItem): EnqueueOutcome {
@@ -32,5 +32,5 @@ internal fun playNextIndex(existing: Int, current: Int): Int? = when {
 internal fun enqueueNotice(outcome: EnqueueOutcome): String = when (outcome) {
     EnqueueOutcome.MovedNext -> "Moved to play next"
     EnqueueOutcome.Playing -> "Already playing"
-    EnqueueOutcome.Added -> "Added to queue"
+    EnqueueOutcome.Added -> "Playing next"
 }

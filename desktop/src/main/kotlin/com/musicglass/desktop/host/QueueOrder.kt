@@ -24,11 +24,10 @@ internal class QueueOrder(private val random:Random=Random.Default) {
     fun edited(){added.clear()}
     fun removed(id:String){added.remove(id)}
     fun userAdded(id:String){added+=id}
+    /** Right after the song playing, also when others were queued before it (owner, 24 December 2026). */
     fun nextSlot(ids:List<String>,selected:String?):Int {
         added.retainAll(ids.toSet())
-        var slot=(ids.indexOf(selected)+1).coerceAtLeast(0)
-        while(slot<ids.size&&ids[slot] in added)slot++
-        return slot
+        return ids.indexOf(selected)+1
     }
     fun shuffleChanged(ids:List<String>,selected:String?,on:Boolean):List<String> {
         if(on==handled)return ids

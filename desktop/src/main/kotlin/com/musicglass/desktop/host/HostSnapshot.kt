@@ -90,9 +90,11 @@ internal sealed interface DesktopCommand {
     data class RemoveFromQueue(val trackId: String) : Queue
     data class RemoveQueueEntry(val queueId: String) : Queue
     data object UndoQueueAction : Queue
+    /** Feature 24: brings back the queue a clicked song or list replaced, the newest first. */
+    data object RestoreReplacedQueue : Queue
     data class SetNeverPlay(val entry:NeverPlayEntry,val blocked:Boolean,val expected:AccountToken):Library
     data class NeverPlaySelection(val tracks:List<SongItem>,val expected:AccountToken):Library
-    data class QueueSelection(val tracks:List<SongItem>,val next:Boolean,val expected:AccountToken):Queue
+    data class QueueSelection(val tracks:List<SongItem>,val expected:AccountToken):Queue
     data class DownloadSelection(val tracks:List<SongItem>,val expected:AccountToken):Library
     data class AddSelectionToPlaylist(val id:String,val tracks:List<SongItem>,val expected:AccountToken):Library
     data class AddTracksToQueue(val tracks:List<SongItem>):Queue
@@ -475,6 +477,8 @@ internal data class HostSnapshot(
     val encore:ListeningTotals?=null,
     val encoreSeen:Set<String> = emptySet(),
     val historyPrivacy:PrivacyPreferences=PrivacyPreferences(),
+    /** The stored 90 days may be the old default: the listener is asked, and nothing is deleted until then. */
+    val historyChoicePending:Boolean=false,
     val sourceDescriptors: Map<String, DurableAudioSource> = emptyMap(),
     val searchResults: List<SongItem> = emptyList(),
     val searchCards: List<ProviderHomeCard> = emptyList(),
@@ -482,6 +486,8 @@ internal data class HostSnapshot(
     val shuffleSeed: Long = 0L,
     val unshuffledOrder: List<String> = emptyList(),
     val lastRemovedQueueItem: Pair<Int, QueueEntry>? = null,
+    /** Feature 24: how many replaced queues [DesktopCommand.RestoreReplacedQueue] can still bring back. */
+    val replacedQueues: Int = 0,
     val notificationMessage: String? = null,
     /** G4: a new number for every notice, so the same words said twice are two notices. */
     val noticeSerial: Long = 0L,

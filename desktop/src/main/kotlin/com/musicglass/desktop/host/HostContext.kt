@@ -495,6 +495,7 @@ internal class HostContext(
         streamRecovery.clear()
         commitQueue(emptyList(),null,0L,false)
         mutableState.value=snapshot.copy(isShuffle=false,unshuffledOrder=emptyList(),lastRemovedQueueItem=null)
+        forgetReplacedQueues()
     }
     /** Actor. An account that comes back gets its own queue again, paused, unless something is already queued (Android restoreForCurrentOwner). */
     internal fun restoreOwnerQueue(scope:String){
@@ -556,7 +557,7 @@ internal class HostContext(
                         if(playlists!==snapshot.libraryPlaylists)savedStateDirty=true
                         val mixSettingsChanged=projection.privacy!=snapshot.historyPrivacy
                         val historyAdvanced=projection.encore.plays!=snapshot.encore?.plays
-                        mutableState.value=snapshot.copy(libraryTracks=tracks,libraryCount=projection.count,libraryPlaylists=playlists,encore=projection.encore,historyPrivacy=projection.privacy,scanIssues=scanIssues,downloads=downloads)
+                        mutableState.value=snapshot.copy(libraryTracks=tracks,libraryCount=projection.count,libraryPlaylists=playlists,encore=projection.encore,historyPrivacy=projection.privacy,historyChoicePending=projection.historyChoicePending,scanIssues=scanIssues,downloads=downloads)
                         if((mixSettingsChanged||historyAdvanced)&&snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load()
                     }
                 }}},{message->scanStatusUpdates.trySend(message)})},kotlinx.coroutines.Dispatchers.IO.asExecutor())
@@ -1584,6 +1585,31 @@ internal class HostContext(
         return true
     }
 
+    /**
+     * Feature 24 (owner, 24 December 2026: "Queue replaced · Undo"): the last five queues something else took the place of,
+     * newest last. In memory only, and never across accounts.
+     */
+    private data class ReplacedQueue(val entries:List<QueueEntry>,val current:String?,val positionMs:Long,val shuffle:Boolean,val order:List<String>,val playlist:String?)
+    private val replacedQueues=ArrayDeque<ReplacedQueue>()
+    private fun currentQueue()=liveSnapshot.asPresented().let{ReplacedQueue(snapshot.queueEntries,it.currentEntryId,it.playbackPositionMs,snapshot.isShuffle,snapshot.unshuffledOrder,snapshot.queueSourcePlaylistId)}
+    /** Runs [replace]; the queue it replaced can be brought back when it held more than one song the user put there. */
+    internal fun replacingQueue(replace:()->Unit){
+        val before=currentQueue()
+        replace()
+        if(before.entries.count{!it.automatic}<2)return
+        replacedQueues.addLast(before);while(replacedQueues.size>REPLACED_QUEUES_KEPT)replacedQueues.removeFirst()
+        mutableState.value=snapshot.copy(replacedQueues=replacedQueues.size,noticeSerial=snapshot.noticeSerial+1,notificationMessage=QUEUE_REPLACED,undoMessage=QUEUE_REPLACED)
+    }
+    internal fun restoreReplacedQueue(){
+        val back=replacedQueues.removeLastOrNull()?:return
+        val offered=snapshot.undoMessage==QUEUE_REPLACED
+        mutableState.value=snapshot.copy(isShuffle=back.shuffle,unshuffledOrder=back.order,neverPlayOverride=back.current,queueSourcePlaylistId=back.playlist,replacedQueues=replacedQueues.size,
+            undoMessage=if(offered)null else snapshot.undoMessage,noticeSerial=snapshot.noticeSerial+1,notificationMessage="Your queue is back")
+        queueOrder.loaded(back.shuffle,back.order.takeIf{back.shuffle})
+        radioContinuation.onQueueReplaced(back.entries)
+        commitQueue(back.entries,back.current,back.positionMs)
+    }
+    internal fun forgetReplacedQueues(){replacedQueues.clear();mutableState.value=snapshot.copy(replacedQueues=0)}
     internal fun commitQueue(entries:List<QueueEntry>, current:String?=snapshot.currentEntryId, position:Long=liveSnapshot.playbackPositionMs, play:Boolean=snapshot.playWhenReady) {
         require(entries.size<=5000 && entries.map{it.queueId}.toSet().size==entries.size){"Queue exceeds the supported size or repeats an occurrence identity"}
         val previous=snapshot.currentEntryId

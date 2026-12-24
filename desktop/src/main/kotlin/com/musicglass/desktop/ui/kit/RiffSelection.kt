@@ -92,7 +92,7 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
                 val tracks=resolve?.invoke(keys)?:selection.resolve(keys)
                 if(host!=null&&!host.accounts.isCurrent(token))return@launch
                 if(tracks.size!=keys.size){message="Some selected rows are no longer available. Refresh the list and select again.";return@launch}
-                val command=when(kind){"next"->DesktopCommand.QueueSelection(tracks,true,token);"queue"->DesktopCommand.QueueSelection(tracks,false,token);"download"->DesktopCommand.DownloadSelection(tracks,token);"never"->DesktopCommand.NeverPlaySelection(tracks,token);"account"->DesktopCommand.AccountWrite(AccountWriteAction.Playlists(tracks,token));"create"->DesktopCommand.CreatePlaylistFromTracks(checkNotNull(id),tracks,token);else->DesktopCommand.AddSelectionToPlaylist(checkNotNull(id),tracks,token)}
+                val command=when(kind){"next"->DesktopCommand.QueueSelection(tracks,token);"download"->DesktopCommand.DownloadSelection(tracks,token);"never"->DesktopCommand.NeverPlaySelection(tracks,token);"account"->DesktopCommand.AccountWrite(AccountWriteAction.Playlists(tracks,token));"create"->DesktopCommand.CreatePlaylistFromTracks(checkNotNull(id),tracks,token);else->DesktopCommand.AddSelectionToPlaylist(checkNotNull(id),tracks,token)}
                 sink?.invoke(command);selection.clear();choosing=false
             }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
             catch(_:Exception){message="Selected songs could not be read. Refresh the list and try again."}
@@ -104,7 +104,7 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
             if(event.type!=KeyEventType.KeyDown||(!rootFocused&&!selection.rowFocused&&event.key!=Key.Escape))false else when{
                 event.key==Key.Escape&&selection.selected.isNotEmpty()->{selection.clear();choosing=false;true}
                 event.isCtrlPressed&&event.key==Key.A->{selection.all();true}
-                event.isCtrlPressed&&event.key==Key.Enter->{act(if(event.isShiftPressed)"queue"else"next");true}
+                event.isCtrlPressed&&event.key==Key.Enter->{act("next");true}
                 event.isCtrlPressed&&event.isShiftPressed&&event.key==Key.B->{act("never");true}
                 event.isCtrlPressed&&event.key==Key.D->{act("download");true}
                 event.isCtrlPressed&&event.key==Key.P&&selection.selected.isNotEmpty()->{choosing=true;true}
@@ -115,7 +115,7 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
         }.onFocusChanged{rootFocused=it.isFocused}.focusable()){
             Box(Modifier.fillMaxSize()){content()}
             if(selection.selected.isNotEmpty())Popup(alignment=Alignment.BottomCenter,properties=PopupProperties(focusable=false)){
-                SelectionActionBar(selection.picks.size,busy,message,{selection.clear()},{act("next")},{act("queue")},{act("download")},{choosing=true},{act("never")},onAccountPlaylist=if(signedIn)({act("account")})else null,
+                SelectionActionBar(selection.picks.size,busy,message,{selection.clear()},{act("next")},{act("download")},{choosing=true},{act("never")},onAccountPlaylist=if(signedIn)({act("account")})else null,
                     modifier=Modifier.padding(bottom=RiffDesktop.dockHeight+RiffDesktop.panelRadius).comesAndGoes())
                 if(choosing){
                     RiffMenuPopup(listOf(MenuAction("new","New playlist",RiffIcons.Add){choosing=false;creating=true})+
@@ -126,7 +126,7 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
         }
     }
 }
-@Composable internal fun SelectionActionBar(count:Int,busy:Boolean=false,message:String?=null,onClear:()->Unit,onNext:()->Unit,onQueue:()->Unit,onDownload:()->Unit,onPlaylist:()->Unit,onNever:()->Unit={},onAccountPlaylist:(()->Unit)?=null,modifier:Modifier=Modifier){
+@Composable internal fun SelectionActionBar(count:Int,busy:Boolean=false,message:String?=null,onClear:()->Unit,onNext:()->Unit,onDownload:()->Unit,onPlaylist:()->Unit,onNever:()->Unit={},onAccountPlaylist:(()->Unit)?=null,modifier:Modifier=Modifier){
     // R4.21 (G50): a Chrome glass pill above the player bar. Count first, the actions below, and a clear x.
     Column(modifier.widthIn(max=RiffDesktop.selectionBarWidth).riffGlass(RiffGlassRole.Chrome,
         androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.pill)).padding(horizontal=RiffSpace.block,vertical=RiffSpace.tight),
@@ -137,7 +137,7 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
         }
         if(count>5000)RiffText("Choose up to 5,000 songs per action",color=RiffColors.muted)
         else if(!busy)FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-            RiffButton("Play next",onNext);RiffButton("Add to queue",onQueue);RiffButton("Download",onDownload);RiffButton("Add to local playlist",onPlaylist)
+            RiffButton("Play next",onNext);RiffButton("Download",onDownload);RiffButton("Add to local playlist",onPlaylist)
             onAccountPlaylist?.let{account->RiffButton("Add to playlist (account)",account)}
             RiffButton("Never play · Ctrl+Shift+B",onNever)
         }else RiffText("Reading selected songs…")

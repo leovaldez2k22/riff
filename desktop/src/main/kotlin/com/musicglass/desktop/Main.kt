@@ -145,6 +145,7 @@ fun main(rawArgs: Array<String>) {
             var showLinksTip by remember { mutableStateOf(false) }
             var launchPromptsLoaded by remember { mutableStateOf(false) }
             var linksTipTaken by remember { mutableStateOf(false) }
+            var historyChoiceLater by remember { mutableStateOf(false) }
             LaunchedEffect(launchPrompts) {
                 releaseCards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     runCatching {
@@ -306,7 +307,7 @@ fun main(rawArgs: Array<String>) {
             val canShowLaunchPrompt = launchPromptMayShow(windowVisible && !windowState.isMinimized, hostSnapshot.initialized,
                 hostSnapshot.windowMode, startupLogo = showStartupOverlay)
             LaunchedEffect(launchPromptsLoaded, canShowLaunchPrompt, releaseCards.isEmpty()) {
-                if (launchPromptsLoaded && canShowLaunchPrompt && releaseCards.isEmpty() && !linksTipTaken) {
+                if (launchPromptsLoaded && canShowLaunchPrompt && releaseCards.isEmpty() && !linksTipTaken && !hostSnapshot.historyChoicePending) {
                     linksTipTaken = true
                     showLinksTip = runCatching { launchPrompts.takeLinksTip() }.getOrDefault(false)
                 }
@@ -801,6 +802,8 @@ fun main(rawArgs: Array<String>) {
                                     showLinksTip = false
                                 }
                             }
+                        } else if (canShowLaunchPrompt && launchPromptsLoaded && hostSnapshot.historyChoicePending && !historyChoiceLater) {
+                            HistoryChoicePrompt({ days -> host.dispatch(DesktopCommand.SetHistoryPrivacy(hostSnapshot.historyPrivacy.copy(retentionDays = days))) }) { historyChoiceLater = true }
                         }
                         // R4.21: one glass notice pill above the player bar, with Undo when one is available.
                         val undo = noticeUndo(hostSnapshot, host::dispatch)

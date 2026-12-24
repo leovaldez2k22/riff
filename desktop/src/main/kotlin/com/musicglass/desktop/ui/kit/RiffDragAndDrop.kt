@@ -22,7 +22,7 @@ import kotlin.math.roundToInt
     private val targets=linkedMapOf<Any,Target>()
     var song by mutableStateOf<SongItem?>(null);private set
     var position by mutableStateOf(Offset.Zero);private set
-    /** What letting go here does ("Add to the queue"), or null where a drop does nothing. */
+    /** What letting go here does ("Play next"), or null where a drop does nothing. */
     var overLabel by mutableStateOf<String?>(null);private set
     fun register(key:Any,bounds:Rect,label:String?=null,receive:(SongItem)->Unit){targets[key]=Target(bounds,label,receive)}
     fun unregister(key:Any){targets.remove(key)}
@@ -56,7 +56,7 @@ internal fun Modifier.riffSongDragSource(song:SongItem):Modifier=composed {
     }
 }
 /** O11: said under the song's name while it is dragged; the player bar is the one place a song can be dropped. */
-internal const val DROP_HINT="Drop on the player bar to queue it"
+internal const val DROP_HINT="Drop on the player bar to play it next"
 @Composable internal fun SongDragPreview(state:SongDragState) {
     val song=state.song?:return
     // Audit F17: the preview is measured and kept inside the shell, flipping to the pointer's other side near an edge.

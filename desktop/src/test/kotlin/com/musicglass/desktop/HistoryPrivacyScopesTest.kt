@@ -32,7 +32,7 @@ class HistoryPrivacyScopesTest {
         history.record(span(account,"a",now-60*day))
         history.record(span(account,"a",now-day))
         assertEquals(2,spans(history,account))
-        assertEquals(90,store.privacy(account).retentionDays)
+        assertEquals(0,store.privacy(account).retentionDays,"kept for good by default")
     }){data->
         assertEquals(data.store.privacy(Scopes.LOCAL),data.store.privacy(account))
         assertEquals(30,data.store.privacy(account).retentionDays)
@@ -42,6 +42,25 @@ class HistoryPrivacyScopesTest {
         while(spans(data.history,account)!=1L&&System.currentTimeMillis()<deadline)Thread.sleep(20)
         assertEquals(1,spans(data.history,account))
         assertTrue(account in data.history.scopes())
+    }
+
+    @Test fun aStoredNinetyDaysDeletesNothingUntilTheListenerAnswers() {
+        fun oldPlay(history:HistoryRepository,store:SqliteLibraryRepository){store.upsert(track(account,"o"));history.record(span(account,"o",System.currentTimeMillis()-200*day))}
+        withLibrary({store,history->store.setPrivacy(Scopes.LOCAL,PrivacyPreferences(retentionDays=OLD_HISTORY_DAYS));oldPlay(history,store)}){data->
+            assertTrue(data.historyChoicePending)
+            data.history.scopes().forEach(data.history::retain)
+            assertEquals(1,spans(data.history,account),"the old play waits for the answer")
+            data.setHistoryPrivacy(data.store.privacy(Scopes.LOCAL).copy(retentionDays=OLD_HISTORY_DAYS))
+            assertFalse(data.historyChoicePending)
+            assertEquals(0,spans(data.history,account),"90 days was the answer")
+        }
+        withLibrary({store,history->store.setPrivacy(Scopes.LOCAL,PrivacyPreferences(retentionDays=30));oldPlay(history,store)}){data->
+            assertFalse(data.historyChoicePending,"30 days was never a default")
+        }
+        withLibrary({store,history->oldPlay(history,store)}){data->
+            assertFalse(data.historyChoicePending);data.history.scopes().forEach(data.history::retain)
+            assertEquals(1,spans(data.history,account),"nothing stored: kept for good")
+        }
     }
 
     @Test fun historyOffAndClearHistoryReachAnAccountsPlays()=withLibrary{data->

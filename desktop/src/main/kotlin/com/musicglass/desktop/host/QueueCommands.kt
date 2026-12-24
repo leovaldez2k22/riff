@@ -17,30 +17,10 @@ internal class QueueCommands(private val host: HostContext) {
                 is DesktopCommand.QueueSelection -> {
                     if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Selection cleared: account changed");return}
                     require(command.tracks.size in 1..5000)
-                    val allowed=command.tracks.filter{it.scope in setOf("local","guest",command.expected.scope)}
-                    val plan=if(command.next)playNextSelection(allowed,snapshot.queueEntries.map{it.song})else SelectionQueuePlan(allowed.filter{it.available&&!it.isLive},allowed.count{!it.available||it.isLive})
-                    val room=(5000-snapshot.queueEntries.size).coerceAtLeast(0)
-                    val added=plan.tracks.take(room).map{QueueEntry(song=it)}
-                    val skipped=command.tracks.size-added.size
-                    if(added.isNotEmpty()){
-                        val entries=snapshot.queueEntries.toMutableList()
-                        val slot=if(command.next)queueOrder.nextSlot(entries.map{it.queueId},snapshot.asPresented().currentEntryId)else entries.size
-                        entries.addAll(slot,added);commitQueue(entries)
-                        if(command.next)added.forEach{queueOrder.userAdded(it.queueId)}
-                    }
-                    mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="${added.size} ${if(command.next)"playing next"else"added to queue"}; $skipped skipped (already queued, repeated, unavailable, live or queue full)")
+                    playNext(command.tracks.filter{it.scope in setOf("local","guest",command.expected.scope)},command.tracks.size)
                 }
-                is DesktopCommand.AddTracksToQueue -> {
-                    // 23 December 2026: one song that cannot play, or a long list, refused the whole album with an error.
-                    val wanted=command.tracks.filter{it.available&&!it.isLive}
-                    val added=wanted.take((5000-snapshot.queueEntries.size).coerceAtLeast(0)).map{QueueEntry(song=it)}
-                    if(added.size<command.tracks.size)mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,
-                        notificationMessage=if(added.isEmpty())"Nothing added: the songs are unavailable or the queue is full" else "${added.size} of ${command.tracks.size} added; the rest are unavailable or the queue is full")
-                    if(added.isEmpty())return
-                    val entries=snapshot.queueEntries.toMutableList()
-                    entries.addAll(queueOrder.nextSlot(entries.map{it.queueId},snapshot.asPresented().currentEntryId),added)
-                    commitQueue(entries);added.forEach{queueOrder.userAdded(it.queueId)}
-                }
+                // 23 December 2026: one song that cannot play, or a long list, refused the whole album with an error.
+                is DesktopCommand.AddTracksToQueue -> playNext(command.tracks,command.tracks.size)
                 is DesktopCommand.AddTrackToQueue -> {
                     require(command.track.available)
                     val entries=snapshot.queueEntries
@@ -79,6 +59,7 @@ internal class QueueCommands(private val host: HostContext) {
                 } else mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = QUEUE_MOVE_STALE)
                 is DesktopCommand.RemoveFromQueue -> remove(snapshot.queueEntries.indexOfFirst { it.song.id == command.trackId })
                 is DesktopCommand.RemoveQueueEntry -> remove(snapshot.queueEntries.indexOfFirst { it.queueId == command.queueId })
+                DesktopCommand.RestoreReplacedQueue -> restoreReplacedQueue()
                 DesktopCommand.UndoQueueAction -> snapshot.lastRemovedQueueItem?.let { (at, entry) ->
                     val entries = snapshot.queueEntries.toMutableList()
                     entries.add(at.coerceIn(0, entries.size), entry)
@@ -90,6 +71,13 @@ internal class QueueCommands(private val host: HostContext) {
                 DesktopCommand.ReshuffleQueue -> reorderShuffle(true,true)
             }
         }
+    }
+
+    private fun HostContext.playNext(picks:List<SongItem>,asked:Int) {
+        val plan=playNextPlan(snapshot.queueEntries,snapshot.asPresented().currentEntryId,picks).let{it.copy(skipped=asked-it.placed.size)}
+        if(plan.entries.map{it.queueId}!=snapshot.queueEntries.map{it.queueId})commitQueue(plan.entries)
+        plan.placed.forEach{queueOrder.userAdded(it.queueId)}
+        mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=playNextNotice(plan))
     }
 
     private fun HostContext.addUserEntry(entry:QueueEntry) {

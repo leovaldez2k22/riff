@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.withPermit
 import androidx.compose.ui.graphics.Color
 
-internal data class LibraryProjection(val tracks:List<SongItem>,val count:Long,val playlists:List<PlaylistItem>,val encore:ListeningTotals,val privacy:PrivacyPreferences,val scanIssues:List<Pair<String,String>>,val downloads:List<DesktopDownloadItem>,val revision:Long=0,val owner:String=Scopes.GUEST)
+internal data class LibraryProjection(val tracks:List<SongItem>,val count:Long,val playlists:List<PlaylistItem>,val encore:ListeningTotals,val privacy:PrivacyPreferences,val scanIssues:List<Pair<String,String>>,val downloads:List<DesktopDownloadItem>,val revision:Long=0,val owner:String=Scopes.GUEST,val historyChoicePending:Boolean=false)
 
 /** Reads [page] by page until it runs out, so a list has no hidden end. */
 internal fun <T> allPages(size:Int=5000,page:(limit:Int,offset:Long)->List<T>):List<T> {
@@ -19,6 +19,8 @@ internal fun <T> allPages(size:Int=5000,page:(limit:Int,offset:Long)->List<T>):L
 /** The relational store is production authority. There is no fixture or file-store fallback. */
 /** History retention runs at start and then once a day (owner, 23 November 2026), as on the phone. */
 internal const val HISTORY_RETAIN_EVERY_MS=24L*60*60*1000
+/** How long plays were kept by default until 24 December 2026. */
+internal const val OLD_HISTORY_DAYS=90
 
 internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge,private val publish:(LibraryProjection)->Unit,private val progress:(String)->Unit):AutoCloseable {
     val store=SqliteLibraryRepository(File(directory,"library"))
@@ -26,6 +28,15 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
     val accountCache=ProviderLibraryCache(store)
     val playlists=PlaylistRepository(store)
     val history=HistoryRepository(store)
+    /**
+     * Owner, 24 December 2026: history is kept for good unless someone chooses less. The old default of 90 days is stored on
+     * every PC where any history setting was once changed, synced or restored, and nothing tells it from a choice. So the
+     * listener is asked once, and no play is deleted for its age until they answer ([setHistoryPrivacy] is any answer).
+     */
+    private val historyChoiceFile=File(directory,"history-choice")
+    @Volatile internal var historyChoicePending=!historyChoiceFile.isFile&&store.privacy(Scopes.LOCAL).let{it.saveHistory&&it.retentionDays==OLD_HISTORY_DAYS}
+        private set(value){field=value;history.agePaused=value}
+    init{history.agePaused=historyChoicePending}
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private var lyricsSearch:LyricsSearchSource?=null
     internal fun ownLyricsSearch(source:LyricsSearchSource){lyricsSearch=source}
@@ -165,6 +176,7 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
     fun setHistoryPrivacy(preferences:PrivacyPreferences){
         if(store.privacy(Scopes.LOCAL).genreLookup!=preferences.genreLookup){genres.invalidate();genreJob?.cancel();lastGenreCheck=0L}
         resetListening()
+        if(historyChoicePending){runCatching{historyChoiceFile.writeText("${preferences.retentionDays}")};historyChoicePending=false}
         store.transaction(durable=true){(history.scopes()+Scopes.LOCAL).distinct().forEach{setPrivacy(it,preferences)}}
         retainAll()
     }
@@ -330,7 +342,7 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
                 cachedHistoryRevision=historyRevision
                 cachedHistoryOwner=owner
             }
-            LibraryProjection(tracks,count,list,totals,privacy,issues,downloads,projectionRevision,owner)
+            LibraryProjection(tracks,count,list,totals,privacy,issues,downloads,projectionRevision,owner,historyChoicePending)
         }
         publish(projection)
     }

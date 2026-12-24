@@ -94,17 +94,37 @@ internal fun planAudio(old: QueueView, new: QueueView, sourcesChanged: Boolean):
     }
 }
 
-/** Android SongSelection.playNextPlan: tap order, one recording once, never move an existing queue copy. */
-internal data class SelectionQueuePlan(val tracks:List<SongItem>,val skipped:Int)
 internal fun selectionRecordingKey(song:SongItem):String=when {
     song.id.startsWith("youtube:")->song.id
     song.id.startsWith("yt:")->"youtube:"+song.id.removePrefix("yt:")
     else->song.scope+":"+song.id
 }
-internal fun playNextSelection(picks:List<SongItem>,queued:List<SongItem>):SelectionQueuePlan {
-    val seen=queued.mapTo(hashSetOf(),::selectionRecordingKey)
-    val songs=picks.filter{it.available&&!it.isLive&&seen.add(selectionRecordingKey(it))}
-    return SelectionQueuePlan(songs,picks.size-songs.size)
+/** The queue after "Play next": [placed] are the entries now standing right after the current one, in the picked order. */
+internal data class PlayNextPlan(val entries:List<QueueEntry>,val placed:List<QueueEntry>,val moved:Int,val skipped:Int)
+/**
+ * Owner, 24 December 2026: one action, "Play next", and a song always goes right after the one playing. Songs picked together
+ * keep their order. A song already queued moves there instead of being queued twice; the one playing stays where it is.
+ */
+internal fun playNextPlan(entries:List<QueueEntry>,current:String?,picks:List<SongItem>,limit:Int=5000):PlayNextPlan {
+    val queued=HashMap<String,QueueEntry>();entries.forEach{queued.putIfAbsent(selectionRecordingKey(it.song),it)}
+    val playing=entries.firstOrNull{it.queueId==current}
+    val seen=playing?.let{hashSetOf(selectionRecordingKey(it.song))}?:hashSetOf()
+    var room=(limit-entries.size).coerceAtLeast(0);var moved=0
+    val placed=picks.mapNotNull{song->
+        if(!song.available||song.isLive||!seen.add(selectionRecordingKey(song)))return@mapNotNull null
+        val old=queued[selectionRecordingKey(song)]
+        // The user's own pick now, not a recommendation passed over when it can't play.
+        if(old!=null){moved++;old.copy(automatic=false)}else if(room>0){room--;QueueEntry(song=song)}else null
+    }
+    val ids=placed.mapTo(HashSet()){it.queueId}
+    val rest=entries.filterNot{it.queueId in ids}
+    val slot=rest.indexOfFirst{it.queueId==current}+1
+    return PlayNextPlan(rest.take(slot)+placed+rest.drop(slot),placed,moved,picks.size-placed.size)
+}
+/** "Playing next", "3 songs play next", with what was left out. */
+internal fun playNextNotice(plan:PlayNextPlan):String=when {
+    plan.placed.isEmpty()->"Nothing added: already playing, unavailable or the queue is full"
+    else->(if(plan.placed.size==1)"Playing next"else "${plan.placed.size} songs play next")+(if(plan.skipped>0)"; ${plan.skipped} skipped (repeated, unavailable or live)"else "")
 }
 
 /** Immutable host-owned projection: blocked entries never reach the engine, including its prepared next deck. */

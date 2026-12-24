@@ -63,11 +63,11 @@ class RemainingProblemsTest {
     // O11: a dragged song can be dropped again, and is told where.
     @Test fun aDraggedSongSaysWhatLettingGoDoes() {
         val state = SongDragState(); val received = mutableListOf<SongItem>(); val song = song("aaaaaaaaaaa")
-        state.register("bar", androidx.compose.ui.geometry.Rect(0f, 100f, 200f, 160f), "Add to the queue") { received += it }
+        state.register("bar", androidx.compose.ui.geometry.Rect(0f, 100f, 200f, 160f), "Play next") { received += it }
         state.begin(song, androidx.compose.ui.geometry.Offset(10f, 10f))
         assertNull(state.overLabel)
         state.move(androidx.compose.ui.geometry.Offset(50f, 130f))
-        assertEquals("Add to the queue", state.overLabel)
+        assertEquals("Play next", state.overLabel)
         assertTrue(state.drop()); assertEquals(listOf(song), received)
         state.begin(song, androidx.compose.ui.geometry.Offset(10f, 10f))
         assertNull(state.overLabel); assertFalse(state.drop())
@@ -76,7 +76,7 @@ class RemainingProblemsTest {
     @Test fun aSongAddedToTheQueueSaysSo(): Unit = runBlocking {
         val host = hosts.create(); val before = host.snapshot.queueEntries.size
         host.dispatch(DesktopCommand.AddTrackToQueue(song("bbbbbbbbbbb")))
-        withTimeout(10_000) { host.state.first { it.queueEntries.size == before + 1 && it.notificationMessage == "Added to queue" } }
+        withTimeout(10_000) { host.state.first { it.queueEntries.size == before + 1 && it.notificationMessage == "Playing next" } }
     }
 
     // O12: the calm queue uses what Automix measured, never a guess.

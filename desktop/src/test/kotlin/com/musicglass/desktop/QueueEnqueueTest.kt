@@ -3,7 +3,7 @@ package com.musicglass.desktop
 import org.junit.Test
 import kotlin.test.*
 
-/** Q18-018 and owner 13 Nov: Add to queue says what the queue did; a song already queued moves to play next. */
+/** Q18-018 and owner 13 Nov: Play next says what the queue did; a song already queued moves to play next. */
 class QueueEnqueueTest {
     private fun song(id:String,title:String,artist:String)=FixtureTracks.cinnamonGirl.copy(id=id,title=title,artist=artist)
     private val first=song("youtube:fixtureA001","First Song","Artist One")
@@ -16,10 +16,10 @@ class QueueEnqueueTest {
 
     @Test fun aSongNotQueuedIsAdded() {
         assertEquals(EnqueueOutcome.Added,enqueueOutcome(queue,0,fresh))
-        assertEquals("Added to queue",enqueueNotice(EnqueueOutcome.Added))
+        assertEquals("Playing next",enqueueNotice(EnqueueOutcome.Added))
     }
 
-    @Test fun addToQueueOnAQueuedSongMovesItToPlayNext() {
+    @Test fun playNextOnAQueuedSongMovesIt() {
         assertEquals(EnqueueOutcome.MovedNext,enqueueOutcome(queue,0,queued))
         assertEquals("Moved to play next",enqueueNotice(EnqueueOutcome.MovedNext))
         assertEquals(EnqueueOutcome.MovedNext,enqueueOutcome(queue,0,otherUpload),"another upload of the same song counts as queued")

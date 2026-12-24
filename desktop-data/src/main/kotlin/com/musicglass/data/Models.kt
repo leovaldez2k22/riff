@@ -25,7 +25,8 @@ data class ListeningSpan(val scope:String,val id:String,val occurrence:String,va
 data class EncoreSummary(val listenedMs:Long,val plays:Long,val distinctTracks:Long,val distinctArtists:Long,val topTracks:List<Pair<TrackRecord,Long>>)
 /** What the app shows outside Encore: all listening, the plays it counts, and the listening since this week began. */
 data class ListeningTotals(val listenedMs:Long,val plays:Long,val weekMs:Long=0)
-data class PrivacyPreferences(val saveHistory:Boolean=true,val retentionDays:Int=90,val keepTotals:Boolean=false,val genreLookup:Boolean=false)
+/** [retentionDays] 0 keeps listening history for good, the default since 24 December 2026 (owner); it was 90 days. */
+data class PrivacyPreferences(val saveHistory:Boolean=true,val retentionDays:Int=0,val keepTotals:Boolean=false,val genreLookup:Boolean=false)
 data class SyncOperation(val scope:String,val id:String,val kind:String,val target:String,val state:String,val createdMs:Long)
 sealed interface PageState<out T> {
     data object Loading:PageState<Nothing>

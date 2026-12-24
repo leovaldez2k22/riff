@@ -2075,7 +2075,7 @@ private fun DownloadsSongMenuPopup(
                 .padding(vertical = RiffRedesignDownloads.menuPadY)
                 .testTag("downloads_song_menu"),
         ) {
-            DownloadsMenuRow(RiffIcons.Queue, "Add to queue", onClick = onAddToQueue)
+            DownloadsMenuRow(RiffIcons.Queue, "Play next", onClick = onAddToQueue)
             DownloadsMenuRow(RiffIcons.Library, "Add to playlist", onClick = onAddToPlaylist)
             DownloadsMenuDivider()
             DownloadsMenuRow(RiffIcons.AlbumDisc, "Go to album", onClick = onGoToAlbum)

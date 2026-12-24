@@ -1601,7 +1601,7 @@ private fun SeeAllSongMenuPopup(
                 .testTag("see_all_song_menu"),
         ) {
             SeeAllMenuRow(RiffIcons.Play, "Play now") { dispatch(DesktopCommand.PlayTrack(song)); onDismiss() }
-            SeeAllMenuRow(RiffIcons.Queue, "Add to queue") { dispatch(DesktopCommand.AddTrackToQueue(song)); onDismiss() }
+            SeeAllMenuRow(RiffIcons.Queue, "Play next") { dispatch(DesktopCommand.AddTrackToQueue(song)); onDismiss() }
             SeeAllMenuRow(RiffIcons.Radio, "Start radio") {
                 val videoId = song.id.removePrefix("youtube:")
                 dispatch(DesktopCommand.BrowseProvider(radioVideoId = videoId, accountScope = song.scope.takeIf { it.startsWith("account_") }))

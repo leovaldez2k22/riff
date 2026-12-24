@@ -120,3 +120,30 @@ internal fun LaunchPrompt(notes: List<ReleaseNotes>, close: () -> Unit) {
         LaunchPromptPanel(notes, close) // motion: its panel
     }
 }
+
+/** Asked once on a PC whose stored limit may only be the old default (owner, 24 December 2026: keep history for good). */
+@Composable
+internal fun HistoryChoicePanel(onKeep: (days: Int) -> Unit) {
+    Column(
+        Modifier.comesAndGoes(sheet = true).widthIn(max = RiffDesktop.dialogWidth).fillMaxWidth()
+            .background(RiffColors.ink, RoundedCornerShape(RiffDesktop.panelRadius))
+            .padding(RiffSpace.screenEdge).testTag("history_choice"),
+        verticalArrangement = Arrangement.spacedBy(RiffSpace.block)
+    ) {
+        RiffText("Keep all your listening history?", style = RiffText.sectionHeading, maxLines = 2)
+        RiffText("Riff is set to delete plays older than $OLD_HISTORY_DAYS days from this PC, and Encore forgets them too. New installs keep everything. You can change this in Settings, Library & privacy.",
+            color = RiffColors.muted, maxLines = 5)
+        Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+            RiffButton("Keep $OLD_HISTORY_DAYS days", { onKeep(OLD_HISTORY_DAYS) }, Modifier.testTag("history_choice_90"), emphasis = ButtonEmphasis.Secondary)
+            RiffButton("Keep everything", { onKeep(0) }, Modifier.testTag("history_choice_all"), emphasis = ButtonEmphasis.Primary)
+        }
+    }
+}
+
+/** Closing it without an answer asks again at the next start. */
+@Composable
+internal fun HistoryChoicePrompt(onKeep: (days: Int) -> Unit, close: () -> Unit) {
+    Popup(alignment = Alignment.Center, onDismissRequest = close, properties = PopupProperties(focusable = true)) {
+        HistoryChoicePanel(onKeep) // motion: its panel
+    }
+}

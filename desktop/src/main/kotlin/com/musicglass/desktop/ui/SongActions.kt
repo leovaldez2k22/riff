@@ -27,15 +27,15 @@ internal fun songPinCard(song:SongItem):ProviderHomeCard? = publicSongId(song)?.
 }
 
 /**
- * Only actions backed by a real, scoped host operation are offered. "Add to queue" plays next, as
- * Android's single-song action does (`enqueueNext`): after the current song and earlier picks (QueueOrder.nextSlot).
+ * Only actions backed by a real, scoped host operation are offered. "Play next" is the only queue action
+ * (owner, 24 December 2026): right after the song playing (QueueOrder.nextSlot).
  */
 internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> = buildList {
     if(song.available) {
         add(MenuAction("play","Play",RiffIcons.Play,"Enter") {
             context.dispatch(context.queueEntryId?.let{DesktopCommand.PlayQueueEntry(it,context.queueRevision)}?:DesktopCommand.PlayTrack(song))
         })
-        add(MenuAction("queue","Add to queue",RiffIcons.Queue){context.dispatch(DesktopCommand.AddTrackToQueue(song))})
+        add(MenuAction("queue","Play next",RiffIcons.Queue){context.dispatch(DesktopCommand.AddTrackToQueue(song))})
         val syncSong = song.toSyncSong()
         if (syncSong != null && context.connectedPhones.isNotEmpty()) {
             context.connectedPhones.forEach { phone ->

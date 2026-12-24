@@ -11,27 +11,26 @@ import kotlin.test.*
 class SelectionHostTest {
     @get:Rule internal val hosts=DesktopHostTestFixture()
     private fun song(id:String)=FixtureTracks.all.first().copy(id="youtube:$id",title=id,sourcePath=null,scope="guest")
-    @Test fun batchPlayNextKeepsManualRunCurrentAndRestWithOneRevision(){
+    @Test fun batchPlayNextGoesRightAfterTheSongPlayingWithOneRevision(){
         val host=hosts.create();host.awaitIdle().get(20,TimeUnit.SECONDS)
         val manual=song("manual00001");host.dispatch(DesktopCommand.AddTrackToQueue(manual));host.awaitIdle().get(20,TimeUnit.SECONDS)
         val before=host.snapshot;val token=host.accounts.token.value
         val picks=listOf(song("songBBBBBBB"),song("songDDDDDDD"),song("songCCCCCCC"),song("songBBBBBBB"),before.queueEntries.first().song)
-        host.dispatch(DesktopCommand.QueueSelection(picks,true,token));host.awaitIdle().get(20,TimeUnit.SECONDS)
+        host.dispatch(DesktopCommand.QueueSelection(picks,token));host.awaitIdle().get(20,TimeUnit.SECONDS)
         val after=host.snapshot
         assertEquals(before.queueRevision+1,after.queueRevision);assertEquals(before.currentEntryId,after.currentEntryId);assertEquals(before.playbackPositionMs,after.playbackPositionMs);assertEquals(before.playWhenReady,after.playWhenReady)
-        val manualIndex=after.queueEntries.indexOfFirst{it.song.id==manual.id}
-        assertEquals(listOf("youtube:songBBBBBBB","youtube:songDDDDDDD","youtube:songCCCCCCC"),after.queueEntries.drop(manualIndex+1).take(3).map{it.song.id})
+        assertEquals(4,after.queueEntries.indexOfFirst{it.song.id==manual.id},"behind the newer picks")
+        assertEquals(listOf("youtube:songBBBBBBB","youtube:songDDDDDDD","youtube:songCCCCCCC"),after.queueEntries.drop(1).take(3).map{it.song.id})
         assertEquals(before.queueEntries.map{it.queueId},after.queueEntries.filter{it.queueId in before.queueEntries.map{e->e.queueId}}.map{it.queueId})
         assertTrue(after.notificationMessage!!.contains("2 skipped"))
-        val revision=after.queueRevision;host.dispatch(DesktopCommand.QueueSelection(picks,true,token));host.awaitIdle().get(20,TimeUnit.SECONDS);assertEquals(revision,host.snapshot.queueRevision)
+        val revision=after.queueRevision;host.dispatch(DesktopCommand.QueueSelection(picks,token));host.awaitIdle().get(20,TimeUnit.SECONDS);assertEquals(revision,host.snapshot.queueRevision)
     }
-    @Test fun addToQueueAppendsOccurrencesAndStaleAccountsCannotAct(){
-        val host=hosts.create();host.awaitIdle().get(20,TimeUnit.SECONDS);val before=host.snapshot;val token=host.accounts.token.value
-        val b=song("songBBBBBBB");host.dispatch(DesktopCommand.QueueSelection(listOf(b,b),false,token));host.awaitIdle().get(20,TimeUnit.SECONDS)
-        assertEquals(listOf(b.id,b.id),host.snapshot.queueEntries.takeLast(2).map{it.song.id});assertEquals(before.queueEntries,host.snapshot.queueEntries.take(before.queueEntries.size))
+    @Test fun staleAccountsCannotAct(){
+        val host=hosts.create();host.awaitIdle().get(20,TimeUnit.SECONDS);val token=host.accounts.token.value
+        val b=song("songBBBBBBB")
         val revision=host.snapshot.queueRevision
         runBlocking{host.accounts.signOut()}
-        host.dispatch(DesktopCommand.QueueSelection(listOf(b),true,token));host.dispatch(DesktopCommand.DownloadSelection(listOf(b),token));host.dispatch(DesktopCommand.AddSelectionToPlaylist("absent",listOf(b),token));host.awaitIdle().get(20,TimeUnit.SECONDS)
+        host.dispatch(DesktopCommand.QueueSelection(listOf(b),token));host.dispatch(DesktopCommand.DownloadSelection(listOf(b),token));host.dispatch(DesktopCommand.AddSelectionToPlaylist("absent",listOf(b),token));host.awaitIdle().get(20,TimeUnit.SECONDS)
         assertEquals(revision,host.snapshot.queueRevision);assertTrue(host.snapshot.notificationMessage!!.contains("account changed"))
     }
     @Test fun localPlaylistBatchUsesAllDestinationRowsAndReportsDuplicates(){
