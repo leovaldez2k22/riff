@@ -98,6 +98,9 @@ internal class WatchActs(private val session: ProviderSessionManager) {
     /** [params] came with the page of comments. The comment as YouTube shows it, when it sends it back. */
     suspend fun comment(params: String, text: String): Result<WatchComment?> = send("comment/create_comment", true, { put("createCommentParams", params); put("commentText", text) }, ::written)
     suspend fun reply(params: String, text: String): Result<WatchComment?> = send("comment/create_comment_reply", true, { put("createReplyParams", params); put("commentText", text) }, ::written)
+    /** Other words for a comment or a reply of one's own. */
+    suspend fun reword(comment: WatchComment, text: String): Result<Unit> = comment.editParams.let { params -> if (params == null) Result.failure(IllegalStateException(string(R.string.watch_not_accepted))) else
+        send(if (comment.answer) "comment/update_comment_reply" else "comment/update_comment", true, { put(if (comment.answer) "updateReplyParams" else "updateCommentParams", params); put(if (comment.answer) "replyText" else "commentText", text) }) { root -> accepted(root["actionResult"]["status"].string.let { it == null || it == DONE }) } }
     private fun written(root: JsonElement): WatchComment? { accepted(root["actionResult"]["status"].string.let { it == null || it == DONE }); return readComments(root).list.firstOrNull() }
     /** Likes a comment, or takes it back: [action] is the one of the two that came with the comment. */
     suspend fun act(action: String): Result<Unit> = send("comment/perform_comment_action", true, { putJsonArray("actions") { add(action) } }) { root -> accepted(root["actionResults"].list.firstOrNull()["status"].string.let { it == null || it == DONE }) }
@@ -137,6 +140,11 @@ internal fun readSaveLists(root: JsonElement): List<SaveList> = root.every("play
 @Stable internal class WatchMine(private val acts: WatchActs, private val scope: CoroutineScope, private val notice: (String) -> Unit) {
     val ratings = mutableStateMapOf<String, Rating>()
     val follows = mutableStateMapOf<String, Boolean>()
+    /** The user's own comments: the new words of one, and those that are gone. */
+    val reworded = mutableStateMapOf<String, String>()
+    val removed = mutableStateMapOf<String, Boolean>()
+    suspend fun reword(comment: WatchComment, text: String): Boolean = gate.withLock { acts.reword(comment, text) }.onSuccess { reworded[comment.id] = text }.onFailure { notice(it.message.orEmpty()) }.isSuccess
+    fun remove(comment: WatchComment) { val action = comment.deleteAction ?: return; change(removed, comment.id, true, null) { acts.act(action) } }
     /** Comments, by id. */
     val liked = mutableStateMapOf<String, Boolean>()
     /** "list|video": taken out of a list, or put in it. */

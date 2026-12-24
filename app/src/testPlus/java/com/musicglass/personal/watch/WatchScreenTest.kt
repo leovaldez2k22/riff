@@ -10,6 +10,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
@@ -154,7 +156,7 @@ class WatchScreenTest {
         compose.runOnIdle { player.state = player.state.copy(durationMs = 600_000) }; waitFor("watch_dislikes")
         compose.onNodeWithTag("watch_picture").performTouchInput { swipeUp() }; waitFor("fs_gesture_surface"); val picture = compose.onNodeWithTag("fs_gesture_surface")
         fun slide(x: Float, from: Float, to: Float, shows: String) { picture.performTouchInput { down(Offset(width * x, height * from)); repeat(10) { moveTo(Offset(width * x, height * (from + (to - from) * (it + 1) / 10))) } }; waitFor(shows); picture.performTouchInput { up() } }
-        slide(.1f, .5f, .3f, "watch_brightness"); compose.runOnIdle { assertTrue(context.getSharedPreferences("watch", Context.MODE_PRIVATE).getFloat("brightness", -1f) > 0f) }
+        slide(.1f, .38f, .18f, "watch_brightness"); compose.runOnIdle { assertTrue(context.getSharedPreferences("watch", Context.MODE_PRIVATE).getFloat("brightness", -1f) > 0f) }
         slide(.1f, .2f, .95f, "watch_brightness"); compose.runOnIdle { assertEquals("Past the bottom it is the phone's own", -1f, context.getSharedPreferences("watch", Context.MODE_PRIVATE).getFloat("brightness", 0f)) }
         val sound = context.getSystemService(android.media.AudioManager::class.java); sound.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 7, 0)
         slide(.9f, .75f, .02f, "watch_volume"); compose.runOnIdle { assertEquals("The first slide stops at 100 %", 1f, screenGain.value); assertEquals(sound.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC), sound.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)) }; waitFor("watch_louder")
@@ -165,9 +167,44 @@ class WatchScreenTest {
         compose.onNodeWithTag("watch_picture").performTouchInput { swipeDown() }; waitFor("watch_mini"); compose.onNodeWithTag("watch_mini_close").performClick(); compose.runOnIdle { assertEquals("A closed video takes its loudness with it", 1f, screenGain.value) }
     }
 
-    @Test fun theAnswersToACommentHaveTheirOwnPage() {
-        show(); waitFor("watch_card:*"); compose.onAllNodes(some("watch_card:*")).onFirst().performClick(); waitFor("watch_comments"); compose.onNodeWithTag("watch_comments").performScrollTo().performClick(); waitFor("watch_replies:*")
-        compose.onAllNodes(some("watch_replies:*")).onFirst().performClick(); waitFor("watch_thread"); back(); compose.waitUntil(5_000) { count("watch_thread") == 0 }; assertEquals("Back leads to the comments", 1, count("watch_talk"))
+    private fun act(tag: String) = compose.onAllNodes(some(tag)).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+    private fun openFirst() { waitFor("watch_card:*"); compose.onAllNodes(some("watch_card:*")).onFirst().performClick(); compose.waitUntil(5_000) { player.played != null } }
+    @Test fun theAnswersToACommentOpenUnderItAndFold() {
+        show(); openFirst(); waitFor("watch_comments"); compose.onNodeWithTag("watch_comments").performScrollTo().performClick(); waitFor("watch_replies:*"); assertEquals(0, count("watch_fold:*"))
+        act("watch_replies:*"); val list = compose.onNodeWithTag("watch_talk_list"); compose.waitUntil(20_000) { runCatching { list.performScrollToNode(some("watch_fold:*")) }.isSuccess }; act("watch_fold:*"); waitFor("watch_folded:*"); act("watch_folded:*"); compose.waitUntil(5_000) { count("watch_folded:*") == 0 }
+        list.performScrollToNode(some("watch_hide_replies:*")); act("watch_hide_replies:*"); compose.waitUntil(5_000) { count("watch_fold:*") == 0 }; assertEquals(1, count("watch_talk"))
+    }
+    @Test fun onesOwnCommentIsRewordedAndDeletedAfterAQuestion() {
+        show(signedIn = true); val w = world!!; val before = w.route; val done = """{"actionResult":{"status":"STATUS_SUCCEEDED"},"actionResults":[{"status":"STATUS_SUCCEEDED"}]}"""
+        w.route = { call -> when { call.endpoint == "next" && call.continuation != null -> ProviderWorld.Reply(OWN_COMMENT); call.endpoint.startsWith("comment/") -> ProviderWorld.Reply(done); else -> before(call) } }
+        openFirst(); waitFor("watch_comments"); compose.onNodeWithTag("watch_comments").performScrollTo().performClick(); waitFor("watch_comment:c1")
+        fun hold(row: String) { compose.onNodeWithTag("watch_comment:c1").performSemanticsAction(SemanticsActions.OnLongClick); waitFor(row); act(row) }
+        hold("watch_written_edit"); waitFor("watch_write_nobody"); compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("watch_write_field") and androidx.compose.ui.test.hasText("Hi")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("watch_write_field").performTextInput(" there"); act("watch_write_send"); compose.waitUntil(5_000) { w.calls.any { it.endpoint == "comment/update_comment" && it.field("commentText") == "Hi there" } }
+        compose.waitUntil(5_000) { count("watch_write_nobody") == 0 && compose.onAllNodes(androidx.compose.ui.test.hasText("Hi there")).fetchSemanticsNodes().isNotEmpty() }
+        hold("watch_written_delete"); waitFor("watch_delete_comment"); assertTrue("Asked first", w.calls.none { it.endpoint == "comment/perform_comment_action" }); act("watch_delete_comment")
+        compose.waitUntil(5_000) { count("watch_comment:c1") == 0 && w.calls.any { it.endpoint == "comment/perform_comment_action" } }
+    }
+    @Test fun aVideoPutInTheQueueComesNext() {
+        show(); openFirst(); waitFor("watch_about"); back(); waitFor("watch_mini"); val first = player.state.mediaId
+        val second = compose.onAllNodes(some("watch_dots:*")).fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag] }.first { it != "watch_dots:" + first.removePrefix("yt:") }
+        act(second); waitFor("watch_menu_queue"); act("watch_menu_queue"); compose.onNodeWithTag("watch_mini").performClick(); waitFor("watch_line_card"); act("watch_line_card"); waitFor("watch_unqueue:*")
+        act("watch_unqueue:*"); compose.waitUntil(5_000) { count("watch_line_card") == 0 }; assertEquals("What plays goes on", first, player.state.mediaId)
+    }
+    @Test fun aVideoWaitsWhileShortsAreLookedAt() {
+        show(); openFirst(); waitFor("watch_about"); val first = player.state.mediaId; back(); waitFor("watch_mini"); compose.onNodeWithTag("watch_tab:Shorts").performClick()
+        compose.waitUntil(20_000) { player.state.mediaId != first && player.state.mediaId.isNotEmpty() }; compose.waitUntil(5_000) { count("watch_mini") == 0 }
+        compose.onNodeWithTag("watch_tab:Home").performClick(); waitFor("watch_mini"); compose.runOnIdle { assertEquals("", player.state.mediaId) }
+        act("watch_mini_play"); compose.waitUntil(20_000) { player.state.mediaId == first }; assertEquals("It goes on in the bar", 0, count("watch_video"))
+    }
+    @Test fun onlyWhatTheVideoHasIsOfferedAsItsQuality() {
+        show(); val w = world!!; val before = w.route; w.route = { call -> if (call.endpoint == "player") ProviderWorld.Reply("""{"streamingData":{"adaptiveFormats":[{"qualityLabel":"1080p60"},{"qualityLabel":"720p60"},{"qualityLabel":"360p"}]}}""") else before(call) }
+        openFirst(); compose.onNodeWithTag("watch_picture").performTouchInput { click(Offset(width * .5f, height * .15f)) }; waitFor("watch_quality_pane"); act("watch_quality_pane"); waitFor("watch_quality:*")
+        compose.waitUntil(5_000) { count("watch_quality:*") == 4 }; assertEquals(1, compose.onAllNodes(androidx.compose.ui.test.hasText("1080p60", substring = true)).fetchSemanticsNodes().size); assertEquals(0, compose.onAllNodes(androidx.compose.ui.test.hasText("2160p", substring = true)).fetchSemanticsNodes().size)
+    }
+    @Test fun theListeningControlsLieUnderThePicture() {
+        show(); openFirst(); waitFor("watch_listening_open"); compose.onNodeWithTag("watch_listening_open").performScrollTo().performClick(); waitFor("watch_listening_play"); compose.onNodeWithTag("watch_picture").assertIsDisplayed()
+        val was = player.state.wantsPlayback; act("watch_listening_play"); compose.runOnIdle { assertTrue(player.state.wantsPlayback != was) }; back(); compose.waitUntil(5_000) { count("watch_listening_play") == 0 }; assertEquals(1, count("watch_video"))
     }
     @Test fun theNextVideoIsToldBeforeItBeginsAndCanBeCalledOff() {
         show(); WatchChoices(context).set(WatchSwitch.Autoplay, true); waitFor("watch_card:*"); compose.onAllNodes(some("watch_card:*")).onFirst().performClick(); compose.waitUntil(5_000) { player.played != null }; waitFor("watch_dislikes"); val first = player.state.mediaId

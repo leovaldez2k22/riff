@@ -126,7 +126,7 @@ internal fun shareVideo(context: Context, id: String, title: String) =
 
 @Composable internal fun WatchChip(label: String, chosen: Boolean, tag: String, onClick: () -> Unit) {
     Box(Modifier.height(WatchLook.touch).clip(CircleShape).selectable(chosen, role = Role.Tab, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) {
-        Box(Modifier.height(WatchLook.chip).then(if (chosen) Modifier.clip(CircleShape).background(WatchLook.chosen) else Modifier.watchGlass()).padding(horizontal = WatchLook.chipEdge), contentAlignment = Alignment.Center) {
+        Box(Modifier.height(WatchLook.chip).clip(CircleShape).background(if (chosen) WatchLook.chosen else WatchLook.pill).padding(horizontal = WatchLook.chipEdge), contentAlignment = Alignment.Center) {
             Text(label, color = if (chosen) WatchLook.onChosen else White, style = WatchLook.button, maxLines = 1) }
     }
 }
@@ -181,7 +181,7 @@ internal fun LazyListScope.cards(videos: List<WatchVideo>, beside: Int, card: @C
     val still = rememberStillPlace(); val touch = LocalWatchTouch.current
     Column(modifier.fillMaxWidth().combinedClickable(onLongClick = { uiHaptic(HapticCue.Peek); onMenu(video) }, onLongClickLabel = string(R.string.watch_options), role = Role.Button) { uiHaptic(); touch.from = still.bounds(); onOpen(video) }
         .semantics(mergeDescendants = true) { contentDescription = spoken(video) }.padding(bottom = WatchLook.under).testTag("watch_card:${video.id}")) {
-        Box(Modifier.fillMaxWidth().aspectRatio(WIDE).stillPlace(still)) { WatchStill(video.id, Modifier.fillMaxSize().seen(video)); LocalPreview.current?.let { MovingStill(it, video.id) }; StillMarks(video) }
+        Box(Modifier.fillMaxWidth().aspectRatio(WIDE).stillPlace(still)) { WatchStill(video.id, Modifier.fillMaxSize().seen(video)); val preview = LocalPreview.current; if (preview?.of != video.id || !preview.moves) StillMarks(video); if (preview != null) MovingStill(preview, video.id) }
         Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge, top = WatchLook.textTop), horizontalArrangement = Arrangement.spacedBy(WatchLook.avatarGap)) {
             val faced = onChannel != null && video.channelId != null; val own = LocalOwnPage.current
             if (video.channel.isNotBlank() && !own) WatchFace(video.avatar, video.channel, WatchLook.avatar, if (faced) Modifier.clip(CircleShape).clickable(onClickLabel = video.channel, role = Role.Button) { uiHaptic(); onChannel!!(video) } else Modifier)
@@ -265,7 +265,7 @@ internal fun LazyListScope.cards(videos: List<WatchVideo>, beside: Int, card: @C
     is WatchPlaylist -> WatchPlaylistRow(item) { nav.open(WatchRoute.Playlist(it.id, it.title)) }
 }
 /** A video on its page, a Short among Shorts. */
-internal fun WatchNav.show(video: WatchVideo, model: WatchModel) = if (video.short) openShort(WatchShort(video.id, video.title, video.views, video.channelId)) else model.play(video)
+internal fun WatchNav.show(video: WatchVideo, model: WatchModel, startMs: Long = 0L) = if (video.short) openShort(WatchShort(video.id, video.title, video.views, video.channelId)) else model.play(video, startMs)
 internal fun WatchVideo.openChannel(nav: WatchNav) { channelId?.let { nav.open(WatchRoute.Channel(it, channel)) } }
 
 @Composable internal fun ColumnScope.WatchMenuRow(icon: ImageVector?, label: String, tag: String, value: String = "", onClick: () -> Unit) {

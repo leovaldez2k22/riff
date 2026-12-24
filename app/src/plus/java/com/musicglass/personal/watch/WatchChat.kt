@@ -168,7 +168,7 @@ private const val CHAT_KEPT = 300
 
 /** The newest message as it comes, and the way to the rest. */
 @Composable internal fun ChatPreview(feed: ChatFeed, onOpen: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).watchGlass(WatchLook.card, GlassRole.Card).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(vertical = WatchLook.chipEdge).testTag("watch_chat_preview")) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(vertical = WatchLook.chipEdge).testTag("watch_chat_preview")) {
         Text(string(R.string.watch_live_chat), color = White, style = WatchLook.button, modifier = Modifier.padding(horizontal = WatchLook.chipEdge))
         val last = feed.lines.lastOrNull(); if (last != null) Text(last.author + "  " + last.words, color = Color.White.copy(alpha = .8f), style = WatchLook.small, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = WatchLook.chipEdge).padding(top = WatchLook.gap))
     }

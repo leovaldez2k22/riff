@@ -46,7 +46,9 @@ internal fun readSpoken(root: JsonElement?): List<SpokenLine> = root["events"].l
 
 /** The words at [ms]. A machine's lines overlap, so the last two show, the newest word by word unless [whole]. */
 internal fun List<SpokenLine>.at(ms: Long, whole: Boolean): String { var last = binarySearch { it.startMs.compareTo(ms) }; if (last < 0) last = -last - 2; while (last + 1 < size && this[last + 1].startMs <= ms) last++
-    return (maxOf(0, last - 1)..last).map(::get).filter { ms < it.endMs }.joinToString("\n") { line -> line.parts.filter { whole || line.startMs + it.first <= ms }.joinToString("") { it.second }.trim() }.trim() }
+    return (maxOf(0, last - 1)..last).map(::get).filter { ms < it.endMs }
+        // Some tracks carry every line twice, one as the shadow of the other.
+        .map { line -> line.parts.filter { whole || line.startMs + it.first <= ms }.joinToString("") { it.second }.trim() }.distinct().joinToString("\n").trim() }
 
 /** The track shown for [language], and what it has to be translated to; null when there is nothing to show. [auto]: 0 a machine's are welcome, 1 only when there are no others, 2 never. */
 internal fun chooseTrack(tracks: List<WordTrack>, language: String, auto: Int): Pair<WordTrack, String?>? {

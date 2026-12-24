@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.GlassMotion
 import androidx.compose.ui.graphics.graphicsLayer
@@ -85,8 +86,8 @@ import kotlinx.coroutines.delay
 
 /** Shorts one under another, each filling the screen and playing round. Swipe up for the next; a tap pauses. */
 @Composable internal fun WatchShortsScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit, first: WatchShort? = null) {
-    val feed = remember(model) { model.feed("shorts") { token -> model.catalog.shorts(token) } }; LaunchedEffect(feed) { feed.start() }
-    val hidden = model.kept(emptySet()) { hidden(model.owner) }; val shorts = remember(feed.page, hidden, first) { listOfNotNull(first) + feed.page?.without(hidden)?.items.orEmpty().filterIsInstance<WatchShort>().filter { it.id != first?.id } }
+    val feed = remember(model) { model.shorts() }; LaunchedEffect(feed) { feed.start() }
+    val hidden = model.kept(emptySet()) { hidden(model.owner) }; val shorts = remember(feed.page, hidden, first) { val all = feed.page?.without(hidden)?.items.orEmpty().filterIsInstance<WatchShort>(); val at = all.indexOfFirst { it.id == first?.id }; if (at >= 0) all.drop(at) else listOfNotNull(first) + all }
     val pager = rememberPagerState { shorts.size }; val playback = model.playback; var away by remember { mutableStateOf(false) }
     LaunchedEffect(pager.currentPage, shorts.size) { if (shorts.isNotEmpty() && pager.currentPage >= shorts.size - 4) feed.more() }
     // Only the Short the finger has settled on is asked for, so flicking through many costs nothing.
@@ -115,8 +116,8 @@ private const val SETTLE_MS = 150L
     var details by remember(short.id) { mutableStateOf<WatchDetails?>(null) }; LaunchedEffect(short.id, here) { if (here && details == null) details = model.catalog.details(short.id).getOrNull()?.also(model::named) }
     val came = pictureCame(playback, "yt:${short.id}", here && mine && PlaybackModes.picture); var upright by remember(short.id) { mutableStateOf(true) }; var fast by remember(short.id) { mutableStateOf(false) }; val choices = model.choices; val numbers = choices.on(WatchSwitch.ShortsNumbers)
     var moving by remember(short.id) { mutableStateOf(false) }; val clear by animateFloatAsState(if (moving) 0f else 1f, GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current), label = "short clear")
-    var burst by remember(short.id) { mutableStateOf<Offset?>(null) }; val rating = model.mine.rating(details); val doubles = watchActs && choices.on(WatchSwitch.ShortsDouble)
-    fun rate(to: Rating) { val known = details; if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else if (known != null) model.mine.rate(known, to) }
+    var burst by remember(short.id) { mutableStateOf<Offset?>(null) }; val cheer = rememberCheer(short.id); val rating = model.mine.rating(details); val doubles = watchActs && choices.on(WatchSwitch.ShortsDouble)
+    fun rate(to: Rating) { val known = details; if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else if (known != null) { if (to == Rating.Up && model.mine.rating(known) != to) cheer.go(); model.mine.rate(known, to) } }
     if (here) FastWhile(fast, playback, choices.pick(WatchPick.Fast) / 100f)
     Box(Modifier.fillMaxSize().pointerInput(short.id, doubles, details != null) { detectTapGestures(onDoubleTap = if (!doubles) null else { at -> uiHaptic(HapticCue.Confirm); if (model.signedIn && details != null) burst = at; if (model.mine.rating(details) != Rating.Up) rate(Rating.Up) }, onLongPress = { if (playback.state.playing) { fast = true; uiHaptic(HapticCue.Threshold) } }, onPress = { tryAwaitRelease(); fast = false }, onTap = { uiHaptic(if (playback.state.wantsPlayback) HapticCue.Pause else HapticCue.Play); playback.toggle() }) }.testTag("watch_short_page:${short.id}")) {
         // The tabs' glass lies over it, so it is drawn into the window with everything else.
@@ -131,7 +132,7 @@ private const val SETTLE_MS = 150L
                 Text(shownTitle(short.id, details?.video?.title ?: short.title), color = Color.White, style = WatchLook.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-                details?.let { known -> val likes = known.likes; if (likes.isNotBlank() || watchActs) Side(Icons.Rounded.ThumbUp, if (numbers) likes else "", if (likes.isBlank()) string(R.string.watch_like) else string(R.string.watch_likes_x, likes), "watch_short_likes", rating == Rating.Up, if (watchActs) ({ rate(if (rating == Rating.Up) Rating.None else Rating.Up) }) else null)
+                details?.let { known -> val likes = known.likes; if (likes.isNotBlank() || watchActs) Side(Icons.Rounded.ThumbUp, if (numbers) likes else "", if (likes.isBlank()) string(R.string.watch_like) else string(R.string.watch_likes_x, likes), "watch_short_likes", rating == Rating.Up, cheer, if (watchActs) ({ rate(if (rating == Rating.Up) Rating.None else Rating.Up) }) else null)
                     if (watchActs) Side(Icons.Rounded.ThumbDown, "", string(R.string.watch_dislike), "watch_short_dislike", rating == Rating.Down) { rate(if (rating == Rating.Down) Rating.None else Rating.Down) } }
                 details?.comments?.takeIf { choices.on(WatchSwitch.Comments) }?.let { token -> Side(Icons.Rounded.ChatBubble, if (numbers) details?.talk.orEmpty().ifBlank { string(R.string.watch_comments) } else string(R.string.watch_comments), string(R.string.watch_comments), "watch_short_comments") { onTalk(token) } }
                 Side(Icons.Rounded.Share, string(R.string.share), string(R.string.share), "watch_short_share") { shareVideo(context, short.id, details?.video?.title ?: short.title) }
@@ -160,5 +161,8 @@ internal fun LazyListScope.shortsWall(key: String, shorts: List<WatchShort>, onO
         row.forEach { WatchShortCard(it, Modifier.weight(1f).aspectRatio(UPRIGHT_CARD), onOpen) }; repeat(SHORTS_BESIDE - row.size) { Box(Modifier.weight(1f)) } } }
 private const val SHORTS_BESIDE = 3; private const val UPRIGHT_CARD = 9f / 16f
 
-@Composable private fun Side(icon: ImageVector, label: String, spoken: String, tag: String, on: Boolean = false, onClick: (() -> Unit)?) = Column(Modifier.size(WatchLook.nav).clip(CircleShape).then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button) { uiHaptic(); onClick() }).semantics(mergeDescendants = true) { contentDescription = spoken }.testTag(tag), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-    Box(Modifier.size(WatchLook.avatar).clip(CircleShape).background(WatchLook.shade), contentAlignment = Alignment.Center) { Icon(icon, null, tint = if (on) WatchLook.accent else Color.White, modifier = Modifier.size(WatchLook.roundIcon)) }; if (label.isNotEmpty()) Text(label, color = Color.White, style = WatchLook.onPicture, maxLines = 1) }
+@Composable private fun Side(icon: ImageVector, label: String, spoken: String, tag: String, on: Boolean = false, cheer: Cheer? = null, onClick: (() -> Unit)?) = Box(Modifier.size(WatchLook.nav)) {
+    // Only the touch is cut to a circle: what flies from a like goes past it.
+    Box(Modifier.matchParentSize().clip(CircleShape).then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button) { uiHaptic(); onClick() }).semantics { contentDescription = spoken }.testTag(tag))
+    Column(Modifier.fillMaxSize().clearAndSetSemantics { }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { val ink = if (on) WatchLook.accent else Color.White
+        Box(Modifier.size(WatchLook.avatar).background(WatchLook.shade, CircleShape), contentAlignment = Alignment.Center) { if (cheer != null) Box(Modifier.likeBurst(cheer)) { LikeThumb(true, cheer, WatchLook.roundIcon, ink) } else Icon(icon, null, tint = ink, modifier = Modifier.size(WatchLook.roundIcon)) }; if (label.isNotEmpty()) Text(label, color = Color.White, style = WatchLook.onPicture, maxLines = 1) } }

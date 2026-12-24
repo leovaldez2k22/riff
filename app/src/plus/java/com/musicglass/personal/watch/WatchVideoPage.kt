@@ -1,5 +1,10 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.material.icons.rounded.DirectionsWalk
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
@@ -108,7 +113,7 @@ import com.musicglass.personal.R
 import kotlinx.coroutines.delay
 
 /** Which sheet lies over the page of a video. */
-private enum class Laid { About, Talk, Chat, Line }
+internal enum class Laid { About, Talk, Chat, Line }
 
 /**
  * Everything about the video that plays, under its picture, which stands over the first [below] of it. [moves] is what the
@@ -134,43 +139,46 @@ private enum class Laid { About, Talk, Chat, Line }
     CompositionLocalProvider(LocalFrostedBackdrop provides frosted) {
         Box(Modifier.fillMaxSize().riffBackdropSource(under).frostedBackdropSource(frosted)) { WatchGround(watchPicture(video.id, large = false)) {
             // Glass cannot read a playing picture, so under it lies its still, for the glass alone.
-            Box(Modifier.fillMaxWidth().height(below).background(Color.Black), contentAlignment = Alignment.BottomCenter) { WatchStill(video.id, Modifier.padding(WindowInsets.statusBars.asPaddingValues()).fillMaxHeight().aspectRatio(WIDE, matchHeightConstraintsFirst = true), large = false) }
-            val list = rememberLazyListState(); LaunchedEffect(video.id) { list.scrollToItem(0) }
+            Box(Modifier.fillMaxWidth().height(below).background(Color.Black), contentAlignment = Alignment.BottomCenter) { WatchStill(video.id, Modifier.fillMaxHeight().aspectRatio(WIDE, matchHeightConstraintsFirst = true), large = false) }
+            // Rows that scroll away and come back look as they were left.
+            val list = rememberLazyListState(); val place = remember(video.id) { ScrollState(0) }; LaunchedEffect(video.id) { list.scrollToItem(0) }
             feed?.let { LoadsMore(list, it) }
             LazyColumn(Modifier.fillMaxSize().padding(top = below).then(moves).graphicsLayer { alpha = fresh.value; translationY = (1f - fresh.value) * WatchLook.under.toPx() }.testTag("watch_details"), list, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
                 if (own) { serverBelow(film, model.line, video, model) { model.playLine(model.line, it) }; return@LazyColumn }
                 item("about") { About(video, details) { laid = Laid.About } }
-                item("channel") { ChannelLine(video, details, model, nav) }
-                item("actions") { Actions(video, details, model, onOptions) }
+                item("actions") { Actions(video, details, model, nav, place, onOptions) }
                 val at = model.line.indexOfFirst { it.id == video.id }; if (at >= 0 && model.line.size > 1) item("line") { LineCard(model, at) { laid = Laid.Line } }
                 if (chat != null) item("chat") { Box(arrives()) { ChatPreview(chat) { laid = Laid.Chat } } }
                 details?.comments?.takeIf { model.choices.on(WatchSwitch.Comments) }?.let { token -> item("comments") { Box(arrives()) { TalkPreview(token, details?.talk.orEmpty(), model, model.choices.on(WatchSwitch.CommentsBrief)) { laid = Laid.Talk } } } }
                 val rows = next.filter { it !is WatchShort }
                 if (failed != null && details == null) item("failed") { ContentProblem(failed?.message, { tries++ }, Modifier.padding(horizontal = WatchLook.edge)) }
-                else if (details == null) item("waiting") { WatchRowsWaiting() }
-                else if (rows.isNotEmpty()) { item("next") { Box(arrives()) { WatchHeading(string(R.string.watch_up_next), "watch_up_next") } }; items(rows, { it.key }) { Box(arrives()) { WatchAny(it, model, nav, onMenu, small = true) } } }
+                else if (details == null) item("waiting") { WatchWaiting(2) }
+                else if (rows.isNotEmpty()) { item("next") { Box(arrives()) { WatchHeading(string(R.string.watch_up_next), "watch_up_next") } }; items(rows, { it.key }) { Box(arrives()) { WatchAny(it, model, nav, onMenu) } } }
                 feed?.let { watchTail(it) }
             }
         } }
         // The sheets come up as far as the picture, which plays on over them.
         Box(Modifier.fillMaxSize().padding(top = below).clipToBounds()) {
-            WatchRise(laid == Laid.About, "watch_description", under, { laid = null }, Modifier.fillMaxSize()) { pulls -> details?.let { AboutSheet(video, it, model, pulls, { laid = null }) { seconds -> playback.seekTo(seconds * 1000L) } } }
+            WatchRise(laid == Laid.About, "watch_description", under, { laid = null }, Modifier.fillMaxSize()) { pulls -> details?.let { AboutSheet(video, it, model, nav, pulls, { laid = null }) { seconds -> playback.seekTo(seconds * 1000L) } } }
             details?.comments?.let { token -> WatchRise(laid == Laid.Talk, "watch_talk", under, { laid = null }, Modifier.fillMaxSize()) { pulls -> WatchTalk(token, model, nav, pulls) { laid = null } } }
             WatchRise(laid == Laid.Line, "watch_line", under, { laid = null }, Modifier.fillMaxSize()) { pulls -> LineSheet(model, video, pulls, onMenu) { laid = null } }
+            WatchRise(model.listening, "watch_listening_sheet", under, { model.listening = false }, Modifier.fillMaxSize()) { pulls -> ListeningControls(video, details, model, pulls) { model.listening = false } }
             if (chat != null) WatchRise(laid == Laid.Chat, "watch_chat", under, { laid = null }, Modifier.fillMaxSize()) { pulls -> WatchChat(chat, model, nav, pulls) { laid = null } }
         }
     }
 }
 
 /** The list the video was opened from: what it is called, how far along it is, and what comes next. */
-@Composable private fun LineCard(model: WatchModel, at: Int, onOpen: () -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).watchGlass(WatchLook.card, GlassRole.Card).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(WatchLook.chipEdge).testTag("watch_line_card"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
+@Composable private fun LineCard(model: WatchModel, at: Int, onOpen: () -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(WatchLook.badgeEdge).testTag("watch_line_card"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
     Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null, tint = White, modifier = Modifier.size(WatchLook.menuIcon)); val after = model.line.getOrNull(at + 1)
     Column(Modifier.weight(1f)) { Text(if (after == null) string(R.string.watch_line_last) else string(R.string.watch_line_next_x, shownTitle(after.id, after.title)), color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(listOf(model.lineName, "${at + 1}/${model.line.size}").filter { it.isNotBlank() }.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+        Text(listOf(model.lineName.ifBlank { if (model.queued.isEmpty()) "" else string(R.string.watch_queue) }, "${at + 1}/${model.line.size}").filter { it.isNotBlank() }.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
 @Composable private fun ColumnScope.LineSheet(model: WatchModel, now: WatchVideo, pulls: Modifier, onMenu: (WatchVideo) -> Unit, onClose: () -> Unit) {
-    SheetHeading(model.lineName.ifBlank { string(R.string.watch_up_next) }, "watch_line_close", pulls, onClose); val at = model.line.indexOfFirst { it.id == now.id }; val list = rememberLazyListState((at - 1).coerceAtLeast(0))
+    SheetHeading(model.lineName.ifBlank { string(if (model.queued.isEmpty()) R.string.watch_up_next else R.string.watch_queue) }, "watch_line_close", pulls, onClose); val at = model.line.indexOfFirst { it.id == now.id }; val list = rememberLazyListState((at - 1).coerceAtLeast(0))
     LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watch_line_list"), list, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
-        items(model.line, { it.key }) { one -> Box(if (one.id == now.id) Modifier.background(WatchLook.soft) else Modifier) { WatchRow(one, { model.playLine(model.line, it, model.lineName) }, onMenu) } } }
+        items(model.line, { it.key }) { one -> Box(if (one.id == now.id) Modifier.background(WatchLook.soft) else Modifier) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { WatchRow(one, { model.playLine(model.line, it, model.lineName) }, onMenu) }
+                if (one.id in model.queued && one.id != now.id) Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.watch_queue_remove), "watch_unqueue:${one.id}") { model.unqueue(one) }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.roundIcon)) } } } } }
 }
 
 /** Every episode of [series], or nothing when the server does not answer. */
@@ -203,7 +211,7 @@ private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideo
             val at = (scrub() ?: playback.positionMs).toFloat() / length; line(at, WatchLook.accent)
             chapters.drop(1).forEach { drawRect(Color.Black, Offset(size.width * (it.startSeconds * 1000f / length).coerceIn(0f, 1f), top), Size(WatchLook.badgePadV.toPx(), high)) }
             marks.forEach { mark -> val from = size.width * (mark.startMs.toFloat() / length).coerceIn(0f, 1f); drawRect(mark.color, Offset(from, top), Size((size.width * ((mark.endMs - mark.startMs).toFloat() / length)).coerceIn(high, size.width), high)) }
-            if (grown) drawCircle(WatchLook.accent, WatchLook.seekDot.toPx(), Offset((size.width * at).coerceIn(WatchLook.seekDot.toPx(), size.width - WatchLook.seekDot.toPx()), size.height - WatchLook.seekDot.toPx()))
+            if (grown) drawCircle(WatchLook.accent, WatchLook.seekDot.toPx(), Offset(size.width * at.coerceIn(0f, 1f), size.height - high / 2))
         })
 }
 
@@ -222,15 +230,18 @@ private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideo
         if (chapter.isNotBlank()) Text(chapter, color = Color.White, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = RiffFullPlayer.previewWidth)) }
 }
 
-/** The title and what is known of it; a tap brings up the description and the chapters. */
+/** The title, who made it and what is known of it; a tap brings up the description and the chapters. */
 @Composable private fun About(video: WatchVideo, details: WatchDetails?, onOpen: () -> Unit) =
-    Column(Modifier.fillMaxWidth().clickable(enabled = details != null, onClickLabel = string(R.string.watch_description), role = Role.Button) { uiHaptic(); onOpen() }.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge).testTag("watch_about")) {
+    Column(Modifier.fillMaxWidth().clickable(enabled = details != null, onClickLabel = string(R.string.watch_description), role = Role.Button) { uiHaptic(); onOpen() }.padding(horizontal = WatchLook.edge).padding(top = WatchLook.badgeEdge, bottom = WatchLook.headingTop).testTag("watch_about")) {
         Text(shownTitle(video.id, video.title), color = White, style = WatchLook.page, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }.testTag("watch_title"))
-        Row(Modifier.padding(top = WatchLook.badgePadV)) { Text(listOf(video.views, video.age).filter { it.isNotBlank() }.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small); if (details != null) Text("  " + string(R.string.watch_more), color = White, style = WatchLook.small) }
+        val maker = video.channel.ifBlank { details?.channel?.let { it.name.ifBlank { it.handle } }.orEmpty() }
+        Row(Modifier.padding(top = WatchLook.badgePadV), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+            if (maker.isNotBlank()) Text(maker, color = White.copy(alpha = .9f), style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).testTag("watch_maker"))
+            Text(listOf(video.views, video.age).filter { it.isNotBlank() }.joinToString("  "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1); if (details != null) Text(string(R.string.watch_more), color = White, style = WatchLook.small, maxLines = 1) }
     }
 
 /** What its maker wrote, with the numbers in front and the chapters after it. */
-@Composable private fun ColumnScope.AboutSheet(video: WatchVideo, details: WatchDetails, model: WatchModel, pulls: Modifier, onClose: () -> Unit, onSeek: (Int) -> Unit) {
+@Composable private fun ColumnScope.AboutSheet(video: WatchVideo, details: WatchDetails, model: WatchModel, nav: WatchNav, pulls: Modifier, onClose: () -> Unit, onSeek: (Int) -> Unit) {
     val context = LocalContext.current
     SheetHeading(string(R.string.watch_description), "watch_description_close", pulls, onClose)
     LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watch_description_text"), contentPadding = PaddingValues(start = WatchLook.edge, end = WatchLook.edge, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
@@ -240,10 +251,12 @@ private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideo
             details.likes.takeIf { it.isNotBlank() }?.let { Fact(it, string(R.string.watch_likes)) }
             video.views.takeIf { it.isNotBlank() }?.let { val said = words(it); Fact(said[0], said.getOrElse(1) { "" }) }
             details.date.ifBlank { video.age }.takeIf { it.isNotBlank() }?.let { Fact(it, "") } } }
-        if (details.description.isNotBlank()) item("text") { Box(Modifier.fillMaxWidth().watchGlass(WatchLook.rowCorner, GlassRole.Card).padding(WatchLook.chipEdge)) { SelectionContainer { Text(remember(details) { written(details.description, details.links, onSeek) { openWritten(context, it, model.choices.on(WatchSwitch.Straight)) } }, color = White.copy(alpha = .9f), style = WatchLook.body) } } }
+        if (details.description.isNotBlank()) item("text") { Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).padding(WatchLook.badgeEdge)) { SelectionContainer { Text(remember(details) { written(details.description, details.links, onSeek) { openWritten(context, it, model.choices.on(WatchSwitch.Straight)) } }, color = White.copy(alpha = .9f), style = WatchLook.body) } } }
         if (details.chapters.isNotEmpty()) { item("chapters") { Text(string(R.string.watch_chapters), color = White, style = WatchLook.heading, modifier = Modifier.padding(top = WatchLook.edge, bottom = WatchLook.headingTop).semantics { heading() }) }
             items(details.chapters) { chapter -> Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(role = Role.Button) { uiHaptic(); onSeek(chapter.startSeconds) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
                 Text(clock(chapter.startSeconds), color = WatchLook.accent, style = WatchLook.button); Text(chapter.title, color = White, style = WatchLook.body) } } }
+        // The channel comes last, with how many follow it.
+        items(makers(video, details), { "maker:${it.id}" }) { one -> Box(Modifier.padding(top = WatchLook.gap)) { WatchChannelRow(one, { model.open = false; nav.open(WatchRoute.Channel(it.id, it.name)) }) { FollowButton(one, model) } } }
     }
 }
 @Composable private fun Fact(much: String, what: String) = Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(much, color = White, style = WatchLook.name); if (what.isNotEmpty()) Text(what, color = WatchLook.dim, style = WatchLook.small) }
@@ -251,10 +264,11 @@ private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideo
 @Composable internal fun SheetHeading(title: String, tag: String, pulls: Modifier, onClose: () -> Unit) = Row(Modifier.fillMaxWidth().then(pulls).padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) {
     Text(title, color = White, style = WatchLook.heading, modifier = Modifier.weight(1f).semantics { heading() }); Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.close), tag, onClose), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = White) } }
 
-@Composable private fun ChannelLine(video: WatchVideo, details: WatchDetails?, model: WatchModel, nav: WatchNav) {
-    val channel = details?.channel ?: video.channelId?.let { WatchChannel(it, video.channel, video.avatar) } ?: return
-    WatchChannelRow(channel, { model.open = false; nav.open(WatchRoute.Channel(it.id, it.name)) }) { FollowButton(channel, model) }
-}
+/** The channels of [video], as far as they are known: several when it was made together. */
+private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel> = details?.makers?.ifEmpty { null } ?: listOfNotNull(details?.channel ?: video.channelId?.let { WatchChannel(it, video.channel, video.avatar) })
+/** Everyone who made it, to open or to follow each. */
+@Composable private fun MakersSheet(all: List<WatchChannel>, model: WatchModel, onOpen: (WatchChannel) -> Unit, onClose: () -> Unit) = GlassSheet(onClose) { Column(Modifier.fillMaxWidth().testTag("watch_makers")) {
+    Text(string(R.string.watch_collaborators), color = White, style = WatchLook.heading, modifier = Modifier.padding(horizontal = WatchLook.edge).semantics { heading() }); all.forEach { one -> WatchChannelRow(one, onOpen) { FollowButton(one, model) } } } }
 /** Signed out, following is kept on the phone. Signed in it is the account's; leaving a channel is asked about once more. */
 @Composable internal fun FollowButton(channel: WatchChannel, model: WatchModel) {
     var sure by remember(channel.id) { mutableStateOf(false) }
@@ -263,69 +277,58 @@ private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideo
         FollowPill(on) { if (on) sure = true else model.mine.follow(channel, true) }
         if (sure) GlassSheet({ sure = false }) { Text(string(R.string.watch_unsubscribe_x, channel.name), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap)); WatchMenuRow(null, string(R.string.watch_unsubscribe), "watch_unfollow") { sure = false; model.mine.follow(channel, false) }; Box(Modifier.size(WatchLook.gap)) }
         return }
-    val followed = model.kept(null as Set<String>?) { followed(model.owner).mapTo(HashSet()) { it.id } } ?: return
+    val read = model.kept(null as Set<String>?) { followed(model.owner).mapTo(HashSet()) { it.id } }; SideEffect { if (read != null) model.followedLast = model.owner to read }
+    val followed = read ?: model.followedLast?.takeIf { it.first == model.owner }?.second ?: return
     val on = channel.id in followed
     FollowPill(on) { model.change { if (on) unfollow(model.owner, channel.id) else follow(model.owner, channel, System.currentTimeMillis()) } }
 }
-@Composable private fun FollowPill(on: Boolean, onClick: () -> Unit) {
-    Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(if (on) HapticCue.ToggleOff else HapticCue.ToggleOn); onClick() }.testTag("watch_follow"), contentAlignment = Alignment.Center) {
-        Box(Modifier.height(WatchLook.chip).then(if (on) Modifier.watchGlass() else Modifier.clip(CircleShape).background(WatchLook.chosen)).padding(horizontal = WatchLook.edge), contentAlignment = Alignment.Center) { Text(string(if (on) R.string.watch_subscribed else R.string.watch_subscribe), color = if (on) White else WatchLook.onChosen, style = WatchLook.button) } }
-}
-
-@Composable private fun Actions(video: WatchVideo, details: WatchDetails?, model: WatchModel, onOptions: () -> Unit) {
-    val context = LocalContext.current; var timer by remember { mutableStateOf(false) }
+/** Who made it, whether it is followed, and what can be done with the video, in one row that a finger moves. */
+@Composable private fun Actions(video: WatchVideo, details: WatchDetails?, model: WatchModel, nav: WatchNav, place: ScrollState, onOptions: () -> Unit) {
+    val context = LocalContext.current; var timer by remember { mutableStateOf(false) }; var together by remember { mutableStateOf(false) }
     if (timer) SleepTimerDialog(model.playback) { timer = false }
+    val makers = makers(video, details); fun open(one: WatchChannel) { model.open = false; nav.open(WatchRoute.Channel(one.id, one.name)) }
+    if (together) MakersSheet(makers, model, { together = false; open(it) }) { together = false }
     // A plain row, for a lazy one would leave the likes, which come later, out of sight to the left.
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-        val votes = model.votes; val rates = watchActs; val rating = model.mine.rating(details)
-        fun rate(to: Rating) { if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else if (details != null) model.mine.rate(details, if (rating == to) Rating.None else to) }
-        (details?.likes?.ifBlank { null } ?: votes?.likes?.takeIf { details != null && it > 0 && model.choices.on(WatchSwitch.LikesGuessed) }?.let { "~" + shortNumber(it) }).let { likes -> if (likes != null || rates && details != null) Action(Icons.Rounded.ThumbUp, likes ?: string(R.string.watch_like), "watch_likes", chosen = rating == Rating.Up, spoken = if (likes == null) string(R.string.watch_like) else string(R.string.watch_likes_x, likes), onClick = if (rates) ({ rate(Rating.Up) }) else null) }
-        votes?.dislikes.let { count -> val about = if (count == null) string(R.string.watch_dislike) else details?.likes?.takeIf { model.choices.on(WatchSwitch.DislikesPart) }?.let { dislikedPart(it, count) } ?: ("~" + shortNumber(count))
-            if (count != null || rates && details != null) Action(Icons.Rounded.ThumbDown, about, "watch_dislikes", chosen = rating == Rating.Down, spoken = if (count == null) about else string(R.string.watch_dislikes_x, shortNumber(count)), onClick = if (rates) ({ rate(Rating.Down) }) else null) }
-        Action(Icons.Rounded.Share, string(R.string.share), "watch_share") { shareVideo(context, video.id, video.title) }
+    Row(Modifier.fillMaxWidth().horizontalScroll(place).padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+        makers.firstOrNull()?.let { one -> Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(onClickLabel = one.name, role = Role.Button) { uiHaptic(); if (makers.size > 1) together = true else open(one) }.semantics { contentDescription = makers.joinToString { it.name } }.testTag("watch_channel:${one.id}"), contentAlignment = Alignment.CenterStart) {
+                if (makers.size > 1) WatchFace(makers[1].avatar, makers[1].name, WatchLook.menuIcon, Modifier.align(Alignment.BottomEnd)); WatchFace(one.avatar, one.name, if (makers.size > 1) WatchLook.menuIcon + WatchLook.headingTop else WatchLook.avatar) }
+            FollowButton(one, model) }
+        val votes = model.votes; val rates = watchActs; val rating = model.mine.rating(details); val cheer = rememberCheer(video.id)
+        fun rate(to: Rating) { if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else if (details != null) { if (to == Rating.Up && rating != to) cheer.go(); model.mine.rate(details, if (rating == to) Rating.None else to) } }
+        val likes = details?.likes?.ifBlank { null } ?: votes?.likes?.takeIf { details != null && it > 0 && model.choices.on(WatchSwitch.LikesGuessed) }?.let { "~" + shortNumber(it) }; val up = likes != null || rates && details != null
+        val count = votes?.dislikes; val about = if (count == null) "" else details?.likes?.takeIf { model.choices.on(WatchSwitch.DislikesPart) }?.let { dislikedPart(it, count) } ?: ("~" + shortNumber(count)); val down = count != null || rates && details != null
+        if (up || down) Row(Modifier.height(WatchLook.chip).background(WatchLook.pill, CircleShape), verticalAlignment = Alignment.CenterVertically) {
+            if (up) Half(likes.orEmpty(), if (likes == null) string(R.string.watch_like) else string(R.string.watch_likes_x, likes), "watch_likes", if (rates) ({ rate(Rating.Up) }) else null) { Box(Modifier.likeBurst(cheer)) { LikeThumb(rating == Rating.Up, cheer, WatchLook.card, White) } }
+            if (up && down) Box(Modifier.size(WatchLook.thinLine, WatchLook.card).background(Color.White.copy(alpha = .22f)))
+            if (down) Half(about, if (count == null) string(R.string.watch_dislike) else string(R.string.watch_dislikes_x, shortNumber(count)), "watch_dislikes", if (rates) ({ rate(Rating.Down) }) else null) { Icon(if (rating == Rating.Down) Icons.Rounded.ThumbDown else Icons.Outlined.ThumbDown, null, tint = White, modifier = Modifier.size(WatchLook.card)) } }
+        Action(Icons.Rounded.Share, "", "watch_share", spoken = string(R.string.share)) { shareVideo(context, video.id, video.title) }
         if (watchActs || !model.signedIn) Action(Icons.Rounded.Add, string(R.string.watch_save), "watch_save") { model.saving = details?.video?.copy(seconds = maxOf(video.seconds, details.video.seconds)) ?: video }
         if (!video.live) WatchKeepAction(video, model) { icon, words, tag, onClick -> Action(icon, words, tag, onClick = onClick) }
+        Action(Icons.Rounded.DirectionsWalk, string(R.string.watch_listening), "watch_listening_open") { model.listening = true }
         Action(Icons.Rounded.Headphones, string(R.string.watch_sound_only), "watch_sound", chosen = !PlaybackModes.watch) { PlaybackModes.watch = !PlaybackModes.watch }
         Action(Icons.Rounded.Bedtime, string(R.string.sleep_timer), "watch_timer") { timer = true }
         Action(Icons.Rounded.Tune, string(R.string.watch_options), "watch_more_options", onClick = onOptions)
     }
 }
-@Composable private fun Action(icon: ImageVector, label: String, tag: String, chosen: Boolean = false, spoken: String = label, onClick: (() -> Unit)?) {
-    Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = hapticClick(onClick))).semantics(mergeDescendants = true) { contentDescription = spoken }.testTag(tag), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.height(WatchLook.chip).then(if (chosen) Modifier.clip(CircleShape).background(WatchLook.chosen) else Modifier.watchGlass()).padding(horizontal = WatchLook.chipEdge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.headingTop)) {
-            val ink = if (chosen) WatchLook.onChosen else White; Icon(icon, null, tint = ink, modifier = Modifier.size(WatchLook.card)); Text(label, color = ink, style = WatchLook.button) } }
+/** One half of the pill of likes and dislikes. What it draws may reach past its edges, so only the touch is cut to shape. */
+@Composable private fun Half(label: String, spoken: String, tag: String, onClick: (() -> Unit)?, icon: @Composable () -> Unit) = Box(contentAlignment = Alignment.Center) {
+    Box(Modifier.matchParentSize().clip(CircleShape).then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = hapticClick(onClick))).semantics { contentDescription = spoken }.testTag(tag))
+    Row(Modifier.height(WatchLook.chip).padding(horizontal = WatchLook.chipEdge).clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.headingTop)) { icon(); if (label.isNotEmpty()) Text(label, color = White, style = WatchLook.button, maxLines = 1) } }
+@Composable private fun Action(icon: ImageVector, label: String, tag: String, chosen: Boolean = false, spoken: String = label, onClick: () -> Unit) {
+    Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button, onClick = hapticClick(onClick)).semantics(mergeDescendants = true) { contentDescription = spoken }.testTag(tag), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(WatchLook.chip).clip(CircleShape).background(if (chosen) WatchLook.chosen else WatchLook.pill).padding(horizontal = if (label.isEmpty()) WatchLook.badgeRise else WatchLook.chipEdge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.headingTop)) {
+            val ink = if (chosen) WatchLook.onChosen else White; Icon(icon, null, tint = ink, modifier = Modifier.size(WatchLook.card)); if (label.isNotEmpty()) Text(label, color = ink, style = WatchLook.button) } }
 }
 
-/** The first comment, and the way to the rest. */
+/** The first comment, and the way to the rest. Its place is kept from the start, so that nothing below it moves when it comes. */
 @Composable private fun TalkPreview(token: String, much: String, model: WatchModel, brief: Boolean, onOpen: () -> Unit) {
-    var first by remember(token) { mutableStateOf<WatchComments?>(null) }
-    LaunchedEffect(token) { first = model.catalog.comments(token).getOrNull() }
-    val comments = first ?: return; val top = comments.list.firstOrNull() ?: return
-    Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).watchGlass(WatchLook.card, GlassRole.Card).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(WatchLook.chipEdge).testTag("watch_comments")) {
-        Text(listOf(string(R.string.watch_comments), comments.count.ifBlank { much }).filter { it.isNotBlank() }.joinToString("  "), color = White, style = WatchLook.button)
-        if (brief) Row(Modifier.padding(top = WatchLook.gap), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { WatchFace(top.avatar, top.author, WatchLook.menuIcon); Text(top.text, color = White.copy(alpha = .86f), style = WatchLook.small, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    var first by remember(token) { mutableStateOf(model.firstTalk[token]) }; var asked by remember(token) { mutableStateOf(first != null) }
+    LaunchedEffect(token) { if (first == null) { first = model.catalog.comments(token).getOrNull()?.also { model.firstTalk[token] = it }; asked = true } }
+    val top = first?.list?.firstOrNull { !model.mine.removed.containsKey(it.id) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(WatchLook.badgeEdge).testTag("watch_comments")) {
+        Text(listOf(string(R.string.watch_comments), first?.count.orEmpty().ifBlank { much }).filter { it.isNotBlank() }.joinToString("  "), color = White, style = WatchLook.button)
+        if (brief && (top != null || !asked)) Row(Modifier.padding(top = WatchLook.gap).heightIn(min = WatchLook.chip), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+            if (top != null) { WatchFace(top.avatar, top.author, WatchLook.menuIcon); Text(model.mine.reworded[top.id] ?: top.text, color = White.copy(alpha = .86f), style = WatchLook.small, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            else { Box(Modifier.size(WatchLook.menuIcon).background(WatchLook.soft, CircleShape)); Column(Modifier.weight(1f).padding(top = WatchLook.badgePadH), verticalArrangement = Arrangement.spacedBy(WatchLook.headingTop)) { listOf(.92f, .6f).forEach { Box(Modifier.fillMaxWidth(it).height(WatchLook.barLow).background(WatchLook.soft)) } } } }
     }
-}
-
-/** Quality, speed, captions, sleep timer, sound only and repeat, in one place. */
-@Composable internal fun OptionsMenu(model: WatchModel, video: WatchVideo, onClose: () -> Unit) {
-    val playback = model.playback; var speed by remember { mutableStateOf(false) }; var timer by remember { mutableStateOf(false) }; var quality by remember { mutableStateOf(false) }; var words by remember { mutableStateOf(false) }
-    if (speed) { PlaybackSpeedDialog(playback) { model.pickedSpeed(playback.state.speed); speed = false; onClose() }; return }
-    if (timer) { SleepTimerDialog(playback) { timer = false; onClose() }; return }
-    WatchFloatingMenu(string(R.string.watch_options), onClose) { close -> Column(Modifier.animateContentSize(GlassMotion.settle(LocalMotionPolicy.current))) {
-        if (quality) VideoQuality.entries.forEach { one -> WatchMenuRow(Icons.Rounded.HighQuality, string(one.labelRes), "watch_quality:${one.key}", if (PlaybackModes.quality == one) "✓" else "") { PlaybackModes.quality = one; close() } }
-        else if (words) WordChoices(video, model, close)
-        else {
-            // The file of the user's own server plays as it is.
-            if (!ownServer(video.id)) WatchMenuRow(Icons.Rounded.HighQuality, string(R.string.fs_quality), "watch_option_quality", string(PlaybackModes.quality.labelRes)) { quality = true }
-            if (!video.live) WatchMenuRow(Icons.Rounded.Speed, string(R.string.playback_speed), "watch_option_speed", playbackSpeedLabel(playback.state.speed)) { speed = true }
-            WatchMenuRow(Icons.Rounded.ClosedCaption, string(R.string.fs_captions), "watch_option_captions", string(if (PlaybackModes.captions) R.string.watch_on else R.string.watch_off)) { words = true }
-            WatchMenuRow(Icons.Rounded.Bedtime, string(R.string.sleep_timer), "watch_option_timer") { timer = true }
-            WatchMenuRow(Icons.Rounded.Headphones, string(R.string.watch_sound_only), "watch_option_sound", string(if (PlaybackModes.watch) R.string.watch_off else R.string.watch_on)) { PlaybackModes.watch = !PlaybackModes.watch; close() }
-            val repeats = playback.state.repeat
-            WatchMenuRow(Icons.Rounded.Repeat, string(R.string.watch_repeat), "watch_option_repeat", string(if (repeats == androidx.media3.common.Player.REPEAT_MODE_OFF) R.string.watch_off else R.string.watch_on)) {
-                // Off, all, one, off: with a single video both of the others repeat it.
-                playback.cycleRepeat(); if (repeats == androidx.media3.common.Player.REPEAT_MODE_ALL) playback.cycleRepeat() }
-        }
-    } }
 }

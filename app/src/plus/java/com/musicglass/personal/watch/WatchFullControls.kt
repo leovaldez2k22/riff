@@ -1,5 +1,10 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.runtime.LaunchedEffect
 import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.GlassMotion
 import androidx.compose.ui.graphics.graphicsLayer
@@ -80,19 +85,20 @@ import com.musicglass.personal.shouldShowGoLive
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 
-/** Glass over a playing picture, which nothing can read: a smoked pane with light along its upper edge. */
+/** A button over a playing picture: a flat smoked pane without an edge, as YouTube draws them (owner, 24 December). */
 internal fun Modifier.overPicture(): Modifier = clip(CircleShape).background(WatchLook.shade)
-    .border(WatchLook.thinLine, Brush.verticalGradient(listOf(Color.White.copy(alpha = .34f), Color.White.copy(alpha = .08f))), CircleShape)
 
 @Composable internal fun PaneButton(icon: ImageVector, label: String, tag: String, modifier: Modifier = Modifier, size: Dp = WatchLook.touch, iconSize: Dp = WatchLook.menuIcon, enabled: Boolean = true, onClick: () -> Unit) =
     Box(modifier.size(size).alpha(if (enabled) 1f else .4f).overPicture().clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, label, tint = Color.White, modifier = Modifier.size(iconSize)) }
 
-/** The one before, play or pause, and the one after. */
-@Composable internal fun PlayRow(playing: Boolean, model: WatchModel, modifier: Modifier, big: Dp, bigIcon: Dp, onTouch: () -> Unit, middle: @Composable (Modifier) -> Unit) {
-    val ways = model.hasPrevious || model.following != null
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.under)) {
+/** The one before, back, play or pause, ahead, and the one after. [onJump] is null where nothing can be moved through. */
+@Composable internal fun PlayRow(model: WatchModel, modifier: Modifier, big: Dp, between: Dp, onTouch: () -> Unit, onJump: ((Int) -> Unit)?, middle: @Composable (Modifier) -> Unit) {
+    val ways = model.hasPrevious || model.following != null; val step = model.choices.pick(WatchPick.DoubleTap)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(between)) {
         if (ways) PaneButton(Icons.Rounded.SkipPrevious, string(R.string.watch_previous), "watch_previous", size = WatchLook.sidePlay, enabled = model.hasPrevious) { uiHaptic(HapticCue.SkipBack); onTouch(); model.previous() }
+        if (onJump != null) JumpButton(-step, "watch_jump_back", WatchLook.sidePlay) { onTouch(); onJump(-step) }
         middle(Modifier.size(big))
+        if (onJump != null) JumpButton(step, "watch_jump_on", WatchLook.sidePlay) { onTouch(); onJump(step) }
         if (ways) PaneButton(Icons.Rounded.SkipNext, string(R.string.watch_next), "watch_next", size = WatchLook.sidePlay, enabled = model.following != null) { uiHaptic(HapticCue.Skip); onTouch(); model.next() }
     }
 }
@@ -102,6 +108,7 @@ internal fun Modifier.overPicture(): Modifier = clip(CircleShape).background(Wat
  * middle, and below the time with its chapter, the line, and what can be done with the video.
  */
 @Composable internal fun BoxScope.WatchFullControls(on: FullScreenControls, video: WatchVideo, details: WatchDetails?, model: WatchModel, talks: Boolean, more: Boolean, onMore: () -> Unit, onTalk: () -> Unit) {
+    val sheet = model.options != null; LaunchedEffect(sheet) { on.busy(sheet) }
     val context = LocalContext.current; val clear by animateFloatAsState(if (on.scrubbing) 0f else 1f, GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current), label = "watch full clear"); val away = Modifier.graphicsLayer { alpha = clear }
     Row(Modifier.align(Alignment.TopCenter).then(away).fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.gap), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
         PaneButton(Icons.Rounded.KeyboardArrowDown, string(R.string.leave_full_screen), "fs_back", onClick = on.leave)
@@ -109,9 +116,10 @@ internal fun Modifier.overPicture(): Modifier = clip(CircleShape).background(Wat
             if (video.channel.isNotBlank()) Text(video.channel, color = Color.White.copy(alpha = .8f), style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         FullScreenAudioControls(model.notice, { model.playback.state.playing }, onInteraction = on.touched, onPickerOpenChange = on.busy, brief = true, ground = Modifier.overPicture())
         PaneButton(if (PlaybackModes.captions) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionDisabled, string(R.string.fs_captions), "watch_full_captions") { uiHaptic(HapticCue.Selection); on.touched(); PlaybackModes.captions = !PlaybackModes.captions }
-        PaneButton(Icons.Rounded.Settings, string(R.string.fs_settings), "fs_settings", onClick = on.settings)
+        if (!on.isLive && !ownServer(video.id)) AutoplaySwitch(model.choices.on(WatchSwitch.Autoplay), "watch_full_autoplay") { on.touched(); model.choices.set(WatchSwitch.Autoplay, it); model.notice(string(if (it) R.string.watch_autoplay_on else R.string.watch_autoplay_off)) }
+        PaneButton(Icons.Rounded.Settings, string(R.string.fs_settings), "fs_settings") { uiHaptic(); model.options = WatchOption.All }
     }
-    PlayRow(on.playing, model, Modifier.align(Alignment.Center).then(away), WatchLook.bigPlay, WatchLook.bigPlayIcon, on.touched) { size ->
+    PlayRow(model, Modifier.align(Alignment.Center).then(away), WatchLook.bigPlay, if (LocalConfiguration.current.screenWidthDp < WatchLook.wideFrom) WatchLook.badgeRise else WatchLook.under, on.touched, if (on.isLive) null else on.skip) { size ->
         Box(size.overPicture().clickable(role = Role.Button, onClick = on.toggle).testTag("fs_play"), contentAlignment = Alignment.Center) { Icon(if (on.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (on.playing) R.string.pause else R.string.play), tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) } }
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.headingTop)) {
         Row(Modifier.fillMaxWidth().then(away), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -122,12 +130,14 @@ internal fun Modifier.overPicture(): Modifier = clip(CircleShape).background(Wat
         }
         on.timeline()
         Row(Modifier.fillMaxWidth().then(away).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-            val rating = model.mine.rating(details); fun rate(to: Rating) { on.touched(); if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else if (details != null) model.mine.rate(details, if (rating == to) Rating.None else to) }
-            if (details != null && watchActs) { Pane(Icons.Rounded.ThumbUp, details.likes, string(R.string.watch_like), "watch_full_like", rating == Rating.Up) { rate(Rating.Up) }; Pane(Icons.Rounded.ThumbDown, "", string(R.string.watch_dislike), "watch_full_dislike", rating == Rating.Down) { rate(Rating.Down) } }
+            val cheer = rememberCheer(video.id); val rating = model.mine.rating(details); fun rate(to: Rating) { on.touched(); if (to == Rating.Up && rating != to && model.signedIn) cheer.go(); if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else if (details != null) model.mine.rate(details, if (rating == to) Rating.None else to) }
+            if (!on.isLive) WatchKeepAction(video, model) { icon, words, tag, onClick -> Pane(icon, words, words, "watch_full_$tag") { on.touched(); onClick() } }
+            if (details != null && watchActs) { Pane(Icons.Rounded.ThumbUp, details.likes, string(R.string.watch_like), "watch_full_like", rating == Rating.Up, cheer) { rate(Rating.Up) }; Pane(Icons.Rounded.ThumbDown, "", string(R.string.watch_dislike), "watch_full_dislike", rating == Rating.Down) { rate(Rating.Down) } }
             if (details?.comments != null && model.choices.on(WatchSwitch.Comments)) Pane(Icons.AutoMirrored.Rounded.Comment, details.talk.ifBlank { string(R.string.watch_comments) }, string(R.string.watch_comments), "watch_full_comments", talks) { on.touched(); onTalk() }
             if (!ownServer(video.id) && (watchActs || !model.signedIn)) Pane(Icons.Rounded.Add, string(R.string.watch_save), string(R.string.watch_save), "watch_full_save") { on.touched(); model.saving = details?.video?.copy(seconds = maxOf(video.seconds, details.video.seconds)) ?: video }
             if (!ownServer(video.id)) Pane(Icons.Rounded.Share, string(R.string.share), string(R.string.share), "watch_full_share") { on.touched(); shareVideo(context, video.id, video.title) }
-            if (!on.isLive) Pane(Icons.Rounded.Speed, playbackSpeedLabel(on.speed), string(R.string.playback_speed), "fs_speed", onClick = on.settings)
+            if (!on.isLive) Pane(Icons.Rounded.Speed, playbackSpeedLabel(on.speed), string(R.string.playback_speed), "fs_speed") { model.options = WatchOption.Speed }
+            if (!ownServer(video.id)) { LaunchedEffect(video.id) { model.learnSizes(video) }; val now = model.qualityNow(video, PlaybackModes.quality); if (!model.qualities(video).isNullOrEmpty()) Pane(Icons.Rounded.HighQuality, string(now.labelRes), string(R.string.fs_quality), "watch_full_quality") { model.options = WatchOption.Quality } }
             Pane(Icons.Rounded.Lock, string(R.string.fs_lock), string(R.string.fs_lock), "fs_lock", onClick = on.lock)
             if (more) Pane(Icons.Rounded.VideoLibrary, string(R.string.watch_more_videos), string(R.string.watch_more_videos), "watch_full_more", onClick = { on.touched(); onMore() })
         }
@@ -146,10 +156,10 @@ internal fun Modifier.overPicture(): Modifier = clip(CircleShape).background(Wat
     }
 }
 
-@Composable private fun Pane(icon: ImageVector, words: String, spoken: String, tag: String, chosen: Boolean = false, onClick: () -> Unit) =
-    Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button, onClick = hapticClick(onClick)).semantics(mergeDescendants = true) { contentDescription = listOf(spoken, words.takeIf { it != spoken }.orEmpty()).filter { it.isNotBlank() }.joinToString(", ") }.testTag(tag), contentAlignment = Alignment.Center) {
-        Row(Modifier.heightIn(min = WatchLook.chip).then(if (chosen) Modifier.clip(CircleShape).background(WatchLook.chosen) else Modifier.overPicture()).padding(horizontal = WatchLook.chipEdge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.headingTop)) {
-            val ink = if (chosen) WatchLook.onChosen else Color.White; Icon(icon, null, tint = ink, modifier = Modifier.size(WatchLook.card)); if (words.isNotBlank()) Text(words, color = ink, style = WatchLook.button, maxLines = 1) } }
+@Composable private fun Pane(icon: ImageVector, words: String, spoken: String, tag: String, chosen: Boolean = false, cheer: Cheer? = null, onClick: () -> Unit) =
+    Box(Modifier.heightIn(min = WatchLook.touch).then(if (cheer == null) Modifier.clip(CircleShape) else Modifier).clickable(remember { MutableInteractionSource() }, if (cheer == null) LocalIndication.current else null, role = Role.Button, onClick = hapticClick(onClick)).semantics(mergeDescendants = true) { contentDescription = listOf(spoken, words.takeIf { it != spoken }.orEmpty()).filter { it.isNotBlank() }.joinToString(", ") }.testTag(tag), contentAlignment = Alignment.Center) {
+        Row(Modifier.heightIn(min = WatchLook.chip).background(if (chosen) WatchLook.chosen else WatchLook.shade, CircleShape).padding(horizontal = WatchLook.chipEdge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.headingTop)) {
+            val ink = if (chosen) WatchLook.onChosen else Color.White; if (cheer != null) Box(Modifier.likeBurst(cheer)) { LikeThumb(chosen, cheer, WatchLook.card, ink) } else Icon(icon, null, tint = ink, modifier = Modifier.size(WatchLook.card)); if (words.isNotBlank()) Text(words, color = ink, style = WatchLook.button, maxLines = 1) } }
 
 /** How far, how long, and the chapter that plays; a tap brings the chapters. The seconds are drawn again alone. */
 @Composable internal fun TimePane(at: () -> Long, length: Long, chapters: List<WatchChapter>, modifier: Modifier, onChapters: () -> Unit) {

@@ -1,0 +1,103 @@
+package com.musicglass.personal.watch
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
+import com.musicglass.personal.GlassMotion
+import com.musicglass.personal.HapticCue
+import com.musicglass.personal.LocalMotionPolicy
+import com.musicglass.personal.R
+import com.musicglass.personal.White
+import com.musicglass.personal.string
+import com.musicglass.personal.uiHaptic
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+private const val LIKED_MS = 760
+private const val FOLLOWED_MS = 1_500
+private val LIKED = listOf(0xFFFF3B6B, 0xFFFFB03A, 0xFF7CC7FF, 0xFFB46BFF, 0xFF4BE38A).map(::Color)
+private val FOLLOWED = listOf(0xFFFF2D75, 0xFFFF7A3C, 0xFFB14CFF, 0xFF4C8DFF, 0xFFFF2D75).map(::Color)
+
+/** Plays once each time something is liked or followed by hand; what was so before stays still. */
+@Stable internal class Cheer(private val lasts: Int) {
+    val at = Animatable(1f); var asked by mutableIntStateOf(0)
+    fun go() { asked++ }
+    suspend fun burst() { at.snapTo(0f); at.animateTo(1f, tween(lasts, easing = LinearEasing)) }
+}
+@Composable internal fun rememberCheer(key: Any?, follows: Boolean = false): Cheer { val cheer = remember(key) { Cheer(if (follows) FOLLOWED_MS else LIKED_MS) }; val still = LocalMotionPolicy.current.reduced
+    LaunchedEffect(cheer, cheer.asked) { if (cheer.asked > 0 && !still) cheer.burst() }; return cheer }
+
+/** 0 at both ends, 1 in the middle of [from] to [to]. */
+private fun swell(at: Float, from: Float, to: Float) = if (at <= from || at >= to) 0f else sin((at - from) / (to - from) * PI).toFloat()
+
+/** The thumb: it dips, springs up tilted, and settles. */
+@Composable internal fun LikeThumb(on: Boolean, cheer: Cheer, size: Dp, tint: Color, spoken: String? = null) = Icon(if (on) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, spoken, tint = tint, modifier = Modifier.size(size).graphicsLayer {
+    val at = cheer.at.value; transformOrigin = TransformOrigin(.3f, .8f); val grown = 1f - .3f * swell(at, 0f, .22f) + .42f * swell(at, .16f, .62f); scaleX = grown; scaleY = grown; rotationZ = -24f * swell(at, .1f, .55f) + 7f * swell(at, .5f, .8f) })
+
+/** A ring and drops of light that fly from the thumb. It is drawn past its own edges, so nothing around it may cut it. */
+internal fun Modifier.likeBurst(cheer: Cheer): Modifier = drawBehind {
+    val at = cheer.at.value; if (at >= 1f) return@drawBehind
+    val ring = ((at - .12f) / .4f).coerceIn(0f, 1f); val unit = size.minDimension
+    if (ring > 0f && ring < 1f) drawCircle(LIKED[0], unit * (.35f + .75f * ring), alpha = 1f - ring, style = Stroke(unit * .16f * (1f - ring)))
+    val fly = ((at - .2f) / .8f).coerceIn(0f, 1f); if (fly <= 0f) return@drawBehind; val out = 1f - (1f - fly) * (1f - fly) * (1f - fly)
+    repeat(12) { i -> val angle = (i * 30f - 90f + if (i % 2 == 0) 0f else 9f) * PI.toFloat() / 180f; val far = unit * (.55f + out * if (i % 2 == 0) 1.15f else .8f)
+        drawCircle(LIKED[i % LIKED.size], unit * (if (i % 2 == 0) .1f else .07f) * (1f - fly * fly), center + Offset(cos(angle) * far, sin(angle) * far)) }
+}
+
+/** Subscribe, and what it becomes: colours run around the button and over it, and the bell rings. */
+@Composable internal fun FollowPill(on: Boolean, onClick: () -> Unit) {
+    val cheer = rememberCheer(Unit, follows = true); val motion = LocalMotionPolicy.current
+    Box(Modifier.heightIn(min = WatchLook.touch).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { uiHaptic(if (on) HapticCue.ToggleOff else HapticCue.ToggleOn); if (!on) cheer.go(); onClick() }.testTag("watch_follow"), contentAlignment = Alignment.Center) {
+        Row(Modifier.drawBehind { val at = cheer.at.value; if (at >= 1f) return@drawBehind
+            // A glow of a few soft rings, turning as it fades.
+            val lit = swell(at, -.12f, 1f); val turn = at * 2f; val round = size.height / 2; val brush = Brush.linearGradient(FOLLOWED, Offset(size.width * (turn - 1.4f), 0f), Offset(size.width * (turn + .6f), size.height), TileMode.Mirror)
+            repeat(4) { i -> val out = (i + 1) * WatchLook.badgePadV.toPx() * .8f; drawRoundRect(brush, Offset(-out, -out), Size(size.width + out * 2, size.height + out * 2), CornerRadius(round + out), alpha = lit * (.5f - i * .11f)) }
+        }.height(WatchLook.chip).clip(CircleShape).background(if (on) WatchLook.pill else WatchLook.chosen).drawBehind { val at = cheer.at.value; if (at >= 1f) return@drawBehind
+            val x = size.width * (at * 2.2f - .6f); drawRect(Brush.linearGradient(listOf(Color.Transparent, FOLLOWED[0], FOLLOWED[2], Color.Transparent), Offset(x - size.width * .5f, 0f), Offset(x + size.width * .5f, size.height)), alpha = .85f * (1f - at)) }
+            .animateContentSize(GlassMotion.settle(motion)).padding(horizontal = WatchLook.chipEdge), Arrangement.spacedBy(WatchLook.badgePadH), Alignment.CenterVertically) {
+            if (on) Icon(Icons.Rounded.Notifications, null, tint = White, modifier = Modifier.size(WatchLook.card).graphicsLayer { val at = cheer.at.value; transformOrigin = TransformOrigin(.5f, .1f); rotationZ = if (at >= 1f) 0f else sin(at * 9f * PI).toFloat() * 26f * (1f - at) })
+            Text(string(if (on) R.string.watch_subscribed else R.string.watch_subscribe), color = if (on) White else WatchLook.onChosen, style = WatchLook.button, maxLines = 1) }
+    }
+}

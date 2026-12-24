@@ -264,7 +264,7 @@
     <string name="watch_set_viewer_titles_help">Uses DeArrow. They say what a video is really about</string>
     <string name="watch_set_real_pictures">Pictures from the video itself</string>
     <string name="watch_set_real_pictures_help">Instead of made-up thumbnails</string>
-    <string name="watch_set_previews">Silent previews</string>
+    <string name="watch_set_previews">Moving previews</string>
     <string name="watch_only_wifi">Only on Wi-Fi</string>
     <string name="watch_no_limit">No limit</string>
     <plurals name="watch_videos"><item quantity="one">%1$d video</item><item quantity="other">%1$d videos</item></plurals>
@@ -426,4 +426,31 @@
     <string name="watch_play_now">Play now</string>
     <string name="watch_keep_up_to">A video that is less sharp than you ask is kept as sharp as it is.</string>
     <string name="watch_find_videos">Find videos</string>
+    <string name="watch_sound_on">Turn the sound on</string>
+    <string name="watch_sound_off">Turn the sound off</string>
+    <string name="watch_queue">Queue</string>
+    <string name="watch_queue_next">Play next</string>
+    <string name="watch_queue_add">Add to queue</string>
+    <string name="watch_queue_remove">Remove from the queue</string>
+    <string name="watch_queued_next">Plays next</string>
+    <string name="watch_queued">Added to the queue</string>
+    <string name="watch_back_x">Back %1$d seconds</string>
+    <string name="watch_ahead_x">Ahead %1$d seconds</string>
+    <string name="watch_seconds_x">%1$d seconds</string>
+    <string name="watch_jump_ahead">Jump ahead</string>
+    <string name="watch_autoplay_on">Autoplay is on</string>
+    <string name="watch_autoplay_off">Autoplay is off</string>
+    <string name="watch_listening">Listening controls</string>
+    <string name="watch_quality_here">Kept on the phone in one quality</string>
+    <string name="watch_collaborators">Made by</string>
+    <string name="watch_quality_auto_x">Auto · %1$s</string>
+    <string name="watch_edit_comment">Edit</string>
+    <string name="watch_editing">Editing your comment</string>
+    <string name="watch_edited">Comment changed</string>
+    <string name="watch_delete_comment_sure">Delete this comment for good?</string>
+    <string name="watch_more_replies">More replies</string>
+    <string name="watch_hide_replies">Hide replies</string>
+    <string name="watch_show_replies">Show replies</string>
+    <string name="watch_fold_reply">Collapse this reply</string>
+    <string name="watch_unfold_reply">Show this reply</string>
 </resources>

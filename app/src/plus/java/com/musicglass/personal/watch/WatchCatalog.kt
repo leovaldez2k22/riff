@@ -102,10 +102,13 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
     }.onWatch()
 
     /** The captions of a video. The site itself hides them from others; the client for headsets is still told. It does not know who asks. */
-    suspend fun words(videoId: String): Result<List<WordTrack>> = ask({ val headset = YouTubeClient.ANDROID_VR_1_65_10
+    suspend fun words(videoId: String): Result<List<WordTrack>> = told(videoId, ::readWordTracks)
+    /** How tall its pictures are, by number and as YouTube writes them. */
+    suspend fun heights(videoId: String): Result<Map<Int, String>> = told(videoId, ::readHeights)
+    private suspend fun <T> told(videoId: String, read: (JsonElement) -> T): Result<T> = ask({ val headset = YouTubeClient.ANDROID_VR_1_65_10
         val body = buildJsonObject { put("context", session.json.encodeToJsonElement(headset.toContext(session.innerTube.locale, session.innerTube.visitorData, null))); put("videoId", videoId); put("contentCheckOk", true); put("racyCheckOk", true) }
         session.http.post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false") { header("User-Agent", headset.userAgent); session.innerTube.visitorData?.let { header("X-Goog-Visitor-Id", it) }; setBody(TextContent(body.toString(), ContentType.Application.Json)) }
-    }, ::readWordTracks)
+    }, read)
     suspend fun spoken(track: WordTrack, to: String?): Result<List<SpokenLine>> = session.providerResult { readSpoken(session.json.parseToJsonElement(session.innerTube.fetchCaptionText(track.asked(to)))) }
 
     /** What YouTube would finish [typed] with. Asked for without any account; nothing is said when it fails. */

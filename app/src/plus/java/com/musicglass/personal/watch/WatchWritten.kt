@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import com.musicglass.personal.SongActionDivider
 import com.musicglass.personal.RiffMenu
 import android.content.ActivityNotFoundException
@@ -71,8 +73,10 @@ internal fun translateWritten(context: Context, text: String) {
 private const val MOST_WORDS = 1_500
 
 /** What can be done with a comment or a message. */
-@Composable internal fun WrittenMenu(author: String, text: String, onChannel: (() -> Unit)?, onGone: () -> Unit) { val context = LocalContext.current; val app = string(R.string.watch_comments); WatchFloatingMenu(string(R.string.watch_options), onGone) { onClose ->
+@Composable internal fun WrittenMenu(author: String, text: String, onChannel: (() -> Unit)?, onEdit: (() -> Unit)? = null, onDelete: (() -> Unit)? = null, onGone: () -> Unit) { val context = LocalContext.current; val app = string(R.string.watch_comments); WatchFloatingMenu(string(R.string.watch_options), onGone) { onClose ->
     Text(author, color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.padding(horizontal = RiffMenu.edge).padding(top = WatchLook.headingTop)); Text(text, color = White, style = WatchLook.body, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = RiffMenu.edge).padding(bottom = WatchLook.headingTop)); SongActionDivider()
     WatchMenuRow(Icons.Rounded.ContentCopy, string(R.string.copy), "watch_written_copy") { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(app, text)); onClose() }
     WatchMenuRow(Icons.Rounded.Translate, string(R.string.watch_translate), "watch_written_translate") { translateWritten(context, text); onClose() }
+    if (onEdit != null) WatchMenuRow(Icons.Rounded.Edit, string(R.string.watch_edit_comment), "watch_written_edit") { onClose(); onEdit() }
+    if (onDelete != null) WatchMenuRow(Icons.Rounded.Delete, string(R.string.delete), "watch_written_delete") { onClose(); onDelete() }
     if (onChannel != null) WatchMenuRow(Icons.Rounded.Subscriptions, string(R.string.watch_open_channel), "watch_written_channel") { onClose(); onChannel() } } }

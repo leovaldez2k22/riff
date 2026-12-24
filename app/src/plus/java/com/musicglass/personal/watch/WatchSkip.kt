@@ -56,6 +56,8 @@ internal enum class PartKind(val key: String, val label: Int, val color: Color, 
 }
 internal data class VideoPart(val id: String, val kind: PartKind, val startMs: Long, val endMs: Long)
 
+/** "24,244,160 views" as "24M views"; anything shorter or already short stays as it is. */
+internal fun shortViews(views: String): String { val much = views.substringBefore(' '); val count = much.filter(Char::isDigit); return if (count.length < 4 || much.any { !it.isDigit() && it != ',' }) views else shortNumber(count.toLong()) + views.drop(much.length) }
 internal fun shortNumber(count: Long, locale: Locale = Locale.getDefault()): String = CompactDecimalFormat.getInstance(locale, CompactDecimalFormat.CompactStyle.SHORT).format(count)
 
 /** Which part is played now and what to do about it. Kept apart from the clock, so it can be tested. */

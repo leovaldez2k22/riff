@@ -58,6 +58,12 @@ class WatchActsTest {
             {"payload":{"engagementToolbarSurfaceEntityPayload":{"key":"f","likeCommand":{"innertubeCommand":{"performCommentActionEndpoint":{"action":"up"}}},"unlikeCommand":{"innertubeCommand":{"performCommentActionEndpoint":{"action":"off"}}},"replyCommand":{"innertubeCommand":{"createCommentReplyDialogEndpoint":{"dialog":{"commentReplyDialogRenderer":{"replyButton":{"buttonRenderer":{"serviceEndpoint":{"createCommentReplyEndpoint":{"createReplyParams":"answer"}}}}}}}}}}}}]}}}"""))
         assertEquals("write", page.write); val one = page.list.single(); assertTrue(one.liked); assertEquals("5", one.likesOwn); assertEquals("up", one.likeAction); assertEquals("off", one.unlikeAction); assertEquals("answer", one.replyParams)
     }
+    @Test fun onesOwnCommentIsChangedAndDeleted() = runBlocking {
+        val one = readComments(Json.parseToJsonElement(OWN_COMMENT)).list.single(); assertTrue(one.own); assertEquals("change", one.editParams); assertEquals("gone", one.deleteAction); assertFalse(one.answer)
+        val acts = acts { ProviderWorld.Reply(done) }; assertTrue(acts.reword(one, "Hello").isSuccess); assertEquals("comment/update_comment", last.endpoint); assertEquals("change", last.field("updateCommentParams")); assertEquals("Hello", last.field("commentText"))
+        assertTrue(acts.reword(one.copy(answer = true), "Hey").isSuccess); assertEquals("comment/update_comment_reply", last.endpoint); assertEquals("change", last.field("updateReplyParams")); assertEquals("Hey", last.field("replyText")); assertTrue(acts.reword(one.copy(editParams = null), "x").isFailure); assertEquals(2, world!!.calls.size)
+    }
+    @Test fun longCountsAreShortened() { assertEquals("24M views", shortViews("24,244,160 views")); assertEquals("1.3M views", shortViews("1.3M views")); assertEquals("812 views", shortViews("812 views")); assertEquals("", shortViews("")) }
     @Test fun slowModeInTheChatIsSaid() = runBlocking {
         val acts = acts { ProviderWorld.Reply("""{"actions":[{"liveChatTextActionsErrorMessageRenderer":{"errorMessage":{"simpleText":"Wait 30 seconds"}}}]}""") }; assertTrue(acts.say("p", "Hi").isFailure); assertEquals("Hi", last.body["richMessage"]["textSegments"].list.single()["text"].string)
     }
@@ -84,3 +90,10 @@ class WatchActsTest {
         assertEquals(listOf(SaveList(LATER, "", false), SaveList("phone:1", "Boats", true)), store.savedIn("me", "bbbbbbbbbbb")); assertEquals("2 videos", store.lists("me").single().count)
         store.save("me", "phone:1", b, false, 5); store.dropList("me", "phone:1"); assertTrue(store.lists("me").isEmpty()); assertTrue(store.inList("me", "phone:1").isEmpty()); assertEquals(1, store.inList("me", LATER).size); store.close() }
 }
+/** A comment of the account itself, as YouTube is known to send it. Made up: nothing of a real account. */
+internal const val OWN_COMMENT = """{"items":[{"commentThreadRenderer":{"commentViewModel":{"commentViewModel":{"commentKey":"k","toolbarStateKey":"s","toolbarSurfaceKey":"f"}}}}],
+            "frameworkUpdates":{"entityBatchUpdate":{"mutations":[{"payload":{"commentEntityPayload":{"key":"k","properties":{"commentId":"c1","replyLevel":0,"content":{"content":"Hi"}},"author":{"displayName":"@me","isCurrentUser":true},"toolbar":{"likeCountNotliked":"4","likeCountLiked":"5"}}}},
+            {"payload":{"engagementToolbarStateEntityPayload":{"key":"s","likeState":"TOOLBAR_LIKE_STATE_INDIFFERENT"}}},
+            {"payload":{"engagementToolbarSurfaceEntityPayload":{"key":"f","menuCommand":{"innertubeCommand":{"menuEndpoint":{"menu":{"menuRenderer":{"items":[
+                {"menuNavigationItemRenderer":{"icon":{"iconType":"EDIT"},"navigationEndpoint":{"updateCommentDialogEndpoint":{"dialog":{"commentDialogRenderer":{"submitButton":{"buttonRenderer":{"serviceEndpoint":{"updateCommentEndpoint":{"updateCommentParams":"change"}}}}}}}}}},
+                {"menuNavigationItemRenderer":{"icon":{"iconType":"DELETE"},"navigationEndpoint":{"confirmDialogEndpoint":{"content":{"confirmDialogRenderer":{"confirmButton":{"buttonRenderer":{"serviceEndpoint":{"performCommentActionEndpoint":{"action":"gone"}}}}}}}}}}]}}}}}}}}]}}}"""

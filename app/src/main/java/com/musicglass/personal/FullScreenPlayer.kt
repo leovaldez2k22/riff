@@ -80,6 +80,8 @@ internal class FullScreenControls(
     val busy: (Boolean) -> Unit, val timeline: @Composable () -> Unit,
     /** A finger is moving through the video: only the line and what it points at should show. */
     val scrubbing: Boolean = false,
+    /** Moves by that many seconds, back when negative. */
+    val skip: (Int) -> Unit = {},
 )
 
 @Composable internal fun FullScreenPlayer(
@@ -100,6 +102,8 @@ internal class FullScreenControls(
     /** Stands upright, for a picture taller than wide. */
     upright: Boolean = false,
     controls: (@Composable BoxScope.(FullScreenControls) -> Unit)? = null,
+    /** Shows what double taps skipped, in seconds and 0 for nothing, instead of the small words at the side. */
+    skipMark: (@Composable BoxScope.(Int) -> Unit)? = null,
     videoContent: @Composable BoxScope.(zoom: VideoZoom) -> Unit,
 ) {
     val context = LocalContext.current
@@ -131,7 +135,7 @@ internal class FullScreenControls(
     val speed by remember(playback) { derivedStateOf { playback.state.speed } }
     val liveOffsetMs by remember(playback, isLive) { derivedStateOf { if (isLive) playback.liveOffsetMs else 0L } }
 
-    val doubleTap = remember { DoubleTapAccumulator() }
+    val doubleTap = remember(backSeconds, forwardSeconds) { DoubleTapAccumulator(backSeconds, forwardSeconds) }
     var skipFeedback by remember { mutableIntStateOf(0) }
     var skipJob by remember { mutableStateOf<Job?>(null) }
     var pendingTapJob by remember { mutableStateOf<Job?>(null) }
@@ -288,7 +292,8 @@ internal class FullScreenControls(
         slides?.run { Marks() }
 
         // Growing double-tap total feedback on the left or right third
-        if (skipFeedback != 0) {
+        if (skipMark != null) skipMark(skipFeedback)
+        else if (skipFeedback != 0) {
             val align = if (skipFeedback < 0) Alignment.CenterStart else Alignment.CenterEnd
             val label = if (skipFeedback < 0) string(R.string.fs_skip_back_total, -skipFeedback) else string(R.string.fs_skip_fwd_total, skipFeedback)
             Box(Modifier.align(align).padding(horizontal = RiffFullPlayer.edge).clip(CircleShape).background(RiffFullPlayer.pill)
@@ -344,7 +349,7 @@ internal class FullScreenControls(
                     controls(FullScreenControls(isLive, playing, durationMs, at, speed, liveOffsetMs, { interactionTick++ }, { uiHaptic(); interactionTick++; playback.toggle() },
                         settings = { uiHaptic(); commitOverlay { interactionTick++; settingsOpen = true; chaptersOpen = false } }, chapters = { uiHaptic(); commitOverlay { interactionTick++; chaptersOpen = true; settingsOpen = false } },
                         lock = { uiHaptic(HapticCue.Selection); commitOverlay { locked = true; controlsVisible = false; unlockPrompt = false } }, leave = { uiHaptic(); onClose() }, goLive = { uiHaptic(); interactionTick++; playback.seekToLive() },
-                        busy = { open -> commitOverlay { outputOpen = open; if (open) { settingsOpen = false; chaptersOpen = false }; interactionTick++ } }, timeline = timeline, scrubbing = scrubbing))
+                        busy = { open -> commitOverlay { outputOpen = open; if (open) { settingsOpen = false; chaptersOpen = false }; interactionTick++ } }, timeline = timeline, scrubbing = scrubbing, skip = ::skipBy))
                     return@Box
                 }
                 // Top bar: back, title & show, output pill + volume slider, settings

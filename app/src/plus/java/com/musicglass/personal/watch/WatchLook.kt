@@ -20,10 +20,12 @@ internal object WatchLook {
     val chosen = Color(0xFFFBFBFF)
     val onChosen = Color(0xFF0A0C12)
     val soft = Color.White.copy(alpha = .1f)
+    /** Buttons and cards on a page: one flat, clear tone, without an edge of light (owner, 24 December). */
+    val pill = Color.White.copy(alpha = .12f)
     /** Over the glass of a sheet: long text is read on it, so less shines through than in a menu. */
     val sheet = Color(0xFF1B1E25).copy(alpha = .84f)
     /** Behind a button that stands on a picture. */
-    val shade = Color.Black.copy(alpha = .3f)
+    val shade = Color.Black.copy(alpha = .42f)
     /** Second lines. */
     val dim = Color.White.copy(alpha = .68f)
     val badge = Color.Black.copy(alpha = .78f)
@@ -109,7 +111,21 @@ internal object WatchLook {
     val faceSlot = 72.dp
     /** The comments beside a video that fills the screen. */
     val talkWide = 340.dp
-    val sidePlay = 52.dp
+    val sidePlay = 46.dp
+    /** Round panes over the picture, and the arrow that carries a number. */
+    val pane = 42.dp
+    val jumpIcon = 28.dp
+    /** From this many dp across, the row over a video that fills the screen has room to spread. */
+    const val wideFrom = 480
+    val switchWide = 34.dp
+    val switchHigh = 14.dp
+    val switchDot = 20.dp
+    /** The listening controls, large enough to hit without looking. */
+    val goPlay = 104.dp
+    val goJump = 76.dp
+    val goSmall = 52.dp
+    /** The line beside a reply that folds what hangs on it. */
+    val branch = 28.dp
     val thinLine = 1.dp
 
     val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 29.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.9).sp)
@@ -129,5 +145,6 @@ internal object WatchLook {
     val tab = TextStyle(fontFamily = InterFamily, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
     /** Small words straight on a moving picture, bright or dark. */
     val onPicture = tab.copy(shadow = Shadow(Color.Black.copy(alpha = .7f), blurRadius = 8f))
+    val jump = TextStyle(fontFamily = InterFamily, fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold)
     val length = TextStyle(fontFamily = InterFamily, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
 }

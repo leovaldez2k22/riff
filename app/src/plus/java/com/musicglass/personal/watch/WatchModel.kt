@@ -100,6 +100,14 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     var saving by mutableStateOf<WatchVideo?>(null)
     /** The video whose quality is asked for before it is downloaded. */
     var keeping by mutableStateOf<WatchVideo?>(null)
+    /** The options of the video that plays, open at one of their pages. */
+    var options by mutableStateOf<WatchOption?>(null)
+    /** The few large buttons for listening on the way lie over the video's page. */
+    var listening by mutableStateOf(false)
+    /** The channels followed on this phone, as last read, so that a button need not wait for them again. */
+    var followedLast: Pair<String, Set<String>>? = null
+    /** The first comments of a video, by what opens them. */
+    val firstTalk = HashMap<String, WatchComments>()
     /** The Short whose quality and speed are being chosen. */
     var tuned by mutableStateOf<WatchVideo?>(null)
     val owner: String = provider.storageScopeKey()
@@ -132,7 +140,17 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     private val before = ArrayDeque<Pair<WatchVideo, Pair<List<WatchVideo>, String>>>(); var canGoBack by mutableStateOf(false); private set
     /** What comes after the video that plays, for one that began without. */
     fun follow(videos: List<WatchVideo>) { if (line.isEmpty()) line = videos }
-    fun playLine(videos: List<WatchVideo>, first: WatchVideo, name: String = "") { play(first); if (video?.id == first.id) { line = videos; lineName = name } }
+    fun playLine(videos: List<WatchVideo>, first: WatchVideo, name: String = "") { val same = videos === line; play(first); if (video?.id == first.id) { line = videos; lineName = name; if (!same) queued = emptySet() } }
+    /** What the user put in the line themself: it plays whatever the settings say about lists, and opening another video does not end it. */
+    var queued by mutableStateOf<Set<String>>(emptySet()); private set
+    /** Puts [added] right after the video that plays, or at the end. With nothing playing it begins, in the bar. */
+    fun queue(added: WatchVideo, next: Boolean) {
+        val now = video ?: run { play(added); open = false; return }; if (added.id == now.id) return
+        val rest = line.ifEmpty { listOf(now) }.let { if (it.any { one -> one.id == now.id }) it else listOf(now) }.filter { it.id != added.id }; val at = rest.indexOfFirst { it.id == now.id }
+        line = if (next) rest.take(at + 1) + added + rest.drop(at + 1) else rest + added; queued = queued + added.id
+        notice(string(if (next) R.string.watch_queued_next else R.string.watch_queued))
+    }
+    fun unqueue(gone: WatchVideo) { if (gone.id == video?.id) return; queued = queued - gone.id; line = line.filter { it.id != gone.id }.let { if (it.size > 1) it else emptyList() } }
     /** What the next button brings: the rest of the list, or the first suggestion. */
     val following: WatchVideo? get() { val now = video ?: return null; val at = line.indexOfFirst { it.id == now.id }; return line.getOrNull(at + 1)?.takeIf { at >= 0 } ?: suggested.firstOrNull { !it.live && !it.upcoming && it.id != now.id } }
     /** The suggestion that is about to begin, and in how many seconds; it can still be called off. */
@@ -150,8 +168,8 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     private var going = false
     /** The video is over. True when another begins. */
     fun goOn(): Boolean {
-        val now = video ?: return false; if (choices.on(WatchSwitch.KeepUntilSeen)) KeepStore.get(context).let { if (it.of(mediaIdOf(now.id)) != null) it.remove(listOf(mediaIdOf(now.id))) }; val rest = line; val at = rest.indexOfFirst { it.id == now.id }
-        val after = rest.getOrNull(at + 1)?.takeIf { at >= 0 && choices.on(WatchSwitch.ListsGoOn) }
+        val now = video?.takeIf { !shortPlays } ?: return false; if (choices.on(WatchSwitch.KeepUntilSeen)) KeepStore.get(context).let { if (it.of(mediaIdOf(now.id)) != null) it.remove(listOf(mediaIdOf(now.id))) }; val rest = line; val at = rest.indexOfFirst { it.id == now.id }
+        val after = rest.getOrNull(at + 1)?.takeIf { at >= 0 && (it.id in queued || choices.on(WatchSwitch.ListsGoOn)) }
         val next = after ?: suggested.firstOrNull { !it.live && !it.upcoming && it.id != now.id }?.takeIf { choices.on(WatchSwitch.Autoplay) } ?: return false
         // Watched on the page itself, a suggestion says first what it is; in the bar, in a list or with the screen off it just begins.
         if (after == null && open && PlaybackModes.seen) { announce(next); return true }
@@ -165,19 +183,21 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         // The one that plays goes on, and keeps what is known of it: a link names no title. A time asked for is still gone to.
         if (video?.id == chosen.id && playback.state.mediaId == mediaIdOf(chosen.id)) { if (startMs > 0) playback.seekTo(startMs); playback.resume(); return }
         if (chosen.upcoming) { open = video != null; notice(string(R.string.watch_not_started)); return }
-        if (!going) video?.let { before.addLast(it to (line to lineName)); if (before.size > BACK_KEPT) before.removeFirst(); canGoBack = true }
-        line = emptyList(); lineName = ""; suggested = emptyList(); video = chosen; starting = true; failed = false; playback.pause(); job?.cancel()
+        val same = video?.id == chosen.id; shortPlays = false
+        if (!going && !same) video?.let { before.addLast(it to (line to lineName)); if (before.size > BACK_KEPT) before.removeFirst(); canGoBack = true }
+        if (!same) { val old = video; line = if (queued.isEmpty()) emptyList() else line.filter { it.id != chosen.id }.let { rest -> val at = rest.indexOfFirst { it.id == old?.id }; rest.take(at + 1) + chosen + rest.drop(at + 1) }; if (queued.isEmpty()) lineName = ""; suggested = emptyList() }
+        val waited = held?.takeIf { it.first == chosen.id }?.second; held = null; video = chosen; starting = true; failed = false; playback.pause(); job?.cancel()
         PlaybackModes.watch = true; ready(chosen, short = false); if (!ownServer(chosen.id)) choices.open()
         job = scope.launch {
             if (ownServer(chosen.id)) {
-                val place = if (chosen.live) 0L else if (startMs > 0) startMs else left[chosen.id] ?: serverPlace(context, chosen.id)
+                val place = if (chosen.live) 0L else if (startMs > 0) startMs else waited ?: left[chosen.id] ?: serverPlace(context, chosen.id)
                 if (video?.id != chosen.id) return@launch
                 starting = false; left.remove(chosen.id)
                 // In a group everyone gets it, and it begins here with all the others.
                 if (chosen.live || !together.share(JellyfinId.of(chosen.id)?.item.orEmpty(), place)) handOver(chosen, place)
                 return@launch
             }
-            val from = if (chosen.live) 0L else if (startMs > 0) startMs else withContext(Dispatchers.IO) { runCatching { store.place(owner, chosen.id) }.getOrDefault(0L) }
+            val from = if (chosen.live) 0L else if (startMs > 0) startMs else waited ?: withContext(Dispatchers.IO) { runCatching { store.place(owner, chosen.id) }.getOrDefault(0L) }
             if (!chosen.live && withContext(Dispatchers.IO) { KeepStore.get(context).media(mediaIdOf(chosen.id)) != null }) { if (video?.id == chosen.id) { starting = false; handOver(chosen, from) }; return@launch }
             val stream = provider.resolve(chosen.id, chosen.live, video = true)
             if (video?.id != chosen.id) return@launch
@@ -229,10 +249,19 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     }
     fun gone() { together.leave(); apart.launch { delay(3_000) }.invokeOnCompletion { apart.cancel() } }
 
-    /** A Short plays round until another takes its place, and takes the place of a shrunk video. */
+    /** A Short has the player; the video that was watched waits in the bar, at the place it was left. */
+    var shortPlays by mutableStateOf(false); private set
+    private var held by mutableStateOf<Pair<String, Long>?>(null)
+    /** How far the waiting video was watched. */
+    val heldPart: Float get() { val long = (video ?: return 0f).seconds * 1000L; return if (long > 0 && held?.first == video?.id) (held!!.second.toFloat() / long).coerceIn(0f, 1f) else 0f }
+    /** The waiting video goes on, where it is shown now. */
+    fun wake() { val waiting = video ?: return; val shown = open; play(waiting); open = shown }
+
+    /** A Short plays round until another takes its place. */
     fun playShort(short: WatchShort) {
         if (playback.state.mediaId == "yt:${short.id}" && shortId == short.id) { playback.resume(); return }
-        shortId = short.id; video = null; open = false; failed = false; screenGain.value = 1f; job?.cancel(); playback.pause(); PlaybackModes.watch = true; ready(short.asVideo(), short = true)
+        callOff(); leftHere(); video?.let { if (playback.state.mediaId == mediaIdOf(it.id)) held = it.id to if (playback.state.playback.status == PlaybackStatus.Ended) 0L else playback.currentPositionMs() }
+        shortId = short.id; shortPlays = true; starting = false; open = false; failed = false; screenGain.value = 1f; job?.cancel(); playback.pause(); PlaybackModes.watch = true; ready(short.asVideo(), short = true)
         job = scope.launch {
             val stream = provider.resolve(short.id, false, video = true)
             if (shortId != short.id) return@launch
@@ -251,7 +280,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     fun talkOf(token: String): Pair<String, List<WatchTopic>> = talkFacts[token] ?: ("" to emptyList())
     fun leaveShorts() {
         if (shortId == null) return
-        if (video == null) { job?.cancel(); playback.pause(); if (playback.state.watch) playback.clearProviderPlayback() }
+        if (shortPlays) { shortPlays = false; job?.cancel(); playback.pause(); if (playback.state.watch) playback.clearProviderPlayback() }
         shortId = null; if (rounds) { rounds = false; repeat(2) { playback.cycleRepeat() } }
     }
 
@@ -259,9 +288,17 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     fun adopt() { val state = playback.state; val id = state.mediaId.removePrefix("yt:")
         if (state.watch && video == null && shortId == null && (isVideoId(id) || ownServer(id))) video = WatchVideo(id, state.title, state.artist, live = state.live) }
 
+    /** The sizes YouTube has of a video, by its id: 1080 as "1080p60". Asked for once its quality may be chosen. */
+    private val sizes = mutableStateMapOf<String, Map<Int, String>>()
+    /** What can be chosen for [video], the largest first, and what each is called; null until it is known. A video on the phone has only itself. */
+    fun qualities(video: WatchVideo): List<Pair<VideoQuality, String>>? = if (ownServer(video.id) || KeepStore.get(context).media(mediaIdOf(video.id)) != null) emptyList() else sizes[video.id]?.let { all -> VideoQuality.entries.mapNotNull { one -> if (one == VideoQuality.Auto) one to string(one.labelRes) else all[one.maxHeight]?.let { one to it } } }
+    suspend fun learnSizes(video: WatchVideo) { if (video.id !in sizes && isVideoId(video.id)) sizes[video.id] = catalog.heights(video.id).getOrNull().orEmpty() }
+    /** The quality that plays when [picked] is asked for: a video has no more than it has. */
+    fun qualityNow(video: WatchVideo, picked: VideoQuality): VideoQuality = if (picked == VideoQuality.Auto) picked else qualities(video)?.map { it.first }?.filter { it != VideoQuality.Auto }?.let { all -> all.firstOrNull { it.maxHeight <= picked.maxHeight } ?: all.lastOrNull() } ?: picked
+
     /** The rest of what is known about the video once its page has come. */
-    fun learned(details: WatchDetails) { store.learn(details.video); talks(details); if (video?.id == details.video.id) video = details.video.copy(live = video?.live == true || details.video.live, seconds = maxOf(details.video.seconds, video?.seconds ?: 0)) }
-    fun close() { callOff(); leftHere(); if (video?.let { ownServer(it.id) } == true) together.leave(); job?.cancel(); starting = false; failed = false; screenGain.value = 1f; playback.pause(); if (playback.state.watch) playback.clearProviderPlayback(); video = null; open = false; full = false }
+    fun learned(details: WatchDetails) { store.learn(details.video); talks(details); if (video?.id == details.video.id) video = details.video.copy(channel = details.video.channel.ifBlank { video?.channel.orEmpty() }, channelId = details.video.channelId ?: video?.channelId, avatar = details.video.avatar ?: video?.avatar, live = video?.live == true || details.video.live, seconds = maxOf(details.video.seconds, video?.seconds ?: 0)) }
+    fun close() { callOff(); leftHere(); if (video?.let { ownServer(it.id) } == true) together.leave(); job?.cancel(); starting = false; failed = false; screenGain.value = 1f; playback.pause(); if (playback.state.watch) playback.clearProviderPlayback(); video = null; held = null; line = emptyList(); queued = emptySet(); open = false; full = false }
 
     /** The marked parts of the video, and how many disliked it: both an outside guess, both there only when they answer. */
     private var parts by mutableStateOf<WatchSkipper?>(null)
@@ -312,6 +349,13 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     fun chooseTopics(topics: Set<WatchSubject>) { saveTopics(context, topics); topicsChosen = topics; pages.clear(); feeds.keys.removeAll { it.startsWith("home") } }
     private val pages = HashMap<WatchSubject, String?>()
 
+    /** Shorts as YouTube picks them; the row on Home and the tab are one list. */
+    fun shorts(): WatchFeed = feed("shorts") { token -> catalog.shorts(token) }
+    /** YouTube gives that list without titles; each says its own once it is seen. */
+    private val shortNames = mutableStateMapOf<String, WatchShort>()
+    fun named(short: WatchShort): WatchShort = shortNames[short.id] ?: short
+    suspend fun learn(short: WatchShort) { if (short.title.isNotBlank() || short.id in shortNames) return; val known = catalog.details(short.id).getOrNull() ?: return; shortNames[short.id] = short.copy(title = known.video.title, views = shortViews(known.video.views), channelId = known.channel?.id) }
+
     fun home(): WatchFeed = feed("home") { token -> if (signedIn) catalog.list(WatchList.Home, token) else made(token != null) }
     /** Signed out: the newest of the channels followed, and a page of each chosen subject, one of each in turn. */
     private suspend fun made(more: Boolean): Result<WatchPage> = coroutineScope {
@@ -343,6 +387,6 @@ internal enum class WatchSubject(val label: Int, val words: String) {
     Cars(R.string.watch_topic_cars, "cars review"), Animals(R.string.watch_topic_animals, "animals"), Making(R.string.watch_topic_making, "diy build"), News(R.string.watch_topic_news, "world news")
 }
 internal const val LEAST_TOPICS = 3
-private fun prefs(context: Context) = context.getSharedPreferences("watch", Context.MODE_PRIVATE)
+internal fun prefs(context: Context) = context.getSharedPreferences("watch", Context.MODE_PRIVATE)
 internal fun chosenTopics(context: Context): Set<WatchSubject> = prefs(context).getStringSet("topics", null).orEmpty().let { names -> WatchSubject.entries.filterTo(LinkedHashSet()) { it.name in names } }
 private fun saveTopics(context: Context, topics: Set<WatchSubject>) = prefs(context).edit().putStringSet("topics", topics.mapTo(HashSet()) { it.name }).apply()

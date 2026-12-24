@@ -242,7 +242,10 @@ private fun JsonElement?.subscribedEntity(): Boolean? = this["frameworkUpdates"]
 internal fun readDetails(root: JsonElement?, id: String): WatchDetails? {
     val first = root.first("videoPrimaryInfoRenderer") ?: return null; val second = root.first("videoSecondaryInfoRenderer")
     val owner = second.at("owner", "videoOwnerRenderer"); val count = first.at("viewCount", "videoViewCountRenderer")
-    val channel = channelIdIn(owner)?.let { WatchChannel(it, words(owner["title"]), picture(owner["thumbnail"]), subscribers = words(owner["subscriberCountText"]),
+    // A video of several channels names them together, and each in a list that a tap opens.
+    val makers = owner["navigationEndpoint"].first("listViewModel")["listItems"].list.mapNotNull { it["listItemViewModel"] }.mapNotNull { one -> val id = channelIdIn(one["title"]) ?: channelIdIn(one["rendererContext"]) ?: return@mapNotNull null; val facts = words(one["subtitle"]).filterNot { it in MARKS_OF_DIRECTION }.split(" • ", " · ").map { it.trim() }
+        WatchChannel(id, words(one["title"]), picture(one["leadingAccessory"]), facts.firstOrNull { it.startsWith("@") }.orEmpty(), facts.firstOrNull { !it.startsWith("@") }.orEmpty(), one["trailingButtons"].first("subscribeState")["subscribed"].string?.toBooleanStrictOrNull()) }
+    val channel = (makers.firstOrNull()?.id ?: channelIdIn(owner))?.let { WatchChannel(it, words(owner["title"] ?: owner["attributedTitle"]).filterNot { mark -> mark in MARKS_OF_DIRECTION }, picture(owner["thumbnail"]) ?: picture(owner["avatarStack"]) ?: makers.firstOrNull()?.avatar, subscribers = words(owner["subscriberCountText"]),
         subscribed = second.at("subscribeButton").first("subscribed").string?.toBooleanStrictOrNull() ?: root.subscribedEntity()) }
     val live = count["isLive"].string == "true"
     val video = WatchVideo(id, words(first["title"]).ifBlank { return null }, channel?.name.orEmpty(), channel?.id, channel?.avatar,
@@ -255,8 +258,15 @@ internal fun readDetails(root: JsonElement?, id: String): WatchDetails? {
     return WatchDetails(video, channel, likes.takeIf { it.any(Char::isDigit) }.orEmpty(), words(first["dateText"]), words(second["attributedDescription"]).ifBlank { words(second["description"]) },
         readChapters(root), comments, root.first("liveChatRenderer").first("continuation").string, readPage(root.first("secondaryResults")), linksIn(second["attributedDescription"]),
         when (root["contents"].first("likeStatusEntity")["likeStatus"].string) { "LIKE" -> Rating.Up; "DISLIKE" -> Rating.Down; else -> Rating.None },
-        words(talk.first("contextualInfo")), talkOrders(talk))
+        words(talk.first("contextualInfo")), if (makers.size > 1) makers else emptyList(), readHeat(root, id), talkOrders(talk))
 }
+/** Written around names so that Arabic and English do not mix up; they are not for showing. */
+private const val MARKS_OF_DIRECTION = "\u200e\u200f\u2066\u2067\u2068\u2069"
+private fun readHeat(root: JsonElement?, id: String): List<WatchHeat> = root.at("frameworkUpdates", "entityBatchUpdate", "mutations").list.mapNotNull { it["payload"]["macroMarkersListEntity"] }.firstOrNull { it["externalVideoId"].string == id && it["markersList"]["markerType"].string == "MARKER_TYPE_HEATMAP" }.let { it["markersList"]["markers"] }.list.mapNotNull { one ->
+    val start = one["startMillis"].string?.toLongOrNull() ?: return@mapNotNull null; WatchHeat(start, start + (one["durationMillis"].string?.toLongOrNull() ?: return@mapNotNull null), one["intensityScoreNormalized"].string?.toFloatOrNull()?.coerceIn(0f, 1f) ?: return@mapNotNull null) }.sortedBy { it.startMs }
+
+/** How tall the pictures are that YouTube has of a video: "1080p60" by 1080. */
+internal fun readHeights(root: JsonElement?): Map<Int, String> = root["streamingData"]["adaptiveFormats"].list.mapNotNull { it["qualityLabel"].string }.mapNotNull { label -> label.substringBefore('p').toIntOrNull()?.let { it to label.substringBefore(' ') } }.sortedBy { it.second.length }.toMap()
 
 private fun readChapters(root: JsonElement?): List<WatchChapter> = root["engagementPanels"].every("macroMarkersListItemRenderer").mapNotNull { mark ->
     val time = words(mark["timeDescription"]); val title = words(mark["title"])
@@ -279,7 +289,9 @@ internal fun readComments(root: JsonElement?): WatchComments {
             repliesNode.first("continuationItemRenderer")?.let(::continuationIn), author["isCreator"].string == "true", author["isVerified"].string == "true",
             state["heartState"].string == "TOOLBAR_HEART_STATE_HEARTED", model["pinnedText"] != null, linksIn(facts["content"]),
             state["likeState"].string == "TOOLBAR_LIKE_STATE_LIKED", bar["likeCountLiked"].string.orEmpty().trim(), surface["likeCommand"].first("performCommentActionEndpoint")["action"].string, surface["unlikeCommand"].first("performCommentActionEndpoint")["action"].string,
-            surface["replyCommand"].first("createReplyParams").string)
+            surface["replyCommand"].first("createReplyParams").string,
+            own = author["isCurrentUser"].string == "true", editParams = (surface ?: model).first("updateCommentEndpoint")["updateCommentParams"].string ?: (surface ?: model).first("updateCommentReplyEndpoint")["updateReplyParams"].string,
+            deleteAction = deletes(surface["menuCommand"]) ?: deletes(surface["menu"]) ?: deletes(model["menu"]) ?: deletes(entity["menu"]), answer = thread == null && facts["replyLevel"].string != "0", level = facts["replyLevel"].string?.toIntOrNull() ?: if (thread == null) 1 else 0)
     }
     fun visit(node: JsonElement?) {
         when (node) {
@@ -300,6 +312,9 @@ internal fun readComments(root: JsonElement?): WatchComments {
         talkOrders(head),
         root.first("commentSimpleboxRenderer").first("createCommentParams").string)
 }
+
+/** The command behind "Delete" in the menu of one's own comment: the only one of the menu's changes that is asked about first. */
+private fun deletes(menu: JsonElement?): String? = menu.first("confirmDialogEndpoint").first("performCommentActionEndpoint")["action"].string ?: menu.every("menuNavigationItemRenderer").plus(menu.every("menuServiceItemRenderer")).plus(menu.every("listItemViewModel")).firstOrNull { it.first("iconType").string == "DELETE" || it.first("imageName").string == "DELETE" }?.first("performCommentActionEndpoint")?.get("action")?.string
 
 private fun talkOrders(head: JsonElement?): List<WatchTopic> = head.first("sortFilterSubMenuRenderer")["subMenuItems"].list.mapNotNull { item -> item.first("continuationCommand")["token"].string?.let { WatchTopic(words(item["title"]), it, item["selected"].string == "true") } }
 

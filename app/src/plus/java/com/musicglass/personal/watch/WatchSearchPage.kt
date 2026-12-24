@@ -72,7 +72,6 @@ import com.musicglass.personal.uiHaptic
 import kotlinx.coroutines.delay
 
 private const val RECENT_WORDS = 12
-private fun prefs(context: Context) = context.getSharedPreferences("watch", Context.MODE_PRIVATE)
 internal fun recentWords(context: Context): List<String> = prefs(context).getString("searches", null).orEmpty().split('\n').filter { it.isNotBlank() }
 internal fun keepWords(context: Context, words: List<String>) = prefs(context).edit().putString("searches", words.map { it.replace('\n', ' ').trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(RECENT_WORDS).joinToString("\n")).apply()
 private val LINK = Regex("(?:youtu\\.be/|[?&]v=|/shorts/|/live/|/embed/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])")

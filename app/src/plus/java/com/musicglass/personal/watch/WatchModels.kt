@@ -152,9 +152,19 @@ internal data class WatchDetails(
     val rating: Rating = Rating.None,
     /** How many comments there are, "9.8K"; empty when YouTube does not say. */
     val talk: String = "",
+    /** Everyone who made it, when several channels did. */
+    val makers: List<WatchChannel> = emptyList(),
+    /** Where viewers look most, bucket after bucket; empty when YouTube does not say. */
+    val heat: List<WatchHeat> = emptyList(),
     /** The orders they can stand in, which YouTube names here for a video and with the comments themselves for others. */
     val talkOrders: List<WatchTopic> = emptyList(),
 )
+
+@Immutable
+internal data class WatchHeat(val startMs: Long, val endMs: Long, val part: Float)
+/** The next moment after [atMs] that viewers look at most, or null: far enough ahead to be worth a jump, and clearly above what lies before it. */
+internal fun List<WatchHeat>.ahead(atMs: Long): Long? = filterIndexed { i, one -> one.startMs > atMs + AHEAD_LEAST_MS && one.part >= AHEAD_PART && one.part >= (getOrNull(i - 1)?.part ?: 0f) && one.part >= (getOrNull(i + 1)?.part ?: 0f) }.firstOrNull()?.startMs
+private const val AHEAD_LEAST_MS = 20_000L; private const val AHEAD_PART = .45f
 
 @Immutable
 internal data class WatchComment(
@@ -179,6 +189,13 @@ internal data class WatchComment(
     val likeAction: String? = null,
     val unlikeAction: String? = null,
     val replyParams: String? = null,
+    /** Written by the account; then YouTube wants these back to change it and to delete it. [answer] tells a reply from a comment. */
+    val own: Boolean = false,
+    val editParams: String? = null,
+    val deleteAction: String? = null,
+    val answer: Boolean = false,
+    /** How deep it stands: 0 a comment, 1 a reply to it, 2 a reply to that. */
+    val level: Int = 0,
 )
 
 @Immutable

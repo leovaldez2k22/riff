@@ -47,14 +47,14 @@ internal val FS_SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 internal val FS_SLEEP_PRESETS = listOf(0, 15, 30, 45, 60)
 
 /** Accumulates repeated left (−15 s) or right (+30 s) double-taps within [FS_DOUBLE_TAP_CHAIN_MS]. */
-internal class DoubleTapAccumulator {
+internal class DoubleTapAccumulator(private val back: Int = FS_BACK_SECONDS, private val ahead: Int = FS_FORWARD_SECONDS) {
     var totalSeconds: Int = 0
         private set
     private var lastForward: Boolean? = null
     private var lastAtMs: Long = 0L
 
     fun tap(forward: Boolean, nowMs: Long): Int {
-        val step = if (forward) FS_FORWARD_SECONDS else -FS_BACK_SECONDS
+        val step = if (forward) ahead else -back
         totalSeconds = if (lastForward == forward && nowMs - lastAtMs <= FS_DOUBLE_TAP_CHAIN_MS) {
             totalSeconds + step
         } else {

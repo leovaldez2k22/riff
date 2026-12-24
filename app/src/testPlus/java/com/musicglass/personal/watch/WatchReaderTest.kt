@@ -86,6 +86,25 @@ class WatchReaderTest {
         assertTrue(page.video.live); assertNotNull(page.chat)
     }
 
+    @Test fun aVideoOfSeveralChannelsNamesThemAll() {
+        val page = readDetails(answer("next_together"), "tWYsfOSY9vY")!!
+        assertEquals("MrBeast and Mark Rober", page.channel!!.name); assertEquals("UCX6OQ3DkcsbYNE6H8uQQuVA", page.channel!!.id); assertNotNull(page.channel!!.avatar); assertEquals(page.channel!!.name, page.video.channel)
+        assertEquals("MrBeast", page.makers.first().name); assertTrue(page.makers.size > 1); assertEquals("@MrBeast", page.makers.first().handle); assertTrue(page.makers.all { it.id.startsWith("UC") && it.avatar != null && it.subscribers.isNotBlank() })
+        assertEquals(100, page.heat.size); assertEquals(1f, page.heat.first().part)
+    }
+    @Test fun theNextPlaceMostLookAtIsAheadAndStandsOut() {
+        val heat = listOf(1f, .3f, .2f, .7f, .4f, .3f, .4f, .5f, .2f).mapIndexed { i, part -> WatchHeat(i * 30_000L, (i + 1) * 30_000L, part) }
+        assertEquals(90_000L, heat.ahead(0)); assertEquals("Too near to be worth it", 210_000L, heat.ahead(80_000)); assertNull(heat.ahead(220_000)); assertNull(emptyList<WatchHeat>().ahead(0))
+    }
+    @Test fun onlyTheSizesAVideoHasAreRead() = assertEquals(mapOf(1080 to "1080p60", 720 to "720p", 144 to "144p"), readHeights(json("""{"streamingData":{"adaptiveFormats":[{"qualityLabel":"1080p60 HDR"},{"qualityLabel":"1080p60"},{"qualityLabel":"720p"},{"qualityLabel":"144p"},{"mimeType":"audio/mp4"}]}}""")).toSortedMap(reverseOrder()).toMap())
+    @Test fun repliesHangOnWhatTheyAnswer() {
+        fun one(id: String, text: String, level: Int = 1) = WatchComment(id, "@$id", null, null, text, level = level)
+        val flat = listOf(one("ann", "First"), one("bob", "Second"), one("cat", "@ann no"), one("dan", "@cat yes"), one("eve", "@nobody hm"))
+        assertEquals(listOf("ann" to 1, "cat" to 2, "dan" to 3, "bob" to 1, "eve" to 1), hung(flat).map { it.comment.id to it.deep }); assertEquals(2, hung(flat).first().below)
+        assertEquals(listOf("ann", "bob", "eve"), hung(flat) { it == "ann" }.map { it.comment.id })
+        assertEquals("What YouTube says counts more than names", listOf(1, 2, 3, 1), hung(listOf(one("a", "x"), one("b", "x", 2), one("c", "@a x", 3), one("d", "@a x"))).map { it.deep })
+    }
+
     @Test fun chaptersAreReadInOrder() {
         val chapters = readDetails(answer("next_chapters"), "HGl75kurxok")!!.chapters
         assertTrue(chapters.size > 2); assertEquals(0, chapters.first().startSeconds); assertEquals(chapters.sortedBy { it.startSeconds }, chapters)

@@ -55,6 +55,7 @@ class FullScreenPlayerTest {
     }
 
     @Test fun doubleTapTotalsAccumulateLeftAndRight() {
+        val tens = DoubleTapAccumulator(10, 10); assertEquals(10, tens.tap(forward = true, nowMs = 0)); assertEquals(20, tens.tap(forward = true, nowMs = 100)); assertEquals(-10, tens.tap(forward = false, nowMs = 200))
         val acc = DoubleTapAccumulator()
         assertEquals(-15, acc.tap(forward = false, nowMs = 1_000L))
         assertEquals(-30, acc.tap(forward = false, nowMs = 1_250L))
