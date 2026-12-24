@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -34,9 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,11 +54,9 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -596,7 +591,7 @@ internal fun PodcastsStage(
         if (gallery == null && readySections.isEmpty()) {
             when (feed) {
                 PageState.Loading -> softItem(key = "podcasts-loading") {
-                    RiffText("Loading podcasts…", style = RiffRedesignPodcasts.insideAtStyle, color = RiffColors.muted, tracked = false, modifier = Modifier.padding(top = RiffRedesignPodcasts.shelfTop))
+                    CollectionLoadingRows(Modifier.padding(top = RiffRedesignPodcasts.shelfTop), rows = 5)
                 }
                 is PageState.Failed -> softItem(key = "podcasts-failed") {
                     Box(Modifier.padding(top = RiffRedesignPodcasts.shelfTop)) {
@@ -1549,7 +1544,7 @@ private fun PodcastRedesignShowPage(
                             Spacer(Modifier.height(RiffRedesignPodcasts.pillsGap))
                             PodcastPill("Try again", on = false, role = Role.Button, tag = "show_retry", onClick = onRetry)
                         } else if (state.busy && state.episodes.isEmpty()) {
-                            RiffText("Loading episodes…", style = RiffRedesignPodcasts.erowSubStyle, color = RiffColors.muted, tracked = false)
+                            CollectionLoadingRows(rows = 4)
                         }
                         state.episodes.take(SHOW_BESIDE).forEach { epRow ->
                             PodcastEpisodeRow(

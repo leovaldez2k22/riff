@@ -28,7 +28,7 @@ class NotInterestedHostTest {
         assertEquals(listOf("aaaaaaaaaaa"), after.notInterestedEntries.map { it.key })
         assertEquals("Got it. Riff won't suggest this.", after.notificationMessage)
 
-        host.dispatch(DesktopCommand.AccountWrite(AccountWriteAction.UndoNotInterested("aaaaaaaaaaa")))
+        assertNotNull(noticeUndo(after, host::dispatch), "the notice itself offers Undo").invoke()
         val undone = withTimeout(10_000) { host.state.first { it.notInterestedEntries.isEmpty() } }
         assertEquals("Riff can suggest this again.", undone.notificationMessage)
     }

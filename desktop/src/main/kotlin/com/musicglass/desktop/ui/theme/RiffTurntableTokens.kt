@@ -59,8 +59,6 @@ internal object RiffTurntable {
     const val cueLeverY = -.60f
     const val cueLeverLength = .16f
     const val cueLeverWidth = .03f
-    /** The arm resting off the record: its needle straight below the pivot, by the arm rest. */
-    const val restAngleDegrees = 90f
 
     // Shadows: the record on the platter and the arm on the record, from a light at the top left.
     const val shadowDx = .025f
@@ -115,7 +113,6 @@ internal object RiffTurntable {
     const val screwSlotHighlight = .55f
     const val knurlShadow = .55f
     const val knurlHighlight = .65f
-    val screwColour = Color(0xFF2E2F33)
 
     // Section rings (6): smooth glossy bands where each part of the song begins, and the tag naming the part.
     const val ringBand = .016f
@@ -167,8 +164,6 @@ internal object RiffTurntable {
     const val heartRise = .45f
     const val heartMs = 700
     const val heartScale = .6f
-    /** The opening artwork rounds from a square into the circular label. */
-    const val morphRoundPercent = 50f
     /** The record fades in with the player's opening, from this share of it. */
     const val riseStart = .3f
 }

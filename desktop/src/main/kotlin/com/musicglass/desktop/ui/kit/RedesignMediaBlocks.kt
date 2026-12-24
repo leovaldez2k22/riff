@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -154,7 +153,7 @@ internal fun SongRow(
             .height(height)
             .then(if (onMenu != null) Modifier.opensMenu { onMenu() } else Modifier)
             .clip(shape)
-            .background(rowBg)
+            .easedFill(rowBg)
             .hoverable(interaction)
             .riffClickable(focusShape = shape, role = Role.Button, label = "$title, $subtitle", onClick = onClick)
             .padding(horizontal = RiffRedesignShell.songRowPadX)
@@ -376,15 +375,18 @@ internal fun <T> CoverShelf(
     itemContent: @Composable (T, Dp) -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth().testTag("redesign_cover_shelf")) {
-        ShelfHeading(title = title, seeAllLabel = seeAllLabel, onSeeAll = onSeeAll, trailing = trailing)
+        val pages = remember { ShelfPages() }
+        ShelfHeading(title = title, seeAllLabel = seeAllLabel, onSeeAll = onSeeAll, trailing = trailing, pages = pages, total = items.size)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val count = shelfColumnCount(maxWidth, tileWidth, gap)
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(gap),
-            ) {
-                for (item in items.take(count)) {
-                    itemContent(item, tileWidth)
+            ShelfPageOf(pages, items, count) { shown ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                ) {
+                    for (item in shown) {
+                        itemContent(item, tileWidth)
+                    }
                 }
             }
         }

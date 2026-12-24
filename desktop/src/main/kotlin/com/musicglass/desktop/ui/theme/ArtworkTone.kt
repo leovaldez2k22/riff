@@ -93,6 +93,9 @@ internal fun rememberArtworkTone(track: SongItem): State<Color> {
         GlassMotion.timed(GlassMotion.artworkMs, motion), label = "player tone")
 }
 
+/** Albums and playlists: deep enough that their faintest words, white at 72 %, still reach 4.5:1 (problem 19). */
+internal const val COLLECTION_CONTRAST = 5.7
+
 /** The player's colour for the surfaces above it (the chip faces and the Play pill's text read it). */
 internal val LocalPageTint = androidx.compose.runtime.compositionLocalOf { RiffColors.ink }
 
@@ -117,7 +120,7 @@ internal fun rememberCollectionTone(track: SongItem, fallbackKey: String? = null
     }
     val resolved = bitmapColour ?: repoColour
     return animateColorAsState(
-        pageTone(resolved),
+        pageTone(resolved, COLLECTION_CONTRAST),
         GlassMotion.timed(GlassMotion.artworkMs, motion),
         label = "collection tone",
     )

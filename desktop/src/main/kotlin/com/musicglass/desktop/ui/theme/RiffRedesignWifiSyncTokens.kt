@@ -35,11 +35,6 @@ internal object RiffRedesignWifiSync {
     val switchCorner = 15.dp
     val switchThumb = 24.dp
     val switchInset = 3.dp
-    const val switchOffAlpha = 0.20f
-    val compactSwitchWidth = 44.dp
-    val compactSwitchHeight = 26.dp
-    val compactSwitchCorner = 13.dp
-    val compactSwitchThumb = 20.dp
 
     /** Rows & panels (`.row`, `.panel`, `.side`). */
     val rowTop = 26.dp
@@ -67,7 +62,6 @@ internal object RiffRedesignWifiSync {
     val pcWidth = 190.dp
     val pcHeight = 124.dp
     val pcCorner = 14.dp
-    val pcBottomLift = 18.dp
     val pcScreenInset = 12.dp
     val pcScreenCorner = 6.dp
     val pcStandWidth = 50.dp

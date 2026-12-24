@@ -65,18 +65,19 @@ internal fun familyLinks(recording: String): FamilyLinks {
 internal fun familyCovers(work: String, artist: String, isCover: Boolean): Triple<FamilySong?, List<FamilySong>, Int> {
     val mine = familyNorm(firstArtist(artist))
     val rows = (Json.parseToJsonElement(work) as? JsonObject)?.rows("relations").orEmpty().filter { it.word("type") == "performance" }
-        .mapNotNull { rel -> (rel["recording"] as? JsonObject)?.takeIf { it.lead().isNotBlank() && it.word("title").isNotBlank() }?.let { rel.marks() to it } }
+        .mapNotNull { rel -> (rel["recording"] as? JsonObject)?.takeIf { it.lead().isNotBlank() && !it.lead().startsWith("[") && it.word("title").isNotBlank() }?.let { rel.marks() to it } }
         .filter { (marks, _) -> marks.none { it == "karaoke" || it == "medley" || it == "partial" } }
     // A name is taken for the first singer only when it has clearly more own recordings than any other.
-    val first = if (!isCover) null else rows.filter { (marks, r) -> "cover" !in marks && familyNorm(r.lead()) != mine && r.lead() != "[unknown]" }
+    val first = if (!isCover) null else rows.filter { (marks, r) -> "cover" !in marks && familyNorm(r.lead()) != mine }
         .groupBy { (_, r) -> familyNorm(r.lead()) }.values.sortedByDescending { it.size }.let { groups ->
             groups.firstOrNull()?.takeIf { it.size >= 2 && it.size >= 2 * (groups.getOrNull(1)?.size ?: 0) }
         }
-    val original = first?.let { group -> (group.filter { (marks, r) -> "live" !in marks && r.word("length").isNotBlank() }.ifEmpty { group }).first().second.song() }
+    fun named(r: JsonObject) = !r.word("title").startsWith("[") // a hidden track is only "[untitled]" there
+    val original = first?.let { group -> (group.filter { (marks, r) -> "live" !in marks && named(r) && r.word("length").isNotBlank() }.ifEmpty { group }).first().second.song() }
     val firstName = first?.first()?.second?.lead()?.let(::familyNorm)
     val covers = rows.filter { (marks, r) -> "cover" in marks && familyNorm(r.lead()) != mine && familyNorm(r.lead()) != firstName }.groupBy { (_, r) -> familyNorm(r.lead()) }.values
         .sortedByDescending { it.size }
-    val songs = covers.map { group -> (group.firstOrNull { (marks, r) -> "live" !in marks && r.word("length").isNotBlank() } ?: group.first()).second.song() }
+    val songs = covers.map { group -> (group.firstOrNull { (marks, r) -> "live" !in marks && named(r) && r.word("length").isNotBlank() } ?: group.first()).second.song() }
     return Triple(original, songs.take(FAMILY_COVERS), covers.size)
 }
 

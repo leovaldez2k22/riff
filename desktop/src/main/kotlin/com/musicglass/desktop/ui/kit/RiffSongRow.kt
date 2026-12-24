@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -26,6 +27,14 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 
+/** Fills with [color] and eases to a new one. Read only where it is drawn, so a row is not rebuilt on every frame. */
+@Composable
+internal fun Modifier.easedFill(color: Color): Modifier {
+    val shown = androidx.compose.animation.animateColorAsState(if (color.alpha == RiffOpacity.transparent) RiffColors.white.copy(alpha = RiffOpacity.transparent) else color,
+        GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current), label = "row fill")
+    return drawBehind { if (shown.value.alpha > RiffOpacity.transparent) drawRect(shown.value) }
+}
+
 /**
  * One song row for every page (owner, 24 December 2026: problems 15, 21, 24, 25 and 27, feature 34). Each page keeps its own
  * columns and measures; what a row does is the same everywhere: a click plays, holding or Ctrl and Shift clicks pick, dragging
@@ -37,6 +46,8 @@ internal class SongRowState(val song: SongItem, val picked: Boolean, /** Put thi
     fun openMenu(at: Rect) = open(at)
     /** The colour behind a picked row, over whatever the page shows for the pointer or the song that plays. */
     @Composable fun background(otherwise: Color): Color = if (picked) LocalAccent.current.copy(alpha = RiffRedesignCollection.rowPickedAlpha) else otherwise
+    /** [background], easing between its colours as the pointer comes and goes; only drawing follows the change (problem 13). */
+    @Composable fun fading(otherwise: Color): Modifier = Modifier.easedFill(background(otherwise))
 }
 
 @Composable

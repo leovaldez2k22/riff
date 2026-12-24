@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,8 +38,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -295,7 +292,7 @@ internal fun BrowseStage(
         when {
             state.isLoading -> softItem(key = "browse-loading") {
                 Spacer(Modifier.height(RiffRedesignBrowse.shelfTop))
-                RiffText("Loading ${state.title}…", style = RiffRedesignBrowse.taglineStyle, color = RiffColors.muted, tracked = false)
+                CollectionLoadingRows(rows = 6)
             }
             state.errorMessage != null -> softItem(key = "browse-error") {
                 Spacer(Modifier.height(RiffRedesignBrowse.shelfTop))
@@ -829,7 +826,7 @@ private fun BrowseSongRow(
             .fillMaxWidth()
             .height(RiffRedesignBrowse.songRowHeight)
             .clip(rowShape)
-            .background(row.background(if (hovered) RiffColors.white.copy(alpha = RiffRedesignBrowse.songRowHoverAlpha) else Color.Transparent))
+            .then(row.fading(if (hovered) RiffColors.white.copy(alpha = RiffRedesignBrowse.songRowHoverAlpha) else Color.Transparent))
             .hoverable(interaction)
             .then(row.touch)
             .padding(horizontal = RiffRedesignBrowse.songRowPadX)

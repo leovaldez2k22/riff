@@ -1,6 +1,5 @@
 package com.musicglass.desktop
 
-import androidx.compose.ui.graphics.Color
 import com.musicglass.data.*
 import com.musicglass.desktop.automix.BlendMode
 import java.io.File
@@ -235,6 +234,7 @@ internal sealed interface DesktopCommand {
     data class MarkEncoreStorySeen(val period:com.musicglass.data.encore.EncorePeriod): Library
     data object ClearHistory: Library
     data class ClearHistoryRange(val scope:String,val sinceMs:Long?=null): Library
+    data class UndoClearHistory(val seen:Set<String>):Library
     data class SetSleepTimer(val plan:SleepPlan): Playback
     data class AccountWrite(val action:AccountWriteAction):Library
     /** [onlySave]: the menu did not know the saved state, so it offered "Save on this PC"; a saved song stays saved. */
@@ -451,6 +451,10 @@ internal data class HostSnapshot(
      * notice never carries an earlier removal's Undo; when the notice goes, the removal stands.
      */
     val undoMessage:String?=null,
+    /** What Undo does beside this very notice, for the actions that need no kept state of their own. */
+    val undoCommand:Pair<String,DesktopCommand>?=null,
+    /** Counts clears and their undoing, so an open History page reads again. */
+    val historyEdits:Int=0,
     /** The YouTube Music playlist entry just removed, for the notice's Undo (Android adds it back at the end). */
     val removedRemoteEntry:RemovedRemoteEntry?=null,
     /** Feature 26: the recent searches Clear removed, kept while its notice offers Undo. */

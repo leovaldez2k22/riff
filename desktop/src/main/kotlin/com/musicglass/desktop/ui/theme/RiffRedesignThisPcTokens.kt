@@ -192,9 +192,6 @@ internal object RiffRedesignThisPc {
     val menuRowGap = 14.dp
     val menuIcon = 20.dp
     val menuDividerPadY = 6.dp
-    val menuOffsetFromMoreX = 8.dp
-    val menuOffsetUpY = 40.dp
-    val menuBottomSafe = 130.dp
     const val menuBgAlpha = 0.72f
     const val menuRimAlpha = 0.12f
     const val menuIconAlpha = 0.80f

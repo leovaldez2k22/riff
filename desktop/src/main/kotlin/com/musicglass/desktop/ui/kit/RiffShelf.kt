@@ -1,6 +1,9 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.shape.CircleShape
@@ -79,6 +82,47 @@ import kotlinx.coroutines.launch
             .semantics{if(!enabled)disabled()},contentAlignment=Alignment.Center) {
             RiffIcon(icon,label,tint=if(enabled)RiffColors.white else RiffColors.muted.copy(alpha=RiffOpacity.quiet))
         }
+    }
+}
+
+/**
+ * Problem 16: a shelf shows as many whole cards as fit. The rest are one press away: the heading's two arrows turn to the
+ * next cards and back, and are left out when everything fits.
+ */
+@androidx.compose.runtime.Stable
+internal class ShelfPages {
+    var first by mutableIntStateOf(0)
+        private set
+    var across by mutableIntStateOf(0)
+        private set
+    fun fits(count: Int, total: Int) { across = count; first = first.coerceIn(0, (total - count).coerceAtLeast(0)) }
+    fun turn(next: Boolean, total: Int) { first = (if (next) first + across else first - across).coerceIn(0, (total - across).coerceAtLeast(0)) }
+}
+
+@Composable
+internal fun ShelfPageArrows(pages: ShelfPages, total: Int, title: String) {
+    if (pages.across == 0 || total <= pages.across) return
+    @Composable fun arrow(next: Boolean, on: Boolean) = Box(
+        Modifier.size(RiffHome.arrow).clip(CircleShape).background(RiffColors.white.copy(alpha = if (on) RiffHome.softFill else RiffHome.softFillOff))
+            .riffClickable(focusShape = CircleShape, enabled = on, role = androidx.compose.ui.semantics.Role.Button,
+                label = if (next) "More of $title" else "Back in $title") { pages.turn(next, total) }
+            .semantics { if (!on) disabled() }.testTag(if (next) "shelf_next:$title" else "shelf_back:$title"),
+        contentAlignment = Alignment.Center,
+    ) { RiffIcon(if (next) RiffIcons.ChevronRight else RiffIcons.ChevronLeft, tint = if (on) RiffColors.white else RiffColors.muted.copy(alpha = RiffOpacity.quiet)) }
+    Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+        arrow(false, pages.first > 0)
+        arrow(true, pages.first + pages.across < total)
+    }
+}
+
+/** The [count] of [items] the shelf stands at; a turned page fades over the one before it. */
+@Composable
+internal fun <T> ShelfPageOf(pages: ShelfPages, items: List<T>, count: Int, content: @Composable (List<T>) -> Unit) {
+    androidx.compose.runtime.SideEffect { pages.fits(count, items.size) }
+    val motion = LocalMotionPolicy.current
+    if (motion.reduced || items.size <= count) content(items.drop(pages.first.coerceAtMost((items.size - count).coerceAtLeast(0))).take(count))
+    else androidx.compose.animation.Crossfade(pages.first, animationSpec = GlassMotion.timed(GlassMotion.selectionMs, motion), label = "shelf page") { first ->
+        content(items.drop(first).take(count))
     }
 }
 

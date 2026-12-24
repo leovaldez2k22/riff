@@ -130,7 +130,6 @@ internal object RiffRedesignEncore {
     val weekBarCorner = 6.dp
     val clockSize = 640.dp
     val clockTop = 8.dp
-    val clockCenterArt = 140.dp
 
     /** Facts (`.facts`, `.fact`, `.stage`). */
     val factsTop = 26.dp

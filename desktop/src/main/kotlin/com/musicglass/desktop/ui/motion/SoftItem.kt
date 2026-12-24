@@ -22,3 +22,11 @@ internal fun LazyItemScope.softly(): Modifier {
     else Modifier.fillMaxWidth().animateItem(fadeInSpec = GlassMotion.timed(GlassMotion.screenMs, motion), placementSpec = null,
         fadeOutSpec = GlassMotion.leaving(GlassMotion.pageOutMs, motion))
 }
+
+/** A row of a list that can change while it is seen: the rows below a removed one slide up instead of jumping (problem 14). */
+@Composable
+internal fun LazyItemScope.sliding(): Modifier {
+    val motion = LocalMotionPolicy.current
+    return if (motion.reduced) Modifier
+    else Modifier.animateItem(fadeInSpec = null, placementSpec = GlassMotion.timed(GlassMotion.selectionMs, motion), fadeOutSpec = GlassMotion.leaving(GlassMotion.pageOutMs, motion))
+}

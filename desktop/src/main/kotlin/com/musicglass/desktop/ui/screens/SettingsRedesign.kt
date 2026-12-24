@@ -4,6 +4,7 @@
 )
 package com.musicglass.desktop
 
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -26,8 +27,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -64,7 +63,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -75,8 +73,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -144,67 +140,78 @@ private fun settingsRedesignIcon(tile: SettingsTile): ImageVector = when (tile) 
     SettingsTile.About -> RiffIcons.Info
 }
 
-private data class SettingsSearchEntry(val label: String, val tile: SettingsTile)
+/** [words]: other names someone may look for it by (problem 51). */
+private data class SettingsSearchEntry(val label: String, val tile: SettingsTile, val words: String = "") {
+    fun answers(query: String): Boolean = "$label $words ${tile.label}".let { all -> query.split(' ').all { it.isBlank() || all.contains(it, ignoreCase = true) } }
+}
 
 private val redesignSearchEntries = listOf(
-    SettingsSearchEntry("Volume booster", SettingsTile.Sound),
-    SettingsSearchEntry("Equalizer", SettingsTile.Sound),
-    SettingsSearchEntry("Normalize volume", SettingsTile.Sound),
+    SettingsSearchEntry("Volume booster", SettingsTile.Sound, "louder loud amplify quiet"),
+    SettingsSearchEntry("Equalizer", SettingsTile.Sound, "eq bass treble mids presets tone sound headphone profile"),
+    SettingsSearchEntry("Normalize volume", SettingsTile.Sound, "loudness same level replaygain"),
     SettingsSearchEntry("Boost level", SettingsTile.Sound),
-    SettingsSearchEntry("Night mode", SettingsTile.Sound),
-    SettingsSearchEntry("Vocal clarity", SettingsTile.Sound),
-    SettingsSearchEntry("3D sound on headphones", SettingsTile.Sound),
-    SettingsSearchEntry("Audio output", SettingsTile.Sound),
-    SettingsSearchEntry("Blend between songs", SettingsTile.Playback),
-    SettingsSearchEntry("Automix", SettingsTile.Playback),
-    SettingsSearchEntry("Crossfade", SettingsTile.Playback),
-    SettingsSearchEntry("Blend length", SettingsTile.Playback),
-    SettingsSearchEntry("Get downloads ready while idle", SettingsTile.Playback),
-    SettingsSearchEntry("Pause when muted", SettingsTile.Playback),
-    SettingsSearchEntry("Skip silence", SettingsTile.Playback),
-    SettingsSearchEntry("Skip talking in music videos", SettingsTile.Playback),
-    SettingsSearchEntry("Playback speed", SettingsTile.Playback),
-    SettingsSearchEntry("Sleep timer", SettingsTile.Playback),
-    SettingsSearchEntry("Wi-Fi sync", SettingsTile.Devices),
-    SettingsSearchEntry("Bluetooth resume", SettingsTile.Devices),
-    SettingsSearchEntry("Background", SettingsTile.Look),
-    SettingsSearchEntry("Artwork wash", SettingsTile.Look),
-    SettingsSearchEntry("Dark glow", SettingsTile.Look),
-    SettingsSearchEntry("Gradient", SettingsTile.Look),
-    SettingsSearchEntry("Accent", SettingsTile.Look),
-    SettingsSearchEntry("App icon", SettingsTile.Look),
-    SettingsSearchEntry("Living player background", SettingsTile.Look),
-    SettingsSearchEntry("Mood filters", SettingsTile.Look),
-    SettingsSearchEntry("Animations", SettingsTile.Look),
-    SettingsSearchEntry("High-contrast controls", SettingsTile.Look),
-    SettingsSearchEntry("Blur other lyric lines", SettingsTile.Lyrics),
-    SettingsSearchEntry("Lyric line in player", SettingsTile.Lyrics),
-    SettingsSearchEntry("Lyrics translation", SettingsTile.Lyrics),
-    SettingsSearchEntry("Open lyrics", SettingsTile.Lyrics),
-    SettingsSearchEntry("Downloads folder", SettingsTile.Downloads),
-    SettingsSearchEntry("Stream quality", SettingsTile.Downloads),
-    SettingsSearchEntry("Unmetered networks", SettingsTile.Downloads),
-    SettingsSearchEntry("Metered networks", SettingsTile.Downloads),
-    SettingsSearchEntry("Video quality", SettingsTile.Downloads),
-    SettingsSearchEntry("Animated covers", SettingsTile.Downloads),
-    SettingsSearchEntry("Storage & cache", SettingsTile.Downloads),
-    SettingsSearchEntry("Data saver", SettingsTile.Downloads),
-    SettingsSearchEntry("Import & export backup", SettingsTile.Downloads),
-    SettingsSearchEntry("Listening history", SettingsTile.Library),
-    SettingsSearchEntry("Blocked songs", SettingsTile.Library),
-    SettingsSearchEntry("Not interested", SettingsTile.Library),
-    SettingsSearchEntry("Search suggestions", SettingsTile.Library),
-    SettingsSearchEntry("Scrobbling", SettingsTile.Library),
-    SettingsSearchEntry("Tell YouTube what I play", SettingsTile.Library),
-    SettingsSearchEntry("Diagnostics", SettingsTile.About),
-    SettingsSearchEntry("Keyboard shortcuts", SettingsTile.About),
-    SettingsSearchEntry("Stats for nerds", SettingsTile.About),
-    SettingsSearchEntry("Audio format line", SettingsTile.About),
-    SettingsSearchEntry("Close to tray", SettingsTile.About),
-    SettingsSearchEntry("Start with Windows", SettingsTile.About),
-    SettingsSearchEntry("Always on top", SettingsTile.About),
-    SettingsSearchEntry("Global shortcuts", SettingsTile.About),
+    SettingsSearchEntry("Night mode", SettingsTile.Sound, "quiet late loud parts compressor dynamic range"),
+    SettingsSearchEntry("Vocal clarity", SettingsTile.Sound, "voice words speech dialogue singing"),
+    SettingsSearchEntry("3D sound on headphones", SettingsTile.Sound, "spatial surround binaural"),
+    SettingsSearchEntry("Audio output", SettingsTile.Sound, "speaker device headphones usb exclusive bluetooth sound card"),
+    SettingsSearchEntry("Blend between songs", SettingsTile.Playback, "gapless transition mix fade"),
+    SettingsSearchEntry("Automix", SettingsTile.Playback, "dj transition beat mix"),
+    SettingsSearchEntry("Crossfade", SettingsTile.Playback, "fade overlap transition"),
+    SettingsSearchEntry("Blend length", SettingsTile.Playback, "fade seconds"),
+    SettingsSearchEntry("Get downloads ready while idle", SettingsTile.Playback, "analyse automix background"),
+    SettingsSearchEntry("Pause when muted", SettingsTile.Playback, "mute silent"),
+    SettingsSearchEntry("Skip silence", SettingsTile.Playback, "gap quiet silent"),
+    SettingsSearchEntry("Skip talking in music videos", SettingsTile.Playback, "sponsorblock intro speech talk"),
+    SettingsSearchEntry("Playback speed", SettingsTile.Playback, "tempo slow fast rate pitch"),
+    SettingsSearchEntry("Sleep timer", SettingsTile.Playback, "stop after minutes bedtime"),
+    SettingsSearchEntry("Wi-Fi sync", SettingsTile.Devices, "phone android pair devices remote qr"),
+    SettingsSearchEntry("Bluetooth resume", SettingsTile.Devices, "headphones reconnect"),
+    SettingsSearchEntry("Background", SettingsTile.Look, "theme wallpaper colour color dark"),
+    SettingsSearchEntry("Artwork wash", SettingsTile.Look, "theme cover colour color"),
+    SettingsSearchEntry("Dark glow", SettingsTile.Look, "theme colour color"),
+    SettingsSearchEntry("Gradient", SettingsTile.Look, "theme colour color"),
+    SettingsSearchEntry("Accent", SettingsTile.Look, "theme colour color pink highlight"),
+    SettingsSearchEntry("App icon", SettingsTile.Look, "logo design"),
+    SettingsSearchEntry("Living player background", SettingsTile.Look, "moving animated colour color"),
+    SettingsSearchEntry("Mood filters", SettingsTile.Look, "home photos picture"),
+    SettingsSearchEntry("Animations", SettingsTile.Look, "motion reduce movement smooth speed"),
+    SettingsSearchEntry("High-contrast controls", SettingsTile.Look, "accessibility contrast readable"),
+    SettingsSearchEntry("Blur other lyric lines", SettingsTile.Lyrics, "words"),
+    SettingsSearchEntry("Lyric line in player", SettingsTile.Lyrics, "words text"),
+    SettingsSearchEntry("Lyrics translation", SettingsTile.Lyrics, "language translate romanise"),
+    SettingsSearchEntry("Open lyrics", SettingsTile.Lyrics, "words"),
+    SettingsSearchEntry("Downloads folder", SettingsTile.Downloads, "location storage path move offline limit space"),
+    SettingsSearchEntry("Stream quality", SettingsTile.Downloads, "bitrate opus aac kbps high low"),
+    SettingsSearchEntry("Unmetered networks", SettingsTile.Downloads, "quality wifi ethernet"),
+    SettingsSearchEntry("Metered networks", SettingsTile.Downloads, "quality hotspot data limit mobile"),
+    SettingsSearchEntry("Video quality", SettingsTile.Downloads, "resolution 1080p 720p 4k"),
+    SettingsSearchEntry("Animated covers", SettingsTile.Downloads, "moving artwork video album motion"),
+    SettingsSearchEntry("Storage & cache", SettingsTile.Downloads, "space disk clear free size"),
+    SettingsSearchEntry("Data saver", SettingsTile.Downloads, "low data internet bandwidth"),
+    SettingsSearchEntry("Import & export backup", SettingsTile.Downloads, "restore save copy move file"),
+    SettingsSearchEntry("Listening history", SettingsTile.Library, "privacy delete clear forget keep days retention"),
+    SettingsSearchEntry("Blocked songs", SettingsTile.Library, "never play hide hidden artist"),
+    SettingsSearchEntry("Not interested", SettingsTile.Library, "hide hidden suggestions"),
+    SettingsSearchEntry("Search suggestions", SettingsTile.Library, "privacy typing autocomplete"),
+    SettingsSearchEntry("Scrobbling", SettingsTile.Library, "last.fm listenbrainz"),
+    SettingsSearchEntry("Tell YouTube what I play", SettingsTile.Library, "privacy history recommendations account"),
+    SettingsSearchEntry("Diagnostics", SettingsTile.About, "log report problem error support"),
+    SettingsSearchEntry("Keyboard shortcuts", SettingsTile.About, "keys hotkeys"),
+    SettingsSearchEntry("Stats for nerds", SettingsTile.About, "codec bitrate details"),
+    SettingsSearchEntry("Audio format line", SettingsTile.About, "codec bitrate"),
+    SettingsSearchEntry("Close to tray", SettingsTile.About, "minimise minimize background quit exit"),
+    SettingsSearchEntry("Start with Windows", SettingsTile.About, "startup boot launch autostart"),
+    SettingsSearchEntry("Always on top", SettingsTile.About, "window pin"),
+    SettingsSearchEntry("Global shortcuts", SettingsTile.About, "media keys hotkeys"),
 )
+
+/** Per section, the name of the setting that answers [query]: by its own name first, then by other words for it. */
+internal fun settingsMatches(query: String): Map<SettingsTile, String> = if (query.isBlank()) emptyMap() else SettingsTile.entries.mapNotNull { tile ->
+    val here = redesignSearchEntries.filter { it.tile == tile }
+    val label = here.firstOrNull { it.label.contains(query, ignoreCase = true) }?.label ?: tile.label.takeIf { it.contains(query, ignoreCase = true) }
+        ?: here.firstOrNull { it.answers(query) }?.label
+    label?.let { tile to it }
+}.toMap()
 
 private fun highlightMatch(text: String, query: String, accent: Color): AnnotatedString {
     if (query.isBlank()) return AnnotatedString(text)
@@ -295,13 +302,7 @@ internal fun SettingsRedesignPage(
 
     val trimmedQuery = query.trim()
     val searching = trimmedQuery.isNotEmpty()
-    val matchedByTile = remember(trimmedQuery) {
-        if (trimmedQuery.isBlank()) emptyMap()
-        else SettingsTile.entries.associateWith { tile ->
-            redesignSearchEntries.firstOrNull { it.tile == tile && it.label.contains(trimmedQuery, ignoreCase = true) }?.label
-                ?: tile.label.takeIf { it.contains(trimmedQuery, ignoreCase = true) }
-        }.filterValues { it != null }.mapValues { it.value!! }
-    }
+    val matchedByTile = remember(trimmedQuery) { settingsMatches(trimmedQuery) }
     LaunchedEffect(trimmedQuery, matchedByTile) {
         if (trimmedQuery.isNotEmpty()) {
             val firstTile = matchedByTile.keys.firstOrNull()
@@ -506,6 +507,18 @@ internal fun SettingsRedesignPage(
                         RiffIcon(RiffIcons.Close, tint = RiffColors.muted, modifier = Modifier.size(RiffRedesignSettings.findClearIcon))
                     }
                 }
+            }
+
+            if (searching && matchedByTile.isEmpty()) {
+                RiffText(
+                    "Nothing in Settings is called \u201c$trimmedQuery\u201d",
+                    style = RiffRedesignSettings.tileHelpStyle,
+                    color = RiffColors.muted,
+                    tracked = false,
+                    maxLines = 2,
+                    modifier = Modifier.padding(top = RiffRedesignSettings.helpTop, start = RiffRedesignSettings.findPadX)
+                        .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }.testTag("settings_no_match"),
+                )
             }
 
             // 5. Moods lavender Kyant glass tile

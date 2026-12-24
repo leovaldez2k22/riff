@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import com.musicglass.data.*
 
 internal data class CatalogScreenState(val title:String,val subtitle:String,val artwork:String?,val sections:List<ProviderHomeSection>,val page:PageState<ProviderHomeCard>,val request:DesktopCommand.BrowseProvider,val headerSongCount:Int?=null,val truncation:String?=null,val facts:CatalogFacts=CatalogFacts())

@@ -2279,7 +2279,7 @@ private fun SearchResultSongRow(
     }
     SongRowFrame(song, dispatch, { onRecord(song.homeCardForSearch()); dispatch(DesktopCommand.PlayTrack(song)) }, shape = shape) { row ->
         Row(
-            Modifier.fillMaxWidth().height(RiffRedesignShell.songRowHeight).clip(shape).background(row.background(rowBg)).hoverable(interaction).then(row.touch),
+            Modifier.fillMaxWidth().height(RiffRedesignShell.songRowHeight).clip(shape).then(row.fading(rowBg)).hoverable(interaction).then(row.touch),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.resultsSongGap),
         ) {

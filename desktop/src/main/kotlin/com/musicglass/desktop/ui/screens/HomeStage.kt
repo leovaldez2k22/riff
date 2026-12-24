@@ -962,6 +962,7 @@ private fun HomePicksShelf(
     val allColumns = remember(shelf.cards) { homePickColumns(shelf.cards) }
     val songs = remember(shelf, owner) { shelf.cards.filter { it.videoId != null && it.kind == CatalogKind.Song }.map { it.song(owner) } }
     Column(Modifier.fillMaxWidth()) {
+        val pages = remember { ShelfPages() }
         ShelfHeading(
             title = shelf.title,
             trailing = if (songs.isNotEmpty()) {
@@ -977,27 +978,26 @@ private fun HomePicksShelf(
                     )
                 }
             } else null,
+            pages = pages,
+            total = allColumns.size,
         )
         ShelfWidthBox(Modifier.fillMaxWidth()) { maxWidth ->
             val maxCols = shelfColumnCount(maxWidth, RiffRedesignHome.picksMinColumnWidth, RiffRedesignHome.picksColumnGap)
                 .coerceAtMost(RiffRedesignHome.picksMaxColumns)
-            val visibleColumns = allColumns.take(maxCols)
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.picksColumnGap),
-                verticalAlignment = Alignment.Top,
-            ) {
-                for (col in visibleColumns) {
-                    Column(Modifier.weight(RiffRedesignShell.fullFraction).testTag("pick_column")) {
-                        for (card in col) {
-                            HomePickRow(card, owner, playingTrackId, dispatch)
+            ShelfPageOf(pages, allColumns, maxCols) { visibleColumns ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.picksColumnGap),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    for (col in visibleColumns) {
+                        Column(Modifier.weight(RiffRedesignShell.fullFraction).testTag("pick_column")) {
+                            for (card in col) {
+                                HomePickRow(card, owner, playingTrackId, dispatch)
+                            }
                         }
                     }
                 }
-            }
-            // Keep remaining empty slots so 1-3 column shelves keep consistent column widths on wide screens.
-            if (visibleColumns.size < maxCols && allColumns.size >= maxCols) {
-                Spacer(Modifier.width(RiffRedesignShell.zero))
             }
         }
     }
@@ -1095,6 +1095,7 @@ private fun HomeCoversShelf(
     val density = LocalDensity.current
     val pixels = remember(density.density, tileWidth) { artworkRequestPixels(with(density) { tileWidth.toPx() }) }
     Column(Modifier.fillMaxWidth()) {
+        val pages = remember { ShelfPages() }
         ShelfHeading(
             title = shelf.title,
             seeAllLabel = if (shelf.more != null) "See all" else null,
@@ -1112,15 +1113,19 @@ private fun HomeCoversShelf(
                     )
                 }
             },
+            pages = pages,
+            total = shelf.cards.size,
         )
         ShelfWidthBox(Modifier.fillMaxWidth()) { maxWidth ->
             val count = shelfColumnCount(maxWidth, tileWidth, RiffRedesignHome.coverGap)
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.coverGap),
-            ) {
-                for (card in shelf.cards.take(count)) {
-                    HomeSquareCard(card, tileWidth, pixels, owner, dispatch)
+            ShelfPageOf(pages, shelf.cards, count) { shown ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.coverGap),
+                ) {
+                    for (card in shown) {
+                        HomeSquareCard(card, tileWidth, pixels, owner, dispatch)
+                    }
                 }
             }
         }
@@ -1144,6 +1149,7 @@ private fun HomeForgottenShelf(
             .semantics { stateDescription = if (reached) "shown" else "muted" }
             .testTag("home_forgotten"),
     ) {
+        val pages = remember { ShelfPages() }
         ShelfHeading(
             title = shelf.title,
             trailing = if (songs.isNotEmpty()) {
@@ -1157,24 +1163,28 @@ private fun HomeForgottenShelf(
                     )
                 }
             } else null,
+            pages = pages,
+            total = shelf.cards.size,
         )
         ShelfWidthBox(Modifier.fillMaxWidth()) { maxWidth ->
             val count = shelfColumnCount(maxWidth, tileWidth, RiffRedesignHome.coverGap)
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.coverGap),
-            ) {
-                shelf.cards.take(count).forEach { card ->
-                    HomeSquareCard(
-                        card = card,
-                        tileWidth = tileWidth,
-                        pixels = pixels,
-                        owner = owner,
-                        dispatch = dispatch,
-                        // Owner, 13 December 2026: every Forgotten favourites card (including Archive mix at index 0)
-                        // stays black and white at rest and blooms into colour on hover.
-                        greyAmount = { RiffOpacity.opaque },
-                    )
+            ShelfPageOf(pages, shelf.cards, count) { shown ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.coverGap),
+                ) {
+                    shown.forEach { card ->
+                        HomeSquareCard(
+                            card = card,
+                            tileWidth = tileWidth,
+                            pixels = pixels,
+                            owner = owner,
+                            dispatch = dispatch,
+                            // Owner, 13 December 2026: every Forgotten favourites card (including Archive mix at index 0)
+                            // stays black and white at rest and blooms into colour on hover.
+                            greyAmount = { RiffOpacity.opaque },
+                        )
+                    }
                 }
             }
         }
@@ -1285,6 +1295,7 @@ private fun HomeVideoShelf(
     val pixels = remember(density.density) { artworkRequestPixels(with(density) { RiffRedesignHome.videoWidth.toPx() }) }
     val corner = RoundedCornerShape(RiffRedesignShell.coverCorner)
     Column(Modifier.fillMaxWidth()) {
+        val pages = remember { ShelfPages() }
         ShelfHeading(
             title = shelf.title,
             seeAllLabel = if (shelf.more != null) "See all" else null,
@@ -1302,51 +1313,55 @@ private fun HomeVideoShelf(
                     )
                 }
             },
+            pages = pages,
+            total = shelf.cards.size,
         )
         ShelfWidthBox(Modifier.fillMaxWidth()) { maxWidth ->
             val count = shelfColumnCount(maxWidth, RiffRedesignHome.videoWidth, RiffRedesignHome.coverGap)
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.coverGap),
-            ) {
-                for (card in shelf.cards.take(count)) {
-                    val song = remember(card, owner) { card.song(owner) }
-                    RiffProviderCardContextMenu(card, owner = owner) {
-                        Column(
-                            Modifier
-                                .width(RiffRedesignHome.videoWidth)
-                                .riffClickable(focusShape = corner, role = Role.Button, label = card.title) {
-                                    openHomeCard(card, owner, dispatch)
-                                }
-                                .testTag("tile:${card.title}"),
-                        ) {
-                            Box(
+            ShelfPageOf(pages, shelf.cards, count) { shown ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.coverGap),
+                ) {
+                    for (card in shown) {
+                        val song = remember(card, owner) { card.song(owner) }
+                        RiffProviderCardContextMenu(card, owner = owner) {
+                            Column(
                                 Modifier
                                     .width(RiffRedesignHome.videoWidth)
-                                    .height(RiffRedesignHome.videoHeight)
-                                    .clip(corner)
-                                    .background(RiffPageColour.slot)
-                                    .trackArtwork(song, pixels),
-                            )
-                            Spacer(Modifier.height(RiffRedesignShell.coverTitleTop))
-                            RiffText(
-                                text = card.title,
-                                style = RiffRedesignShell.rowTitleStyle,
-                                color = RiffColors.white,
-                                tracked = false,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (card.subtitle.isNotBlank()) {
-                                Spacer(Modifier.height(RiffRedesignShell.coverSubTop))
+                                    .riffClickable(focusShape = corner, role = Role.Button, label = card.title) {
+                                        openHomeCard(card, owner, dispatch)
+                                    }
+                                    .testTag("tile:${card.title}"),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .width(RiffRedesignHome.videoWidth)
+                                        .height(RiffRedesignHome.videoHeight)
+                                        .clip(corner)
+                                        .background(RiffPageColour.slot)
+                                        .trackArtwork(song, pixels),
+                                )
+                                Spacer(Modifier.height(RiffRedesignShell.coverTitleTop))
                                 RiffText(
-                                    text = homeTileCard(card).subtitle,
-                                    style = RiffRedesignShell.rowSubStyle,
-                                    color = RiffColors.muted,
+                                    text = card.title,
+                                    style = RiffRedesignShell.rowTitleStyle,
+                                    color = RiffColors.white,
                                     tracked = false,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                if (card.subtitle.isNotBlank()) {
+                                    Spacer(Modifier.height(RiffRedesignShell.coverSubTop))
+                                    RiffText(
+                                        text = homeTileCard(card).subtitle,
+                                        style = RiffRedesignShell.rowSubStyle,
+                                        color = RiffColors.muted,
+                                        tracked = false,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }

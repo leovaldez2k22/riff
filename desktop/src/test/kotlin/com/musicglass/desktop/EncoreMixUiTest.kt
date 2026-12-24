@@ -36,7 +36,9 @@ class EncoreMixUiTest {
         val scene=ImageComposeScene(1000,1400,Density(1f),ui){RiffTheme(true){HomeStage(HomeScreenState(PageState.Ready(listOf(ProviderHomeSection("Listen again",listOf(card)))),emptyList(),null,emptyList(),false,emptyList(),mixes=encoreMixUiFixture(),initialized=ready),{commands+=it},null)}}
         try{frames(scene);assertTrue(commands.none{it==DesktopCommand.LoadEncoreMixes});ready=true;frames(scene)
             assertEquals(1,commands.count{it==DesktopCommand.LoadEncoreMixes})
-            val text=scene.renderedText();assertTrue(text.indexOf("Made from your listening")>text.indexOf("Speed dial"))
+            val text=scene.renderedText()
+            // Without mixes from YouTube, Riff's own stand beside Speed dial, once, and the shelf below is left out (24 December 2026).
+            assertTrue("Speed dial" in text&&text.count{it==encoreMixUiFixture().first().title}==1&&"Made from your listening" !in text,"$text")
         }finally{scene.close()}
     }
 }

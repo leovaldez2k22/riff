@@ -5,7 +5,6 @@ import com.musicglass.desktop.audio.DesktopSoundEffects
 import com.musicglass.desktop.audio.FloatNightMode
 import com.musicglass.desktop.audio.FloatSpatialBinaural
 import com.musicglass.desktop.audio.FloatVocalPresence
-import com.musicglass.desktop.audio.NightModePreset
 import com.musicglass.desktop.audio.VocalClarityLevel
 import kotlin.math.*
 

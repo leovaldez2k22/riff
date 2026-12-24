@@ -106,8 +106,17 @@ internal class LibraryCommands(private val host: HostContext) {
                     persistPlaybackSnapshot()
                 }
                 is DesktopCommand.ClearHistoryRange -> {
+                    val seen = snapshot.encoreSeen
                     encoreMixes.accountChanged();library?.clearHistoryScope(command.scope,command.sinceMs)
-                    mutableState.value = snapshot.copy(encoreSeen = emptySet())
+                    mutableState.value = snapshot.copy(encoreSeen = emptySet(), historyEdits = snapshot.historyEdits + 1, noticeSerial = snapshot.noticeSerial + 1,
+                        notificationMessage = HISTORY_CLEARED, undoMessage = HISTORY_CLEARED, undoCommand = HISTORY_CLEARED to DesktopCommand.UndoClearHistory(seen))
+                    persistPlaybackSnapshot()
+                }
+                is DesktopCommand.UndoClearHistory -> {
+                    encoreMixes.accountChanged()
+                    val back = library?.bringBackHistory() == true
+                    mutableState.value = snapshot.copy(encoreSeen = snapshot.encoreSeen + command.seen, historyEdits = snapshot.historyEdits + 1, undoMessage = null, undoCommand = null,
+                        noticeSerial = snapshot.noticeSerial + 1, notificationMessage = if (back) "Listening history restored" else "The history could not be brought back")
                     persistPlaybackSnapshot()
                 }
                 is DesktopCommand.ToggleSavedTrack -> {

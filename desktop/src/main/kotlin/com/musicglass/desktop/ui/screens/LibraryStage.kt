@@ -1482,7 +1482,7 @@ private fun libraryEmptyFor(
     "Songs" -> LibraryEmpty("No songs yet", "Add a folder on this PC or save songs from YouTube Music.", "On this PC") {
         dispatch(DesktopCommand.OpenThisPc)
     }
-    "Podcasts" -> LibraryEmpty("No saved podcasts yet", "Shows you save on YouTube Music show here once the account sends them.", "Browse podcasts") {
+    "Podcasts" -> LibraryEmpty("No shows yet", "The shows you follow are kept here.", "Browse podcasts") {
         dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Podcasts))
     }
     else -> LibraryEmpty("Your library is empty", "Add music on this PC, or search YouTube Music and save what you like.", "Search", onSearch)

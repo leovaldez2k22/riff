@@ -73,7 +73,6 @@ internal object RiffRedesignDownloads {
     val meterCorner = 2.dp
     const val driveTextAlpha = 0.70f
     const val meterTrackAlpha = 0.16f
-    const val changeUnderlineAlpha = 0.35f
 
     /** Arriving glass card (13-downloads.html .arr, .ah, .ar). */
     val arrivingTop = 44.dp
@@ -223,8 +222,6 @@ internal object RiffRedesignDownloads {
     val menuRowGap = 14.dp
     val menuIcon = 20.dp
     val menuDividerPadY = 6.dp
-    val menuGapAboveButton = 6.dp
-    val menuOffsetFromRight = 26.dp
     const val menuBgAlpha = 0.72f
     const val menuRimAlpha = 0.12f
     const val menuIconAlpha = 0.80f

@@ -210,7 +210,7 @@ internal fun RiffFullPlayer(
     val windowActive = LocalWindowVisible.current
     val animatedCover = rememberAnimatedCoverView(
         state.track,
-        enabled = !ghost && active && state.animatedCovers && state.remoteName == null && state.track.id.isNotBlank(),
+        enabled = !ghost && active && !LocalMotionPolicy.current.reduced && state.animatedCovers && state.remoteName == null && state.track.id.isNotBlank(),
         wifiOnly = state.animatedCoversWifiOnly,
         playing = !ghost && active && windowActive && state.playing && open,
         ready = settledState,

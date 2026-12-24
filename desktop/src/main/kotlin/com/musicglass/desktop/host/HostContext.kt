@@ -1,13 +1,11 @@
 package com.musicglass.desktop
 
-import androidx.compose.ui.graphics.Color
 import java.io.File
 import com.musicglass.data.*
 import com.musicglass.desktop.sync.toSyncSong
 import com.musicglass.sync.RemoteCommand
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.async
 import kotlinx.serialization.json.*
@@ -1046,7 +1044,8 @@ internal class HostContext(
             if(!snapshot.running)return@enqueue
             if(fault.errorCode=="ACCOUNT_SESSION_EXPIRED"||fault.errorCode=="ACCOUNT_SESSION_REQUIRED"){accountStreamExpired(fault);return@enqueue}
             if(fault.errorCode=="NEXT_TRACK_UNAVAILABLE"){
-                if(fault.timelineEpoch>=lastEpoch)mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=fault.message)
+                // An Undo on offer is not pushed away by it: right after a queue is replaced this can still be about the old one.
+                if(fault.timelineEpoch>=lastEpoch&&(snapshot.undoMessage==null||snapshot.undoMessage!=snapshot.notificationMessage))mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=fault.message)
                 return@enqueue
             }
             if(fault.errorCode in RECOVERABLE_STREAM_FAULTS){

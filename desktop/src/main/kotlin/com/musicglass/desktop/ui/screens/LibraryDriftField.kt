@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
+import androidx.compose.ui.layout.layout
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -25,7 +26,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -44,7 +44,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
@@ -54,7 +53,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import kotlin.math.roundToInt
 
 internal enum class LibraryFieldKind {
     Album,
@@ -273,11 +271,17 @@ internal fun LibraryDriftField(
                 }
                 LibraryFieldTile(
                     item = item,
-                    restSideDp = restSideDp,
+                    roomForBadge = restSideDp > RiffRedesignLibrary.badgeMinTileSide,
+                    roomForWord = restSideDp > RiffRedesignLibrary.badgeLabelMinTileSide,
                     requestPx = tileRequestPx,
                     isFront = isFront,
                     showBadge = showBadges,
-                    zOrder = if (isFront) (RiffRedesignLibrary.fieldMaxTiles + 200).toFloat() else ((rest?.scale ?: 0f) * 100f),
+                    // Read where the tile is placed: a new middle cover restacks the others without rebuilding them (24 December 2026).
+                    zOrder = {
+                        val from = state.places.getOrNull(state.middle) ?: Offset.Zero
+                        if (index == state.middle) (RiffRedesignLibrary.fieldMaxTiles + 200).toFloat()
+                        else (DriftLayout.spot(place.x - from.x, place.y - from.y, 1f, reachX, reachY, effectiveScale, RiffRedesignLibrary.fieldMinSide)?.scale ?: 0f) * 100f
+                    },
                     tileScale = {
                         val spot = scaleNow()
                         if (spot == null) 0f else (spot.scale * state.zoom).coerceAtLeast(RiffRedesignLibrary.fieldMinSide / DriftLayout.SIDE)
@@ -455,11 +459,12 @@ private fun HintKbd(label: String) {
 @Composable
 private fun BoxScope.LibraryFieldTile(
     item: LibraryFieldItem,
-    restSideDp: Float,
+    roomForBadge: Boolean,
+    roomForWord: Boolean,
     requestPx: Int,
     isFront: Boolean,
     showBadge: Boolean,
-    zOrder: Float,
+    zOrder: () -> Float,
     tileScale: () -> Float,
     layer: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit,
     onClick: () -> Unit,
@@ -472,7 +477,7 @@ private fun BoxScope.LibraryFieldTile(
         else -> RoundedCornerShape(RiffRedesignLibrary.tileCorner)
     }
     val badgeShape = RoundedCornerShape(RiffRedesignLibrary.badgeCorner)
-    val badgeSpec: Pair<ImageVector, String>? = if (showBadge && restSideDp > RiffRedesignLibrary.badgeMinTileSide) {
+    val badgeSpec: Pair<ImageVector, String>? = if (showBadge && roomForBadge) {
         when (item.kind) {
             LibraryFieldKind.Song -> RiffIcons.MusicNote to "Song"
             LibraryFieldKind.Playlist -> RiffIcons.LibraryList to "Playlist"
@@ -483,7 +488,10 @@ private fun BoxScope.LibraryFieldTile(
 
     Box(
         Modifier
-            .zIndex(zOrder)
+            .layout { measurable, constraints ->
+                val placed = measurable.measure(constraints)
+                layout(placed.width, placed.height) { placed.place(0, 0, zOrder()) }
+            }
             .align(Alignment.TopStart)
             .requiredSize(sideDp.dp)
             .graphicsLayer { layer() }
@@ -572,7 +580,7 @@ private fun BoxScope.LibraryFieldTile(
 
         if (badgeSpec != null) {
             val (badgeIcon, badgeLabel) = badgeSpec
-            val showWord = restSideDp > RiffRedesignLibrary.badgeLabelMinTileSide
+            val showWord = roomForWord
             val inset = (sideDp * RiffRedesignLibrary.badgeInsetFraction).dp
             // The badge keeps its own size however the tile is scaled.
             val badgeLayer = Modifier.graphicsLayer {

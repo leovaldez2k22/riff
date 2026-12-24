@@ -25,6 +25,24 @@ class HistoryAuthorityTest {
         history.record(span.copy(id="after-clear",occurrence="new-play"),history.epoch(Scopes.LOCAL))
         assertEquals(5000L,history.summary(Scopes.LOCAL).listenedMs)
     }
+    /** Problem 28 (25 December 2026): a clear can be taken back, whole or in part, and a play made since then stays. */
+    @Test fun aClearedHistoryComesBackWithItsTotalsAndLeavesOtherScopesAlone()=withStore{store->
+        val history=HistoryRepository(store);val now=System.currentTimeMillis()
+        val old=ListeningSpan(Scopes.LOCAL,"one","first","a",now-9*86_400_000L,5000);history.record(old);history.record(ListeningSpan(Scopes.LOCAL,"two","second","a",now-60_000,5000))
+        history.record(old.copy(scope=Scopes.GUEST));val before=history.summary(Scopes.LOCAL);val totals=history.totals(listOf(Scopes.LOCAL),now-3*86_400_000L)
+        for(since in listOf(null,now-86_400_000L)) {
+            val epoch=history.epoch(Scopes.LOCAL)
+            history.setAside(Scopes.LOCAL);if(since==null)history.clear(Scopes.LOCAL)else history.clearSince(Scopes.LOCAL,since)
+            assertEquals(if(since==null)0L else 5000L,history.summary(Scopes.LOCAL).listenedMs)
+            assertTrue(history.bringBack());assertTrue(history.epoch(Scopes.LOCAL)>epoch,"what Encore remembers is read again")
+            assertEquals(before,history.summary(Scopes.LOCAL));assertEquals(totals,history.totals(listOf(Scopes.LOCAL),now-3*86_400_000L))
+            assertFalse(history.bringBack(),"only once")
+        }
+        history.setAside(Scopes.LOCAL);history.clear(Scopes.LOCAL)
+        history.record(ListeningSpan(Scopes.LOCAL,"three","since","a",now-20_000,5000),history.epoch(Scopes.LOCAL));assertTrue(history.bringBack())
+        assertEquals(3L,history.summary(Scopes.LOCAL).plays);assertEquals(5000L,history.summary(Scopes.GUEST).listenedMs)
+        history.setAside(Scopes.LOCAL);history.clear(Scopes.LOCAL);history.forgetAside();assertFalse(history.bringBack());assertEquals(0L,history.summary(Scopes.LOCAL).listenedMs)
+    }
     /** Desktop list J2, J8: the light read after each second of music gives the full summary's time and plays, and this week's own time. */
     @Test fun totalsMatchTheFullSummaryAndCountTheWeekOnItsOwn()=withStore{store->
         val history=HistoryRepository(store);val now=System.currentTimeMillis();val week=now-3*86_400_000L

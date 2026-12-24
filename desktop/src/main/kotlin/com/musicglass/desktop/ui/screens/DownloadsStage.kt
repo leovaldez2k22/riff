@@ -34,7 +34,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -44,13 +43,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import com.musicglass.data.DownloadJob
 import com.musicglass.data.DownloadState
 import java.io.File
@@ -1022,20 +1014,22 @@ private fun DownloadsRightPane(
                     val isMenuOpen = openMenuTrackKey == (item.job.scope to item.job.trackId)
                     val dateLabel = extra.downloadedDateByTrackId[item.job.trackId]
                         ?: formatDownloadedDate(item.job.updatedMs)
-                    DownloadsSongRow(
-                        index = index,
-                        item = item,
-                        dateLabel = dateLabel,
-                        isNow = isNow,
-                        showTopDivider = !isNow && !prevIsNow,
-                        menuOpen = isMenuOpen,
-                        captureInitialAnchor = initialMenuRowIndex == index,
-                        compact = sideWidth < RiffRedesignDownloads.compactTableBreakpoint,
-                        onPlay = { onPlaySongAt(index) },
-                        dispatch = dispatch,
-                        onOpenMenu = { anchor -> onOpenRowMenu(item, anchor) },
-                        onInitialAnchor = onCaptureInitialAnchor,
-                    )
+                    Box(sliding()) {
+                        DownloadsSongRow(
+                            index = index,
+                            item = item,
+                            dateLabel = dateLabel,
+                            isNow = isNow,
+                            showTopDivider = !isNow && !prevIsNow,
+                            menuOpen = isMenuOpen,
+                            captureInitialAnchor = initialMenuRowIndex == index,
+                            compact = sideWidth < RiffRedesignDownloads.compactTableBreakpoint,
+                            onPlay = { onPlaySongAt(index) },
+                            dispatch = dispatch,
+                            onOpenMenu = { anchor -> onOpenRowMenu(item, anchor) },
+                            onInitialAnchor = onCaptureInitialAnchor,
+                        )
+                    }
                 }
             } else {
                 item(key = "no-match") {
@@ -1147,20 +1141,22 @@ private fun androidx.compose.foundation.lazy.LazyListScope.downloadsStackedBody(
             val isNow = item.song.id == activeTrackId
             val prevIsNow = index > 0 && filteredReady[index - 1].song.id == activeTrackId
             Box(inset) {
-                DownloadsSongRow(
-                    index = index,
-                    item = item,
-                    dateLabel = extra.downloadedDateByTrackId[item.job.trackId] ?: formatDownloadedDate(item.job.updatedMs),
-                    isNow = isNow,
-                    showTopDivider = !isNow && !prevIsNow,
-                    menuOpen = openMenuTrackKey == (item.job.scope to item.job.trackId),
-                    captureInitialAnchor = false,
-                    compact = true,
-                    onPlay = { onPlaySongAt(index) },
-                    dispatch = dispatch,
-                        onOpenMenu = { anchor -> onOpenRowMenu(item, anchor) },
-                    onInitialAnchor = {},
-                )
+                Box(sliding()) {
+                    DownloadsSongRow(
+                        index = index,
+                        item = item,
+                        dateLabel = extra.downloadedDateByTrackId[item.job.trackId] ?: formatDownloadedDate(item.job.updatedMs),
+                        isNow = isNow,
+                        showTopDivider = !isNow && !prevIsNow,
+                        menuOpen = openMenuTrackKey == (item.job.scope to item.job.trackId),
+                        captureInitialAnchor = false,
+                        compact = true,
+                        onPlay = { onPlaySongAt(index) },
+                        dispatch = dispatch,
+                            onOpenMenu = { anchor -> onOpenRowMenu(item, anchor) },
+                        onInitialAnchor = {},
+                    )
+                }
             }
         }
     } else if (kind != DownloadsKind.Songs && filteredCollections.isNotEmpty()) {
@@ -1687,7 +1683,7 @@ private fun DownloadsSongRow(
                 }
             }
             .clip(rowShape)
-            .background(row.background(rowBg))
+            .then(row.fading(rowBg))
             .hoverable(interaction)
             .then(row.touch)
             .padding(horizontal = RiffRedesignDownloads.rowPadX)

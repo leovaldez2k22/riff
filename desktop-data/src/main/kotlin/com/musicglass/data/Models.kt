@@ -1,6 +1,5 @@
 package com.musicglass.data
 
-import kotlinx.coroutines.flow.StateFlow
 
 object Scopes {
     const val LOCAL="local"

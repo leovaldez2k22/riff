@@ -354,10 +354,11 @@ internal class ShellCommands(private val host: HostContext) {
                     // A download removal waiting on its undo notice is carried out when the notice goes.
                     snapshot.pendingDownloadRemoval?.let { downloads?.remove(it.first, it.second) }
                     snapshot.pendingDownloadRemovals.takeIf { it.isNotEmpty() }?.let { keys -> val manager = downloads; scope.launch(kotlinx.coroutines.Dispatchers.IO) { manager?.removeMany(keys) } }
+                    if (snapshot.undoCommand?.second is DesktopCommand.UndoClearHistory) library?.forgetClearedHistory()
                     downloadRemovalGeneration++
                     // Feature 26: the offer ends with its notice; a removed queue row or cleared searches stay removed.
                     mutableState.value = snapshot.copy(notificationMessage = null, pendingDownloadRemoval = null, pendingDownloadRemovals = emptyList(),playlistUndoAvailable=false,djUndoAvailable=false,
-                        undoMessage = null, lastRemovedQueueItem = null, clearedSearches = null)
+                        undoMessage = null, undoCommand = null, lastRemovedQueueItem = null, clearedSearches = null)
                 }
             }
         }

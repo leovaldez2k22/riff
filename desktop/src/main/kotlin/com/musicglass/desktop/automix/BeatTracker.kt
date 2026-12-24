@@ -1,7 +1,6 @@
 package com.musicglass.desktop.automix
 
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.ln

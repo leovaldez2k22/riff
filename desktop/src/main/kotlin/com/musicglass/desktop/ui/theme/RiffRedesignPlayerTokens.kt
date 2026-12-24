@@ -13,11 +13,6 @@ import androidx.compose.ui.unit.em
 internal object RiffRedesignPlayer {
     /** Split & backdrop (`10-player.html .cover`, `.rh`, `.corner`). */
     const val coverWidthShare = 1000f / 1920f
-    const val coverSideFade = 0.32f
-    const val coverShadeTopAlpha = 0.25f
-    const val coverShadeTopStop = 0.18f
-    const val coverShadeBottomStop = 0.80f
-    const val coverShadeBottomAlpha = 0.30f
     val wideBreakpoint = 1240.dp
     val tallBreakpoint = 980.dp
 
@@ -26,29 +21,18 @@ internal object RiffRedesignPlayer {
     val miniRight = 40.dp
     val cornerSize = 48.dp
     val cornerIcon = 24.dp
-    const val cornerGlassBgAlpha = 0.10f
-    const val cornerGlassRimAlpha = 0.16f
 
     /** Right half & turntable deck (`.rh`, `.deck`, `.vinyl`, `.tag`). */
     val rightEndPad = 40.dp
-    val deckTop = 56.dp
-    val deckHeight = 440.dp
     val deckTurntableBoxHeight = 525.dp
     val deckTurntableBoxTop = 14.dp
     val deckTurntableBoxOffsetX = 42.dp
-    val deckCompactHeight = 250.dp
     val tagHeight = 24.dp
     val tagCorner = 12.dp
-    val tagPadX = 10.dp
-    const val tagOffBgAlpha = 0.55f
-    const val tagOffTextAlpha = 0.85f
-    const val tagOffRimAlpha = 0.14f
-    val tagOnText = Color(0xFF111111)
 
     /** Controls column (`.ctl`: width 600, top 548, left 140 in 880 rh). */
     val ctlWidth = 600.dp
     val ctlTop = 548.dp
-    val ctlLeftInRh = 140.dp
     val ctlCompactPadX = 24.dp
     val ctlCompactBottom = 20.dp
 
@@ -71,7 +55,6 @@ internal object RiffRedesignPlayer {
     val seekTop = 18.dp
     val seekTrackHeight = 7.dp
     val seekHitHeight = 19.dp
-    val seekCorner = 4.dp
     const val seekTrackAlpha = 0.22f
     val timesTop = 4.dp
     const val timesAlpha = 0.55f
@@ -92,10 +75,7 @@ internal object RiffRedesignPlayer {
     val volGap = 12.dp
     val volIcon = 20.dp
     const val volIconAlpha = 0.60f
-    val volTrackHeight = 5.dp
-    val volTrackCorner = 3.dp
     val volHitHeight = 20.dp
-    const val volFillAlpha = 0.85f
 
     val cellsTop = 18.dp
     val cellsHeight = 58.dp
@@ -178,8 +158,6 @@ internal object RiffRedesignPlayer {
     const val lyricsD2Alpha = 0.30f
     const val lyricsD3Alpha = 0.20f
     const val lyricsNowDimAlpha = 0.40f
-    const val lyricsFadeTop = 0.12f
-    const val lyricsFadeBottom = 0.78f
     val lyricsGlowRadius = 18.dp
     const val lyricsGlowAlpha = 0.22f
     val dotsGap = 16.dp
@@ -188,7 +166,6 @@ internal object RiffRedesignPlayer {
     val dotsBottomPad = 38.dp
 
     val queueOuterPadX = 32.dp
-    const val queueFadeBottom = 0.86f
     val queueCoverShadow = 8.dp
     val queueRowPadY = 6.dp
     val queueRowPadX = 8.dp
@@ -223,7 +200,6 @@ internal object RiffRedesignPlayer {
     val stripToggleIcon = 22.dp
     val stripTrackHeight = 5.dp
     val stripHitHeight = 19.dp
-    val stripTrackCorner = 3.dp
     val stripOnIcon = 16.dp
     val stripOnGap = 7.dp
     const val stripLocalHintAlpha = 0.70f

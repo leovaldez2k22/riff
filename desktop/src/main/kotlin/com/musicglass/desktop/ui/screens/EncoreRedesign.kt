@@ -84,13 +84,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
 import com.musicglass.data.encore.CoinKind
-import com.musicglass.data.encore.EncoreCoin
 import com.musicglass.data.encore.EncoreItem
 import com.musicglass.data.encore.EncoreKind
 import com.musicglass.data.encore.EncoreRange
 import com.musicglass.data.encore.EncoreSort
 import com.musicglass.data.encore.EncoreSummary
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle as DayTextStyle
 import java.util.Locale

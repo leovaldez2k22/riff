@@ -65,29 +65,7 @@ internal object RiffRedesignPodcasts {
 
     /** Film strip (.film: height 88, margin 22 -40 0, #08080A, holes 11, frames 117x66 gap 1.5). */
     val filmTop = 22.dp
-    val filmBleedX = 40.dp
     val filmHeight = 88.dp
-    val filmBg = Color(0xFF08080A)
-    val filmHolesBand = 11.dp
-    val filmHoleWidth = 7.dp
-    val filmHoleHeight = 5.dp
-    val filmHolePitch = 15.dp
-    val filmHoleOffsetX = 4.dp
-    val filmHoleOffsetY = 3.dp
-    const val filmHoleAlpha = 0.22f
-    val filmFrameWidth = 117.dp
-    val filmFrameHeight = 66.dp
-    val filmFrameGap = 1.5.dp
-    val filmFrameStartOffset = (-40).dp
-    const val filmFrameDimAlpha = 0.20f
-    /** Lag audit (11 December 2026): with no chapter frames, the cover drawn this many times, loaded at this size. */
-    const val filmFallbackFrames = 18
-    const val filmFallbackPixels = 256
-    const val filmPastDimAlpha = 0.35f
-    val filmChapterWidth = 2.dp
-    val filmNeedleWidth = 3.dp
-    val filmNeedleGlowWidth = 14.dp
-    const val filmNeedleGlowAlpha = 0.35f
 
     /** Moment + actions (.inside margin-top 18, gap 16; .btn height 44, corner 22). */
     val insideTop = 18.dp

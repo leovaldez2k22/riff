@@ -28,8 +28,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -45,7 +43,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import com.musicglass.data.TrackSort
 import java.util.Locale
 
 /** What both the album and playlist pages need; each stage builds one. */
@@ -187,7 +184,7 @@ internal fun CollectionPage(
     val windowActive = LocalWindowVisible.current
     val animatedCover = rememberAnimatedCoverView(
         albumLead ?: EmptyDesktopTrack,
-        enabled = animatedPolicy.first && albumLead != null && albumLead.id.isNotBlank(),
+        enabled = !LocalMotionPolicy.current.reduced && animatedPolicy.first && albumLead != null && albumLead.id.isNotBlank(),
         wifiOnly = animatedPolicy.second,
         playing = windowActive && albumLead != null,
     )
@@ -1283,7 +1280,7 @@ private fun CollectionAlbumRow(
                 }
             }
             .clip(rowShape)
-            .background(row.background(rowBg))
+            .then(row.fading(rowBg))
             .hoverable(interaction)
             .then(row.touch)
             .padding(horizontal = RiffRedesignCollection.rowPadX)
@@ -1441,7 +1438,7 @@ private fun CollectionPlaylistRow(
                 }
             }
             .clip(rowShape)
-            .background(row.background(rowBg))
+            .then(row.fading(rowBg))
             .hoverable(interaction)
             .then(row.touch)
             .padding(horizontal = RiffRedesignCollection.rowPadX)

@@ -10,7 +10,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.unit.dp
 
 /** Material rounded vector data, as used by Android SettingIcons; no icon library is added. */
 internal object RiffIcons {

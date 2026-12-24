@@ -21,14 +21,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -164,7 +161,7 @@ internal fun HistoryStage(
     var clearOpen by remember(fixture?.initialClearOpen) { mutableStateOf(fixture?.initialClearOpen ?: false) }
     var clearRange by remember { mutableStateOf(HistoryClearRange.All) }
     var activeDayIndex by remember(tab) { mutableIntStateOf(0) }
-    var reloadGen by remember { mutableIntStateOf(0) }
+    val reloadGen = collectHostSlice(0) { it.historyEdits }
     /** J7: pages follow one another, so there is no end but the last play. [found] is the same for a search. */
     var loadedPage by remember(tab, accountScope, reloadGen) { mutableStateOf<ScopedHistoryPage?>(null) }
     var found by remember(tab, accountScope, reloadGen) { mutableStateOf<Pair<String, ScopedHistoryPage>?>(null) }
@@ -490,7 +487,6 @@ internal fun HistoryStage(
                     clearOpen = false
                     val sinceMs = clearRangeCutoffMs(clearRange)
                     dispatch(DesktopCommand.ClearHistoryRange(targetScope, sinceMs))
-                    reloadGen++
                 },
             )
         }
@@ -934,7 +930,7 @@ private fun HistoryPlayRow(
                 }
             }
             .clip(rowShape)
-            .background(row.background(if (hovered) RiffColors.white.copy(alpha = RiffRedesignHistory.rowHoverBgAlpha) else Color.Transparent))
+            .then(row.fading(if (hovered) RiffColors.white.copy(alpha = RiffRedesignHistory.rowHoverBgAlpha) else Color.Transparent))
             .hoverable(interaction)
             .then(row.touch)
             .padding(horizontal = RiffRedesignHistory.rowPadX)

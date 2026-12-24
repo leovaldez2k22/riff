@@ -81,7 +81,7 @@ internal object RiffRedesignCollection {
     val findIcon = 20.dp
     val findStroke = 1.5.dp
     const val findRimAlpha = 0.22f
-    const val findPlaceholderAlpha = 0.60f
+    const val findPlaceholderAlpha = 0.72f
     val sortHeight = 36.dp
     val sortCorner = 10.dp
     val sortStartPad = 10.dp
@@ -107,8 +107,9 @@ internal object RiffRedesignCollection {
     const val rowPickedAlpha = 0.20f
     const val rowHoverBgAlpha = 0.05f
     const val albumMarkAlpha = 0.70f
-    const val albumNoAlpha = 0.65f
-    const val rowMetaAlpha = 0.64f
+    const val albumNoAlpha = 0.72f
+    /** Small grey words keep 4.5:1 on the lightest page colour ([COLLECTION_CONTRAST]). */
+    const val rowMetaAlpha = 0.72f
     const val rowMoreAlpha = 0.60f
     val eqBarWidth = 3.dp
     val eqBarGap = 2.dp
@@ -120,11 +121,11 @@ internal object RiffRedesignCollection {
 
     /** Album footer and bottom shelves (.foot, .shelfhead, 200x200 cards). */
     val footTop = 18.dp
-    const val footAlpha = 0.60f
+    const val footAlpha = 0.72f
     val shelfHeadTop = 34.dp
     val shelfHeadHeight = 48.dp
     val shelfHeadBottom = 8.dp
-    const val seeAllAlpha = 0.70f
+    const val seeAllAlpha = 0.72f
     val shelfCardSize = 200.dp
     val shelfCardCorner = 12.dp
     val shelfCardGap = 16.dp
@@ -142,7 +143,7 @@ internal object RiffRedesignCollection {
     val playlistColTitleWidth = 380.dp
     val playlistColAddedWidth = 110.dp
     val playlistColLenWidth = 48.dp
-    const val colsTextAlpha = 0.50f
+    const val colsTextAlpha = 0.72f
     const val hoverScrimAlpha = 0.45f
     val hoverPlayIcon = 20.dp
 
@@ -158,16 +159,13 @@ internal object RiffRedesignCollection {
     val menuRowGap = 14.dp
     val menuIcon = 20.dp
     val menuDividerPadY = 6.dp
-    val menuOverlapAboveRowBottom = 6.dp
     val menuGapBelowAnchor = 8.dp
-    val songMenuRightInset = 26.dp
     val sortMenuRightInset = 25.dp
     val menuSurface = Color(0xFF30323A)
     const val menuBgAlpha = 0.72f
     const val menuRimAlpha = 0.12f
     const val menuIconAlpha = 0.80f
     const val menuDividerAlpha = 0.10f
-    val menuDisabledColor = Color(0xFFADB0BF).copy(alpha = 0.70f)
 
     /** Typography matching 06-album.html and 07-playlist.html, with per-glyph shadows for legibility on bright covers (#9). */
     private val coverTitleShadow = Shadow(color = Color.Black.copy(alpha = 0.78f), offset = Offset(0f, 2f), blurRadius = 10f)

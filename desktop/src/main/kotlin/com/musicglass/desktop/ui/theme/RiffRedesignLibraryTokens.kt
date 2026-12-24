@@ -69,7 +69,6 @@ internal object RiffRedesignLibrary {
     /** 05-library.html #field .fc shapes, playlist stack, front border, kind badge .kb, auto gradients. */
     val tileCorner = 12.dp
     const val podcastCornerPercent = 24
-    val tileShadow = 14.dp
     val frontBorderWidth = 2.dp
     const val frontBorderAlpha = 0.90f
     const val backBorderAlpha = 0.38f

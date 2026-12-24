@@ -153,7 +153,6 @@ internal object RiffRedesignRadio {
     val roomCtrlWidth = 640.dp
     val roomCtrlBottom = 48.dp
     val roomCtrlRightBias = 70.dp
-    val roomCtrlPadX = 24.dp
     val roomNowGap = 8.dp
     val roomNowDot = 8.dp
     val roomNowDotGlow = 10.dp
@@ -190,16 +189,6 @@ internal object RiffRedesignRadio {
     const val roomDevBgAlpha = 0.35f
     const val roomDevRimAlpha = 0.12f
     val roomDevIcon = 22.dp
-    val roomVolGap = 12.dp
-    val roomVolHitHeight = 32.dp
-    val roomVolTrackHeight = 6.dp
-    val roomVolTrackCorner = 3.dp
-    const val roomVolTrackAlpha = 0.25f
-    val roomVolThumbWidth = 40.dp
-    val roomVolThumbHeight = 24.dp
-    val roomVolThumbCorner = 12.dp
-    val roomVolThumbShadow = 8.dp
-    const val roomVolThumbAlpha = 0.90f
 
     /** Typography (`04-radio.html`). */
     val titleStyle = TextStyle(

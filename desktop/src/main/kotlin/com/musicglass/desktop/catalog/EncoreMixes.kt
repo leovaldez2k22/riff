@@ -1,7 +1,6 @@
 package com.musicglass.desktop
 
 import com.musicglass.data.encore.EncoreReadDatabase
-import com.musicglass.data.encore.EncoreRepository
 import com.musicglass.data.Scopes
 import java.sql.SQLException
 import java.time.DayOfWeek

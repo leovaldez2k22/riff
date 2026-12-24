@@ -27,8 +27,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -44,7 +42,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import com.musicglass.data.Scopes
 import kotlinx.coroutines.launch
 
 internal data class ChartsScreenState(
@@ -147,7 +144,7 @@ internal fun ChartsStage(
                 }
             } else if (charts.isEmpty) {
                 item(key = "charts-loading") {
-                    RiffText("Loading the charts\u2026", color = RiffColors.muted, modifier = Modifier.padding(top = RiffRedesignShell.shelfGap))
+                    CollectionLoadingRows(Modifier.padding(top = RiffRedesignShell.shelfGap), rows = 6)
                 }
             }
 
@@ -653,7 +650,7 @@ private fun ChartsSongRow(
             .fillMaxWidth()
             .height(RiffRedesignCharts.rowHeight)
             .clip(shape)
-            .background(row.background(if (hovered) RiffColors.white.copy(alpha = RiffRedesignCharts.hoverRowAlpha) else Color.Transparent))
+            .then(row.fading(if (hovered) RiffColors.white.copy(alpha = RiffRedesignCharts.hoverRowAlpha) else Color.Transparent))
             .hoverable(interaction)
             .then(row.touch)
             .testTag("charts_row:${entry.rank}"),

@@ -39,6 +39,8 @@ internal fun HostContext.changeNeverPlay(entry:NeverPlayEntry,blocked:Boolean,ex
     }
     refreshNeverPlay(false);enforceNeverPlay()
     mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=if(!snapshot.playWhenReady&&neverPlayPlan().current==null)neverPlayPlan().stopReason else if(blocked)"Never play ${if(entry.artist)"artist"else"song"}: ${entry.name.ifBlank{entry.key}}"else"Removed from Never play: ${entry.name.ifBlank{entry.key}}")
+    // Undo beside the notice, whatever it says (problem 28).
+    if(blocked)snapshot.notificationMessage?.let{words->mutableState.value=snapshot.copy(undoMessage=words,undoCommand=words to DesktopCommand.SetNeverPlay(entry,false,expected))}
 }
 internal fun HostContext.blockSelection(tracks:List<SongItem>,expected:AccountToken){
     if(!accounts.isCurrent(expected)){mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Selection cleared: account changed");return}

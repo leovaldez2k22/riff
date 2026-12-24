@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -38,12 +37,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -1381,7 +1377,7 @@ private fun SeeAllSongRow(
             Modifier
                 .fillMaxSize()
                 .clip(rowShape)
-                .background(row.background(if (hovered) RiffColors.white.copy(alpha = RiffRedesignSeeAll.songRowHoverAlpha) else Color.Transparent))
+                .then(row.fading(if (hovered) RiffColors.white.copy(alpha = RiffRedesignSeeAll.songRowHoverAlpha) else Color.Transparent))
                 .hoverable(interaction)
                 .then(row.touch)
                 .padding(horizontal = RiffRedesignSeeAll.songRowPadX)

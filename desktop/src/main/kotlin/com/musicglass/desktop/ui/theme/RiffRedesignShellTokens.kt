@@ -34,7 +34,6 @@ internal object RiffRedesignShell {
     val railHeight = railPadding * 2 + railTabHeight * 4 + railTabGap * 3
     const val railZIndex = 5f
     const val playerBarZIndex = 6f
-    const val pageEdgeFadeZIndex = 2f
     const val alphaMinVisible = 0.001f
     const val railTabInactiveAlpha = 0.78f
     /** shell.css .tab.on: active lens white 14% fill with 1px top highlight white 18%. */
@@ -53,7 +52,6 @@ internal object RiffRedesignShell {
     /** shell.css .glass: rgba(38,40,48,.42), rim white 10%, top highlight white 16%. */
     const val glassTintAlpha = 0.42f
     const val glassRimAlpha = 0.10f
-    const val glassTopHighlightAlpha = 0.16f
 
     /** shell.css .top / .title / .avatar: top margin 34, row height 64, 48px avatar with 1px white 14% rim. */
     val topRowMarginTop = 34.dp
@@ -69,7 +67,6 @@ internal object RiffRedesignShell {
 
     /** 01-home.html .fade-top & shell.css .fade-bottom: 96px top fade (72% black) and 150px bottom fade (62% black). */
     val fadeTopHeight = 96.dp
-    const val fadeTopAlpha = 0.72f
     val fadeBottomHeight = 150.dp
     const val fadeBottomAlpha = 0.62f
 
@@ -103,13 +100,6 @@ internal object RiffRedesignShell {
     val pillButtonIcon = 22.dp
     const val pillRimAlpha = 0.08f
 
-    /** 06-album.html / shell.css .circ / .round: 48px round icon button (and 56px collection variant). */
-    val roundIconSize = 48.dp
-    val roundIconGlyph = 22.dp
-    val collectionRoundSize = 56.dp
-    val collectionRoundGlyph = 24.dp
-    const val collectionRoundFillAlpha = 0.14f
-
     /** 05-library.html .pills / .pill: 40px high, 20px corners, 8px gap, 18px horizontal pad. */
     val kindPillHeight = 40.dp
     val kindPillCorner = 20.dp
@@ -134,15 +124,11 @@ internal object RiffRedesignShell {
 
     /** 06-album.html / 07-playlist.html .menu: grey pop-out glass, 28px corners, 300px wide, 48px rows, 20px icons. */
     val popOutWidth = 300.dp
-    val popOutCorner = 28.dp
-    val popOutVerticalPad = 10.dp
     val popOutRowHeight = 48.dp
     val popOutRowPadX = 22.dp
     val popOutRowGap = 14.dp
     val popOutIcon = 20.dp
     val popOutDividerMargin = 6.dp
-    const val popOutTintAlpha = 0.72f
-    const val popOutRimAlpha = 0.12f
     const val popOutIconAlpha = 0.80f
     const val popOutDividerAlpha = 0.10f
     const val popOutDisabledAlpha = 0.70f
@@ -160,10 +146,8 @@ internal object RiffRedesignShell {
     val songRowMenuSize = 40.dp
     val songRowMenuIcon = 22.dp
     val songRowNumberWidth = 40.dp
-    val songRowMarkWidth = 22.dp
     const val songNowFillAlpha = 0.07f
     const val songHoverFillAlpha = 0.05f
-    const val songDividerAlpha = 0.10f
     const val songSubtleTextAlpha = 0.64f
 
     /** 01-home.html .bars: playing bars overlay on cover, 3px wide, 3px gap, 2px corner. */
@@ -184,66 +168,11 @@ internal object RiffRedesignShell {
     val coverHoverPlayInset = 10.dp
     const val coverHoverScrimAlpha = 0.18f
 
-    /** 06-album.html / 07-playlist.html / 13-downloads.html: split collection left picture & header. */
-    val collectionLeftMax = 900.dp
-    val collectionLeftMin = 520.dp
-    const val collectionLeftFraction = 0.47f
-    val collectionStackBelow = 1100.dp
-    val collectionStackedHeight = 360.dp
-    val collectionSideGap = 40.dp
-    val collectionPlayWidth = 300.dp
-    val collectionPlayHeight = 60.dp
-    val collectionPlayCorner = 30.dp
-    val collectionPlayIcon = 26.dp
-    val collectionActionsGap = 14.dp
-    val collectionHeaderInsetStart = 140.dp
-    val collectionHeaderInsetEnd = 60.dp
-    val collectionTitlesBottom = 210.dp
-    val collectionActionsBottom = 120.dp
-    val collectionMoreLeft = 812.dp
-
-    /** 13-downloads.html .arr / 19-wifi-sync.html: 28px corner glass card, white 6% fill, white 10% rim. */
-    val glassCardCorner = 28.dp
-    val glassCardPad = 18.dp
-    const val glassCardFillAlpha = 0.06f
-    const val glassCardRimAlpha = 0.10f
-
     /** 15-history.html .dialog: 520px wide, 32px corners, 30px pad, 45% black dimmer. */
     val dialogWidth = 520.dp
     val dialogCorner = 32.dp
     val dialogPad = 30.dp
-    val dialogBottomPad = 18.dp
-    val dialogButtonHeight = 44.dp
-    val dialogButtonCorner = 22.dp
-    val dialogButtonPadX = 20.dp
     const val dialogDimmerAlpha = 0.45f
-    const val dialogFillAlpha = 0.82f
-
-    /** 14-this-pc.html .az: A-Z index rail at right 2px, width 28px, 2px gap. */
-    val azRailRight = 2.dp
-    val azRailWidth = 28.dp
-    val azRailGap = 2.dp
-    const val azRailMutedAlpha = 0.50f
-
-    /** 15-history.html .dh & 18-see-all.html .yr: day and year dividers. */
-    val dayDividerHeight = 40.dp
-    val dayDividerTop = 28.dp
-    val dayDividerGap = 12.dp
-    val yearDividerTop = 30.dp
-    val yearDividerGap = 14.dp
-    const val dividerRuleAlpha = 0.12f
-
-    /** 09-settings.html .tile: 22px corners, 18px pad, white 5.5% fill, white 9% rim. */
-    val settingsTileCorner = 22.dp
-    val settingsTilePad = 18.dp
-    val settingsTileMinHeight = 76.dp
-    val settingsBadgeSize = 40.dp
-    val settingsBadgeIcon = 21.dp
-    const val settingsTileFillAlpha = 0.055f
-    const val settingsTileRimAlpha = 0.09f
-    const val settingsTileLitRimAlpha = 0.75f
-    const val settingsTileLitTopAlpha = 0.09f
-    const val settingsTileLitBottomAlpha = 0.04f
 
     /** IMPLEMENTATION-PLAN §7.5: side-by-side panels stack below 1280 dp. */
     val stackSideBySideBelow = 1280.dp
@@ -252,34 +181,14 @@ internal object RiffRedesignShell {
     val hairline = 1.dp
     val zero = 0.dp
     val dividerHorizontalPad = 16.dp
-    val dialogActionsGap = 12.dp
-    val dialogContentGap = 16.dp
-    val settingsTileGap = 14.dp
-    val settingsTileTextGap = 4.dp
-    val settingsBadgeFillAlpha = 0.14f
-    val settingsChevronSize = 20.dp
     const val playlistAlbumWeight = 0.28f
     const val playlistAddedWeight = 0.16f
-    const val collectionRightFadeStart = 0.55f
-    const val collectionBottomFadeStart = 0.42f
-    val collectionHeaderGap = 8.dp
-    val collectionActionsTopGap = 22.dp
-    val collectionPlayIconGap = 8.dp
-    val mosaicGap = 2.dp
-    val dayDividerPlayHeight = 32.dp
-    val dayDividerPlayCorner = 16.dp
-    val dayDividerPlayPadX = 12.dp
-    val azLetterHeight = 20.dp
     const val playingBarCycleMs = 720
     const val playingBarMinFraction = 0.25f
     val playingBarRestFractions = listOf(0.55f, 0.95f, 0.70f)
     val playingBarPhaseOffsets = listOf(0f, 0.33f, 0.66f)
-    const val popOutBorderAlpha = 0.12f
-    const val pillSelectedIconDark = true
     const val fullFraction = 1f
     const val halfFraction = 0.5f
-    const val thirdFraction = 1f / 3f
-    val unitRange = 0f..1f
 
     // --- Typography styles (SF Pro Display, mockSp, exact mockup CSS tracking, no phoneTracked()) ---
 

@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 
 /** The orders an artist's "See all" wall offers. A to Z is a list order, so it is only shown with posters. */
 internal enum class RecordOrder(val label: String) {

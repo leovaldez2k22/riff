@@ -28,7 +28,6 @@ internal object RiffRedesignHome {
 
     /** 01-home.html .dial / .dial-body / .dial-grid: 444 wide, 3x3 128px tiles, 14px gap, 18px to vertical dots. */
     val dialWidth = 444.dp
-    val dialBodyGap = 18.dp
     val dialTileSize = 128.dp
     val dialTileGap = 14.dp
     val dialTileCorner = 13.dp

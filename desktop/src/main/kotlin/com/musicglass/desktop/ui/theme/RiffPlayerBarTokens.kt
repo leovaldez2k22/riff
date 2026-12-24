@@ -42,8 +42,6 @@ internal object RiffPlayerBar {
     const val FILM = .35f
     val artwork = 52.dp
     val artworkCorner = 8.dp
-    /** The seek bar's own limit. */
-    val seekMax = 560.dp
     /** Owner, 21 November 2026: bigger icons, the phone's plain play and fast-forward glyphs, no circle. */
     val icon = 40.dp
     val iconSize = 24.dp
@@ -68,8 +66,6 @@ internal object RiffPlayerBar {
     val lyricBubbleHeight = 30.dp
     val lyricBubbleLift = 8.dp
     val lyricBubbleMaxWidth = 360.dp
-    /** Audit A2: the replay pill floats above the seek line on its own, so the line never moves. */
-    val replayLift = 44.dp
     /** One mouse-wheel notch over the icon or the pill. */
     const val WHEEL_STEP = .05f
 }

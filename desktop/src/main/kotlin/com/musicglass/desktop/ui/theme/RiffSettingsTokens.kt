@@ -4,21 +4,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 internal object RiffSettingsStudio {
-    val statusRadius = 12.dp
-    val statusBreakpoint = 560.dp
     val labelGap = 8.dp
     val eyebrowDot = 6.dp
-    val pairBreakpoint = 640.dp
-    val splitBreakpoint = 600.dp
     val splitGap = 20.dp
     val benchInset = 16.dp
     val linkRadius = 14.dp
-    val statusRim = Color.White.copy(alpha = 0.085f)
-    val rowDivider = Color.White.copy(alpha = 0.07f)
     val eyebrowText = RiffColors.white.copy(alpha = 0.86f)
     val benchFill = Color(0xFF141118).copy(alpha = 0.62f)
     val benchRim = Color.White.copy(alpha = 0.09f)
-    val splitDivider = Color.White.copy(alpha = 0.08f)
 }
 
 internal object RiffStorageCard {

@@ -87,7 +87,6 @@ internal object RiffEpisodePlayer {
     const val aboutAlpha = .86f
     const val chapterTimeAlpha = .85f
     const val dim = .62f
-    const val filmDim = .35f
     const val holeAlpha = .34f
     const val stillLight = .55f
     const val chapterShade = .4f

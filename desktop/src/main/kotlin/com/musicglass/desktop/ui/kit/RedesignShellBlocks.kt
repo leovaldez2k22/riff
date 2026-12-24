@@ -1,5 +1,7 @@
 package com.musicglass.desktop
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -133,6 +135,8 @@ internal fun ShelfHeading(
     seeAllLabel: String? = null,
     onSeeAll: (() -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
+    pages: ShelfPages? = null,
+    total: Int = 0,
 ) {
     Row(
         modifier = modifier
@@ -167,6 +171,10 @@ internal fun ShelfHeading(
                     .riffClickable(role = Role.Button, label = "$seeAllLabel $title", onClick = onSeeAll)
                     .padding(horizontal = RiffRedesignShell.songRowPadX, vertical = RiffRedesignShell.railPadding),
             )
+        }
+        if (pages != null) {
+            if (trailing != null) Spacer(Modifier.width(RiffRedesignShell.kindPillGap))
+            ShelfPageArrows(pages, total, title)
         }
     }
 }

@@ -60,4 +60,18 @@ class OutsideServicesLiveProbe {
         } }
         folder.deleteRecursively()
     }
+
+    /** Step 3: from asking to YouTube's answer, signed out, with the second search where the first has no clear match. */
+    @Test fun `searches are timed`() {
+        if (System.getenv("RIFF_SEARCH_PROBE") == null) return
+        val folder = Files.createTempDirectory("search").toFile()
+        DesktopProvider(folder).use { provider -> runBlocking {
+            val took = listOf("warm up", "coldplay yellow", "after dark mr kitty", "arijit singh", "bohemian rhapsody", "lofi", "everything is romantic", "taylor swift lover", "daft punk", "kesariya", "hurt johnny cash").map { words ->
+                val from = System.nanoTime(); val found = runCatching { provider.searchResults(words).tracks.size }.getOrElse { -1 }
+                ((System.nanoTime() - from) / 1_000_000).also { println("PROBE search $words: $it ms, $found songs"); kotlinx.coroutines.delay(1500) }
+            }.drop(1).sorted()
+            println("PROBE search median ${took[took.size / 2]} ms, slowest ${took.last()} ms")
+        } }
+        folder.deleteRecursively()
+    }
 }

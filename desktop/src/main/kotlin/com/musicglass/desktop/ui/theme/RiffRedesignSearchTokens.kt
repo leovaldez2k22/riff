@@ -76,7 +76,6 @@ internal object RiffRedesignSearch {
     val moodArtOffsetX = 6.dp
     val moodArtOffsetY = 10.dp
     const val moodArtAngle = 14f
-    val moodArtShadow = 10.dp
     const val moodSheenTopAlpha = 0.10f
     const val moodSheenBottomAlpha = 0.18f
     const val moodArtRimAlpha = 0.28f
@@ -88,7 +87,6 @@ internal object RiffRedesignSearch {
 
     /** 02-search.html .dim & .drop (typing state): scrim black 45%, drop top 176 (14dp below field), 960 wide, 28 corners. */
     const val typingScrimAlpha = 0.45f
-    val dropTopOffset = 176.dp
     val dropGapBelowField = 14.dp
     val dropCorner = 28.dp
     val dropPadY = 10.dp
@@ -102,7 +100,6 @@ internal object RiffRedesignSearch {
     val dropDividerPadX = 16.dp
     val dropDividerPadY = 8.dp
     val dropQuickGap = 12.dp
-    val dropShadow = 24.dp
     const val dropArrowRotation = 180f
     const val dropMaxQueries = 4
     const val dropMaxResults = 3
@@ -152,7 +149,6 @@ internal object RiffRedesignSearch {
     val resultsGridGap = 16.dp
 
     /** 02-search.html .charts: 3 cols, gap 40, row 64, rank 26, move 30, cover 48 (corner 8 / round), cty pill 34. */
-    const val chartsColumns = 3
     val chartsColumnGap = 40.dp
     val chartsHeadingGap = 8.dp
     val chartsHeadingBottom = 4.dp

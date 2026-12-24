@@ -190,17 +190,19 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
     }
     private fun markNotInterested(action:AccountWriteAction.NotInterested){
         val entry=action.entry.copy(at=System.currentTimeMillis(),dislikedFor=null)
+        fun say(words:String){host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage=words,notInterestedEntries=host.notInterested.entries(),
+            undoMessage=words,undoCommand=words to DesktopCommand.AccountWrite(AccountWriteAction.UndoNotInterested(entry.key,action.expected)))}
         host.notInterested.add(entry)
         host.mutableState.value=host.snapshot.copy(notInterestedEntries=host.notInterested.entries())
         // Android markNotInterested: a song is also skipped and taken out of the queue.
         if(entry.song) host.dropTrack(entry.key)
         val expected=action.expected
         if(expected==null || host.snapshot.accountState !is AccountState.SignedIn) {
-            host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage=notInterestedNotice(Result.success(NotInterestedSent.None),entry.song))
+            say(notInterestedNotice(Result.success(NotInterestedSent.None),entry.song))
             return
         }
         val captured=runCatching{lease(expected)}.getOrNull() ?: run {
-            host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage=notInterestedNotice(Result.success(NotInterestedSent.None),entry.song))
+            say(notInterestedNotice(Result.success(NotInterestedSent.None),entry.song))
             return
         }
         val work=host.scope.launch(Dispatchers.IO){
@@ -209,12 +211,11 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
                 if(sent.getOrNull()==NotInterestedSent.Disliked && current(captured)) {
                     host.notInterested.markDisliked(entry.key,captured.token.scope)
                 }
-                host.enqueue{ if(host.snapshot.running) host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage=notInterestedNotice(sent,entry.song),
-                    notInterestedEntries=host.notInterested.entries()) }
+                host.enqueue{ if(host.snapshot.running) say(notInterestedNotice(sent,entry.song)) }
             } catch(c:CancellationException){throw c}
             catch(e:Exception){
                 if(e is MusicSessionRefused && current(captured)) host.accountRuntime.checkSession(captured.token,forced=true)
-                host.enqueue{ if(host.snapshot.running) host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage=notInterestedNotice(Result.failure(e),entry.song)) }
+                host.enqueue{ if(host.snapshot.running) say(notInterestedNotice(Result.failure(e),entry.song)) }
             }
         }
         likeJobs+=work; work.invokeOnCompletion{likeJobs-=work}

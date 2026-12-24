@@ -5,7 +5,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -14,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.delay
@@ -71,6 +69,7 @@ internal const val QUEUE_REPLACED="Queue replaced"
 /** Feature 24: how many replaced queues can be brought back. */
 internal const val REPLACED_QUEUES_KEPT=5
 internal const val SEARCHES_CLEARED="Recent searches cleared"
+internal const val HISTORY_CLEARED="Listening history cleared"
 internal const val PLAYLIST_UPDATED="Local playlist updated"
 internal const val DJ_ORDER_APPLIED="DJ order applied"
 internal const val DOWNLOAD_REMOVED="Download removed"
@@ -87,6 +86,7 @@ internal data class RemovedRemoteEntry(val playlistId:String,val videoId:String,
 internal fun noticeUndo(snapshot:HostSnapshot, dispatch:HostCommandSink):(() -> Unit)? {
     if(snapshot.notificationMessage==null||snapshot.notificationMessage!=snapshot.undoMessage)return null
     // Each Undo belongs to the words it came with: an older undo state left behind must not answer a newer notice.
+    snapshot.undoCommand?.takeIf { it.first == snapshot.undoMessage }?.let { (_, command) -> return { dispatch(command) } }
     return when (snapshot.undoMessage) {
         REMOVED_FROM_PLAYLIST -> snapshot.removedRemoteEntry?.let { entry ->
             { dispatch(DesktopCommand.AccountWrite(AccountWriteAction.AddBackToRemotePlaylist(entry.playlistId, entry.videoId, entry.token))) } }

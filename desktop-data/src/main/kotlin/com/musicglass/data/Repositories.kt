@@ -139,6 +139,7 @@ class PlaylistRepository(private val store:SqliteLibraryRepository) {
     fun observe(scope:String):Flow<List<PlaylistRecord>> =store.revisions.mapLatest{withContext(Dispatchers.IO){list(scope)}}.distinctUntilChanged()
 }
 
+private val CLEARED_TABLES=listOf("history_span","history_occurrence","daily_total","encore_daily","encore_lifetime","encore_hourly","encore_artist_genre","episode_progress")
 class HistoryRepository(private val store:SqliteLibraryRepository,private val zone:ZoneId=ZoneId.systemDefault(),private val maximumOccurrences:Int=100000) {
     private val writes=mutableMapOf<String,Int>()
     /** DATA-07: the occurrence cap reads count(*) once per scope, then follows commits until retain/clear resets it. */
@@ -222,6 +223,27 @@ class HistoryRepository(private val store:SqliteLibraryRepository,private val zo
         execute("DELETE FROM episode_progress WHERE scope=?",scope)
         retainedCounts.remove(scope)
     }
+    /**
+     * Undo for a clear: the rows of [scope] are copied aside, in memory of this run only, until [bringBack] or [forgetAside].
+     * One copy at a time.
+     */
+    fun setAside(scope:String)=store.transaction{
+        Scopes.validate(scope);forgetAside()
+        CLEARED_TABLES.forEach{execute("CREATE TEMP TABLE aside_$it AS SELECT * FROM main.$it WHERE scope=?",scope)}
+        asideScope=scope
+    }
+    /** Puts back what [setAside] kept; a play made since then stays. False when nothing is kept. */
+    fun bringBack():Boolean{
+        val scope=asideScope?:return false
+        store.transaction(durable=true){
+            CLEARED_TABLES.forEach{table->execute("INSERT OR REPLACE INTO $table SELECT * FROM temp.aside_$table")}
+            execute("INSERT INTO history_epoch VALUES(?,1) ON CONFLICT(scope) DO UPDATE SET epoch=epoch+1",scope)
+            retainedCounts.remove(scope);forgetAside()
+        }
+        return true
+    }
+    fun forgetAside(){asideScope=null;CLEARED_TABLES.forEach{store.execute("DROP TABLE IF EXISTS temp.aside_$it")}}
+    private var asideScope:String?=null
     /** Clears history plays recorded at or after [sinceMs] for [scope], leaving earlier plays and other scopes intact. */
     fun clearSince(scope:String,sinceMs:Long)=store.transaction(durable=true){
         Scopes.validate(scope)

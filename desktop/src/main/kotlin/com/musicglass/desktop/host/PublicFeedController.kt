@@ -89,7 +89,7 @@ internal class PublicFeedController(private val host:HostContext) {
                 if(inPlace)return@launch
                 val saved=cachedSections?:saved()
                 if(!kind&&!saved.isNullOrEmpty())enqueue{if(current())mutableState.value=snapshot.copy(radioCheck=asked.copy(done=true))}
-                publish(if(!saved.isNullOrEmpty())PageState.Ready(saved,cached=true)else if(error is ProviderUnavailableException)PageState.Unsupported(error.message.orEmpty())else PageState.Failed("${if(kind)"Podcasts"else"Radio"} unavailable (${error.javaClass.simpleName})",true,offline=isOfflineFailure(error)))
+                publish(if(!saved.isNullOrEmpty())PageState.Ready(saved,cached=true)else if(error is ProviderUnavailableException)PageState.Unsupported(error.message.orEmpty())else PageState.Failed("YouTube Music did not answer. Try again in a moment.",true,offline=isOfflineFailure(error)))
             }
         }
     }

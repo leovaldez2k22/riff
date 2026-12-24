@@ -27,7 +27,6 @@ internal object RiffMini {
     val gap = 6.dp
     val cornerGap = 2.dp
     val seekHeight = 3.dp
-    val seekTouch = 20.dp
     /**
      * Audit F3 (owner, 20 November): Windows keeps the top 8 dp for resizing the floating window, so the seek strip
      * starts below it: a 24 dp input strip with the 3 dp bar on its centre line.

@@ -24,8 +24,6 @@ internal object RiffRedesignSettings {
     val sky = Color(0xFF85B7EB)
     val coral = Color(0xFFF0997B)
     val stone = Color(0xFFD3D1C7)
-    val dialCore = Color(0xFF15161C)
-    val fadeTopColor = Color(0xFF140A1E).copy(alpha = 0.95f)
 
     /** Two-column geometry (`lcol: left 140 width 600`, `rcol: left 800 right 40` -> 60 dp gap). */
     val leftColWidth = 600.dp
@@ -44,7 +42,6 @@ internal object RiffRedesignSettings {
     const val tileLitGradBotAlpha = 0.06f
     val tileLitRimWidth = 1.5.dp
     const val tileDimAlpha = 0.32f
-    const val tilePressScale = 0.97f
     const val iconPopUpScale = 1.32f
     const val iconPopDownScale = 0.76f
     const val iconPopUpTilt = -18f
@@ -52,15 +49,6 @@ internal object RiffRedesignSettings {
     const val iconSwapShrink = 0.5f
     const val iconSwapMinScale = 0.3f
     const val iconSwapTurn = 40f
-    val bentoEnterRise = 14.dp
-    const val bentoEnterScaleMin = 0.96f
-    const val bentoEnterScaleSpan = 0.04f
-    val glassSampleHeight = 96.dp
-    val glassSamplePillHeight = 46.dp
-    val glassSampleStripeWidth = 28.dp
-    const val glassSamplePinkAlpha = 0.55f
-    const val glassSampleLavenderAlpha = 0.45f
-    const val glassSampleBadgeAlpha = 0.28f
     val blendBeatTickHeight = 8.dp
     const val blendOffAlpha = 0.35f
     const val blendBeatTickAlpha = 0.50f
@@ -72,7 +60,6 @@ internal object RiffRedesignSettings {
     /** Badges, chevrons, switches, sliders. */
     val badgeSize = 40.dp
     val badgeIcon = 21.dp
-    const val badgeTintAlpha = 0.20f
     const val badgeOnAlpha = 0.18f
     const val badgeOffAlpha = 0.08f
     val chevSize = 20.dp
@@ -82,8 +69,6 @@ internal object RiffRedesignSettings {
     val switchCorner = 15.dp
     val switchThumb = 24.dp
     val switchInset = 3.dp
-    const val switchOffBgAlpha = 0.16f
-    val switchOffThumb = Color(0xFFD8D8DE)
 
     /** Left column details (`.acct`, `.hd`, `.quick`, `.find`, `.moods`, `.secs`, `.build`). */
     val titleTop = 34.dp
@@ -106,24 +91,17 @@ internal object RiffRedesignSettings {
     val findClearIcon = 18.dp
     const val findTypedRimAlpha = 0.30f
     val moodsTop = 12.dp
-    const val moodsRimAlpha = 0.70f
-    const val moodsGradTopAlpha = 0.12f
-    const val moodsGradBotAlpha = 0.04f
     val secsTop = 10.dp
     val secMinHeight = 84.dp
     val secPadStart = 16.dp
-    val secPadEnd = 14.dp
     val secPadY = 14.dp
     val secGap = 12.dp
-    const val secOnBgAlpha = 0.13f
-    const val secOnRimAlpha = 0.35f
     val buildTop = 18.dp
 
     /** Right column headers & large visual tiles (`.sh`, `.dial`, `.eqmini`, `.slider`, `.seg`, `.wave`). */
     val fadeTopHeight = 90.dp
     val secHeadHeight = 56.dp
     val secHeadFirstTop = 34.dp
-    val scrollTargetTop = 68.dp
     val secHeadTop = 26.dp
     val secHeadBottom = 10.dp
     val secHeadGap = 12.dp
@@ -131,9 +109,7 @@ internal object RiffRedesignSettings {
 
     val dialSize = 150.dp
     val dialTop = 14.dp
-    val dialBottom = 4.dp
     val dialRingWidth = 16.dp
-    val dialSubBottom = 38.dp
     const val dialTrackAlpha = 0.10f
 
     val eqHeight = 50.dp
@@ -144,28 +120,17 @@ internal object RiffRedesignSettings {
 
     val sliderTop = 12.dp
     val sliderHeight = 34.dp
-    val sliderCorner = 17.dp
-    val sliderTickPadX = 16.dp
-    const val sliderTrackAlpha = 0.10f
-    const val sliderFillStartAlpha = 0.65f
     const val sliderTickAlpha = 0.55f
 
     val segTop = 16.dp
     val segPad = 4.dp
     val segGap = 4.dp
-    val segOuterCorner = 22.dp
-    val segInnerCorner = 18.dp
     val segItemHeight = 40.dp
     const val segBgAlpha = 0.25f
-    const val segOnBgAlpha = 0.16f
-    const val segOnRimAlpha = 0.14f
 
     val waveHeight = 56.dp
     val waveTop = 12.dp
     val waveStroke = 2.5.dp
-    val waveBoxCorner = 10.dp
-    const val waveEndAlpha = 0.55f
-    const val waveBoxAlpha = 0.12f
     const val markBgAlpha = 0.30f
     val helpTop = 3.dp
 
