@@ -92,7 +92,6 @@ internal class YouTubeMusicProvider(context: Context,
     val accountProfile get() = sessionManager.accountProfile
     val authRevision get() = sessionManager.authRevision
     val storageRevision get() = sessionManager.storageRevision
-    internal val musicPairingRequests get() = sessionManager.musicPairingRequests
     /** What can be offered for the session as it is now. Read in composition, it follows the session. */
     val capabilities:ProviderCapabilities get()=providerCapabilities(sessionState,accountScope(),streams.cipherIsolated || dependencies.resolver!=null)
     fun checkSessionIfDue()=sessionManager.checkSessionIfDue(false)

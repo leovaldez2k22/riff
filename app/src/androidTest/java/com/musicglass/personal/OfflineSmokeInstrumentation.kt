@@ -385,8 +385,7 @@ class OfflineSmokeInstrumentation:Instrumentation() {
                     val pairs=org.json.JSONArray()
                     for(query in listOf("Numb Linkin Park","Billie Jean Michael Jackson","Birds of a Feather Billie Eilish")) {
                         val track=provider.search(query).getOrThrow().firstOrNull()?:continue
-                        val count=provider.musicPairingRequests;val pair=provider.videoFor(track).getOrThrow()
-                        check(provider.musicPairingRequests>count) {"The provider request did not include the YouTube Music switcher configuration"}
+                        val pair=provider.videoFor(track).getOrThrow()
                         pairs.put(JSONObject().put("title",track.title).put("artist",track.artist).put("song_id",track.videoId).put("video_id",pair?:"none"));sendStatus(4,Bundle().apply {putString("video_pairs",pairs.toString())})
                     }
                     check(pairs.length()>0);result.putString("video_pairs",pairs.toString())

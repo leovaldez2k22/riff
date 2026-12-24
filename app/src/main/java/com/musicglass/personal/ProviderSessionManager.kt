@@ -11,10 +11,6 @@ import com.metrolist.innertubex.InnerTube
 import com.metrolist.innertubex.models.YouTubeClient
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.HttpSend
-import io.ktor.client.plugins.plugin
-import io.ktor.http.content.TextContent
-import io.ktor.client.request.setBody
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.contentType
@@ -159,19 +155,9 @@ internal class ProviderSessionManager(context: Context, internal val dependencie
             dataSyncId = dataSyncId, authUser = authUser, useLoginForBrowse = true)
         playbackEvents.append("cookies_rotated count=${changed.size}")
     }
-    internal var musicPairingRequests=0
-        private set
     /** What Watch adds to a question about a video, or for more of its comments, before it is sent; nobody else uses it. */
     @Volatile var watchNext:NextRequestEdit?=null
     init {
-        http.plugin(HttpSend).intercept {request->
-            // Fixed provider endpoint only; preserve the library's account/session headers.
-            if(request.url.host=="music.youtube.com" && request.url.build().encodedPath=="/youtubei/v1/next") {
-                val body=request.body as? TextContent
-                if(body!=null) {val paired=musicPairingRequest(body.text);if(paired!=body.text) musicPairingRequests++;request.setBody(TextContent(paired,body.contentType))}
-            }
-            execute(request)
-        }
         refreshAccount()
     }
 

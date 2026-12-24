@@ -2,6 +2,7 @@ package com.musicglass.personal
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.metrolist.innertubex.models.YouTubeClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -205,6 +206,21 @@ class ProviderContractTest {
         assertEquals("fxvideo0001",w.provider.videoFor(track).getOrThrow());assertEquals(listOf("next"),w.endpoints())
         w.route={ok("watch-next-unofficial-video.json")}
         assertNull(w.provider.videoFor(track.copy(videoId="fxsong00002")).getOrThrow())
+    }
+    /** InnerTube posts with a copy of the client: only what is installed as a plugin reaches its requests. */
+    @Test fun musicIsAskedAsTheLibraryWroteItWhileWatchChangesOnlyItsOwnQuestions()=runBlocking {
+        val w=world();w.route={ok("watch-next.json")};val session=w.provider.sessionManager
+        val seen=mutableListOf<Boolean>()
+        session.watchNext={body,more->seen+=more;body.replaceFirst("{","{\"fixtureEdit\":\"watch\",")}
+        w.provider.videoFor(ProviderTrack("fxsong00001","Fixture Song 1","Fixture Artist")).getOrThrow()
+        w.provider.recommendations("fxsong00001").getOrThrow()
+        assertEquals(listOf("music.youtube.com","music.youtube.com"),w.calls.map {it.host});assertTrue(seen.isEmpty())
+        w.calls.forEach {assertNull(it.field("fixtureEdit"));assertFalse("watchEndpointMusicSupportedConfigs" in it.body)}
+        w.calls.clear()
+        session.innerTube.next(YouTubeClient.WEB,videoId="fxsong00001")
+        session.innerTube.next(YouTubeClient.WEB,videoId=null,continuation="fixture-comments-2")
+        assertEquals(listOf("www.youtube.com","www.youtube.com"),w.calls.map {it.host})
+        assertEquals(listOf("watch","watch"),w.calls.map {it.field("fixtureEdit")});assertEquals(listOf(false,true),seen)
     }
     @Test fun upNextNeverHandsBackTheTokenItWasAskedWith()=runBlocking {
         val w=world();w.route={ok("watch-next.json")}

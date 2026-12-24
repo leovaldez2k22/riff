@@ -18,14 +18,6 @@ internal fun CatalogPage.albumAudioTracks():CatalogPage {
     fun song(card:ProviderHomeCard)=card.songId?.let {card.copy(videoId=it,musicVideo=false,officialMusicVideo=false)}?:card
     return copy(cards=cards.map(::song),albumTracks=albumTracks.map(::song),shelves=shelves.map {it.copy(cards=it.cards.map(::song))})
 }
-/** Request the exact same song/video switcher used by YouTube Music's watch queue. */
-internal fun musicPairingRequest(raw:String):String {
-    val root=runCatching {Json.parseToJsonElement(raw) as? JsonObject}.getOrNull()?:return raw
-    if((root["videoId"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank() || !((root["continuation"] as? JsonPrimitive)?.contentOrNull).isNullOrBlank()) return raw
-    return JsonObject(root+ ("watchEndpointMusicSupportedConfigs" to buildJsonObject {
-        put("watchEndpointMusicConfig",buildJsonObject {put("hasPersistentPlaylistPanel",true);put("musicVideoType","MUSIC_VIDEO_TYPE_ATV")})
-    })).toString()
-}
 internal fun pairedVideoTitleAllowed(track:ProviderTrack,title:String):Boolean {
     if(Regex("\\b(lyrics?|audio|visuali[sz]er|karaoke|cover|reaction|fanmade|fan made|sped up|slowed)\\b",RegexOption.IGNORE_CASE).containsMatchIn(title)) return false
     val descriptors=Regex("\\b(official (?:music )?video|music video|4k upgrade|4k|1080p|hd|hq)\\b",RegexOption.IGNORE_CASE)
