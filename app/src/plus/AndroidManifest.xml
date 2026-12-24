@@ -4,6 +4,8 @@
     <!-- Phase 6.2 (owner approved 25 Nov): Physical activity for Running mode step cadence, asked only when turned on. -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <!-- As in main: Android Auto search uses the media session; no activity accepts Assistant search. -->
+    <!-- "Open in YouTube": whichever app answers YouTube's own address. -->
+    <queries><intent><action android:name="android.intent.action.VIEW" /><data android:scheme="vnd.youtube" /></intent></queries>
     <application android:networkSecurityConfig="@xml/own_server_network_security_config" tools:ignore="MissingIntentFilterForMediaSearch">
         <!-- What is kept on the phone from the user's own server. -->
         <service android:name=".keep.KeepService" android:exported="false" android:foregroundServiceType="dataSync" />

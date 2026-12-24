@@ -49,7 +49,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import coil3.compose.AsyncImage
 import com.musicglass.personal.ContentEmpty
 import com.musicglass.personal.ContentProblem
-import com.musicglass.personal.GlassRole
 import com.musicglass.personal.GlassSheet
 import com.musicglass.personal.R
 import com.musicglass.personal.White
@@ -111,7 +110,7 @@ private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private co
 /** What a channel wrote, with its pictures, its poll or the video it speaks of. */
 @Composable internal fun WatchPostCard(post: WatchPost, model: WatchModel, nav: WatchNav, onMenu: (WatchVideo) -> Unit) {
     val context = LocalContext.current; var whole by remember(post.id) { mutableStateOf(false) }; var cut by remember(post.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.headingTop).watchGlass(WatchLook.card, GlassRole.Card).padding(vertical = WatchLook.chipEdge).testTag("watch_post:${post.id}"), verticalArrangement = Arrangement.spacedBy(WatchLook.badgeRise)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.headingTop).watchPane(WatchLook.card).padding(vertical = WatchLook.chipEdge).testTag("watch_post:${post.id}"), verticalArrangement = Arrangement.spacedBy(WatchLook.badgeRise)) {
         val inside = Modifier.padding(horizontal = WatchLook.chipEdge)
         Row(inside, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeRise)) { WatchFace(post.avatar, post.author, WatchLook.avatar)
             Column(Modifier.weight(1f)) { Text(post.author, color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(post.age, color = WatchLook.dim, style = WatchLook.small) } }

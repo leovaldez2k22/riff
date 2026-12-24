@@ -80,7 +80,7 @@ import kotlin.math.roundToInt
         if (chapters.isEmpty()) return
         val idx = chapterAt(chapters, ms)
         if (idx != scrubChapter) {
-            if (scrubChapter >= 0) uiHaptic(HapticCue.Selection)
+            if (scrubChapter >= 0) uiHaptic(HapticCue.Mark)
             scrubChapter = idx
         }
     }

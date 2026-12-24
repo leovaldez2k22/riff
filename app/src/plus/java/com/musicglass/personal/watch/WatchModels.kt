@@ -158,7 +158,18 @@ internal data class WatchDetails(
     val heat: List<WatchHeat> = emptyList(),
     /** The orders they can stand in, which YouTube names here for a video and with the comments themselves for others. */
     val talkOrders: List<WatchTopic> = emptyList(),
+    /** What YouTube's own machine says it is about; empty when it wrote nothing. */
+    val summary: String = "",
+    /** "2.7K hype points"; empty when nobody hyped it or YouTube does not say. */
+    val hype: String = "",
+    /** Who or what is spoken of in it, or the music in it, each under YouTube's own heading. */
+    val named: List<WatchNamed> = emptyList(),
+    /** What YouTube wants known about it: who pays for the channel, or that it was made by a machine. */
+    val notes: List<WatchNote> = emptyList(),
 )
+@Immutable internal data class WatchNamed(val title: String, val all: List<WatchNamedOne>)
+@Immutable internal data class WatchNamedOne(val name: String, val about: String, val picture: String?)
+@Immutable internal data class WatchNote(val title: String, val text: String, val url: String?)
 
 @Immutable
 internal data class WatchHeat(val startMs: Long, val endMs: Long, val part: Float)
@@ -189,6 +200,10 @@ internal data class WatchComment(
     val likeAction: String? = null,
     val unlikeAction: String? = null,
     val replyParams: String? = null,
+    /** The same for its thumb down. */
+    val disliked: Boolean = false,
+    val dislikeAction: String? = null,
+    val undislikeAction: String? = null,
     /** Written by the account; then YouTube wants these back to change it and to delete it. [answer] tells a reply from a comment. */
     val own: Boolean = false,
     val editParams: String? = null,

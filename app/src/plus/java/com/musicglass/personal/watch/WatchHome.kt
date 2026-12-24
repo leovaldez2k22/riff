@@ -66,11 +66,10 @@ import kotlinx.coroutines.withContext
 
 /** The page behind a list: the colour of its first picture at the top, fading into Watch's near-black. */
 @Composable internal fun WatchGround(picture: String?, content: @Composable () -> Unit) {
-    // The page's own glass reads its ground: what lies in a page cannot read the page it is part of.
-    val tone = rememberPageTone(picture); val ground = rememberRiffBackdrop()
+    val tone = rememberPageTone(picture)
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().riffBackdropSource(ground).background(WatchLook.ground)) { Box(Modifier.fillMaxWidth().height(WatchLook.glow).background(Brush.verticalGradient(listOf(if (picture == null) WatchLook.lit else tone.value, WatchLook.ground)))) }
-        CompositionLocalProvider(LocalPageBackdrop provides ground, content = content) }
+        Box(Modifier.fillMaxSize().background(WatchLook.ground)) { Box(Modifier.fillMaxWidth().height(WatchLook.glow).background(Brush.verticalGradient(listOf(if (picture == null) WatchLook.lit else tone.value, WatchLook.ground)))) }
+        content() }
 }
 
 /** Asks for the next page a few cards before the end is reached. */

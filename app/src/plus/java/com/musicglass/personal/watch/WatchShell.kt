@@ -146,8 +146,8 @@ import kotlinx.coroutines.launch
     // Another account means other lists; the video stays with whoever opened it.
     val model = remember(provider, playback, provider.authRevision) { WatchModel(context, provider, playback, store, scope, extras) { scope.launch { snackbar.showSnackbar(it) } } }
     val motion = rememberMotionPolicy(accessibility.reduceMotion, accessibility.motionPace)
-    // Two layers of glass: the pages under the bar and its menus, and the video's page under what comes up over it.
-    val backdrop = rememberRiffBackdrop(); val frosted = rememberFrosted(); val videoUnder = rememberRiffBackdrop(); val videoFrosted = rememberFrosted(); val glass = rememberGlassStyle(accessibility)
+    // Glass is for the bar and the shrunk video alone, over the pages; everything else in Watch is flat (owner, 24 December).
+    val backdrop = rememberRiffBackdrop(); val glass = rememberGlassStyle(accessibility); val flat = remember(glass) { glass.copy(quality = GlassQuality.Solid) }
     val touch = remember { WatchTouch() }; val stage = remember(model) { WatchStage() }; val collapse = remember { ChromeCollapseController() }
     var menu by remember { mutableStateOf<WatchVideo?>(null) }
     DisposableEffect(model) { onDispose { model.gone() } }
@@ -157,6 +157,8 @@ import kotlinx.coroutines.launch
     LaunchedEffect(model, model.video?.id, PlaybackModes.words, model.words.chosen, model.choices.revision) { model.video?.let { model.words.follow(it) } }
     val whenQuiet = model.choices.on(WatchSwitch.WordsQuiet); LaunchedEffect(whenQuiet) { if (whenQuiet) watchQuiet(context) }
     LaunchedEffect(model) { model.tellHistory() }
+    // Who is signed in was only ever asked for by Listen's Home, so Watch, opened first, did not know.
+    val online = provider.sessionState; LaunchedEffect(model, provider.signedIn, online) { if (provider.signedIn && provider.accountProfile == null) provider.profile() }
     LaunchedEffect(model) { drainInbox(WatchInbox) { link -> when (link) {
         is WatchLink.Video -> model.play(WatchVideo(link.id, string(R.string.watch_video)), link.startMs)
         WatchLink.Home -> model.open = false
@@ -173,8 +175,8 @@ import kotlinx.coroutines.launch
     // Read as it changes: with the screen off nothing here is composed again.
     LaunchedEffect(model) { snapshotFlow { PlaybackModes.seen }.collect { seen -> if (!seen && model.video != null && playback.state.watch && !model.choices.on(WatchSwitch.GoesOn)) playback.pause(); if (model.choices.on(WatchSwitch.ShortsDark)) model.circles(seen) } }
     LaunchedEffect(model, model.choices.revision) { model.wish(); if (model.choices.on(WatchSwitch.HideMade)) { val had = MadeChannels.now != null; if (MadeChannels.ready(context) && !had) model.choices.stir() } }
-    CompositionLocalProvider(LocalFloats provides floating, LocalMotionPolicy provides motion, LocalAccessibilitySettings provides accessibility, LocalWatchChoices provides model.choices, LocalWatchPlaces provides watched, LocalRiffBackdrop provides backdrop, LocalPageBackdrop provides null, LocalWatchTouch provides touch, LocalGlassStyle provides glass,
-        LocalFrostedIntensity provides if (accessibility.solidControls) -1f else accessibility.frostedIntensity) { RiffTheme {
+    CompositionLocalProvider(LocalFloats provides floating, LocalMotionPolicy provides motion, LocalAccessibilitySettings provides accessibility, LocalWatchChoices provides model.choices, LocalWatchPlaces provides watched, LocalRiffBackdrop provides backdrop, LocalPageBackdrop provides null, LocalWatchTouch provides touch, LocalGlassStyle provides flat, LocalFlatGlass provides true,
+        LocalFrostedBackdrop provides null, LocalFrostedIntensity provides -1f) { RiffTheme {
         val density = LocalDensity.current; val keyboard = WindowInsets.ime.getBottom(density) > 0
         // While a Short plays the video that was watched waits out of sight; it is back in the bar once Shorts are left.
         val shorts = nav.onShorts; val waits = shorts && model.shortPlays && !model.open; val shrunk = model.video != null && !waits
@@ -190,29 +192,26 @@ import kotlinx.coroutines.launch
         // Under a video that fills the screen the pages rest: nothing of them is drawn, and no glass reads them.
         val covered by remember(stage, model) { derivedStateOf { model.open && stage.at >= SETTLED && (videoBack[0]?.progress?.value ?: 0f) == 0f } }
         Box(Modifier.fillMaxSize().background(WatchLook.ground).watchTouches(touch).semantics { testTagsAsResourceId = true }.testTag("watch")) {
-            Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }.frostedBackdropSource(frosted)) { CompositionLocalProvider(LocalFrostedBackdrop provides frosted) {
+            Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) {
                 GlassScene(backdrop) { Box(Modifier.fillMaxSize().nestedScroll(collapse.connection).pageBackPreview(pageBack)) { WatchPages(model, nav, bottom, onListen, onMenu = { menu = it }) }
-                    if (!shorts) EdgeFades(accessibility.solidControls) } } }
-            if (!keyboard && !covered) WatchChrome(model, nav, stage, collapse, Modifier.align(Alignment.BottomCenter).padding(horizontal = WatchLook.navEdge).padding(bottom = bars + WatchLook.navRise).widthIn(max = WatchLook.barMost))
+                    if (!shorts) EdgeFades(accessibility.solidControls) } }
+            if (!keyboard && !covered) CompositionLocalProvider(LocalGlassStyle provides glass, LocalFlatGlass provides false) { WatchChrome(model, nav, stage, collapse, Modifier.align(Alignment.BottomCenter).padding(horizontal = WatchLook.navEdge).padding(bottom = bars + WatchLook.navRise).widthIn(max = WatchLook.barMost)) }
             // A Short's comments come up over the bar, as far as leaves a good part of it to be seen.
             val talk = model.shortTalk; val lastTalk = remember { arrayOfNulls<String>(1) }; if (talk != null) lastTalk[0] = talk
             if (talk != null) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.close)) { model.shortTalk = null })
-            lastTalk[0]?.let { token -> Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(SHORT_TALK)) { WatchRise(talk != null, "watch_talk", backdrop, { model.shortTalk = null }, Modifier.fillMaxSize()) { pulls -> WatchTalk(token, model, nav, pulls) { model.shortTalk = null } } } }
-            WatchPlayer(stage, model, nav, videoUnder, videoFrosted, videoBack[0]!!, keyboard, onMenu = { menu = it })
+            lastTalk[0]?.let { token -> Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(SHORT_TALK)) { WatchRise(talk != null, "watch_talk", { model.shortTalk = null }, Modifier.fillMaxSize()) { pulls -> WatchTalk(token, model, nav, pulls) { model.shortTalk = null } } } }
+            WatchPlayer(stage, model, nav, videoBack[0]!!, keyboard, onMenu = { menu = it })
             AnimatedVisibility(model.full && model.video != null, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.pressMs, motion))) {
                 val shown = remember { model.video }; val video = model.video ?: shown ?: return@AnimatedVisibility
                 WatchFull(video, model.known?.takeIf { it.video.id == video.id }, model, nav, if (ownServer(video.id)) model.line.let { line -> line.drop(line.indexOfFirst { it.id == video.id } + 1) } else model.suggested) }
-            // What floats over everything reads the page that is there.
-            CompositionLocalProvider(LocalFrostedBackdrop provides if (model.full) null else if (model.open) videoFrosted else frosted) {
-                menu?.let { video -> WatchMenu(video, model, nav, context, { message, undo -> scope.launch { snackbar.currentSnackbarData?.dismiss()
+            menu?.let { video -> WatchMenu(video, model, nav, context, { message, undo -> scope.launch { snackbar.currentSnackbarData?.dismiss()
                     if (snackbar.showSnackbar(message, string(R.string.undo), duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) undo() } }) { menu = null } }
-                model.tuned?.let { OptionsSheet(model, it) { model.tuned = null } }
-                model.options?.let { page -> val video = model.video; if (video == null) SideEffect { model.options = null } else OptionsSheet(model, video, page) { model.options = null } }
-                model.keeping?.let { WatchKeepSheet(it, model) { model.keeping = null } }
-                model.saving?.let { WatchSaveSheet(it, model) { model.saving = null } }
-            }
+            model.tuned?.let { OptionsSheet(model, it) { model.tuned = null } }
+            model.options?.let { page -> val video = model.video; if (video == null) SideEffect { model.options = null } else OptionsSheet(model, video, page) { model.options = null } }
+            model.keeping?.let { WatchKeepSheet(it, model) { model.keeping = null } }
+            model.saving?.let { WatchSaveSheet(it, model) { model.saving = null } }
             if (floating) FloatingPicture(model)
-            else SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).padding(WindowInsets.safeDrawing.asPaddingValues()).padding(top = WatchLook.badgeEdge)) { GlassNotice(it, if (model.open) videoUnder else backdrop, WatchLook.accent) }
+            else SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).padding(WindowInsets.safeDrawing.asPaddingValues()).padding(top = WatchLook.badgeEdge)) { GlassNotice(it, null, WatchLook.accent) }
         }
     } }
 }

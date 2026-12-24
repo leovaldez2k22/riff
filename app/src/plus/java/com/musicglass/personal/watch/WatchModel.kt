@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.PictureSizes
 import android.content.Context
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -202,11 +203,21 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
             val stream = provider.resolve(chosen.id, chosen.live, video = true)
             if (video?.id != chosen.id) return@launch
             starting = false
-            stream.fold({ playback.playProvider(watchTrack(chosen), it, from); round() }, { failed = true })
+            stream.fold({ playback.playProvider(watchTrack(chosen), it, from); if (choices.on(WatchSwitch.RepeatAll)) keepsRound(chosen.id) else rounding?.cancel() }, { failed = true })
         }
     }
     private fun handOver(chosen: WatchVideo, place: Long) = playback.playHandoff(listOf(watchTrack(chosen)), 0, chosen.title, place, false, if (choices.on(WatchSwitch.RepeatAll) && !chosen.live) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF)
-    private fun round() { if (choices.on(WatchSwitch.RepeatAll) && playback.state.repeat == Player.REPEAT_MODE_OFF) playback.cycleRepeat() }
+    /** The player forgets going round with every new video, sometimes a moment after it took it. So it is told again whenever it has. */
+    private var rounding: Job? = null
+    private fun keepsRound(id: String, short: Boolean = false) { val mine = mediaIdOf(id); rounding?.cancel(); rounding = scope.launch {
+        // Looked at anew each time: a player that forgets at once would otherwise look as if nothing had happened.
+        launch { while (true) { snapshotFlow { playback.state.mediaId == mine && playback.state.repeat == Player.REPEAT_MODE_OFF }.first { it }; playback.cycleRepeat(); delay(FORGETS_MS) } }
+        // It came to its end before it knew: it begins again.
+        if (short) while (true) { snapshotFlow { playback.state.mediaId == mine && playback.state.playback.status == PlaybackStatus.Ended }.first { it }; playback.seekTo(0); playback.resume(); delay(2 * FORGETS_MS) }
+    } }
+    private fun endsRound() { rounding?.cancel(); rounding = null; when (playback.state.repeat) { Player.REPEAT_MODE_ALL -> repeat(2) { playback.cycleRepeat() }; Player.REPEAT_MODE_ONE -> playback.cycleRepeat(); else -> Unit } }
+    /** Plays the video that is there again and again, or no longer. */
+    fun repeats(on: Boolean) { val id = playback.state.mediaId.removePrefix("yt:"); if (on) keepsRound(id) else endsRound() }
 
     /** The quality for this network and the speed for [chosen], before it is asked for. */
     fun ready(chosen: WatchVideo?, short: Boolean) {
@@ -266,12 +277,12 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
             val stream = provider.resolve(short.id, false, video = true)
             if (shortId != short.id) return@launch
             stream.fold({ playback.playProvider(watchTrack(short.asVideo()), it, 0L)
-                if (!choices.on(WatchSwitch.ShortsGoOn) && playback.state.repeat == Player.REPEAT_MODE_OFF) { rounds = true; playback.cycleRepeat() } }, { notice(it.message ?: string(R.string.watch_could_not_play)) })
+                if (!choices.on(WatchSwitch.ShortsGoOn)) { rounds = true; keepsRound(short.id, short = true) } else rounding?.cancel() }, { notice(it.message ?: string(R.string.watch_could_not_play)) })
         }
     }
     private var shortId: String? = null; private var rounds = false
     /** With the screen off the next Short plays instead of this one again. */
-    fun circles(on: Boolean) { if (shortId == null || on == rounds || choices.on(WatchSwitch.ShortsGoOn)) return; rounds = on; repeat(if (on) 1 else 2) { playback.cycleRepeat() } }
+    fun circles(on: Boolean) { if (shortId == null || on == rounds || choices.on(WatchSwitch.ShortsGoOn)) return; rounds = on; if (on) shortId?.let { keepsRound(it, short = true) } else endsRound() }
     /** A Short's name comes with its page, often after it began. */
     fun named(details: WatchDetails) { store.learn(details.video); talks(details) }
     /** What the page of a video already told of its comments: how many, and their orders. By what opens them. */
@@ -281,18 +292,23 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     fun leaveShorts() {
         if (shortId == null) return
         if (shortPlays) { shortPlays = false; job?.cancel(); playback.pause(); if (playback.state.watch) playback.clearProviderPlayback() }
-        shortId = null; if (rounds) { rounds = false; repeat(2) { playback.cycleRepeat() } }
+        shortId = null; if (rounds) { rounds = false; endsRound() }
     }
 
     /** A video that already plays when Watch comes back, for instance after the app was closed, is in the bar again. */
     fun adopt() { val state = playback.state; val id = state.mediaId.removePrefix("yt:")
         if (state.watch && video == null && shortId == null && (isVideoId(id) || ownServer(id))) video = WatchVideo(id, state.title, state.artist, live = state.live) }
 
-    /** The sizes YouTube has of a video, by its id: 1080 as "1080p60". Asked for once its quality may be chosen. */
-    private val sizes = mutableStateMapOf<String, Map<Int, String>>()
-    /** What can be chosen for [video], the largest first, and what each is called; null until it is known. A video on the phone has only itself. */
-    fun qualities(video: WatchVideo): List<Pair<VideoQuality, String>>? = if (ownServer(video.id) || KeepStore.get(context).media(mediaIdOf(video.id)) != null) emptyList() else sizes[video.id]?.let { all -> VideoQuality.entries.mapNotNull { one -> if (one == VideoQuality.Auto) one to string(one.labelRes) else all[one.maxHeight]?.let { one to it } } }
-    suspend fun learnSizes(video: WatchVideo) { if (video.id !in sizes && isVideoId(video.id)) sizes[video.id] = catalog.heights(video.id).getOrNull().orEmpty() }
+    /** Videos whose sizes nobody would tell: every quality can be asked for then, and the nearest one plays. */
+    private val untold = mutableStateMapOf<String, Boolean>()
+    /** What can be chosen for [video], the largest first, and what each is called; null while it is being asked for. A video on the phone has only itself. */
+    fun qualities(video: WatchVideo): List<Pair<VideoQuality, String>>? = if (ownServer(video.id) || KeepStore.get(context).media(mediaIdOf(video.id)) != null) emptyList()
+        else PictureSizes.of(video.id)?.let { all -> VideoQuality.entries.mapNotNull { one -> if (one == VideoQuality.Auto) one to string(one.labelRes) else all[one.maxHeight]?.let { one to it } } } ?: if (untold[video.id] == true) VideoQuality.entries.map { it to string(it.labelRes) } else null
+    /** The answer a video plays from tells its sizes ([PictureSizes]). Only when none came, as after a restart, are they asked for. */
+    suspend fun learnSizes(video: WatchVideo) {
+        if (!isVideoId(video.id) || withTimeoutOrNull(SIZES_COME_MS) { snapshotFlow { PictureSizes.of(video.id) }.first { it != null } } != null) return
+        PictureSizes.learn(video.id, catalog.heights(video.id).getOrNull().orEmpty()); untold[video.id] = PictureSizes.of(video.id) == null
+    }
     /** The quality that plays when [picked] is asked for: a video has no more than it has. */
     fun qualityNow(video: WatchVideo, picked: VideoQuality): VideoQuality = if (picked == VideoQuality.Auto) picked else qualities(video)?.map { it.first }?.filter { it != VideoQuality.Auto }?.let { all -> all.firstOrNull { it.maxHeight <= picked.maxHeight } ?: all.lastOrNull() } ?: picked
 
@@ -367,7 +383,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         if (answers.isNotEmpty() && answers.all { it.isFailure }) Result.failure(answers.first().exceptionOrNull()!!)
         else Result.success(WatchPage(listOf(WatchShelf("", interleaved(answers.map { it.getOrDefault(emptyList()) }))), "more".takeIf { pages.values.any { it != null } }))
     }
-    private companion object { const val FOLLOWED_ASKED = 8; const val EACH_CHANNEL = 5; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val COUNTED = 8; const val REFUSED_MS = 10_000L }
+    private companion object { const val FOLLOWED_ASKED = 8; const val SIZES_COME_MS = 4_000L; const val EACH_CHANNEL = 5; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val FORGETS_MS = 400L; const val COUNTED = 8; const val REFUSED_MS = 10_000L }
 }
 
 /** How the ids of the phone's own lists begin. */

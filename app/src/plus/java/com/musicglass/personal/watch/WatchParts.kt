@@ -99,7 +99,7 @@ internal fun shareVideo(context: Context, id: String, title: String) =
 
 @Composable internal fun WatchRound(icon: ImageVector, label: String, tag: String, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
     Box(modifier.size(WatchLook.touch).clip(CircleShape).combinedClickable(role = Role.Button, onLongClick = onHold, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(WatchLook.round).watchGlass(), contentAlignment = Alignment.Center) { Icon(icon, label, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) }
+        Box(Modifier.size(WatchLook.round).watchPane(), contentAlignment = Alignment.Center) { Icon(icon, label, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) }
     }
 }
 
@@ -124,15 +124,15 @@ internal fun shareVideo(context: Context, id: String, title: String) =
     }
 }
 
-@Composable internal fun WatchChip(label: String, chosen: Boolean, tag: String, onClick: () -> Unit) {
+@Composable internal fun WatchChip(label: String, chosen: Boolean, tag: String, solid: Boolean = false, onClick: () -> Unit) {
     Box(Modifier.height(WatchLook.touch).clip(CircleShape).selectable(chosen, role = Role.Tab, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) {
-        Box(Modifier.height(WatchLook.chip).clip(CircleShape).background(if (chosen) WatchLook.chosen else WatchLook.pill).padding(horizontal = WatchLook.chipEdge), contentAlignment = Alignment.Center) {
+        Box(Modifier.height(WatchLook.chip).clip(CircleShape).background(if (chosen) WatchLook.chosen else if (solid) WatchLook.raised else WatchLook.pill).padding(horizontal = WatchLook.chipEdge), contentAlignment = Alignment.Center) {
             Text(label, color = if (chosen) WatchLook.onChosen else White, style = WatchLook.button, maxLines = 1) }
     }
 }
-@Composable internal fun <T> WatchChips(all: List<T>, chosen: T, tag: String, label: (T) -> String, onChoose: (T) -> Unit) =
+@Composable internal fun <T> WatchChips(all: List<T>, chosen: T, tag: String, label: (T) -> String, solid: Boolean = false, onChoose: (T) -> Unit) =
     LazyRow(Modifier.fillMaxWidth().testTag(tag), contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-        items(all) { one -> WatchChip(label(one), one == chosen, "$tag:${label(one)}") { onChoose(one) } } }
+        items(all) { one -> WatchChip(label(one), one == chosen, "$tag:${label(one)}", solid) { onChoose(one) } } }
 
 /** A video's still: the sharp one, or the small one that every video has. */
 @Composable internal fun WatchStill(id: String, modifier: Modifier = Modifier, large: Boolean = true) {

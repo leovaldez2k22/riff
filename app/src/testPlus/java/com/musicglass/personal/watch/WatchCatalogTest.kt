@@ -55,6 +55,19 @@ class WatchCatalogTest {
         w.reels().forEach { assertEquals(null, it.says("Authorization")); assertEquals(null, it.says("Cookie")) }
     }
 
+    private val trials = "CMPJ" + "b".repeat(600)
+    private fun ProviderWorld.Call.trials() = body["context"]["client"]["configInfo"]["appInstallData"].string
+    @Test fun commentsAreAskedForAsTheSiteAsksSoThatTheyComeAsATree() = runBlocking {
+        val (catalog, w) = watch { call -> if ("sw.js_data" in call.endpoint) ProviderWorld.Reply(")]}'\n[\"$trials\"]") else ProviderWorld.Reply(fixture("replies_tree")) }
+        assertEquals(10, catalog.comments("T").getOrThrow().list.size); catalog.comments("U").getOrThrow()
+        val asked = w.calls.filter { it.endpoint == "next" }; assertEquals(listOf(trials, trials), asked.map { it.trials() }); assertEquals("Once is enough", 1, w.calls.count { "sw.js_data" in it.endpoint })
+    }
+    @Test fun commentsComeAllTheSameWhenYouTubeWantsNoneOfIt() = runBlocking {
+        val (catalog, w) = watch { call -> if ("sw.js_data" in call.endpoint) ProviderWorld.Reply("[\"$trials\"]") else if (call.trials() != null) ProviderWorld.Reply("{}", 400) else ProviderWorld.Reply(fixture("comments")) }
+        assertTrue(catalog.comments("T").getOrThrow().list.isNotEmpty()); catalog.comments("U").getOrThrow()
+        assertEquals("Asked with it once, and never again", listOf(trials, null, null), w.calls.filter { it.endpoint == "next" }.map { it.trials() })
+    }
+
     @Test fun aRefusalIsAFailureAndNotAnEmptyPage() = runBlocking {
         val (catalog, _) = watch { ProviderWorld.Reply("{}", 429) }
         val failed = catalog.list(WatchList.Home).exceptionOrNull()

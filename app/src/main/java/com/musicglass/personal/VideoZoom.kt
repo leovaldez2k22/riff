@@ -63,6 +63,10 @@ internal fun settleVideoScale(scale: Float, fill: Float): Float = when {
     else -> scale
 }
 
+/** A video fills the screen by itself only where little of it is lost: not one that is square, or stands on its side. */
+internal fun fillsWell(fill: Float): Boolean = fill > 1f + EPSILON && fill <= VIDEO_FILLS_MOST
+private const val VIDEO_FILLS_MOST = 1.4f
+
 /** Whether going from [before] to [after] reached full screen from below: the moment of the strong vibration. */
 internal fun reachedVideoFill(before: Float, after: Float, fill: Float): Boolean =
     fill > 1f + EPSILON && before < fill - EPSILON && after >= fill - EPSILON

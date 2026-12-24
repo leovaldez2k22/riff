@@ -1,5 +1,9 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.material.icons.rounded.Whatshot
+import androidx.compose.material.icons.rounded.Subject
+import com.musicglass.personal.uiHaptic
+import com.musicglass.personal.HapticCue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material.icons.rounded.DirectionsWalk
@@ -113,13 +117,13 @@ import com.musicglass.personal.R
 import kotlinx.coroutines.delay
 
 /** Which sheet lies over the page of a video. */
-internal enum class Laid { About, Talk, Chat, Line }
+internal enum class Laid { About, Talk, Chat, Line, Transcript }
 
 /**
  * Everything about the video that plays, under its picture, which stands over the first [below] of it. [moves] is what the
- * page does while it grows out of the bar or goes back into it. [under] and [frosted] are the page as glass reads it.
+ * page does while it grows out of the bar or goes back into it.
  */
-@Composable internal fun WatchVideoPage(model: WatchModel, nav: WatchNav, under: RiffBackdrop, frosted: FrostedBackdrop, below: Dp, moves: Modifier, onOptions: () -> Unit, onMenu: (WatchVideo) -> Unit) {
+@Composable internal fun WatchVideoPage(model: WatchModel, nav: WatchNav, below: Dp, moves: Modifier, onOptions: () -> Unit, onMenu: (WatchVideo) -> Unit) {
     val video = model.video ?: return; val playback = model.playback; val motion = LocalMotionPolicy.current
     var laid by remember(video.id) { mutableStateOf<Laid?>(null) }
     // The page is put together anew each time the video grows out of the bar; what it knew is still true.
@@ -129,17 +133,17 @@ internal enum class Laid { About, Talk, Chat, Line }
     else LaunchedEffect(video.id, tries, video.title, video.views.isBlank()) { val had = details; if (had != null) { if (video.title != had.video.title || video.views.isBlank() && had.video.views.isNotBlank()) model.learned(had); return@LaunchedEffect }; failed = null; model.catalog.details(video.id).onSuccess { details = it; model.known = it; model.learned(it) }.onFailure { failed = it } }
     val chat = details?.chat?.takeIf { video.live }?.let { rememberChat(it, model) }
     LaunchedEffect(video.id, chat != null) { if (chat != null && model.choices.on(WatchSwitch.ChatAuto)) laid = Laid.Chat }
-    val feed = remember(video.id, details) { details?.related?.let { first -> model.feed("next:${video.id}") { token -> if (token == null) Result.success(first) else model.catalog.moreRelated(token) } } }
+    // The topics YouTube offers over what comes next, to who is signed in; one of them brings a list of its own.
+    val topics = details?.related?.topics.orEmpty().filter { it.token != null || it.selected }; var topic by remember(video.id) { mutableStateOf<WatchTopic?>(null) }
+    val feed = remember(video.id, details, topic) { topic?.token?.let { first -> model.feed("next:${video.id}:${topic?.title}") { token -> model.catalog.moreRelated(token ?: first) } } ?: details?.related?.let { first -> model.feed("next:${video.id}") { token -> if (token == null) Result.success(first) else model.catalog.moreRelated(token) } } }
     LaunchedEffect(feed) { feed?.start() }
     val hidden = model.kept(emptySet()) { hidden(model.owner) }
     val sieve = model.choices.sieve(WatchIn.Next); val next = remember(feed?.page, hidden, sieve) { feed?.page?.without(hidden)?.sifted(sieve)?.items.orEmpty() }
     LaunchedEffect(next) { model.suggested = next.filterIsInstance<WatchVideo>() }
     // Another video on the same page comes in as a page does.
     val fresh = remember(video.id) { Animatable(0f) }; LaunchedEffect(fresh) { fresh.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, motion)) }
-    CompositionLocalProvider(LocalFrostedBackdrop provides frosted) {
-        Box(Modifier.fillMaxSize().riffBackdropSource(under).frostedBackdropSource(frosted)) { WatchGround(watchPicture(video.id, large = false)) {
-            // Glass cannot read a playing picture, so under it lies its still, for the glass alone.
-            Box(Modifier.fillMaxWidth().height(below).background(Color.Black), contentAlignment = Alignment.BottomCenter) { WatchStill(video.id, Modifier.fillMaxHeight().aspectRatio(WIDE, matchHeightConstraintsFirst = true), large = false) }
+    Box(Modifier.fillMaxSize()) {
+        WatchGround(watchPicture(video.id, large = false)) {
             // Rows that scroll away and come back look as they were left.
             val list = rememberLazyListState(); val place = remember(video.id) { ScrollState(0) }; LaunchedEffect(video.id) { list.scrollToItem(0) }
             feed?.let { LoadsMore(list, it) }
@@ -147,23 +151,26 @@ internal enum class Laid { About, Talk, Chat, Line }
                 if (own) { serverBelow(film, model.line, video, model) { model.playLine(model.line, it) }; return@LazyColumn }
                 item("about") { About(video, details) { laid = Laid.About } }
                 item("actions") { Actions(video, details, model, nav, place, onOptions) }
+                details?.summary?.takeIf { it.isNotBlank() }?.let { item("summary") { Box(arrives().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap)) { SummaryCard(it) } } }
                 val at = model.line.indexOfFirst { it.id == video.id }; if (at >= 0 && model.line.size > 1) item("line") { LineCard(model, at) { laid = Laid.Line } }
                 if (chat != null) item("chat") { Box(arrives()) { ChatPreview(chat) { laid = Laid.Chat } } }
                 details?.comments?.takeIf { model.choices.on(WatchSwitch.Comments) }?.let { token -> item("comments") { Box(arrives()) { TalkPreview(token, details?.talk.orEmpty(), model, model.choices.on(WatchSwitch.CommentsBrief)) { laid = Laid.Talk } } } }
                 val rows = next.filter { it !is WatchShort }
                 if (failed != null && details == null) item("failed") { ContentProblem(failed?.message, { tries++ }, Modifier.padding(horizontal = WatchLook.edge)) }
                 else if (details == null) item("waiting") { WatchWaiting(2) }
-                else if (rows.isNotEmpty()) { item("next") { Box(arrives()) { WatchHeading(string(R.string.watch_up_next), "watch_up_next") } }; items(rows, { it.key }) { Box(arrives()) { WatchAny(it, model, nav, onMenu) } } }
+                if (topics.size > 1 && details != null) { val chosen = topic ?: topics.firstOrNull { it.selected } ?: topics.first(); item("topics") { WatchChips(topics, chosen, "watch_topics", { it.title }) { topic = it.takeIf { one -> !one.selected } } } }
+                if (rows.isNotEmpty()) { item("next") { Box(arrives()) { WatchHeading(string(R.string.watch_up_next), "watch_up_next") } }; items(rows, { it.key }) { Box(arrives()) { WatchAny(it, model, nav, onMenu) } } }
                 feed?.let { watchTail(it) }
             }
-        } }
+        }
         // The sheets come up as far as the picture, which plays on over them.
         Box(Modifier.fillMaxSize().padding(top = below).clipToBounds()) {
-            WatchRise(laid == Laid.About, "watch_description", under, { laid = null }, Modifier.fillMaxSize()) { pulls -> details?.let { AboutSheet(video, it, model, nav, pulls, { laid = null }) { seconds -> playback.seekTo(seconds * 1000L) } } }
-            details?.comments?.let { token -> WatchRise(laid == Laid.Talk, "watch_talk", under, { laid = null }, Modifier.fillMaxSize()) { pulls -> WatchTalk(token, model, nav, pulls) { laid = null } } }
-            WatchRise(laid == Laid.Line, "watch_line", under, { laid = null }, Modifier.fillMaxSize()) { pulls -> LineSheet(model, video, pulls, onMenu) { laid = null } }
-            WatchRise(model.listening, "watch_listening_sheet", under, { model.listening = false }, Modifier.fillMaxSize()) { pulls -> ListeningControls(video, details, model, pulls) { model.listening = false } }
-            if (chat != null) WatchRise(laid == Laid.Chat, "watch_chat", under, { laid = null }, Modifier.fillMaxSize()) { pulls -> WatchChat(chat, model, nav, pulls) { laid = null } }
+            WatchRise(laid == Laid.About, "watch_description", { laid = null }, Modifier.fillMaxSize()) { pulls -> details?.let { AboutSheet(video, it, model, nav, pulls, { laid = Laid.Transcript }, { laid = null }) { seconds -> playback.seekTo(seconds * 1000L) } } }
+            details?.comments?.let { token -> WatchRise(laid == Laid.Talk, "watch_talk", { laid = null }, Modifier.fillMaxSize()) { pulls -> WatchTalk(token, model, nav, pulls) { laid = null } } }
+            WatchRise(laid == Laid.Transcript, "watch_transcript", { laid = null }, Modifier.fillMaxSize()) { pulls -> TranscriptSheet(video, model, pulls) { laid = null } }
+            WatchRise(laid == Laid.Line, "watch_line", { laid = null }, Modifier.fillMaxSize()) { pulls -> LineSheet(model, video, pulls, onMenu) { laid = null } }
+            WatchRise(model.listening, "watch_listening_sheet", { model.listening = false }, Modifier.fillMaxSize()) { pulls -> ListeningControls(video, details, model, pulls) { model.listening = false } }
+            if (chat != null) WatchRise(laid == Laid.Chat, "watch_chat", { laid = null }, Modifier.fillMaxSize()) { pulls -> WatchChat(chat, model, nav, pulls) { laid = null } }
         }
     }
 }
@@ -198,12 +205,14 @@ private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideo
 
 /** The line along the lower edge; a finger on it moves the video, and with the controls up it has a dot. */
 @Composable internal fun BoxScope.SeekLine(playback: PlaybackGateway, length: Long, marks: List<BarMark>, chapters: List<WatchChapter>, grown: Boolean, scrub: () -> Long?, onScrub: (Long) -> Unit, onDone: () -> Unit) {
-    val shown by rememberUpdatedState(grown); val name = string(R.string.position); val second by remember(playback) { derivedStateOf { playback.positionMs / 1000 } }
+    val shown by rememberUpdatedState(grown); val parts by rememberUpdatedState(chapters); val name = string(R.string.position); val second by remember(playback) { derivedStateOf { playback.positionMs / 1000 } }
     Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(WatchLook.seekTouch).then(Modifier.pointerInput(length) { awaitEachGesture {
         val down = awaitFirstDown(); fun at(x: Float) = (length * (x / size.width).coerceIn(0f, 1f)).toLong()
         // With the controls away only a finger drawn along it moves it: a tap or a pull is meant for the picture.
         if (shown) down.consume() else awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
-        onScrub(at(down.position.x)); horizontalDrag(down.id) { onScrub(at(it.position.x)); it.consume() }; onDone() } })
+        // Each chapter the finger passes is felt.
+        var part = -1; fun move(x: Float) { val to = at(x); val now = parts.indexOfLast { it.startSeconds * 1000L <= to }; if (part >= 0 && now != part) uiHaptic(HapticCue.Mark); part = now; onScrub(to) }
+        move(down.position.x); horizontalDrag(down.id) { move(it.position.x); it.consume() }; onDone() } })
         .semantics { contentDescription = name; progressBarRangeInfo = ProgressBarRangeInfo((second * 1000f).coerceAtMost(length.toFloat()), 0f..length.toFloat()); setProgress { playback.seekTo(it.toLong()); true } }.testTag("watch_seek").drawBehind {
             val high = WatchLook.line.toPx() * if (scrub() != null) 2f else 1f; val top = size.height - high
             fun line(part: Float, color: Color) = drawRect(color, Offset(0f, top), Size(size.width * part.coerceIn(0f, 1f), high))
@@ -241,7 +250,7 @@ private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideo
     }
 
 /** What its maker wrote, with the numbers in front and the chapters after it. */
-@Composable private fun ColumnScope.AboutSheet(video: WatchVideo, details: WatchDetails, model: WatchModel, nav: WatchNav, pulls: Modifier, onClose: () -> Unit, onSeek: (Int) -> Unit) {
+@Composable private fun ColumnScope.AboutSheet(video: WatchVideo, details: WatchDetails, model: WatchModel, nav: WatchNav, pulls: Modifier, onTranscript: () -> Unit, onClose: () -> Unit, onSeek: (Int) -> Unit) {
     val context = LocalContext.current
     SheetHeading(string(R.string.watch_description), "watch_description_close", pulls, onClose)
     LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watch_description_text"), contentPadding = PaddingValues(start = WatchLook.edge, end = WatchLook.edge, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
@@ -251,7 +260,11 @@ private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideo
             details.likes.takeIf { it.isNotBlank() }?.let { Fact(it, string(R.string.watch_likes)) }
             video.views.takeIf { it.isNotBlank() }?.let { val said = words(it); Fact(said[0], said.getOrElse(1) { "" }) }
             details.date.ifBlank { video.age }.takeIf { it.isNotBlank() }?.let { Fact(it, "") } } }
+        if (details.summary.isNotBlank()) item("summary") { SummaryCard(details.summary, Modifier.padding(bottom = WatchLook.gap)) }
         if (details.description.isNotBlank()) item("text") { Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).padding(WatchLook.badgeEdge)) { SelectionContainer { Text(remember(details) { written(details.description, details.links, onSeek) { openWritten(context, it, model.choices.on(WatchSwitch.Straight)) } }, color = White.copy(alpha = .9f), style = WatchLook.body) } } }
+        items(details.notes) { note -> NoteCard(note) { openWritten(context, it, model.choices.on(WatchSwitch.Straight)) } }
+        if (!video.live) item("transcript") { Box(Modifier.padding(top = WatchLook.gap)) { Action(Icons.Rounded.Subject, string(R.string.watch_transcript), "watch_transcript_open", onClick = onTranscript) } }
+        details.named.forEach { part -> item("named:${part.title}") { Column(Modifier.padding(top = WatchLook.edge)) { if (part.title.isNotBlank()) Text(part.title, color = White, style = WatchLook.heading, modifier = Modifier.semantics { heading() }); part.all.forEach { NamedRow(it) } } } }
         if (details.chapters.isNotEmpty()) { item("chapters") { Text(string(R.string.watch_chapters), color = White, style = WatchLook.heading, modifier = Modifier.padding(top = WatchLook.edge, bottom = WatchLook.headingTop).semantics { heading() }) }
             items(details.chapters) { chapter -> Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(role = Role.Button) { uiHaptic(); onSeek(chapter.startSeconds) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
                 Text(clock(chapter.startSeconds), color = WatchLook.accent, style = WatchLook.button); Text(chapter.title, color = White, style = WatchLook.body) } } }
@@ -286,6 +299,7 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
 @Composable private fun Actions(video: WatchVideo, details: WatchDetails?, model: WatchModel, nav: WatchNav, place: ScrollState, onOptions: () -> Unit) {
     val context = LocalContext.current; var timer by remember { mutableStateOf(false) }; var together by remember { mutableStateOf(false) }
     if (timer) SleepTimerDialog(model.playback) { timer = false }
+    var hyped by remember { mutableStateOf(false) }; if (hyped) details?.let { HypeSheet(video, it.hype, model) { hyped = false } }
     val makers = makers(video, details); fun open(one: WatchChannel) { model.open = false; nav.open(WatchRoute.Channel(one.id, one.name)) }
     if (together) MakersSheet(makers, model, { together = false; open(it) }) { together = false }
     // A plain row, for a lazy one would leave the likes, which come later, out of sight to the left.
@@ -301,6 +315,7 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
             if (up) Half(likes.orEmpty(), if (likes == null) string(R.string.watch_like) else string(R.string.watch_likes_x, likes), "watch_likes", if (rates) ({ rate(Rating.Up) }) else null) { Box(Modifier.likeBurst(cheer)) { LikeThumb(rating == Rating.Up, cheer, WatchLook.card, White) } }
             if (up && down) Box(Modifier.size(WatchLook.thinLine, WatchLook.card).background(Color.White.copy(alpha = .22f)))
             if (down) Half(about, if (count == null) string(R.string.watch_dislike) else string(R.string.watch_dislikes_x, shortNumber(count)), "watch_dislikes", if (rates) ({ rate(Rating.Down) }) else null) { Icon(if (rating == Rating.Down) Icons.Rounded.ThumbDown else Icons.Outlined.ThumbDown, null, tint = White, modifier = Modifier.size(WatchLook.card)) } }
+        details?.hype?.takeIf { it.isNotBlank() }?.let { Action(Icons.Rounded.Whatshot, it.substringBefore(' ').takeIf { much -> much.any(Char::isDigit) } ?: string(R.string.watch_hype), "watch_hype", spoken = it) { hyped = true } }
         Action(Icons.Rounded.Share, "", "watch_share", spoken = string(R.string.share)) { shareVideo(context, video.id, video.title) }
         if (watchActs || !model.signedIn) Action(Icons.Rounded.Add, string(R.string.watch_save), "watch_save") { model.saving = details?.video?.copy(seconds = maxOf(video.seconds, details.video.seconds)) ?: video }
         if (!video.live) WatchKeepAction(video, model) { icon, words, tag, onClick -> Action(icon, words, tag, onClick = onClick) }

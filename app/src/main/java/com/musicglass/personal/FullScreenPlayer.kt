@@ -205,7 +205,10 @@ internal class FullScreenControls(
     }
 
     val fills = slides?.fills == true; val fillAt = zoom.fill
-    LaunchedEffect(fills, fillAt) { if (fills && !zoom.zoomed) zoom.fillNow() }
+    // The screen turns a moment after this opens: until it lies as the video does, filling it would cut most of the picture
+    // away (owner, 24 December). What was filled by itself is filled anew when the screen's size changes.
+    val turned = upright || zoom.screen.width > zoom.screen.height; var filled by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(fills, fillAt, turned) { if (fills && turned && fillsWell(fillAt) && (!zoom.zoomed || zoom.scale == filled)) { zoom.fillNow(); filled = zoom.scale } }
     val dragClosePx = with(density) { RiffFullPlayer.dragClose.toPx() }
     // Never let popups over full-screen video record the root SurfaceView into an offscreen frosted GraphicsLayer.
     CompositionLocalProvider(LocalFrostedBackdrop provides null) {

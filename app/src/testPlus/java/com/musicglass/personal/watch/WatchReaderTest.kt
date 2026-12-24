@@ -105,6 +105,39 @@ class WatchReaderTest {
         assertEquals("What YouTube says counts more than names", listOf(1, 2, 3, 1), hung(listOf(one("a", "x"), one("b", "x", 2), one("c", "@a x", 3), one("d", "@a x"))).map { it.deep })
     }
 
+    /** Real answers of 24 December 2026 to a client that names YouTube's trials, with made-up names and words. */
+    @Test fun repliesComeAsTheTreeYouTubeKeeps() {
+        val page = readComments(answer("replies_tree")); val more = page.list.filter { it.repliesToken != null }
+        assertEquals(listOf(1, 1, 1, 1, 2, 3, 3, 4, 5, 5), page.list.map { it.level }); assertTrue(page.list.all { it.answer })
+        assertEquals("The way to more lies under the reply whose answers go on", listOf(page.list[4].id), more.map { it.id })
+        assertNotNull("and the comment's own is another", page.next); assertFalse(page.next == more.single().repliesToken)
+        val rows = hung(page.list, setOf(page.list[4].id)); assertEquals(listOf(1, 1, 1, 1, 2, 3, 3, 4, 5, 5, 3), rows.map { it.deep }); assertTrue(rows.last().more); assertEquals(6, rows[3].below)
+        assertEquals("Folding a reply takes all that hangs on it", 4, hung(page.list, setOf(page.list[4].id)) { it == page.list[3].id }.size)
+    }
+    @Test fun moreRepliesGoWhereTheirParentsAre() {
+        val page = readComments(answer("replies_tree")); val branch = TalkBranch(WatchComment("top", "@top", null, null, ""), page.list); val parent = page.list[4]
+        val further = readComments(answer("replies_more")); assertEquals(listOf(4, 4, 3, 4, 5, 6, 6), further.list.map { it.level }); assertNull(further.next)
+        val after = WatchComment("later", "@later", null, null, "", level = 1); branch.all = branch.all + after; branch.put(parent.id, further.list)
+        assertEquals(page.list.map { it.id } + further.list.map { it.id } + "later", branch.all.map { it.id })
+    }
+    @Test fun aLineGoesOnOnlyAsFarAsSomethingHangsOnIt() {
+        // One reply with two answers, the last with one of its own; then another reply, and the row that ends the list.
+        assertEquals(listOf(0b11, 0b11, 0b101, 0b1, 0b1), rails(listOf(1, 2, 2, 3, 1)))
+        assertEquals(emptyList<Int>(), rails(emptyList()))
+    }
+    @Test fun theNameOfTheTrialsIsTheLongestOfThem() {
+        val short = "Cgt" + "a".repeat(300); val long = "CMPJ" + "b".repeat(600) + "%3D%3D"
+        assertEquals("CMPJ" + "b".repeat(600) + "==", trialsIn(")]}'\n[[\"x\",\"$short\",[\"$long\"]]]")); assertNull(trialsIn("<html>no</html>"))
+    }
+    @Test fun whatYouTubeTellsBesidesIsRead() {
+        val page = readDetails(json("""{"contents":{"videoPrimaryInfoRenderer":{"title":{"simpleText":"T"},"superTitleLink":{"runs":[{"text":"2.7K hype points","navigationEndpoint":{"showEngagementPanelEndpoint":{"identifier":{"tag":"PAhype_info_panel"}}}}]}},"x":{"infoPanelContentRenderer":{"paragraphs":[{"runs":[{"text":"DW is a German public broadcast service."}]}],"sourceEndpoint":{"urlEndpoint":{"url":"https://en.wikipedia.org/wiki/Deutsche_Welle"}}}}},
+            "engagementPanels":[{"engagementPanelSectionListRenderer":{"content":{"structuredDescriptionContentRenderer":{"items":[{"expandableMetadataRenderer":{"header":{"collapsedLabel":{"simpleText":"Summary"}},"expandedContent":{"videoSummaryContentViewModel":{"paragraphs":[{"videoSummaryParagraphViewModel":{"text":{"content":"One."}}},{"videoSummaryParagraphViewModel":{"text":{"content":"Two."}}}]}}}},
+            {"videoAttributesSectionViewModel":{"headerTitle":"People mentioned","videoAttributeViewModels":[{"videoAttributeViewModel":{"image":{"sources":[{"url":"https://example.org/a"}]},"title":"Imhotep","subtitle":"Egyptian polymath"}}]}},{"howThisWasMadeSectionViewModel":{"bodyHeader":{"content":"Made with AI"},"bodyText":{"content":"Sounds or visuals were altered.","commandRuns":[{"onTap":{"innertubeCommand":{"urlEndpoint":{"url":"//support.google.com/youtube/answer/1"}}}}]}}}]}}}}]}"""), "aqz-KE-bpKQ")!!
+        assertEquals("One.\n\nTwo.", page.summary); assertEquals("2.7K hype points", page.hype)
+        assertEquals(listOf(WatchNamed("People mentioned", listOf(WatchNamedOne("Imhotep", "Egyptian polymath", "https://example.org/a")))), page.named)
+        assertEquals(listOf(WatchNote("Made with AI", "Sounds or visuals were altered.", "https://support.google.com/youtube/answer/1"), WatchNote("", "DW is a German public broadcast service.", "https://en.wikipedia.org/wiki/Deutsche_Welle")), page.notes)
+    }
+
     @Test fun chaptersAreReadInOrder() {
         val chapters = readDetails(answer("next_chapters"), "HGl75kurxok")!!.chapters
         assertTrue(chapters.size > 2); assertEquals(0, chapters.first().startSeconds); assertEquals(chapters.sortedBy { it.startSeconds }, chapters)

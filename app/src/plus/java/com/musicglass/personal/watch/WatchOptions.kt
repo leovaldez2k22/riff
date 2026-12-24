@@ -85,9 +85,7 @@ internal enum class WatchOption { All, Quality, Speed, Words }
                 WatchMenuRow(Icons.Rounded.Headphones, string(R.string.watch_sound_only), "watch_option_sound", string(if (PlaybackModes.watch) R.string.watch_off else R.string.watch_on)) { PlaybackModes.watch = !PlaybackModes.watch; onClose() }
                 if (model.open) WatchMenuRow(Icons.Rounded.DirectionsWalk, string(R.string.watch_listening), "watch_option_listening") { onClose(); model.full = false; model.listening = true }
                 val repeats = playback.state.repeat
-                if (!video.live) WatchMenuRow(Icons.Rounded.Repeat, string(R.string.watch_repeat), "watch_option_repeat", string(if (repeats == Player.REPEAT_MODE_OFF) R.string.watch_off else R.string.watch_on)) {
-                    // Off, all, one, off: with a single video both of the others repeat it.
-                    playback.cycleRepeat(); if (repeats == Player.REPEAT_MODE_ALL) playback.cycleRepeat() }
+                if (!video.live) WatchMenuRow(Icons.Rounded.Repeat, string(R.string.watch_repeat), "watch_option_repeat", string(if (repeats == Player.REPEAT_MODE_OFF) R.string.watch_off else R.string.watch_on)) { model.repeats(repeats == Player.REPEAT_MODE_OFF) }
                 val follows = model.choices.on(WatchSwitch.Autoplay)
                 if (model.tuned == null) WatchMenuRow(Icons.Rounded.SkipNext, string(R.string.watch_set_autoplay), "watch_option_autoplay", string(if (follows) R.string.watch_on else R.string.watch_off)) { model.choices.set(WatchSwitch.Autoplay, !follows) }
             }

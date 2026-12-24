@@ -145,6 +145,20 @@ class WatchScreenTest {
         compose.onNodeWithTag("watch_tab:Shorts").performClick(); waitFor("watch_short_page:ToPuVvVi6Sg")
     }
 
+    @Test fun aShortBeginsAgainWhenItEnds() {
+        // The model waits on the phone's own clock, which stands still here unless it is moved; and changes are told only to the first test of a process unless they are sent.
+        fun until(what: () -> Boolean) = compose.waitUntil(20_000) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); what() }
+        // With the screen off the next Short plays instead; another test may have left it so.
+        com.musicglass.personal.PlaybackModes.seen = true
+        show(); waitFor("watch_tab:Shorts"); compose.onNodeWithTag("watch_tab:Shorts").performClick(); waitFor("watch_short_page:ToPuVvVi6Sg"); until { player.state.mediaId == "yt:ToPuVvVi6Sg" && player.state.repeat != 0 }
+        compose.runOnIdle { player.state = player.state.copy(repeat = 0) }; until { player.state.repeat != 0 }
+        compose.runOnIdle { player.sought = -1; player.resumes = 0; player.state = player.state.copy(playback = player.state.playback.copy(status = com.musicglass.personal.PlaybackStatus.Ended)) }
+        until { player.resumes > 0 }; assertEquals(0L, player.sought)
+    }
+    @Test fun whoIsSignedInIsNeverToldOtherwise() {
+        show(signedIn = true); waitFor("watch_tab:You"); compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_you_name")
+        assertEquals(0, compose.onAllNodes(androidx.compose.ui.test.hasText(context.getString(com.musicglass.personal.R.string.watch_signed_out))).fetchSemanticsNodes().size)
+    }
     @Test fun allPlaylistsStandOnTheFieldAndTheMiddleOneOpens() {
         show(signedIn = true); waitFor("watch_tab:You"); compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_you")
         compose.waitUntil(20_000) { runCatching { compose.onNodeWithTag("watch_you").performScrollToNode(hasTestTag("watch_you_playlists:all")) }.isSuccess }; compose.onNodeWithTag("watch_you_playlists:all").performClick()
@@ -171,7 +185,9 @@ class WatchScreenTest {
     private fun openFirst() { waitFor("watch_card:*"); compose.onAllNodes(some("watch_card:*")).onFirst().performClick(); compose.waitUntil(5_000) { player.played != null } }
     @Test fun theAnswersToACommentOpenUnderItAndFold() {
         show(); openFirst(); waitFor("watch_comments"); compose.onNodeWithTag("watch_comments").performScrollTo().performClick(); waitFor("watch_replies:*"); assertEquals(0, count("watch_fold:*"))
-        act("watch_replies:*"); val list = compose.onNodeWithTag("watch_talk_list"); compose.waitUntil(20_000) { runCatching { list.performScrollToNode(some("watch_fold:*")) }.isSuccess }; act("watch_fold:*"); waitFor("watch_folded:*"); act("watch_folded:*"); compose.waitUntil(5_000) { count("watch_folded:*") == 0 }
+        val before = world!!.route; world!!.route = { call -> if (call.endpoint == "next" && call.continuation != null) ProviderWorld.Reply(fixture(if (call.continuation == "tree-more1") "replies_more" else "replies_tree")) else before(call) }
+        act("watch_replies:*"); val list = compose.onNodeWithTag("watch_talk_list"); compose.waitUntil(20_000) { runCatching { list.performScrollToNode(some("watch_fold:tree4")) }.isSuccess }; act("watch_fold:tree4"); waitFor("watch_folded:*"); act("watch_folded:*"); compose.waitUntil(5_000) { count("watch_folded:*") == 0 }
+        list.performScrollToNode(some("watch_more_under:tree5")); act("watch_more_under:tree5"); compose.waitUntil(20_000) { runCatching { list.performScrollToNode(some("watch_comment:more7")) }.isSuccess }; assertEquals("All of them are there now", 0, count("watch_more_under:*"))
         list.performScrollToNode(some("watch_hide_replies:*")); act("watch_hide_replies:*"); compose.waitUntil(5_000) { count("watch_fold:*") == 0 }; assertEquals(1, count("watch_talk"))
     }
     @Test fun onesOwnCommentIsRewordedAndDeletedAfterAQuestion() {
@@ -242,9 +258,9 @@ class WatchScreenTest {
 
 internal class NotedPlayer : PlaybackGateway {
     override var state by mutableStateOf(PlaybackUiState()); override val positionMs = 0L; var pauses = 0; var played: ProviderTrack? = null
-    override fun toggle() { state = state.copy(playing = !state.playing, wantsPlayback = !state.wantsPlayback) } ; override fun setSleepTimer(minutes: Int) {} ; override fun pause() { pauses++; state = state.copy(playing = false, wantsPlayback = false) } ; override fun resume() {} ; override fun next() {} ; override fun previous() {} ; override fun previousSong() {}
+    override fun toggle() { state = state.copy(playing = !state.playing, wantsPlayback = !state.wantsPlayback) } ; override fun setSleepTimer(minutes: Int) {} ; override fun pause() { pauses++; state = state.copy(playing = false, wantsPlayback = false) } ; var resumes = 0; override fun resume() { resumes++ } ; override fun next() {} ; override fun previous() {} ; override fun previousSong() {}
     var sought = 0L
-    override fun seekTo(positionMs: Long) { sought = positionMs } ; override fun toggleShuffle() {} ; override fun cycleRepeat() {} ; override fun moveQueueItem(from: Int, to: Int) {} ; override fun seekQueueItem(index: Int) {}
+    override fun seekTo(positionMs: Long) { sought = positionMs } ; override fun toggleShuffle() {} ; override fun cycleRepeat() { state = state.copy(repeat = when (state.repeat) { 0 -> 2; 2 -> 1; else -> 0 }) } ; override fun moveQueueItem(from: Int, to: Int) {} ; override fun seekQueueItem(index: Int) {}
     override fun enqueueProvider(track: ProviderTrack, stream: ProviderStream) {} ; override fun playSong(track: ProviderTrack) {} ; override fun restoreAudio(track: ProviderTrack, position: Long) {}
     override fun playAlbum(tracks: List<ProviderTrack>, index: Int) {} ; override fun playCollection(tracks: List<ProviderTrack>, index: Int, title: String, shuffle: Boolean) {} ; override fun stageLive(track: ProviderTrack) {}
     override fun replaceProvider(track: ProviderTrack, stream: ProviderStream, position: Long) {} ; override fun attachVideo(surface: android.view.SurfaceView?) {} ; override fun detachVideo(surface: android.view.SurfaceView) {}

@@ -74,7 +74,7 @@ import kotlinx.coroutines.launch
             list.items?.isEmpty() == true -> item("state") { ContentEmpty(string(R.string.jf_no_groups), Modifier.padding(horizontal = WatchLook.edge)) } }
     } } }
 @Composable private fun Person(name: String) = Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.gap).testTag("server_group_person"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) { WatchFace(null, name, WatchLook.touch); Text(name, color = White, style = WatchLook.name) }
-@Composable internal fun WatchWord(words: String, tag: String, onClick: () -> Unit) = Row(Modifier.watchGlass().clickable(role = Role.Button, onClick = hapticClick(onClick)).padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge).testTag(tag), verticalAlignment = Alignment.CenterVertically) { Text(words, color = White, style = WatchLook.name, maxLines = 1) }
+@Composable internal fun WatchWord(words: String, tag: String, onClick: () -> Unit) = Row(Modifier.watchPane().clickable(role = Role.Button, onClick = hapticClick(onClick)).padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge).testTag(tag), verticalAlignment = Alignment.CenterVertically) { Text(words, color = White, style = WatchLook.name, maxLines = 1) }
 
 /** Under a film that plays for a whole group: who watches along. */
 @Composable internal fun TogetherLine(model: WatchModel, nav: (() -> Unit)?) { val here = model.together.group ?: return; val count = here.people.distinct().size

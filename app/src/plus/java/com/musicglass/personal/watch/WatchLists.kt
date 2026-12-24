@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.SessionState
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
@@ -143,7 +144,7 @@ internal fun LazyListScope.shelf(at: Int, shelf: WatchShelf, model: WatchModel, 
         if (places == null) return@LazyColumn
         if (places.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_history_empty), Modifier.padding(horizontal = WatchLook.edge)) }
         sought?.let { words -> item("find") { val name = string(R.string.watch_find_history); LaunchedEffect(Unit) { focus.requestFocus() }
-            Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).height(WatchLook.field).watchGlass().padding(horizontal = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).height(WatchLook.field).watchPane().padding(horizontal = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) {
                 BasicTextField(words, { sought = it }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = name }.testTag("watch_history_field"), textStyle = WatchLook.name.copy(color = White), cursorBrush = SolidColor(WatchLook.accent), singleLine = true) { field -> if (words.isEmpty()) Text(name, color = WatchLook.dim, style = WatchLook.name, maxLines = 1); field() } } } }
         val fits = sought.orEmpty().trim().split(' ').filter { it.isNotBlank() }.let { words -> places.filter { one -> words.all { one.video.title.contains(it, ignoreCase = true) || one.video.channel.contains(it, ignoreCase = true) } } }
         if (fits.isEmpty() && places.isNotEmpty()) item("none") { ContentEmpty(string(R.string.watch_history_none), Modifier.padding(horizontal = WatchLook.edge)) }
@@ -222,7 +223,7 @@ internal fun ageOf(text: String): Long = AGE.find(text.lowercase())?.destructure
     WatchGround(profile?.artworkUrl) { LazyColumn(Modifier.fillMaxSize().testTag("watch_you"), contentPadding = padding) {
         item("top") { WatchTop(string(R.string.watch_you), "watch_you_title") { WatchToListen("watch_you_listen", onListen) } }
         item("who") { Row(Modifier.fillMaxWidth().padding(WatchLook.edge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.chipEdge)) { WatchFace(profile?.artworkUrl, profile?.name ?: "R", WatchLook.channelFace)
-            Column(Modifier.weight(1f)) { Text(profile?.name ?: string(R.string.watch_signed_out), color = White, style = WatchLook.heading); if (profile == null) Text(string(R.string.watch_signed_out_body), color = WatchLook.dim, style = WatchLook.small)
+            Column(Modifier.weight(1f)) { Text(profile?.name?.takeIf { it.isNotBlank() } ?: string(if (model.signedIn) R.string.your_account else R.string.watch_signed_out), color = White, style = WatchLook.heading, modifier = Modifier.testTag("watch_you_name")); if (model.signedIn && model.provider.sessionState == SessionState.Expired) Text(string(R.string.your_youtube_music_session_has_expired_sign), color = WatchLook.dim, style = WatchLook.small) else if (!model.signedIn) Text(string(R.string.watch_signed_out_body), color = WatchLook.dim, style = WatchLook.small)
             if (model.choices.on(WatchSwitch.Private)) Text(string(R.string.watch_private_on), color = WatchLook.accent, style = WatchLook.small, modifier = Modifier.testTag("watch_private_on")) } } }
         if (places.isNotEmpty()) item("recent") { WatchHeading(string(R.string.history), "watch_you_history") { nav.open(WatchRoute.History) }
             LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.badgeEdge)) { items(places, { it.video.key }) { WatchContinueCard(it.video, model::play, onMenu) } } }

@@ -31,7 +31,7 @@ internal class OriginalAudioTransport(private val delegate:HttpClientEngine):Htt
         val channel=response.body as? ByteReadChannel ?: return response
         val bytes=channel.readRemaining().readByteArray()
         val raw=bytes.toString(Charsets.UTF_8)
-        val filtered=originalAudioPlayerResponse(raw,PlaybackModes.wishes) {present,removed->onEvent?.invoke(compressedAudioEvent(present,removed))}.toByteArray(Charsets.UTF_8)
+        val filtered=originalAudioPlayerResponse(raw,PlaybackModes.wishes,PictureSizes::learn) {present,removed->onEvent?.invoke(compressedAudioEvent(present,removed))}.toByteArray(Charsets.UTF_8)
         val headers=Headers.build {
             response.headers.forEach {name,values->if(!name.equals(HttpHeaders.ContentLength,true)) appendAll(name,values)}
             append(HttpHeaders.ContentLength,filtered.size.toString())

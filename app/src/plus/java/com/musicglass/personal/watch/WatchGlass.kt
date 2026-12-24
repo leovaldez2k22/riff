@@ -59,15 +59,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** Glass in Watch: the same as Listen's, over the page it stands on. Where there is no page to read it stays a plain tint. */
-@Composable internal fun Modifier.watchGlass(corner: Dp? = null, role: GlassRole = GlassRole.Button, over: RiffBackdrop? = LocalPageBackdrop.current): Modifier {
-    val shape = if (corner == null) CircleShape else RoundedCornerShape(corner)
-    return (if (over == null) this else riffGlass(role, corner, backdrop = over, kyant = true)).clip(shape).background(WatchLook.soft)
-}
-
-/** The app beneath a menu or a sheet, for its glass. */
-@Composable internal fun rememberFrosted(): FrostedBackdrop { val layer = rememberGraphicsLayer(); val view = LocalView.current
-    return remember(layer) { FrostedBackdrop(layer) }.also { SideEffect { it.view = view } } }
+/** A flat pane under a button, a card or a field. In Watch only the bar and the shrunk video are glass (owner, 24 December). [solid]: over something that moves. */
+internal fun Modifier.watchPane(corner: Dp? = null, solid: Boolean = false): Modifier = clip(if (corner == null) CircleShape else RoundedCornerShape(corner)).background(if (solid) WatchLook.raised else WatchLook.pill)
 
 /** Where the finger came down last, and the still it touched: a menu unfolds from the one, a video grows out of the other. */
 internal class WatchTouch {
@@ -93,7 +86,7 @@ internal fun watchMenuPosition(anchor: IntRect, window: IntSize, panel: IntSize,
     val x = (anchor.right - panel.width).coerceIn(margin, (window.width - panel.width - margin).coerceAtLeast(margin))
     return IntOffset(x, (if (anchor.top <= most) anchor.top else anchor.bottom - panel.height).coerceIn(least, most))
 }
-/** Listen's floating menu, unfolding from where the finger is. [content] is given the way to close it. */
+/** Listen's floating menu, flat here, unfolding from where the finger is. [content] is given the way to close it. */
 @Composable internal fun WatchFloatingMenu(name: String, onGone: () -> Unit, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
     val motion = LocalMotionPolicy.current; val touch = LocalWatchTouch.current; val reach = with(androidx.compose.ui.platform.LocalDensity.current) { WatchLook.touch.roundToPx() }
     val anchor = remember { touch.anchor(reach) }; var open by remember { mutableStateOf(true) }; val gone by rememberUpdatedState(onGone); val close = remember { { open = false } }
@@ -116,10 +109,10 @@ internal fun sheetLeaves(low: Float, velocity: Float): Boolean = velocity > FLIC
 private const val FLICK = 900f
 
 /**
- * A sheet of glass that comes up over the page and follows the finger back down: by its handle and its heading, or by its
- * list once that is at its top. [over] is what lies under it. [content] is given what makes its heading pull the sheet.
+ * A sheet that comes up over the page and follows the finger back down: by its handle and its heading, or by its list once
+ * that is at its top. [content] is given what makes its heading pull the sheet.
  */
-@Composable internal fun WatchRise(shown: Boolean, tag: String, over: RiffBackdrop?, onClose: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.(pulls: Modifier) -> Unit) {
+@Composable internal fun WatchRise(shown: Boolean, tag: String, onClose: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.(pulls: Modifier) -> Unit) {
     val motion = LocalMotionPolicy.current; val scope = rememberCoroutineScope(); val sheet = remember { Rising(scope) }; var here by remember { mutableStateOf(shown) }; val leave by rememberUpdatedState(onClose)
     LaunchedEffect(shown) { if (shown) { here = true; sheet.to(0f, GlassMotion.timed(GlassMotion.sheetMs, motion)) } else if (here) sheet.to(1f, GlassMotion.exit(GlassMotion.sheetMs, motion)) { here = false } }
     if (!here && !shown) return
@@ -130,16 +123,10 @@ private const val FLICK = 900f
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = if (source == NestedScrollSource.UserInput && available.y > 0) Offset(0f, sheet.by(available.y)) else Offset.Zero
         override suspend fun onPreFling(available: Velocity): Velocity { if (sheet.low <= 0f) return Velocity.Zero; letGo(available.y); return available } } }
     val pulls = Modifier.draggable(rememberDraggableState { sheet.by(it) }, Orientation.Vertical, onDragStopped = { letGo(it) })
-    val own = rememberRiffBackdrop(); val top = RoundedCornerShape(topStart = WatchLook.cardCorner, topEnd = WatchLook.cardCorner)
-    // Placed rather than drawn lower, so its glass reads what is under it where it is now.
-    Box(modifier.onSizeChanged { sheet.high = it.height.coerceAtLeast(1) }.offset { IntOffset(0, ((sheet.low + back.progress.value * PEEK * (1 - sheet.low)) * sheet.high).roundToInt()) }.blockTouchesBelow().testTag(tag)) {
-        // The glass goes on past the lower edge, where its own round corners are out of sight.
-        Box(Modifier.matchParentSize().riffBackdropSource(own).layout { measurable, limits -> val more = WatchLook.cardCorner.roundToPx(); val piece = measurable.measure(limits.copy(minHeight = limits.maxHeight + more, maxHeight = limits.maxHeight + more)); layout(limits.maxWidth, limits.maxHeight) { piece.place(0, 0) } }
-            .then(if (over == null) Modifier.clip(top).background(WatchLook.ground) else Modifier.riffGlass(GlassRole.Menu, WatchLook.cardCorner, backdrop = over, kyant = true).clip(top)).background(WatchLook.sheet))
-        CompositionLocalProvider(LocalPageBackdrop provides own) { Column(Modifier.fillMaxSize().clip(top).nestedScroll(scrolls)) {
-            Box(Modifier.fillMaxWidth().then(pulls).padding(vertical = WatchLook.badgeRise), contentAlignment = Alignment.Center) { Box(Modifier.size(RiffSheet.handle).clip(CircleShape).background(White.copy(alpha = .4f))) }
-            content(pulls)
-        } }
+    val top = RoundedCornerShape(topStart = WatchLook.cardCorner, topEnd = WatchLook.cardCorner)
+    Column(modifier.onSizeChanged { sheet.high = it.height.coerceAtLeast(1) }.offset { IntOffset(0, ((sheet.low + back.progress.value * PEEK * (1 - sheet.low)) * sheet.high).roundToInt()) }.blockTouchesBelow().testTag(tag).clip(top).background(WatchLook.sheet).nestedScroll(scrolls)) {
+        Box(Modifier.fillMaxWidth().then(pulls).padding(vertical = WatchLook.badgeRise), contentAlignment = Alignment.Center) { Box(Modifier.size(RiffSheet.handle).clip(CircleShape).background(White.copy(alpha = .4f))) }
+        content(pulls)
     }
 }
 /** How far the back gesture lowers a sheet before it is let go. */

@@ -105,7 +105,7 @@ import kotlinx.coroutines.delay
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("watch_shorts")) {
         if (shorts.isEmpty()) Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = WatchLook.edge), contentAlignment = Alignment.Center) { if (feed.failure != null) ContentProblem(feed.failure?.message, feed::retry) else CircularProgressIndicator(color = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) }
         else VerticalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { shorts[it].id }) { page -> Short(shorts[page], page == pager.settledPage, model, nav, padding, onMenu) { model.shortTalk = it } }
-        if (first != null) CompositionLocalProvider(LocalPageBackdrop provides null) { WatchRound(Icons.AutoMirrored.Rounded.ArrowBack, string(R.string.back), "watch_back", Modifier.padding(top = padding.calculateTopPadding() + WatchLook.gap, start = WatchLook.gap), onClick = nav::back) }
+        if (first != null) WatchRound(Icons.AutoMirrored.Rounded.ArrowBack, string(R.string.back), "watch_back", Modifier.padding(top = padding.calculateTopPadding() + WatchLook.gap, start = WatchLook.gap), onClick = nav::back)
     }
 }
 private const val SETTLE_MS = 150L

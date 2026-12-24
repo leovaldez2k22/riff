@@ -159,6 +159,8 @@ internal fun readSaveLists(root: JsonElement): List<SaveList> = root.every("play
     fun rating(details: WatchDetails?): Rating = details?.let { ratings[it.video.id] ?: it.rating } ?: Rating.None
     fun rate(details: WatchDetails, to: Rating) = change(ratings, details.video.id, to, rating(details)) { acts.rate(details.video.id, to) }
     fun follow(channel: WatchChannel, on: Boolean) = change(follows, channel.id, on, follows[channel.id] ?: channel.subscribed) { acts.subscribe(channel.id, on) }
-    fun like(comment: WatchComment) { val on = !(liked[comment.id] ?: comment.liked); val action = (if (on) comment.likeAction else comment.unlikeAction) ?: return; change(liked, comment.id, on, !on) { acts.act(action) } }
+    fun like(comment: WatchComment) { val on = !(liked[comment.id] ?: comment.liked); val action = (if (on) comment.likeAction else comment.unlikeAction) ?: return; if (on) disliked[comment.id] = false; change(liked, comment.id, on, !on) { acts.act(action) } }
+    val disliked = mutableStateMapOf<String, Boolean>()
+    fun dislike(comment: WatchComment) { val on = !(disliked[comment.id] ?: comment.disliked); val action = (if (on) comment.dislikeAction else comment.undislikeAction) ?: return; if (on) liked[comment.id] = false; change(disliked, comment.id, on, !on) { acts.act(action) } }
     fun save(listId: String, videoId: String, on: Boolean, done: () -> Unit = {}) = change(saved, "$listId|$videoId", on, !on, done) { acts.save(listId, videoId, on) }
 }

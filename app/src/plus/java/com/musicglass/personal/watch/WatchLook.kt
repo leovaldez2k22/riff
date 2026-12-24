@@ -23,7 +23,9 @@ internal object WatchLook {
     /** Buttons and cards on a page: one flat, clear tone, without an edge of light (owner, 24 December). */
     val pill = Color.White.copy(alpha = .12f)
     /** Over the glass of a sheet: long text is read on it, so less shines through than in a menu. */
-    val sheet = Color(0xFF1B1E25).copy(alpha = .84f)
+    val sheet = Color(0xFF181A20)
+    /** A pane over something that moves. */
+    val raised = Color(0xFF2A2B32)
     /** Behind a button that stands on a picture. */
     val shade = Color.Black.copy(alpha = .42f)
     /** Second lines. */
@@ -125,7 +127,12 @@ internal object WatchLook {
     val goJump = 76.dp
     val goSmall = 52.dp
     /** The line beside a reply that folds what hangs on it. */
-    val branch = 28.dp
+    /** Comments stand as in YouTube's app: a face, its answers' smaller faces where its words begin, and a line that joins them. */
+    val talkFace = 28.dp
+    val talkGap = 12.dp
+    val replyFace = 20.dp
+    val replyGap = 8.dp
+    val talkBend = 14.dp
     val thinLine = 1.dp
 
     val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 29.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.9).sp)

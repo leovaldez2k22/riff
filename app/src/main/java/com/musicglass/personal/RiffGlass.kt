@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.draw.drawBehind
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
@@ -96,6 +97,10 @@ internal data class GlassStyle(val intensity: Float = 1f, val frosted: Boolean =
     val quality: GlassQuality = GlassQuality.Full)
 
 internal val LocalGlassStyle = staticCompositionLocalOf { GlassStyle() }
+
+/** Watch keeps glass for its bar and the shrunk video (owner, 24 December): under this every other piece is a flat pane. */
+internal val LocalFlatGlass = staticCompositionLocalOf { false }
+private fun flatPane(role: GlassRole): Color = when (role) { GlassRole.Menu, GlassRole.Bar -> Color(0xFF2A2B32); GlassRole.Card -> Color.White.copy(alpha = .08f); GlassRole.Button, GlassRole.Lens -> Color.White.copy(alpha = .12f); GlassRole.Slider -> Color.Transparent }
 
 /** One piece of glass, in dp (and fractions): its blur, the rim that bends, how far it bends, and its light. */
 internal data class GlassSpec(val blur: Float, val rim: Float, val bend: Float, val depth: Float, val dispersion: Float,
@@ -205,6 +210,7 @@ internal class GlassPiece {
     backdrop: RiffBackdrop? = LocalRiffBackdrop.current, kyant: Boolean = false,
     /** Kyant glass only: Kyant's layerBlock, for glass that scales without misplacing what it reads (the tab bar's growth). */
     kyantLayer: (androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit)? = null): Modifier {
+    if (LocalFlatGlass.current) return drawBehind { drawRoundRect(flatPane(role), cornerRadius = CornerRadius(glassRadius(size.width, size.height, cornerRadius?.toPx()))) }
     val style = LocalGlassStyle.current
     val kyantSource = backdrop?.kyant
     if (kyant && kyantSource != null && style.quality != GlassQuality.Solid) return kyantGlass(cornerRadius, backdrop, kyantSource, style, kyantLayer)

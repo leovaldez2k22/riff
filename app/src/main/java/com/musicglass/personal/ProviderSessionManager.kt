@@ -124,6 +124,7 @@ internal class ProviderSessionManager(context: Context, internal val dependencie
             requestTimeoutMillis = 30_000
         }
         install(cookieRotationPlugin(enabled = { signedIn && !simulatedExpiry && !detached }, persist = ::persistRotatedCookies))
+        install(nextRequestPlugin { watchNext })
     }
     internal val innerTube: InnerTube = InnerTube(http)
     @Volatile private var simulatedExpiry = false
@@ -160,6 +161,8 @@ internal class ProviderSessionManager(context: Context, internal val dependencie
     }
     internal var musicPairingRequests=0
         private set
+    /** What Watch adds to a question about a video, or for more of its comments, before it is sent; nobody else uses it. */
+    @Volatile var watchNext:NextRequestEdit?=null
     init {
         http.plugin(HttpSend).intercept {request->
             // Fixed provider endpoint only; preserve the library's account/session headers.

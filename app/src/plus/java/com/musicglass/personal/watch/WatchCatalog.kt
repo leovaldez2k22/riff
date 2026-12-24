@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import com.metrolist.innertubex.InnerTubeHttpException
+import com.musicglass.personal.BuildConfig
 import com.metrolist.innertubex.fetchCaptionText
 import com.metrolist.innertubex.models.YouTubeClient
 import com.musicglass.personal.ProviderHttpException
@@ -41,6 +43,7 @@ internal enum class WatchFilter(val params: String?) {
 internal class WatchCatalog(private val session: ProviderSessionManager) {
     private val client = YouTubeClient.WEB
     private val signedIn get() = session.signedIn
+    private val tree = ReplyTree(session).also { it.attach() }
 
     private suspend fun <T> ask(request: suspend () -> HttpResponse, read: (JsonElement) -> T): Result<T> = session.providerResult {
         val revision = session.authRevision
@@ -74,12 +77,16 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
 
     /** Everything under a playing video. */
     suspend fun details(videoId: String): Result<WatchDetails> =
-        ask({ session.innerTube.next(client, videoId = videoId) }) { root -> checkNotNull(readDetails(root, videoId)) { string(R.string.youtube_music_could_not_load_this_content) } }
+        ask({ session.innerTube.next(client, videoId = videoId) }) { root -> if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", partsOf(root)); checkNotNull(readDetails(root, videoId)) { string(R.string.youtube_music_could_not_load_this_content) } }
 
     suspend fun moreRelated(token: String): Result<WatchPage> = ask({ session.innerTube.next(client, videoId = null, continuation = token) }, ::readPage)
 
     /** Comments, their other order, more of them, or the replies to one: each is a token of the page before. */
-    suspend fun comments(token: String): Result<WatchComments> = ask({ session.innerTube.next(client, videoId = null, continuation = token) }, ::readComments)
+    suspend fun comments(token: String): Result<WatchComments> = ask({
+        suspend fun more() = session.innerTube.next(client, videoId = null, continuation = token)
+        // Turned down because of the trials it names: once more without them, and so from now on.
+        try { more() } catch (e: InnerTubeHttpException) { if (e.status.value != 400 || tree.off) throw e; tree.off = true; more() }
+    }, ::readComments)
 
     /**
      * Shorts one after another, as YouTube picks them for the account that is signed in; [token] asks for what follows.

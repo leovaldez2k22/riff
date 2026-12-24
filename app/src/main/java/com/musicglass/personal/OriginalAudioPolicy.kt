@@ -13,11 +13,12 @@ private val ALTERNATE_TAG = Regex("(?:^|[:;&])acont=(?:dubbed|dub|descriptive|au
  * Phase 1.4: single-pass filter over YouTube `/player` JSON — drops DRC copies and non-original dubs in one
  * parse/serialize cycle instead of parsing and serializing twice. Returns [raw] untouched when nothing changes.
  */
-internal fun originalAudioPlayerResponse(raw: String, wishes: StreamWishes? = null, onCompressed: (present: Int, removed: Int) -> Unit = { _, _ -> }): String {
+internal fun originalAudioPlayerResponse(raw: String, wishes: StreamWishes? = null, onAnswer: (JsonObject) -> Unit = {}, onCompressed: (present: Int, removed: Int) -> Unit = { _, _ -> }): String {
     val mayHaveDrc = raw.contains("isDrc") || raw.contains("drc")
     val mayHaveTrack = raw.contains("audioTrack") || raw.contains("acont")
     if (!mayHaveDrc && !mayHaveTrack && wishes == null) return raw
     val root = Json.parseToJsonElement(raw) as? JsonObject ?: return raw
+    onAnswer(root)
     val originalData = root["streamingData"] as? JsonObject ?: return raw
     var data = originalData
     var changed = false

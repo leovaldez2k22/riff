@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.pictureSizes
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -258,15 +259,31 @@ internal fun readDetails(root: JsonElement?, id: String): WatchDetails? {
     return WatchDetails(video, channel, likes.takeIf { it.any(Char::isDigit) }.orEmpty(), words(first["dateText"]), words(second["attributedDescription"]).ifBlank { words(second["description"]) },
         readChapters(root), comments, root.first("liveChatRenderer").first("continuation").string, readPage(root.first("secondaryResults")), linksIn(second["attributedDescription"]),
         when (root["contents"].first("likeStatusEntity")["likeStatus"].string) { "LIKE" -> Rating.Up; "DISLIKE" -> Rating.Down; else -> Rating.None },
-        words(talk.first("contextualInfo")), if (makers.size > 1) makers else emptyList(), readHeat(root, id), talkOrders(talk))
+        words(talk.first("contextualInfo")), if (makers.size > 1) makers else emptyList(), readHeat(root, id), talkOrders(talk),
+        root["engagementPanels"].every("videoSummaryParagraphViewModel").map { words(it["text"]).trim() }.filter { it.isNotBlank() }.distinct().joinToString("\n\n"),
+        first["superTitleLink"]["runs"].list.firstOrNull { it.first("showEngagementPanelEndpoint").first("tag").string.orEmpty().contains("hype") }["text"].string.orEmpty().trim(), readNamed(root), readNotes(root))
 }
+private fun readNamed(root: JsonElement?): List<WatchNamed> = root["engagementPanels"].every("structuredDescriptionContentRenderer").flatMap { it["items"].list }.mapNotNull { part ->
+    val all = part.every("videoAttributeViewModel").mapNotNull { one -> val name = words(one["title"]); if (name.isBlank()) null else WatchNamedOne(name, listOf(words(one["subtitle"]), words(one["secondarySubtitle"])).filter { it.isNotBlank() }.joinToString(" · "), one["image"]["sources"].list.lastOrNull()["url"].string?.let { if (it.startsWith("//")) "https:$it" else it }?.takeIf { it.startsWith("https://") }) }.distinct()
+    if (all.isEmpty()) null else WatchNamed(words(part.first("headerTitle")).ifBlank { words(part.first("richListHeaderRenderer")["title"]) }, all) }.distinctBy { it.title }
+private fun readNotes(root: JsonElement?): List<WatchNote> {
+    fun full(url: String?) = url?.let { if (it.startsWith("//")) "https:$it" else it }?.takeIf { it.startsWith("https://") }
+    val made = root["engagementPanels"].every("howThisWasMadeSectionViewModel").map { WatchNote(words(it["bodyHeader"]).ifBlank { words(it["sectionTitle"]) }, words(it["bodyText"]), full(it["bodyText"].first("urlEndpoint")["url"].string)) }
+    val panel = root["contents"].every("infoPanelContentRenderer").map { one -> WatchNote(words(one["title"]), one["paragraphs"].list.joinToString("\n") { words(it) }.ifBlank { one["attributedParagraphs"].list.joinToString("\n") { words(it) } }, full(one["sourceEndpoint"]["urlEndpoint"]["url"].string)) }
+    return (made + panel).filter { it.text.isNotBlank() }.distinct()
+}
+/** Only the names of the parts an answer is made of, never what is in them: a test build tells them, to learn what an account gets that others do not. */
+internal fun partsOf(root: JsonElement?): String = listOf("panels" to root["engagementPanels"].every("engagementPanelSectionListRenderer").mapNotNull { it["panelIdentifier"].string ?: it["targetId"].string },
+    "about" to root["engagementPanels"].every("structuredDescriptionContentRenderer").flatMap { it["items"].list }.mapNotNull { (it as? JsonObject)?.keys?.firstOrNull() },
+    "actions" to root["contents"].first("videoActions").let { it.every("iconName") + it.every("iconType") }.mapNotNull { it.string },
+    "topics" to listOf("${readTopics(root.first("secondaryResults")).size}")).joinToString(" ") { (name, all) -> name + "=" + all.distinct().joinToString(",") { it.filter { c -> c.isLetterOrDigit() || c in "-_" }.take(48) } }
 /** Written around names so that Arabic and English do not mix up; they are not for showing. */
 private const val MARKS_OF_DIRECTION = "\u200e\u200f\u2066\u2067\u2068\u2069"
 private fun readHeat(root: JsonElement?, id: String): List<WatchHeat> = root.at("frameworkUpdates", "entityBatchUpdate", "mutations").list.mapNotNull { it["payload"]["macroMarkersListEntity"] }.firstOrNull { it["externalVideoId"].string == id && it["markersList"]["markerType"].string == "MARKER_TYPE_HEATMAP" }.let { it["markersList"]["markers"] }.list.mapNotNull { one ->
     val start = one["startMillis"].string?.toLongOrNull() ?: return@mapNotNull null; WatchHeat(start, start + (one["durationMillis"].string?.toLongOrNull() ?: return@mapNotNull null), one["intensityScoreNormalized"].string?.toFloatOrNull()?.coerceIn(0f, 1f) ?: return@mapNotNull null) }.sortedBy { it.startMs }
 
 /** How tall the pictures are that YouTube has of a video: "1080p60" by 1080. */
-internal fun readHeights(root: JsonElement?): Map<Int, String> = root["streamingData"]["adaptiveFormats"].list.mapNotNull { it["qualityLabel"].string }.mapNotNull { label -> label.substringBefore('p').toIntOrNull()?.let { it to label.substringBefore(' ') } }.sortedBy { it.second.length }.toMap()
+internal fun readHeights(root: JsonElement?): Map<Int, String> = pictureSizes(root)
 
 private fun readChapters(root: JsonElement?): List<WatchChapter> = root["engagementPanels"].every("macroMarkersListItemRenderer").mapNotNull { mark ->
     val time = words(mark["timeDescription"]); val title = words(mark["title"])
@@ -283,24 +300,27 @@ internal fun readComments(root: JsonElement?): WatchComments {
     fun one(model: JsonElement?, thread: JsonElement?) {
         val entity = words[model["commentKey"].string] ?: return
         val facts = entity["properties"]; val author = entity["author"]; val bar = entity["toolbar"]
-        val repliesNode = thread.at("replies", "commentRepliesRenderer"); val surface = surfaces[model["toolbarSurfaceKey"].string]; val state = states[model["toolbarStateKey"].string]
+        val level = facts["replyLevel"].string?.toIntOrNull() ?: if (thread == null) 1 else 0; val surface = surfaces[model["toolbarSurfaceKey"].string]; val state = states[model["toolbarStateKey"].string]
         list += WatchComment(facts["commentId"].string ?: return, author["displayName"].string.orEmpty(), author["channelId"].string, author["avatarThumbnailUrl"].string,
             words(facts["content"]), facts["publishedTime"].string.orEmpty(), bar["likeCountNotliked"].string.orEmpty().trim(), bar["replyCount"].string?.filter(Char::isDigit)?.toIntOrNull() ?: 0,
-            repliesNode.first("continuationItemRenderer")?.let(::continuationIn), author["isCreator"].string == "true", author["isVerified"].string == "true",
+            moreUnder(thread), author["isCreator"].string == "true", author["isVerified"].string == "true",
             state["heartState"].string == "TOOLBAR_HEART_STATE_HEARTED", model["pinnedText"] != null, linksIn(facts["content"]),
             state["likeState"].string == "TOOLBAR_LIKE_STATE_LIKED", bar["likeCountLiked"].string.orEmpty().trim(), surface["likeCommand"].first("performCommentActionEndpoint")["action"].string, surface["unlikeCommand"].first("performCommentActionEndpoint")["action"].string,
             surface["replyCommand"].first("createReplyParams").string,
+            state["likeState"].string == "TOOLBAR_LIKE_STATE_DISLIKED", surface["dislikeCommand"].first("performCommentActionEndpoint")["action"].string, surface["undislikeCommand"].first("performCommentActionEndpoint")["action"].string,
             own = author["isCurrentUser"].string == "true", editParams = (surface ?: model).first("updateCommentEndpoint")["updateCommentParams"].string ?: (surface ?: model).first("updateCommentReplyEndpoint")["updateReplyParams"].string,
-            deleteAction = deletes(surface["menuCommand"]) ?: deletes(surface["menu"]) ?: deletes(model["menu"]) ?: deletes(entity["menu"]), answer = thread == null && facts["replyLevel"].string != "0", level = facts["replyLevel"].string?.toIntOrNull() ?: if (thread == null) 1 else 0)
+            deleteAction = deletes(surface["menuCommand"]) ?: deletes(surface["menu"]) ?: deletes(model["menu"]) ?: deletes(entity["menu"]), answer = level > 0, level = level)
     }
     fun visit(node: JsonElement?) {
         when (node) {
             is JsonArray -> node.forEach(::visit)
             is JsonObject -> node.forEach { (name, value) -> when (name) {
                 "frameworkUpdates", "responseContext" -> Unit
-                "commentThreadRenderer" -> one(value.at("commentViewModel", "commentViewModel"), value)
+                "commentThreadRenderer" -> { one(value.at("commentViewModel", "commentViewModel"), value)
+                    // What answers it hangs under it, thread in thread; the way to more of those is its own ([moreUnder]).
+                    value.at("replies", "commentRepliesRenderer", "subThreads").list.forEach { if (it["commentThreadRenderer"] != null) visit(it) } }
                 "commentViewModel" -> one(value["commentViewModel"] ?: value, null)
-                "continuationItemRenderer" -> (continuationIn(value) ?: value.at("button").first("continuationCommand")["token"].string)?.let { next = it }
+                "continuationItemRenderer" -> tokenOf(value)?.let { next = it }
                 else -> visit(value)
             } }
             else -> Unit
@@ -312,6 +332,11 @@ internal fun readComments(root: JsonElement?): WatchComments {
         talkOrders(head),
         root.first("commentSimpleboxRenderer").first("createCommentParams").string)
 }
+
+/** The way on of a list of comments: at its end, or behind its button "Show more replies". */
+private fun tokenOf(more: JsonElement?): String? = continuationIn(more) ?: more["button"].first("continuationCommand")["token"].string
+/** What opens the answers to a comment, or more of them than are there: it lies among those, not deeper. */
+private fun moreUnder(thread: JsonElement?): String? = thread.at("replies", "commentRepliesRenderer").let { it["subThreads"].list + it["contents"].list }.firstNotNullOfOrNull { tokenOf(it["continuationItemRenderer"]) }
 
 /** The command behind "Delete" in the menu of one's own comment: the only one of the menu's changes that is asked about first. */
 private fun deletes(menu: JsonElement?): String? = menu.first("confirmDialogEndpoint").first("performCommentActionEndpoint")["action"].string ?: menu.every("menuNavigationItemRenderer").plus(menu.every("menuServiceItemRenderer")).plus(menu.every("listItemViewModel")).firstOrNull { it.first("iconType").string == "DELETE" || it.first("imageName").string == "DELETE" }?.first("performCommentActionEndpoint")?.get("action")?.string

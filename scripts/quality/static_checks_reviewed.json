@@ -21,6 +21,7 @@
     {"file": "AccountScreen.kt", "contains": "CookieManager.getInstance().setAccept", "reason": "Turns cookies on for the sign-in WebView this screen hosts. It reads no cookie; the session is read by ProviderSessionManager."}
   ],
   "position": [
+    {"file": "WatchBesides.kt", "contains": "derivedStateOf { all?.indexOfLast { it.startMs <= playback.positionMs }", "reason": "Inside derivedStateOf: the lit line of the transcript changes with what is said, not on every tick."},
     {"file": "WatchFull.kt", "contains": "fromMs = playback.positionMs", "reason": "Read once, when a finger begins to slide sideways."},
     {"file": "WatchSkip.kt", "contains": "skipper.at(playback.positionMs", "reason": "Read four times a second in an effect, never while composing."},
     {"file": "WatchShell.kt", "contains": "if (mine && length > 0) playback.positionMs.toFloat() / length", "reason": "Watch's bar: the line under the shrunk video is read and drawn in drawBehind, so a tick only draws it again."},

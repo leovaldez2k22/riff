@@ -64,7 +64,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import com.musicglass.personal.ContentEmpty
-import com.musicglass.personal.GlassRole
 import com.musicglass.personal.R
 import com.musicglass.personal.White
 import com.musicglass.personal.string
@@ -98,9 +97,8 @@ internal fun linkedVideo(typed: String): String? = typed.trim().takeIf { "youtu"
     val list = rememberLazyListState(); feed?.let { LoadsMore(list, it) }; LaunchedEffect(asked, filter) { list.scrollToItem(0) }
     TapAgain(nav, list) { runCatching { focus.requestFocus() } }
     val typing = focused && typed.text.isNotBlank() && typed.text != asked; val hidden = model.kept(emptySet()) { hidden(model.owner) }
-    val under = rememberRiffBackdrop()
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().riffBackdropSource(under)) { WatchGround(feed?.page?.videos?.firstOrNull()?.let { watchPicture(it.id, large = false) }) {
+        WatchGround(feed?.page?.videos?.firstOrNull()?.let { watchPicture(it.id, large = false) }) {
         LazyColumn(Modifier.fillMaxSize().testTag("watch_search"), list, PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + WatchLook.field + WatchLook.under)) {
             item("top") { WatchTop(string(R.string.search), "watch_search_title") }
             if (typing) { items(offered, { "o:$it" }) { WordsRow(Icons.Rounded.Search, it, onAsk = { ask(it) }) { Icon(Icons.Rounded.NorthWest, string(R.string.watch_use_words), tint = WatchLook.dim, modifier = Modifier.size(WatchLook.roundIcon).clickable { typed = TextFieldValue("$it ", TextRange(it.length + 1)) }) } }; return@LazyColumn }
@@ -121,19 +119,19 @@ internal fun linkedVideo(typed: String): String? = typed.trim().takeIf { "youtu"
             if (shorts.isNotEmpty()) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_search_shorts")
                 LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it, onOpen = nav::openShort) } } }
             items(rest.drop(before), { it.key }, { it::class }) { Box(arrives()) { WatchAny(it, model, nav, onMenu) } }; watchTail(feed)
-        } } }
-        CompositionLocalProvider(LocalPageBackdrop provides under) { Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().layout { part, limits ->
+        } }
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().layout { part, limits ->
             // Over the bar, or riding on the keyboard, which the page already ends above.
             val over = maxOf((padding.calculateBottomPadding() - WatchLook.under + WatchLook.gap).roundToPx() - ime.getBottom(this), WatchLook.gap.roundToPx())
             val placed = part.measure(limits.copy(minHeight = 0, maxHeight = (limits.maxHeight - over).coerceAtLeast(0))); layout(placed.width, placed.height + over) { placed.place(0, 0) } }, verticalArrangement = Arrangement.spacedBy(WatchLook.gap), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (feed != null && !typing) WatchChips(WatchFilter.entries.take(FILTERS), filter, "watch_filter", { string(filterName(it)) }) { filter = it }
-            Row(Modifier.padding(horizontal = WatchLook.navEdge).widthIn(max = WatchLook.barMost).fillMaxWidth().height(WatchLook.field).watchGlass(role = GlassRole.Bar).padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
+            if (feed != null && !typing) WatchChips(WatchFilter.entries.take(FILTERS), filter, "watch_filter", { string(filterName(it)) }, solid = true) { filter = it }
+            Row(Modifier.padding(horizontal = WatchLook.navEdge).widthIn(max = WatchLook.barMost).fillMaxWidth().height(WatchLook.field).watchPane(solid = true).padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
                 Icon(Icons.Rounded.Search, null, tint = WatchLook.dim); val name = string(R.string.watch_search_youtube)
                 BasicTextField(typed, { typed = it }, Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = name }.testTag("watch_field"), textStyle = WatchLook.name.copy(color = White), cursorBrush = SolidColor(WatchLook.accent), singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { ask(typed.text) })) { field -> if (typed.text.isEmpty()) Text(name, color = WatchLook.dim, style = WatchLook.name, maxLines = 1); field() }
                 if (typed.text.isNotEmpty()) Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.clear_search), "watch_field_clear") { typed = TextFieldValue(""); asked = ""; filter = WatchFilter.All; runCatching { focus.requestFocus() } }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = White) }
             }
-        } }
+        }
     }
 }
 private const val TYPING_MS = 180L; private const val SHORTS_AFTER = 3; private const val FILTERS = 6

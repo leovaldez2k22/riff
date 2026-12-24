@@ -157,7 +157,7 @@ private enum class Pull { Opens, Sinks, Shrinks, Lifts }
  * The video over everything else of Watch. One picture serves the page and the bar, so it never starts anew between them:
  * it grows out of the still that was tapped or out of the bar, and goes back into the bar under the finger.
  */
-@Composable internal fun WatchPlayer(stage: WatchStage, model: WatchModel, nav: WatchNav, under: RiffBackdrop, frosted: FrostedBackdrop, back: PredictiveBackState, hidden: Boolean, onMenu: (WatchVideo) -> Unit) {
+@Composable internal fun WatchPlayer(stage: WatchStage, model: WatchModel, nav: WatchNav, back: PredictiveBackState, hidden: Boolean, onMenu: (WatchVideo) -> Unit) {
     val video = model.video ?: return; val touch = LocalWatchTouch.current; val density = LocalDensity.current; val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
     val bars = WindowInsets.navigationBars.getBottom(density).toFloat()
     val there by remember(model, stage) { derivedStateOf { model.open || stage.at > HERE } }; val waits = model.shortPlays && nav.onShorts
@@ -174,13 +174,12 @@ private enum class Pull { Opens, Sinks, Shrinks, Lifts }
         SideEffect { stage.reach = { ((seat().top - full.top).coerceAtLeast(high * .3f) / .55f).toInt() } }
         if (there) Box(Modifier.fillMaxSize().graphicsLayer { val m = at(); if (m < 1f) { val from = touch.from?.takeIf { model.open } ?: bar(); shape = StageShape(between(from, all, m), lerp(minOf(from.height / 2, WatchLook.mini.toPx() / 2), 0f, m)); clip = true; alpha = motionRamp(m, 0f, .2f) } }
             .blockTouchesBelow().testTag("watch_video").semantics { paneTitle = video.title }) {
-            WatchVideoPage(model, nav, under, frosted, with(density) { full.bottom.toDp() }, Modifier.graphicsLayer { val m = at(); translationY = lerp(seat().bottom, full.bottom, m) - full.bottom; alpha = motionRamp(m, .35f, .95f) }, { model.options = WatchOption.All }, onMenu) }
-        // A picture on a surface of its own must never be recorded for glass.
-        CompositionLocalProvider(LocalFrostedBackdrop provides null) { WatchPicture(video, model, stage, there, { model.options = it }, Modifier.offset { IntOffset(full.left.roundToInt(), full.top.roundToInt()) }.size(with(density) { full.width.toDp() }, with(density) { full.height.toDp() })
+            WatchVideoPage(model, nav, with(density) { full.bottom.toDp() }, Modifier.graphicsLayer { val m = at(); translationY = lerp(seat().bottom, full.bottom, m) - full.bottom; alpha = motionRamp(m, .35f, .95f) }, { model.options = WatchOption.All }, onMenu) }
+        WatchPicture(video, model, stage, there, { model.options = it }, Modifier.offset { IntOffset(full.left.roundToInt(), full.top.roundToInt()) }.size(with(density) { full.width.toDp() }, with(density) { full.height.toDp() })
             .drawWithContent { if (there || !hidden) drawContent() }.graphicsLayer {
                 val m = at(); val seat = seat(); val part = lerp(seat.width / size.width, 1f, m); val grown = part * (1f + stage.pulled * PULL_GROWS); transformOrigin = TransformOrigin(0f, 0f); scaleX = grown; scaleY = grown
                 translationX = lerp(seat.left, full.left, m) - full.left - (grown - part) * size.width / 2; translationY = lerp(seat.top, full.top, m) - full.top - (grown - part) * size.height / 2 + stage.sunk
-                if (m < 1f) { shape = RoundedCornerShape(lerp(WatchLook.miniPictureCorner.toPx(), 0f, m) / part); clip = true } }) }
+                if (m < 1f) { shape = RoundedCornerShape(lerp(WatchLook.miniPictureCorner.toPx(), 0f, m) / part); clip = true } })
     }
 }
 
@@ -243,8 +242,8 @@ private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; priv
                 if (scrub == null) Row(Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.badgePadH, bottom = WatchLook.badgePadH)) {
                     if (!video.live) { val speed by remember(playback) { derivedStateOf { playback.state.speed } }; WordPane(playbackSpeedLabel(speed), string(R.string.playback_speed), "watch_speed_pane") { uiHaptic(); onOptions(WatchOption.Speed) } }
                     if (!ownServer(video.id)) { LaunchedEffect(video.id) { model.learnSizes(video) }; val now = model.qualityNow(video, PlaybackModes.quality)
-                        // Said once it is known what the video has; until then it could only be a guess.
-                        if (!model.qualities(video).isNullOrEmpty()) WordPane(if (now == VideoQuality.Auto) string(now.labelRes) else "${now.maxHeight}", string(R.string.fs_quality), "watch_quality_pane") { uiHaptic(); onOptions(WatchOption.Quality) } }
+                        // A video on the phone has only itself.
+                        if (model.qualities(video)?.isEmpty() != true) WordPane(if (now == VideoQuality.Auto) string(now.labelRes) else "${now.maxHeight}", string(R.string.fs_quality), "watch_quality_pane") { uiHaptic(); onOptions(WatchOption.Quality) } }
                     Box(Modifier.size(WatchLook.pane, WatchLook.touch).clickable(role = Role.Button) { uiHaptic(); model.full = true }.testTag("watch_full"), contentAlignment = Alignment.Center) { Box(Modifier.size(WatchLook.chip).overPicture(), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Fullscreen, string(R.string.watch_full_screen), tint = Color.White, modifier = Modifier.size(WatchLook.roundIcon)) } } }
             }
         }
