@@ -284,6 +284,8 @@ All eight steps, on `feature/riff-1.0`, not pushed. Compared with the screenshot
 - What is put into a page late above the first thing that shows stays out of sight. The faces in Subscriptions and a channel's banner are therefore always there, empty at first.
 - The glow took about 570 ms of processor time a second on the emulator, because each cell of its blur read the whole small picture. With the weights worked out once, down first and then across, it is about 70 ms. Not measured on a phone.
 - Captions lay under the player's buttons; they rise now while the controls show.
+- Live chat stood still when many messages came at once; it follows now until the user scrolls up (`WatchChatFollowTest`).
+- A test build can compile, pass every test and still miss classes when two builds ran at the same time (344 were missing once, and Riff closed at the start). Compare the compiled classes with the app file before handing one over, and never run two builds of this worktree together.
 
 **Decided without the owner (all open to change)**
 
@@ -298,5 +300,7 @@ All eight steps, on `feature/riff-1.0`, not pushed. Compared with the screenshot
 - Lists: History has All, Videos and Shorts; a playlist has round Shuffle and Share and a large Play; no order, dragging or editing.
 - All subscriptions: two orders of Riff's own; the bell only unsubscribes.
 - Hype: the button shows only when YouTube itself sends a command for it.
+
+**State:** test build 9 (commit `733a8afc`), not installed on the owner's phone. 511 focused tests passed; no full checks, as agreed. The screenshots in `tmp/redesign/` stay until the owner has looked at it, then go.
 
 **Not seen or not tried:** anything that needs an account (feed, likes, comments, playlists, topics, hype); font weights and the glow's cost on a real phone; bell settings; the Hype leaderboard.
