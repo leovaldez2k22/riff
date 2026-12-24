@@ -334,4 +334,21 @@ Seen on the Android 12 emulator, signed out: the bar and its folding, opening an
 
 *My calls:* while a Short plays the waiting video is out of sight, not in a bar over it. A queued video plays next even where lists do not go on by themselves. Where YouTube does not say which reply another answers, a name at its beginning decides.
 
+**Watch, the owner's nine points after test build 5 (24 December).**
+
+- **Qualities** had vanished because they were asked for separately and that question was often refused. They are now learned from the very answer the video plays from (`PictureSizes`), with the separate question only when that says nothing.
+- **Chapters are felt** while scrolling along the line, one mark for each that is crossed, in the page and in full screen.
+- **Glass** is only on Watch's bar and its shrunk video; sheets, menus and buttons are solid (`LocalFlatGlass`). This replaces the glass menus and sheets of the first round. Listen is unchanged.
+- **Full screen:** the row under the line is icons only. A video fills the screen by itself only where little of it is cut (up to 1.4 times) and only on its side; before, the zoom was worked out while the phone was still upright.
+- **Shorts** begin again at their end. The player forgets going round with each new video, so it is told again.
+- **Replies** are YouTube's own tree. YouTube sends it only to clients that name its trials (`appInstallData`), so `ReplyTree` fetches that name without an account and adds it to requests for comments; without it, or when it is refused, replies come flat as before. Three steps are drawn, deeper ones stay on the third. "Show more replies" stands under the comment it belongs to. Dislike for comments, order as an icon.
+- **"Not signed in"** was shown whenever the profile had not loaded. The name is asked for again, and "Your account" stands there meanwhile.
+- **New on the page:** YouTube's AI summary, hype points, topics over Up next, transcript, people mentioned and music, publisher notes, "Made with AI".
+
+*Found on the way:* InnerTubeX 0.13.2 makes a client of its own, which leaves out what is added to `HttpSend` afterwards. So `musicPairingRequest`, which asks YouTube Music for a song's video, never reaches a request. Not changed here, for it is Listen's.
+
+*Tests:* 226 for Watch, Jellyfin, the full-screen player, the session and the shared sound; Riff Lite compiles; static checks clean. Seen on the emulator signed out (API 31): qualities, summary, hype, transcript, notes, three levels of replies, full screen, a Short beginning again.
+
+*Not seen:* topics over Up next, the account's name and disliking a comment, which need an account; the feel of the chapters, which needs a phone. YouTube takes hype only from its own app, so Riff shows the points and opens it. "Ask" (Gemini) and topics inside comments are not sent signed out; test builds write the names of the parts YouTube sends (never their content) to the log under `RiffWatch`, to learn what an account gets.
+
 **Still open.** The Riff island (set aside by the owner, 23 December: [assessment](riff-island-assessment-2026-12-23.md)); measuring on slower phones and the Baseline Profile; account changes tried by the owner; the `models-1` release; then the full check, the emulator lanes (API 30, 31, 33, 36), the upgrades from 0.50.1 and from Lite to the full Riff, licences and release notes. By the owner's word (23 December) no full check runs before every feature is final.
