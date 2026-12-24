@@ -141,6 +141,17 @@ class RemainingProblemsTest {
         assertEquals(0, PackagedClassArchive.load(listOf("java.lang.String"), javaClass.classLoader, budgetMs = 0))
     }
 
+    /** 24 December 2026: on one thread the 40 s ran out before every class was loaded, and Search then froze on its first visit. */
+    @Test fun severalThreadsShareTheClassesAndEachIsAskedForOnce() {
+        val asked = java.util.Collections.synchronizedList(ArrayList<Pair<String, Thread>>())
+        val loader = object : ClassLoader(javaClass.classLoader) {
+            override fun loadClass(name: String): Class<*> { asked += name to Thread.currentThread(); Thread.sleep(5); return super.loadClass(name) }
+        }
+        val names = PackagedClassArchive.classNames(System.getProperty("java.class.path").split(File.pathSeparatorChar).map(::File)).take(40)
+        assertEquals(names.size, PackagedClassArchive.load(names, loader, threads = 4))
+        assertEquals(names.sorted(), asked.map { it.first }.filter { it in names }.sorted()); assertTrue(asked.map { it.second }.distinct().size > 1)
+    }
+
     @Test fun anInstallPreparesOnceAndAnUpdateRunsTheStepAgain() {
         val app = temporary.newFolder("app"); jar(app, "desktop.jar", "java/lang/String.class"); val archive = File(app, "riff-app.jsa"); var again = 0
         fun prepare() = PackagedClassArchive.prepare(archive, { again++ }, app, listOf(File(app, "desktop.jar")), minBytes = 4)

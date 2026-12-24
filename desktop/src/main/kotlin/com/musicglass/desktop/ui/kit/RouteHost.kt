@@ -42,12 +42,33 @@ internal const val KEPT_VISITED_MOST = 2
  * prepared). An album built once out of sight with made-up songs was tried too and gained nothing (98-119 ms either way).
  */
 internal val PREPARED_ROUTES = KEPT_ROUTES + WorkspaceRoute.Settings
+/**
+ * Built and drawn while the start-up logo covers the window (owner, 23 December 2026: "i agree with preparing behind logo").
+ * Library comes before the next two, because they may still be waiting for their feeds. Search is last (owner, 24 December
+ * 2026: "Prepare Search too"): opened 6 s after the logo, it was built during the click, in one frame of 199 ms.
+ */
+internal val LOGO_ROUTES = listOf(WorkspaceRoute.Library, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Search)
+/** How long all of them together may wait beneath the logo for a feed; without it a page is drawn as it is. */
+private const val LOGO_FEED_LIMIT_MS = 800L
 private const val PLAYER_GHOST_WAIT_LIMIT_MS = 4_000L
 /** The sidebar's main sections are built this long after the window opens, one every [KEEP_PREBUILD_GAP_MS]. */
 private const val KEEP_PREBUILD_DELAY_MS = 400L
 private const val KEEP_PREBUILD_GAP_MS = 200L
 private const val KEEP_PREBUILD_IDLE_MS = 1_200L
+private const val KEEP_PREBUILD_LATER_IDLE_MS = 4_000L
+/**
+ * How long the mouse must rest before [route] is built or drawn out of sight. Search (when the logo went before its turn) and
+ * Settings wait longer: they take the longest, and someone looking through the pages pauses a second or two on each.
+ */
+internal fun prebuildIdleMs(route: WorkspaceRoute): Long =
+    if (route == WorkspaceRoute.Search || route == WorkspaceRoute.Settings) KEEP_PREBUILD_LATER_IDLE_MS else KEEP_PREBUILD_IDLE_MS
+private const val PREBUILT_ROWS_STEP = 6
+/** A page built beneath the logo fills its rows over this many frames ([rememberRevealedRows], six rows a frame). */
+private const val LOGO_PAGE_FRAMES = REVEAL_ROWS / PREBUILT_ROWS_STEP + 2
 private const val KEEP_VISITED_SETTLE_MS = 600L
+/** How long a prepared page may wait for its feed before it is drawn out of sight as it is, and how long its covers get. */
+private const val WARM_UP_FEED_LIMIT_MS = 8_000L
+private const val WARM_UP_COVERS_MS = 600L
 /** Under this a page that leaves is no longer seen. */
 private const val PAGE_GONE = 0.004f
 
@@ -69,6 +90,14 @@ internal fun keptPageUnchanged(route:WorkspaceRoute,a:HostSnapshot,b:HostSnapsho
     in KEPT_VISITED_ROUTES -> true
     else -> false
 }
+
+/** Whether a hidden page has what it will show, so that drawing it out of sight ([PageWarmUp]) draws the real thing. */
+internal fun keptPageHasContent(route:WorkspaceRoute,state:HostSnapshot):Boolean = when(route){
+    WorkspaceRoute.Podcasts -> state.podcastFeed.hasAnswered
+    WorkspaceRoute.Radio -> state.radioFeed.hasAnswered
+    else -> true
+}
+private val com.musicglass.data.PageState<*>.hasAnswered:Boolean get()=this!=com.musicglass.data.PageState.Loading&&this!=com.musicglass.data.PageState.Empty
 
 /** [RouteHost] for pages that read no host state (galleries and tests). */
 private val NO_SNAPSHOT=HostSnapshot()
@@ -97,9 +126,11 @@ private val NO_SNAPSHOT=HostSnapshot()
         if(visited.size>KEPT_VISITED_MOST){delay(KEEP_VISITED_SETTLE_MS);while(visited.size>KEPT_VISITED_MOST)kept-=visited.removeAt(0)}
     }
     val lastInteractionAtMs = remember { java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis()) }
+    val visitedPages = remember { mutableSetOf<WorkspaceRoute>() }
     val traceScope = rememberCoroutineScope()
     LaunchedEffect(entry.route, entry.scrollKey) {
         lastInteractionAtMs.set(System.currentTimeMillis())
+        if (shownKept != null) visitedPages += shownKept
         // Diagnostics only (zero overhead when RIFF_STARTUP_SAMPLER != 1): record first-visit frame gaps & stacks per route.
         if (System.getenv("RIFF_STARTUP_SAMPLER") == "1" && entry.route != WorkspaceRoute.Home) {
             val tag = "route-${entry.route.name}"
@@ -118,29 +149,72 @@ private val NO_SNAPSHOT=HostSnapshot()
     // Lag audit (11 December 2026 + 13 December 2026): prebuild secondary sidebar routes strictly AFTER RiffPlayerGhost
     // finishes and ONLY while the Full Player is completely closed AND the user has been idle for KEEP_PREBUILD_IDLE_MS
     // (so background prebuild never collides with a player close or tab click!). Hidden kept pages stay off-window.
+    val warmUp = LocalPageWarmUp.current
     val prebuiltRoutes = remember { mutableSetOf<WorkspaceRoute>() }
     LaunchedEffect(Unit){
+        if(warmUp!=null){
+            snapshotFlow { warmUp.beneathLogo || !startupCoveringState.value }.first { it }
+            var feedWait=LOGO_FEED_LIMIT_MS
+            // The page on screen is first: leaving it draws it as a layer for the first time. The rail's lens goes to another
+            // section and is back before the last pages, so it is at rest when the logo fades.
+            val current=entry.route
+            if(warmUp.beneathLogo)warmUp.rehearsedSection=if(current==WorkspaceRoute.Podcasts)RailSection.Radio else RailSection.Podcasts
+            try{for(route in (listOf(current)+LOGO_ROUTES).distinct()){
+                if(!warmUp.beneathLogo)break
+                if(route !in PREPARED_ROUTES)continue
+                if(route==WorkspaceRoute.Podcasts)warmUp.rehearsedSection=null
+                val began=System.nanoTime()
+                withTimeoutOrNull(feedWait){snapshotFlow{keptPageHasContent(route,snapshot.value)}.first{it}}
+                feedWait=(feedWait-(System.nanoTime()-began)/1_000_000L).coerceAtLeast(0L)
+                // The logo may have stopped waiting meanwhile. Podcasts was once built and drawn all the same, and the fade
+                // froze for 254 and 211 ms (24 December 2026); it is left for later, once Riff is idle.
+                if(!warmUp.beneathLogo)break
+                if(route !in kept){
+                    prebuiltRoutes += route
+                    kept += route
+                    repeat(LOGO_PAGE_FRAMES) { withFrameNanos {} }
+                }
+                warmUp.draw(route){warmUp.beneathLogo}
+            }}finally{warmUp.rehearsedSection=null}
+            warmUp.logoPagesDone()
+        }
         snapshotFlow { startupCoveringState.value }.first { !it }
         withTimeoutOrNull(PLAYER_GHOST_WAIT_LIMIT_MS) { PlayerGhostDraw.finishedFlow.first { it } }
         delay(KEEP_PREBUILD_DELAY_MS)
-        suspend fun awaitIdle() {
+        fun sinceInput() = System.currentTimeMillis() - maxOf(lastInteractionAtMs.get(), warmUp?.lastInputAtMs ?: 0L)
+        suspend fun awaitIdle(route: WorkspaceRoute) {
+            val needed = prebuildIdleMs(route)
             while (true) {
                 snapshotFlow { !snapshot.value.playerOpen && playerCover.value <= 0.001f }.first { it }
-                val sinceInput = System.currentTimeMillis() - lastInteractionAtMs.get()
-                if (sinceInput >= KEEP_PREBUILD_IDLE_MS) break
-                delay((KEEP_PREBUILD_IDLE_MS - sinceInput).coerceAtLeast(KEEP_PREBUILD_GAP_MS))
+                val since = sinceInput()
+                if (since >= needed) break
+                delay((needed - since).coerceAtLeast(KEEP_PREBUILD_GAP_MS))
             }
         }
+        fun idle() = !snapshot.value.playerOpen && playerCover.value <= 0.001f &&
+            sinceInput() >= KEEP_PREBUILD_IDLE_MS
         for(route in PREPARED_ROUTES){
             if(route !in kept){
-                awaitIdle()
+                awaitIdle(route)
                 if(route !in kept && !snapshot.value.playerOpen && playerCover.value <= 0.001f){
                     prebuiltRoutes += route
                     kept += route
                     repeat(2) { withFrameNanos {} }
                     delay(KEEP_PREBUILD_GAP_MS)
+                    // Drawn once out of sight before the next page is built, or its first visit freezes while the graphics
+                    // card prepares ([PageWarmUp]). Waiting for every page was too late: the owner clicked 3 s after start.
+                    warmUp?.draw(route, ::idle)
                 }
             }
+        }
+        // Then once more with the feeds and covers that came later, unless it has been visited since. Home is always drawn:
+        // leaving it draws it as a layer for the first time.
+        if(warmUp!=null)for(route in PREPARED_ROUTES){
+            if(route in visitedPages && route != WorkspaceRoute.Home) continue
+            withTimeoutOrNull(WARM_UP_FEED_LIMIT_MS){snapshotFlow{keptPageHasContent(route,snapshot.value)}.first{it}}
+            delay(WARM_UP_COVERS_MS)
+            awaitIdle(route)
+            if(route in kept)warmUp.draw(route, ::idle)
         }
     }
     // A section clicked before it was built shows its empty ground for one frame and is built on the next, so the rail
@@ -189,13 +263,16 @@ private val NO_SNAPSHOT=HostSnapshot()
                 }
             }
             val drawn=remember(route){derivedStateOf{shownNow.value||fade.value>PAGE_GONE}}
-            CompositionLocalProvider(LocalPageHidden provides !shown,LocalPageTitleFocus provides if(shown)titleFocus else quietTitle) {
+            val leaveGround=remember(route,warmUp){warmUp?.let{w->{spec:PageGroundSpec->w.grounds[route]=spec}}}
+            CompositionLocalProvider(LocalPageHidden provides !shown,LocalHiddenPageGround provides leaveGround,LocalPageTitleFocus provides if(shown)titleFocus else quietTitle) {
                 RevealedRowsScope(prebuilt = remember { route in prebuiltRoutes }) {
                 Box(Modifier.fillMaxSize()
+                    .drawWithContent{recordPage(warmUp,route,hidden=!drawn.value)}
                     // Owner, 12 December 2026 + 13 December 2026: keep graphicsLayer first so toggling hidden
                     // semantics/focus modifiers never detaches the layer.
                     .graphicsLayer{
-                        val p=if(policy.reduced)(if(shownNow.value||waiting.value&&fade.value>PAGE_GONE)1f else 0f)else fade.value
+                        val outOfSight=warmUp?.route==route&&!drawn.value
+                        val p=if(outOfSight)1f else if(policy.reduced)(if(shownNow.value||waiting.value&&fade.value>PAGE_GONE)1f else 0f)else fade.value
                         alpha=p
                         // Keep scale at 1.0f with integer-pixel moves so Skia reuses glyph atlas & shadow caches across
                         // every frame of a page switch instead of re-rasterizing the full page at fractional scales.
@@ -207,7 +284,7 @@ private val NO_SNAPSHOT=HostSnapshot()
                     }
                     // Hidden: no semantics, and Tab or arrow keys never move focus into it.
                     .then(if(shown)Modifier else Modifier.clearAndSetSemantics{}.focusProperties{onEnter={cancelFocusChange()}}.focusGroup())
-                    .drawWithContent{if(drawn.value)drawContent()}) {content(pageEntry,pageSnapshot)}
+                    .drawWithContent{if(drawn.value||warmUp?.route==route)drawContent()}) {content(pageEntry,pageSnapshot)}
                 }
             }
         }
@@ -262,7 +339,7 @@ internal fun pageDirection(move: NavMove): Int = when (move) {
  */
 @Composable private fun RevealedRowsScope(prebuilt: Boolean = false, content: @Composable () -> Unit) {
     CompositionLocalProvider(
-        LocalRevealedRows provides rememberRevealedRows(firstVisit = remember { !startupCovering }, step = if (prebuilt) 6 else 3),
+        LocalRevealedRows provides rememberRevealedRows(firstVisit = remember { prebuilt || !startupCovering }, step = if (prebuilt) PREBUILT_ROWS_STEP else 3),
         content = content,
     )
 }

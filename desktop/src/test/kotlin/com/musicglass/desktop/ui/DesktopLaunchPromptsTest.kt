@@ -35,6 +35,15 @@ class DesktopLaunchPromptsTest {
         assertTrue(start(old).isEmpty())
     }
 
+    /** 24 December 2026: What's New stood on top of the start-up logo, and could be dismissed there. */
+    @Test fun noCardOpensOverTheStartupLogo() {
+        assertFalse(launchPromptMayShow(windowSeen = true, initialized = true, WindowMode.Main, startupLogo = true))
+        assertTrue(launchPromptMayShow(windowSeen = true, initialized = true, WindowMode.Main, startupLogo = false))
+        assertFalse(launchPromptMayShow(windowSeen = false, initialized = true, WindowMode.Main, startupLogo = false))
+        assertFalse(launchPromptMayShow(windowSeen = true, initialized = false, WindowMode.Main, startupLogo = false))
+        assertFalse(launchPromptMayShow(windowSeen = true, initialized = true, WindowMode.MiniCompact, startupLogo = false))
+    }
+
     @Test fun linksTipDismissalSurvivesRestartAndUpgrade() {
         val prompts = DesktopLaunchPrompts(folder.root)
         assertTrue(prompts.takeLinksTip())

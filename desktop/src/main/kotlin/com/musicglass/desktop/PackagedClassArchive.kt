@@ -75,17 +75,29 @@ internal object PackagedClassArchive {
         }
     }.distinct().sortedBy { name -> FIRST.indexOfFirst(name::startsWith).let { if (it < 0) FIRST.size else it } }
 
-    /** Loads [names] until [budgetMs] is spent; a class that cannot be loaded is passed over. Returns how many were loaded. */
-    fun load(names: List<String>, loader: ClassLoader, budgetMs: Long = PREPARE_BUDGET_MS): Int {
+    /**
+     * Loads [names], in order, until [budgetMs] is spent; a class that cannot be loaded is passed over. Returns how many were
+     * loaded. Several [threads], because the JVM loads far more slowly while it is to write an archive: all 23,000 classes
+     * took 94 s on one thread and 34 s on four (24 December 2026). On one, the budget ran out after 14,000 to 22,000 of them,
+     * and the first visit to Search read the rest from the jar in one frame of 199 ms.
+     */
+    fun load(names: List<String>, loader: ClassLoader, budgetMs: Long = PREPARE_BUDGET_MS,
+        threads: Int = Runtime.getRuntime().availableProcessors().coerceIn(1, PREPARE_THREADS)): Int {
         val until = System.nanoTime() + budgetMs * 1_000_000L
-        var loaded = 0
-        for (name in names) {
-            if (System.nanoTime() >= until) break
-            try { Class.forName(name, false, loader); loaded++ } catch (_: Exception) {} catch (_: LinkageError) {}
-        }
-        return loaded
+        val next = java.util.concurrent.atomic.AtomicInteger()
+        val loaded = java.util.concurrent.atomic.AtomicInteger()
+        List(threads) {
+            kotlin.concurrent.thread(name = "class-archive-$it") {
+                while (System.nanoTime() < until) {
+                    val name = names.getOrNull(next.getAndIncrement()) ?: break
+                    try { Class.forName(name, false, loader); loaded.incrementAndGet() } catch (_: Exception) {} catch (_: LinkageError) {}
+                }
+            }
+        }.forEach { it.join() }
+        return loaded.get()
     }
 
+    private const val PREPARE_THREADS = 4
     private const val PREPARE_BUDGET_MS = 40_000L
     private val FIRST = listOf("com.musicglass.", "kotlin.", "kotlinx.", "androidx.", "org.jetbrains.", "io.ktor.")
     /** Large libraries that Riff uses rarely (ICU, to spell lyrics in Latin letters) or never; they are read when they are needed. */

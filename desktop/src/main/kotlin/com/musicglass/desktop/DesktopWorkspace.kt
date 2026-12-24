@@ -54,7 +54,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
         }
         val showPlayerBar = showChrome && !radioRoomOpen
         Box(Modifier.weight(1f).fillMaxWidth()) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().notesInput(LocalPageWarmUp.current)) {
             // T1.4: The floating glass rail and Search button sit first in focus order (Tab starts at Home)
             // and paint above the scrolling stage via zIndex so Kyant glass bends the live page behind them.
             // Track 13: hide the rail on Radio Room; Full Player overlays the workspace with its own opaque surface.
@@ -62,7 +62,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
             val chromeMotion = LocalMotionPolicy.current
             ShellPart(showChrome && !radioRoomOpen, Modifier.zIndex(RiffRedesignShell.railZIndex), chromeMotion, fromX = -1) {
                 RiffRailAndSearch(
-                    activeSection = activeRailSection,
+                    activeSection = LocalPageWarmUp.current?.rehearsedSection ?: activeRailSection,
                     onNavigate = { route ->
                         val live = hostState.value
                         if (live.blend.phase != BlendPhase.Idle) host.dispatch(DesktopCommand.Blend(BlendAction.Close))

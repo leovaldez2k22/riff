@@ -226,7 +226,7 @@ class ScreenAcceptanceRound2Test {
             }
             try {
                 // Run through both phases at display cadence. Jumping timestamps models missed frames.
-                repeat(66) { frame ->
+                repeat((DESKTOP_WAVE_ARRIVAL_MS + DESKTOP_DISSOLVE_MS) / 16 + 24) { frame ->
                     androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
                     scene.render(frame * 16_000_000L).close()
                     kotlinx.coroutines.yield()
@@ -280,7 +280,7 @@ class ScreenAcceptanceRound2Test {
             // Owner, 12 December 2026: the workspace composes once the wave has played, not during it.
             renderFrames(20)
             assertFalse(shellReady.value, "The workspace is not composed while the wave plays")
-            renderFrames(40)
+            renderFrames(DESKTOP_WAVE_ARRIVAL_MS / 16)
             assertTrue(shellReady.value, "The workspace composes once the wave has played")
             assertFalse(finished, "The overlay holds until the workspace is laid out")
             assertEquals(-1L, revealedAtFrame, "The workspace stays undrawn while the shell is not laid out")

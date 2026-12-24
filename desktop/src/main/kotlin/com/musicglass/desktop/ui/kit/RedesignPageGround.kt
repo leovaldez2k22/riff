@@ -103,7 +103,11 @@ internal fun ProvidePageGround(spec: PageGroundSpec) {
     val host = LocalShellPageGround.current ?: return
     // Owner, 10 December 2026: the main sections stay built while another one shows; only the page on screen sets
     // the ground (it composes again when it is shown, since it reads LocalPageHidden).
-    if (LocalPageHidden.current) return
+    if (LocalPageHidden.current) {
+        val leave = LocalHiddenPageGround.current
+        if (leave != null) SideEffect { leave(spec) }
+        return
+    }
     val latest by rememberUpdatedState(spec)
     SideEffect { host.spec = spec }
     DisposableEffect(host) {
@@ -128,13 +132,18 @@ private fun DrawScope.drawGrounds(grounds: List<ShownGround>) {
         var alpha = shown.alpha.value
         for (above in index + 1 until grounds.size) if (grounds[above].ground.color == null) alpha *= 1f - grounds[above].alpha.value
         if (alpha <= RiffRedesignShell.alphaMinVisible) return@forEachIndexed
-        if (alpha >= 1f || shown.ground.fadesAsOneRect) drawGround(shown.ground, alpha)
-        else {
-            groundPaint.alpha = alpha
-            drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero, size), groundPaint)
-            drawGround(shown.ground)
-            drawContext.canvas.restore()
-        }
+        drawFading(shown.ground, alpha)
+    }
+}
+
+/** One ground at [alpha] of its strength. */
+internal fun DrawScope.drawFading(ground: ResolvedPageGround, alpha: Float) {
+    if (alpha >= 1f || ground.fadesAsOneRect) drawGround(ground, alpha)
+    else {
+        groundPaint.alpha = alpha
+        drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero, size), groundPaint)
+        drawGround(ground)
+        drawContext.canvas.restore()
     }
 }
 

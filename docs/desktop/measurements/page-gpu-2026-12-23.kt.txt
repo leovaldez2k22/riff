@@ -1,0 +1,136 @@
+// First visits to the main pages on the real graphics chip, with no window (23 December 2026). Not part of the build.
+// Two files, split at "==== ZzGpu.kt ====". To use: copy both into desktop/src/test/kotlin/com/musicglass/desktop, run only
+// ZzGpu, then delete them. Windows with an Intel graphics chip only (the vendor id 0x8086 below).
+// It records Riff's real drawing (Home, the preparation beneath the logo, then Podcasts, Radio, Library, Home) and replays it
+// on new Direct3D contexts, "cold" and "prepared". Every number is one frame in ms, waiting for the chip to finish.
+package com.musicglass.desktop
+import androidx.compose.ui.draw.drawBehind
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.*
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.musicglass.data.PageState
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.yield
+import org.junit.*
+
+/** Fuller pages than ZzPageCost: lit windows with pictures, the episode carousel, film strip and shows flow. */
+internal object ZzData {
+    val art = LIKED_MUSIC_ART
+    val radio = RadioGalleryOverride(floors = listOf("Lofi & chill", "Jazz & café", "Classical & piano", "Ambient & sleep").mapIndexed { f, n ->
+        RadioBuildingFloorData(name = n, onAirCount = 9, items = (1..9).map { RadioWindowEntry("s$f-$it", "Station $f.$it", "Channel $it · 1.2K", art) } +
+            (1..5).map { RadioWindowEntry("d$f-$it", "Dark $it", "Not on air", dark = true) }) }, playingStationId = "s0-2")
+    private val eps = (1..8).map { Episode("ep-$it", "Broadcast number $it", "Show $it", showId = "show-$it", picture = art, seconds = 2700, age = "today") }
+    private fun row(i: Int) = PodcastEpisodeRowData("ep-$i", "Broadcast $i", "Show · 33 min left", art, 0.3f, episode = eps[i])
+    val pod = PodcastGalleryOverride(stageEpisodes = eps, stageShowIconUrl = art, stageHeardFraction = .3f, momentTimeText = "12:00", momentRestText = "33 min left",
+        carryOn = (0..2).map(::row), rulerEpisodeLengthsMin = listOf(12, 20, 30, 45, 60, 80), rulerFits = (3..5).map(::row),
+        flowShows = (1..9).map { PodcastShowTile("show-$it", "Show $it", "Science", art) }, topicTitle = "Tech",
+        topicEpisodes = (1..8).map { PodcastWideEpisode("w$it", "Wide $it", "Show", "40 min", artworkUrl = art) })
+}
+
+@OptIn(InternalComposeUiApi::class)
+internal class ZzScene(hosts: DesktopHostTestFixture, ui: kotlin.coroutines.CoroutineContext, scroll: Int) {
+    val host = hosts.create()
+    var frame = 0L
+    init { updateStartupCovering(true) }
+    val logo = mutableStateOf(false); val warmUp = PageWarmUp(); val ask = mutableStateOf<WorkspaceRoute?>(null)
+    private val clock = MutableStateFlow(PlaybackClock(epoch = 1, entryId = host.snapshot.currentEntryId, positionMs = 0, anchorNanos = 0, playing = false))
+    val scene: ImageComposeScene
+    init {
+        val feed = PageState.Ready((1..8).map { s -> ProviderHomeSection("Shelf $s", (1..14).map { c -> ProviderHomeCard("Card $s.$c", "Artist $c", null, videoId = "v$s-$c") }) })
+        write(host.snapshot.copy(homeFeed = feed, podcastFeed = feed, radioFeed = feed, isPlaying = false, playWhenReady = false))
+        val constraints = WorkspaceLayoutCalculator.calculate(1440.dp, 900.dp, host.snapshot.inspectorTab)
+        scene = ImageComposeScene(1440, 900, Density(1f), ui) {
+            CompositionLocalProvider(LocalDesktopHost provides host, LocalArtworkRepository provides host.artworkRepository, LocalDesktopCatalog provides host.catalog.collectAsState().value,
+                LocalRadioGalleryOverride provides ZzData.radio, LocalPodcastGalleryOverride provides ZzData.pod, LocalRedesignScrollOffset provides scroll) {
+                val snapshot = remember(host) { host.state.distinctUntilChanged { a, b -> a === b || a.copy(encore = b.encore) == b } }.collectAsState(host.snapshot)
+                CompositionLocalProvider(LocalPageWarmUp provides warmUp) { androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                    PageWarmUpDraw(warmUp)
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().drawBehind { val h = size.height / 2
+                        drawRect(androidx.compose.ui.graphics.Color.Black, size = androidx.compose.ui.geometry.Size(size.width, h + 2)); drawRect(androidx.compose.ui.graphics.Color.Black, topLeft = androidx.compose.ui.geometry.Offset(0f, h - 2), size = androidx.compose.ui.geometry.Size(size.width, h + 2)) })
+                    Column(Modifier.fillMaxSize()) { DesktopWorkspace(host, snapshot, rememberPlaybackPosition(clock), constraints, remember { FocusRequester() }, 0) }
+                    if (logo.value) { LaunchedEffect(Unit) { warmUp.prepareBeneathLogo(); logo.value = false; updateStartupCovering(false) }
+                        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().drawBehind { drawRect(androidx.compose.ui.graphics.Color.Black, alpha = .999f) }) }
+                    val go = ask.value; if (go != null) LaunchedEffect(go) { warmUp.draw(go); ask.value = null }
+                } }
+            }
+        }
+    }
+    @Suppress("UNCHECKED_CAST")
+    private fun write(v: HostSnapshot) { (DesktopHost::class.java.getDeclaredField("mutableState").apply { isAccessible = true }.get(host) as MutableStateFlow<HostSnapshot>).value = v }
+    suspend fun live(ms: Long) { val end = System.nanoTime() + ms * 1_000_000; while (System.nanoTime() < end) { val f = System.nanoTime(); Snapshot.sendApplyNotifications(); if (scene.hasInvalidations()) scene.render(frame * 16_000_000L).close(); frame++; yield(); val left = 16 - (System.nanoTime() - f) / 1_000_000; if (left > 0) Thread.sleep(left) } }
+    fun draw(): Double { val t = System.nanoTime(); scene.render(frame * 16_000_000L).close(); return (System.nanoTime() - t) / 1e6 }
+    fun png(name: String) { java.io.File(System.getProperty("zz.out") + "/$name.png").writeBytes(scene.render(frame * 16_000_000L).encodeToData()!!.bytes) }
+}
+
+// ==== ZzGpu.kt ====
+package com.musicglass.desktop
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.*
+import androidx.compose.ui.graphics.asComposeCanvas
+import androidx.compose.ui.scene.ComposeScene
+import com.sun.jna.*
+import com.sun.jna.ptr.PointerByReference
+import kotlinx.coroutines.yield
+import org.jetbrains.skia.*
+import org.junit.*
+
+/** A Direct3D 12 device with no window. */
+internal object Gpu {
+    private fun guid(s: String): Memory { val h = s.replace("-", ""); val m = Memory(16)
+        m.setInt(0, h.substring(0, 8).toLong(16).toInt()); m.setShort(4, h.substring(8, 12).toInt(16).toShort()); m.setShort(6, h.substring(12, 16).toInt(16).toShort())
+        for (i in 0 until 8) m.setByte(8L + i, h.substring(16 + i * 2, 18 + i * 2).toInt(16).toByte()); return m }
+    private fun call(o: Pointer, slot: Int, vararg a: Any?): Int = com.sun.jna.Function.getFunction(o.getPointer(0).getPointer(slot * 8L)).invokeInt(arrayOf(o, *a))
+    val adapter: Pointer; val device: Pointer; val queue: Pointer
+    init {
+        val f = PointerByReference(); check(NativeLibrary.getInstance("dxgi").getFunction("CreateDXGIFactory1").invokeInt(arrayOf(guid("770aae78-f26f-4dba-a829-253c83d1b387"), f)) == 0)
+        var found: Pointer? = null; var i = 0
+        while (found == null) { val a = PointerByReference(); check(call(f.value, 12, i++, a) == 0); val d = Memory(400); d.clear(); call(a.value, 10, d); if (d.getInt(256) == 0x8086) { found = a.value; println("GPU " + d.getWideString(0)) } }
+        adapter = found
+        val dv = PointerByReference(); check(NativeLibrary.getInstance("d3d12").getFunction("D3D12CreateDevice").invokeInt(arrayOf(adapter, 0xb000, guid("189819f1-1db6-4b57-be54-1821339b85f7"), dv)) == 0); device = dv.value
+        val desc = Memory(16); desc.clear(); val q = PointerByReference(); check(call(device, 8, desc, guid("0ec870a6-5d7e-4c22-8cfc-5baae07616ed"), q) == 0); queue = q.value
+    }
+    fun context() = DirectContext.makeDirect3D(Pointer.nativeValue(adapter), Pointer.nativeValue(device), Pointer.nativeValue(queue))
+}
+
+@OptIn(InternalComposeUiApi::class)
+class ZzGpu {
+    @get:Rule internal val hosts = DesktopHostTestFixture()
+    @Test fun gpu(): Unit = withOffscreenUi<Unit> { ui ->
+        val s = ZzScene(hosts, ui, 0)
+        val inner = generateSequence<Class<*>>(s.scene.javaClass) { it.superclass }.flatMap { it.declaredFields.asSequence() }.onEach { it.isAccessible = true }.mapNotNull { it.get(s.scene) as? ComposeScene }.first()
+        val rc = s.scene.javaClass.getDeclaredField("frameRecomposer").apply { isAccessible = true }.get(s.scene); val perform = rc.javaClass.getMethod("performFrame", Long::class.javaPrimitiveType).apply { isAccessible = true }
+        fun frame(): Picture? { Snapshot.sendApplyNotifications(); if (!s.scene.hasInvalidations()) return null
+            val rec = PictureRecorder(); val c = rec.beginRecording(Rect.makeWH(1440f, 900f)); perform.invoke(rc, System.nanoTime()); inner.measureAndLayout(); inner.draw(c.asComposeCanvas()); return rec.finishRecordingAsPicture().also { rec.close() } }
+        suspend fun record(ms: Long): List<Picture> { val t0 = System.nanoTime(); val out = ArrayList<Picture>(); while (System.nanoTime() - t0 < ms * 1_000_000) { val f = System.nanoTime(); frame()?.let(out::add); yield(); val left = 16 - (System.nanoTime() - f) / 1_000_000; if (left > 0) Thread.sleep(left) }; return out }
+        val H = WorkspaceRoute.Home; val R = WorkspaceRoute.Radio; val P = WorkspaceRoute.Podcasts; val L = WorkspaceRoute.Library
+        try {
+            val home = record(6_000).takeLast(20)
+            s.logo.value = true; val began = System.nanoTime(); val warm = record(4_000).also { println("beneath the logo: ${it.size} frames") }; check(!s.logo.value)
+            val go = LinkedHashMap<String, List<Picture>>(); for (to in listOf(P, R, L, H)) { s.host.dispatch(DesktopCommand.SetRoute(to)); go["$to"] = record(500) }
+            fun play(surface: Surface, ctx: DirectContext, f: List<Picture>) = f.map { p -> val a = System.nanoTime(); surface.canvas.drawPicture(p); val b = System.nanoTime(); ctx.flushAndSubmit(surface, true); (System.nanoTime() - a) / 1e6 }
+            fun show(n: String, t: List<Double>) = println("  %-22s total %5.0f  worst %4.0f  over 16.7: %2d | %s".format(n, t.sum(), t.maxOrNull() ?: 0.0, t.count { it > 16.7 }, t.take(16).joinToString(" ") { "%.0f".format(it) }))
+            fun fresh(): Pair<DirectContext, Surface> { val ctx = Gpu.context(); val su = Surface.makeRenderTarget(ctx, false, ImageInfo(1440, 900, ColorType.RGBA_8888, ColorAlphaType.PREMUL)); play(su, ctx, home); return ctx to su }
+            var slow: Pair<String, Int>? = null
+            for (mode in listOf("cold", "prepared", "cold", "prepared")) { val (ctx, su) = fresh(); println("MODE $mode")
+                if (mode == "prepared") show("beneath the logo", play(su, ctx, warm))
+                for ((n, f) in go) { val t = play(su, ctx, f); show("first $n", t); if (mode == "prepared" && t.max() > 25) slow = slow ?: (n to t.indexOf(t.max())) }
+                su.close(); ctx.close() }
+            // Where in the window the drawing is that a slow frame meets first: the frame is replayed clipped to one tile.
+            val raster = Surface.makeRasterN32Premul(1440, 900)
+            fun locate(n: String, k: Int, cols: Int, rows: Int) { val out = ArrayList<String>()
+                go.getValue(n).getOrNull(k)?.let { raster.canvas.drawPicture(it); java.io.File("build/$n-$k.png").writeBytes(raster.makeImageSnapshot().encodeToData()!!.bytes) }
+                val (ctx, su) = fresh(); play(su, ctx, warm)
+                for ((m, f) in go) { if (m == n) break; play(su, ctx, f) }
+                play(su, ctx, go.getValue(n).take(k))
+                for (y in 0 until rows) out += (0 until cols).joinToString(" ") { x -> val c = su.canvas; c.save(); c.clipRect(Rect.makeXYWH(x * 1440f / cols, y * 900f / rows, 1440f / cols, 900f / rows)); val a = System.nanoTime(); c.drawPicture(go.getValue(n)[k]); ctx.flushAndSubmit(su, true); c.restore(); "%4.0f".format((System.nanoTime() - a) / 1e6) }
+                println("$n frame $k by tile:\n   " + out.joinToString("\n   ")); su.close(); ctx.close() }
+            slow?.let { locate(it.first, it.second, 6, 5) }; Unit
+        } finally { s.scene.close() }
+    }
+}

@@ -131,7 +131,10 @@ internal fun LibraryDriftField(
     SideEffect { state.set(placedItems.size, motion) }
 
     var size by remember { mutableStateOf(IntSize.Zero) }
-    val grown = remember(state) { Animatable(if (motion.reduced) 1f else 0f) }
+    // A page built out of sight has had its entrance by the time it is seen. Grown from the start, its covers are at their
+    // size when the page is drawn ahead ([PageWarmUp]); otherwise its first visit draws them for the first time.
+    val builtHidden = LocalPageHidden.current
+    val grown = remember(state) { Animatable(if (motion.reduced || builtHidden) 1f else 0f) }
     LaunchedEffect(state) {
         val spec: androidx.compose.animation.core.FiniteAnimationSpec<Float> =
             if (motion.reduced) snap() else tween((GlassMotion.artworkMs * motion.scale).toInt().coerceAtLeast(1), easing = GlassMotion.calmEasing) // motion: drift entrance

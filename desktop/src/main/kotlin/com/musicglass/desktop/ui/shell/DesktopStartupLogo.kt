@@ -26,8 +26,9 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-internal const val DESKTOP_WAVE_ARRIVAL_MS = 480
-private const val DESKTOP_DISSOLVE_MS = 190
+/** Owner, 23 December 2026 ("it happens too fast and finishes too quick"): 1.1 s, up from 0.48, and the fade 0.32 s, up from 0.19. */
+internal const val DESKTOP_WAVE_ARRIVAL_MS = 1_100
+internal const val DESKTOP_DISSOLVE_MS = 320
 private const val WAVE_ARRIVAL_REVEAL = 740f / 1150f
 /** The wave's stages drawn once before it plays, as fractions of its arrival, so every shape it draws has been drawn. */
 private val STARTUP_GPU_WARM_STAGES = floatArrayOf(.15f, .35f, .55f, .75f, 1f)
@@ -277,6 +278,8 @@ internal fun DesktopStartupOverlay(
      * happens under it, and then fades.
      */
     onRevealShell: () -> Unit = {},
+    /** Runs once the workspace has been drawn, while the logo still covers it; the logo fades when it returns. */
+    prepareBeneath: suspend () -> Unit = {},
     /** Called as the logo starts to fade, the first moment the window beneath it can be seen. */
     onDissolveStart: () -> Unit = {},
     /**
@@ -294,6 +297,7 @@ internal fun DesktopStartupOverlay(
     val latestOnPrepareShell by rememberUpdatedState(onPrepareShell)
     val latestOnWaveStart by rememberUpdatedState(onWaveStart)
     val latestOnRevealShell by rememberUpdatedState(onRevealShell)
+    val latestPrepareBeneath by rememberUpdatedState(prepareBeneath)
     val latestOnDissolveStart by rememberUpdatedState(onDissolveStart)
     val latestWaitForShell by rememberUpdatedState(waitForShell)
     val latestShellLaidOut = rememberUpdatedState(shellLaidOut)
@@ -345,6 +349,7 @@ internal fun DesktopStartupOverlay(
             shellBeneath.value = true
             latestOnRevealShell()
             repeat(STARTUP_SHELL_DRAW_FRAMES) { withFrameNanos { StartupTrace.frame("draw") } }
+            latestPrepareBeneath()
             awaitSmoothStartupFrames(tracePhase = "draw") { true }
         }
         // This is the original visible fade. Start it immediately after the handoff.

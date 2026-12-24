@@ -303,8 +303,8 @@ fun main(rawArgs: Array<String>) {
             }
 
             var windowVisible by remember { mutableStateOf(true) }
-            val canShowLaunchPrompt = windowVisible && !windowState.isMinimized &&
-                hostSnapshot.initialized && hostSnapshot.windowMode == WindowMode.Main
+            val canShowLaunchPrompt = launchPromptMayShow(windowVisible && !windowState.isMinimized, hostSnapshot.initialized,
+                hostSnapshot.windowMode, startupLogo = showStartupOverlay)
             LaunchedEffect(launchPromptsLoaded, canShowLaunchPrompt, releaseCards.isEmpty()) {
                 if (launchPromptsLoaded && canShowLaunchPrompt && releaseCards.isEmpty() && !linksTipTaken) {
                     linksTipTaken = true
@@ -653,6 +653,7 @@ fun main(rawArgs: Array<String>) {
                 // Owner, 10 December 2026: play counts on every song row, from one lookup for the whole window.
     val playCounts = remember { PlayCounts(dataSaver = { host.snapshot.dataSaver }) }
     DisposableEffect(playCounts) { onDispose { playCounts.close() } }
+    val pageWarmUp = remember { PageWarmUp() }
     // Profile (13 December 2026): off-screen software ImageComposeScene warmup burned 27 s holding JarFile and
     // Compose's global Snapshot lock while compiling zero Direct3D12 shaders. Feeds are now prefetched directly in
     // Main's startup hook above, RiffPlayerGhost warms real Direct3D12 shaders behind the opaque shell wall, and
@@ -688,6 +689,7 @@ fun main(rawArgs: Array<String>) {
                     LocalDesktopWindow provides window,
                     LocalWindowFullScreen provides setWindowFullScreen,
                     LocalPlayCounts provides playCounts,
+                    LocalPageWarmUp provides pageWarmUp,
                     LocalDesktopCatalog provides (catalogStill ?: desktopCatalog),
                     LocalGlassStyle provides desktopGlassStyle(hostSnapshot.glassQuality,hostSnapshot.glassIntensity,frosted=hostSnapshot.frostedGlass,frost=hostSnapshot.frostIntensity),
                     LocalAccent provides liveAccent,
@@ -727,6 +729,7 @@ fun main(rawArgs: Array<String>) {
                         under = {
                             RiffPlayerGhost(shellState, playbackPosition, host::dispatch, Modifier.padding(overhang))
                             RiffPageShaderPrimer(shellState, Modifier.padding(overhang))
+                            PageWarmUpDraw(pageWarmUp, Modifier.padding(overhang))
                         }) {
                     Box(Modifier.fillMaxSize().padding(overhang).onGloballyPositioned { if (!shellLaidOut) StartupTrace.mark("shell-composed"); shellLaidOut = true }) {
                         val fullPlayerBackdrop = rememberRiffBackdrop()
@@ -838,6 +841,7 @@ fun main(rawArgs: Array<String>) {
                             println("RIFF_UI_PRIORITY ui=${Thread.currentThread().priority} render=${UiThreadPriority.raiseRenderThreads()}")
                             shellUndrawn = false
                         },
+                        prepareBeneath = { pageWarmUp.prepareBeneathLogo(); StartupTrace.mark("pages-prepared") },
                         onDissolveStart = { StartupTrace.mark("dissolve"); shellUndrawn = false },
                         onFinished = {
                             StartupTrace.mark("overlay-done")

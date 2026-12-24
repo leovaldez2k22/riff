@@ -103,6 +103,13 @@ internal fun LaunchPromptPanel(notes: List<ReleaseNotes>, close: () -> Unit) {
     }
 }
 
+/**
+ * Whether a card may open by itself. Not under the start-up logo: the card is a popup, which nothing in the window covers,
+ * so it stood on top of the logo (24 December 2026).
+ */
+internal fun launchPromptMayShow(windowSeen: Boolean, initialized: Boolean, mode: WindowMode, startupLogo: Boolean): Boolean =
+    windowSeen && initialized && mode == WindowMode.Main && !startupLogo
+
 @Composable
 internal fun LaunchPrompt(notes: List<ReleaseNotes>, close: () -> Unit) {
     Popup(

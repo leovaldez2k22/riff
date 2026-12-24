@@ -16,11 +16,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -252,9 +253,6 @@ private fun RiffRailLens(bounds: List<Rect>, selected: Int) {
             progress.animateTo(1f, GlassMotion.settle(motion))
         }
     }
-    val shape = RoundedCornerShape(RiffRedesignShell.railTabCorner)
-    val fill = Color.White.copy(alpha = RiffRedesignShell.railTabActiveFillAlpha)
-    val topHighlight = Color.White.copy(alpha = RiffRedesignShell.railTabActiveTopHighlightAlpha)
     // D12 (23 December 2026): the glide is only drawn; it changed the lens's layout size on every frame.
     Box(
         Modifier
@@ -271,19 +269,31 @@ private fun RiffRailLens(bounds: List<Rect>, selected: Int) {
                 scaleY = (1f + frame.stretchY) * (if (to.height > 0f) frame.rect.height / to.height else 1f)
                 scaleX = 1f - frame.stretchY / 4f
             }
-            .clip(shape)
-            .background(fill, shape)
-            .drawBehind {
-                val stroke = RiffDesktop.hairline.toPx()
-                drawLine(
-                    color = topHighlight,
-                    start = Offset(0f, stroke / 2f),
-                    end = Offset(size.width, stroke / 2f),
-                    strokeWidth = stroke,
-                )
-            }
+            .railLensFill()
             .testTag("rail_lens"),
     )
+}
+
+/**
+ * The lens's fill and the light line along its top, as one rounded rectangle. The line used to be cut to the lens by a clip;
+ * while the lens glides it is stretched, and the graphics card had to prepare that clip anew for each kind of outline it met:
+ * the first click on Library froze for 47, 50 and 37 ms (24 December 2026). Nothing here may clip.
+ */
+internal fun Modifier.railLensFill(): Modifier = drawWithCache {
+    val stroke = RiffDesktop.hairline.toPx()
+    val fill = RiffRedesignShell.railTabActiveFillAlpha
+    val line = RiffRedesignShell.railTabActiveTopHighlightAlpha
+    val lit = Color.White.copy(alpha = fill + line * (1f - fill))
+    val plain = Color.White.copy(alpha = fill)
+    // Half a pixel to either side of the line's lower edge, so a line of 1.25 pixels covers a quarter of the second one.
+    val brush = Brush.verticalGradient(
+        0f to lit,
+        ((stroke - 0.5f) / size.height).coerceIn(0f, 1f) to lit,
+        ((stroke + 0.5f) / size.height).coerceIn(0f, 1f) to plain,
+        1f to plain,
+    )
+    val corner = CornerRadius(minOf(RiffRedesignShell.railTabCorner.toPx(), size.minDimension / 2f))
+    onDrawBehind { drawRoundRect(brush, cornerRadius = corner) }
 }
 
 /**
