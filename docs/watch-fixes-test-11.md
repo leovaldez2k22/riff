@@ -49,7 +49,7 @@ Point 11: only innertubex was raised, 0.13.2 to 0.14.0 (owner, 25 December); its
 - Data saver and "Wi-Fi only" hold back downloads of videos too.
 - In Listen, 2x is the most a held finger gives, and sliding never goes past 100 % loudness: Listen has its own settings for both.
 - Point 17 reaches episodes, videos that are not songs, and stations. A switch between a song and its video is left to the owner: it changes what plays, the queue and the data used.
-- The icon on the home screen changes after Riff was left, not at once: Android closes an app the moment the icon it was opened with goes. A picker over Riff, a turned phone and a dark screen do not count as leaving.
+- The icon on the home screen changes after Riff was left, not at once: Android closes an app the moment the icon it was opened with goes. A picker over Riff, a turned phone and a dark screen do not count as leaving, and it waits while something plays, which would end with it.
 - A finger that rested before it let the miniplayer go does not throw it: it goes to the nearest corner.
 
 ### What the emulator showed (25 December 2026)

@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import android.media.AudioManager
 import android.os.PowerManager
 import java.lang.ref.WeakReference
 import androidx.lifecycle.LifecycleOwner
@@ -306,7 +307,8 @@ internal object Appearance {
 
     /**
      * Android closes an app at once when the icon it was opened with goes, so the icons change places after Riff was left:
-     * not for a picker or another page over it, whose answer would be lost, nor while the phone turns or its screen goes dark.
+     * not for a picker or another page over it, whose answer would be lost, nor while the phone turns or its screen goes dark. What plays would end with
+     * it, so it waits for that too.
      */
     private fun onceLeft(activity: Activity) {
         val life = (activity as? LifecycleOwner)?.lifecycle ?: return applyLauncher(activity)
@@ -319,6 +321,7 @@ internal object Appearance {
     private var waiting: WeakReference<Activity>? = null
 
     private fun wasLeft(activity: Activity): Boolean {
+        if (activity.getSystemService(AudioManager::class.java)?.isMusicActive == true) return false
         if (activity.isFinishing) return true
         if (activity.getSystemService(PowerManager::class.java)?.isInteractive == false) return false
         val top = runCatching { activity.getSystemService(ActivityManager::class.java).appTasks.firstOrNull { it.taskInfo?.taskId == activity.taskId }?.taskInfo?.topActivity }.getOrNull()

@@ -181,7 +181,7 @@ private val SLIDES_FAR = listOf(2.4f, 1.7f, 1.1f)
 private const val MORE_AT = .1f
 
 @Composable private fun Pill(words: String, more: String, tag: String) = Row(Modifier.clip(CircleShape).background(WatchLook.badge).padding(horizontal = WatchLook.card, vertical = WatchLook.badgeRise).testTag(tag), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-    Text(words, color = Color.White, style = WatchLook.name); if (more.isNotEmpty()) Text(more, color = LocalFullScreenTint.current, style = WatchLook.name) }
+    Text(words, color = Color.White, style = WatchLook.name); if (more.isNotEmpty()) Text(more, color = fullScreenTint(), style = WatchLook.name) }
 
 /** A round-ended glass of light: it fills from below. */
 @Composable private fun Level(icon: ImageVector, part: Float, words: String, high: Color, low: Color, strength: Float, tag: String) = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {

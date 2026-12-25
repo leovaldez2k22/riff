@@ -550,12 +550,12 @@ internal object RiffWords {
 
 /** Full-screen landscape video player shared by Podcasts and Radio (review 3.1, 4.2, 4.3). */
 internal object RiffFullPlayer {
-    /** Riff pink: timeline played layer and Go live dot. Never red. */
-    val pink = Color(0xFFFF4F8B)
+    /** The timeline's played layer and the Go live dot: Riff's pink (never red), or the colour chosen for Listen. */
+    val pink: Color get() = RiffAccent.ui.takeUnless { it == RiffPink } ?: Color(0xFFFF4F8B)
     /** Deep pink for badges with white text (LIVE badge, >= 4.5:1 contrast). */
     val liveBadge = Color(0xFFD81B60)
-    val loaded = Color(0xFFFF4F8B).copy(alpha = .55f)
-    val track = Color(0xFFFF4F8B).copy(alpha = .28f)
+    val loaded: Color get() = pink.copy(alpha = .55f)
+    val track: Color get() = pink.copy(alpha = .28f)
     val panel = Color(0xEC000000)
     val pill = Color.Black.copy(alpha = .48f)
     val scrim = Color.Black.copy(alpha = .72f)

@@ -59,5 +59,5 @@ import kotlinx.coroutines.withContext
     }
 }
 private fun cacheWords(now: CacheState): String { val used = string(R.string.cache_used_x_of_y, storageLabel(now.held), storageLabel(now.limit))
-    return if (now.cleanedAt == 0L) used else used + " " + string(R.string.cache_cleaned_x, DateUtils.getRelativeTimeSpanString(now.cleanedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)) }
+    return if (now.cleanedAt == 0L) used else if (System.currentTimeMillis() - now.cleanedAt < DateUtils.MINUTE_IN_MILLIS) used + " " + string(R.string.cache_cleaned_now) else used + " " + string(R.string.cache_cleaned_x, DateUtils.getRelativeTimeSpanString(now.cleanedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)) }
 internal fun cleanedWords(gone: Long) = if (gone < 100_000) string(R.string.cache_was_clean) else string(R.string.storage_freed, storageLabel(gone))

@@ -579,6 +579,7 @@
     <string name="cache_automatic">Automatic</string>
     <string name="cache_used_x_of_y">%1$s used, at most %2$s.</string>
     <string name="cache_cleaned_x">Cleaned %1$s.</string>
+    <string name="cache_cleaned_now">Cleaned just now.</string>
     <string name="cache_cleaning">Cleaning…</string>
     <string name="cache_clean_now">Clean now</string>
     <string name="cache_clean_help">Old songs and left-over files. Downloads stay.</string>
@@ -591,7 +592,7 @@
     <string name="look_video">The video</string>
     <string name="look_video_help">Watch takes the colour of the picture of the video you play</string>
     <string name="look_app_icon">App icon</string>
-    <string name="look_app_icon_help">Riff has one icon on your home screen. You can change it from Listen and from Watch, and it changes when you leave Riff</string>
+    <string name="look_app_icon_help">Riff has one icon on your home screen. You can change it from Listen and from Watch, and it changes once you leave Riff and nothing plays</string>
     <string name="look_icon_from">The icon’s colour</string>
     <string name="look_icon_listen">As Listen</string>
     <string name="look_icon_watch">As Watch</string>

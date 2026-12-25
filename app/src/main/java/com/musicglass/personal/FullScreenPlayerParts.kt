@@ -60,7 +60,7 @@ import kotlin.math.roundToInt
     modifier: Modifier = Modifier,
     marks: List<BarMark> = emptyList(),
 ) {
-    val heat = LocalWatchedMost.current; val tint = LocalFullScreenTint.current; val own = tint == RiffFullPlayer.pink
+    val heat = LocalWatchedMost.current; val tint = fullScreenTint(); val own = LocalFullScreenTint.current == null
     val motion = LocalMotionPolicy.current
     val density = LocalDensity.current
     val now by rememberUpdatedState(at)
@@ -229,7 +229,7 @@ internal class FullFilm(val title: String, val subtitle: String, val isLive: Boo
 }
 
 @Composable private fun SettingsRow(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
-    val tint = LocalFullScreenTint.current
+    val tint = fullScreenTint()
     Row(Modifier.fillMaxWidth().heightIn(min = RiffSpace.touch).clip(RoundedCornerShape(RiffFullPlayer.previewCorner))
         .clickable(role = Role.Button, onClick = onClick).padding(horizontal = RiffSpace.item).testTag(tag),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -251,7 +251,7 @@ internal class FullFilm(val title: String, val subtitle: String, val isLive: Boo
         }
         Spacer(Modifier.height(RiffSpace.item))
         chapters.forEachIndexed { idx, ch ->
-            val here = idx == current; val tint = LocalFullScreenTint.current
+            val here = idx == current; val tint = fullScreenTint()
             Row(Modifier.fillMaxWidth().heightIn(min = RiffSpace.touch).clip(RoundedCornerShape(RiffFullPlayer.previewCorner))
                 .clickable(role = Role.Button) { uiHaptic(HapticCue.Selection); onSeek(ch.startMs); onClose() }
                 .padding(horizontal = RiffSpace.item).testTag("fs_chapter_item_$idx"),

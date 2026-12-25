@@ -322,7 +322,7 @@ internal class FullScreenControls(
 
         // Locked state: 3 px progress line at bottom + Hold-to-unlock pill when tapped
         if (locked) {
-            val tint = LocalFullScreenTint.current
+            val tint = fullScreenTint()
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(RiffSpace.tight).drawBehind {
                 val frac = if (durationMs > 0L) (at().toFloat() / durationMs).coerceIn(0f, 1f) else if (isLive) 1f else 0f
                 drawRect(RiffFullPlayer.track, Offset(0f, size.height - LOCKED_LINE_PX), Size(size.width, LOCKED_LINE_PX))

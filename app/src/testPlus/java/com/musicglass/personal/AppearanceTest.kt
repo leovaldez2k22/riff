@@ -4,9 +4,11 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.*
@@ -14,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 
@@ -170,7 +173,13 @@ class AppearanceTest {
         assertFalse("Android would close Riff under the finger", on(key))
         screen.pause()
         assertFalse(on(key))
+        val sound = shadowOf(context.getSystemService(AudioManager::class.java)); sound.setIsMusicActive(true)
         screen.stop()
+        assertFalse("The music would stop", on(key))
+        sound.setIsMusicActive(false)
+        screen.restart().start().resume(); assertEquals(Lifecycle.State.RESUMED, screen.get().lifecycle.currentState)
+        screen.pause().stop(); assertEquals(Lifecycle.State.CREATED, screen.get().lifecycle.currentState)
+        assertFalse(context.getSystemService(AudioManager::class.java).isMusicActive); assertFalse(screen.get().getSystemService(AudioManager::class.java).isMusicActive)
         assertTrue(on(key))
     }
 

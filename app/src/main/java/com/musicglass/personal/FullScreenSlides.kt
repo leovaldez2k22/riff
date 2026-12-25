@@ -58,8 +58,9 @@ internal val screenGain = MutableStateFlow(1f)
 /** Watch's Shorts are silent for as long as they play; what is not Watch's is always heard ([PictureSwitch]). */
 internal val screenMute = MutableStateFlow(false)
 
-/** The colour of the line, the dot and what is chosen in a full-screen player: pink in Listen, Watch brings its own. */
-internal val LocalFullScreenTint = androidx.compose.runtime.staticCompositionLocalOf { RiffFullPlayer.pink }
+/** The colour of the line, the dot and what is chosen in a full-screen player: Watch brings its own, null is Listen's. */
+internal val LocalFullScreenTint = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.ui.graphics.Color?> { null }
+@androidx.compose.runtime.Composable internal fun fullScreenTint() = LocalFullScreenTint.current ?: RiffFullPlayer.pink
 
 /** How much each part of the video is watched, 0 to 1 from its beginning to its end; empty where that is not known. */
 internal val LocalWatchedMost = staticCompositionLocalOf<List<Float>> { emptyList() }
