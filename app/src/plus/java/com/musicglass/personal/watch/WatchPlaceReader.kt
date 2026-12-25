@@ -155,7 +155,7 @@ internal fun soundRef(id: String): PlaceRef { val name = id.toByteArray(); retur
 
 // ---- what a test build says of these answers: how many of what, never which
 
-private fun kindOf(item: WatchItem): String = when (item) { is WatchVideo -> "videos"; is WatchShort -> "shorts"; is WatchChannel -> "channels"; is WatchPost -> "posts"
+private fun kindOf(item: WatchItem): String = when (item) { is WatchVideo -> "videos"; is WatchShort -> "shorts"; is WatchChannel -> "channels"; is WatchPost -> "posts"; is WatchAside -> "asides"
     is WatchPlaylist -> if (item.id.startsWith(HASHTAG_ID)) "hashtags" else if (item.id.startsWith(FILM_ID)) "films" else if (item.id.startsWith(GAME_ID)) "games" else "lists" }
 internal fun countsOf(page: WatchPage): String = "shelves=${page.shelves.size}" + page.items.groupingBy { kindOf(it) }.eachCount().map { (kind, many) -> " $kind=$many" }.sorted().joinToString("") + " topics=${page.topics.size} more=${page.next != null}"
 internal fun placeLog(text: () -> String) { if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", text()) }

@@ -42,6 +42,10 @@ internal data class WatchVideo(
     val moment: WatchMoment? = null,
     /** YouTube's own reminder for one that has not begun; only for someone signed in. */
     val reminder: YouTubeReminder? = null,
+    /** The beginning of its description, where a page shows it large. */
+    val about: String = "",
+    /** Who put it in a list that several people fill, in YouTube's words. */
+    val addedBy: String = "",
 ) : WatchItem {
     override val key get() = "v:$id"
     val picture get() = watchPicture(id)
@@ -74,6 +78,8 @@ internal data class WatchChannel(
     /** It is live now; [liveVideo] is what its face leads to then, where YouTube names it. */
     val live: Boolean = false,
     val liveVideo: String? = null,
+    /** What YouTube's own bell for it is set to, and the ways to set it; only for someone signed in who follows it. */
+    val bell: YouTubeBell? = null,
 ) : WatchItem {
     override val key get() = "c:$id"
 }
@@ -103,6 +109,8 @@ internal data class WatchPost(
     val talk: String = "", val talkToken: String? = null,
     /** The same poll, or a quiz, with all that is needed to vote in it. */
     val poll: WatchPoll? = null,
+    /** Somebody else's post that this one passes on. What is liked and said there belongs to that one. */
+    val shared: WatchPost? = null,
 ) : WatchItem {
     override val key get() = "o:$id"
 }
@@ -157,9 +165,9 @@ internal data class WatchPlaylist(
     val route get() = WatchRoute.Playlist(id, title, start)
 }
 
-/** A run of items; [title] is empty for the main list. */
+/** A run of items; [title] is empty for the main list. [large]: what a channel puts on top of its Home, which stands there as big cards. */
 @Immutable
-internal data class WatchShelf(val title: String, val items: List<WatchItem>)
+internal data class WatchShelf(val title: String, val items: List<WatchItem>, val large: Boolean = false)
 
 /** One of the topic buttons over a feed. */
 @Immutable
@@ -182,7 +190,11 @@ internal data class WatchPage(
 }
 
 @Immutable
-internal data class WatchListHead(val by: String, val channelId: String?, val facts: List<String>, val about: String)
+internal data class WatchListHead(val by: String, val channelId: String?, val facts: List<String>, val about: String,
+    /** The faces beside the name, and everyone who fills the list where several do. */
+    val faces: List<String> = emptyList(), val people: List<WatchChannel> = emptyList(),
+    /** Whether the account keeps this list of somebody else's; null where YouTube does not say. */
+    val kept: Boolean? = null)
 
 @Immutable
 internal data class WatchTab(val title: String, val params: String?, val selected: Boolean)
@@ -245,6 +257,8 @@ internal data class WatchDetails(
     val joins: JoinAsk? = null,
     val thanks: Boolean = false,
     val products: List<WatchProduct> = emptyList(),
+    /** Concerts of whoever plays in it. */
+    val tickets: WatchTickets? = null,
 )
 @Immutable internal data class WatchNamed(val title: String, val all: List<WatchNamedOne>)
 @Immutable internal data class WatchNamedOne(val name: String, val about: String, val picture: String?)

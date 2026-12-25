@@ -300,6 +300,7 @@ internal enum class RowKind { Plain, Close, Seen }
     is WatchShort -> WatchRow(WatchVideo(item.id, item.title, views = item.views, channelId = item.channelId), { nav.openShort(item) }, onMenu)
     is WatchChannel -> WatchChannelRow(item, { nav.open(WatchRoute.Channel(it.id, it.name)) })
     is WatchPost -> WatchPostCard(item, model, nav, onMenu)
+    is WatchAside -> WatchAsideCard(item, model, nav)
     is WatchPlaylist -> if (item.special) SpecialRow(item, model, nav) else WatchPlaylistRow(item) { nav.open(it.route) }
 }
 /** The part of a video that fits what was searched for, close under its card; it begins there. */

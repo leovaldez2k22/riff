@@ -96,6 +96,8 @@ internal class WatchActs(private val session: ProviderSessionManager) {
         check(revision == session.authRevision) { string(R.string.account_changed_while_saving) }
         read(root)
     }.onWatch()
+    /** Puts the list [id], which somebody else made, among the account's own ones, or takes it out from there. YouTube does so with its like. */
+    suspend fun keepList(id: String, on: Boolean): Result<Unit> = send(if (on) "like/like" else "like/removelike", true, { putJsonObject("target") { put("playlistId", id) } }) { root -> accepted(root.every("status").none { it.string == "STATUS_FAILED" }) }
     internal fun accepted(ok: Boolean) = check(ok) { string(R.string.watch_not_accepted) }
 
     suspend fun rate(videoId: String, to: Rating): Result<Unit> = send(when (to) { Rating.Up -> "like/like"; Rating.Down -> "like/dislike"; Rating.None -> "like/removelike" }, true, { putJsonObject("target") { put("videoId", videoId) } }) {}
@@ -218,7 +220,15 @@ internal fun readSaveLists(root: JsonElement): List<SaveList> = root.every("play
     }
     fun rating(details: WatchDetails?): Rating = details?.let { ratings[it.video.id] ?: it.rating } ?: Rating.None
     fun rate(details: WatchDetails, to: Rating) = change(ratings, details.video.id, to, rating(details)) { acts.rate(details.video.id, to) }
-    fun follow(channel: WatchChannel, on: Boolean) = change(follows, channel.id, on, follows[channel.id] ?: channel.subscribed) { acts.subscribe(channel.id, on) }
+    /** Whoever is followed anew starts with a bell of YouTube's choosing, so what was known of it no longer counts. */
+    fun follow(channel: WatchChannel, on: Boolean) { levels.remove(channel.id); told.remove(channel.id); change(follows, channel.id, on, follows[channel.id] ?: channel.subscribed) { acts.subscribe(channel.id, on) } }
+    /** YouTube's bells, by channel: what each was set to here, and what YouTube said of them when it was asked. */
+    val levels = mutableStateMapOf<String, BellLevel>()
+    val told = mutableStateMapOf<String, YouTubeBell>()
+    fun ring(channel: WatchChannel, to: BellLevel) { val way = bellOf(channel)?.ways?.get(to) ?: return; change(levels, channel.id, to, levelOf(channel)) { acts.tellSite(way) } }
+    /** Lists of others, by id: whether the account keeps them. */
+    val keeps = mutableStateMapOf<String, Boolean>()
+    fun keep(id: String, on: Boolean, done: () -> Unit = {}) = change(keeps, id, on, !on, done) { acts.keepList(id, on) }
     fun like(comment: WatchComment) { val on = !(liked[comment.id] ?: comment.liked); val action = (if (on) comment.likeAction else comment.unlikeAction) ?: return; if (on) disliked[comment.id] = false; change(liked, comment.id, on, !on) { acts.act(action) } }
     val disliked = mutableStateMapOf<String, Boolean>()
     fun dislike(comment: WatchComment) { val on = !(disliked[comment.id] ?: comment.disliked); val action = (if (on) comment.dislikeAction else comment.undislikeAction) ?: return; if (on) liked[comment.id] = false; change(disliked, comment.id, on, !on) { acts.act(action) } }
