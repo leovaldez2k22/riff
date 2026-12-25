@@ -30,6 +30,32 @@ class MusicCacheRankTest {
         assertEquals(listOf("a", "b", "c"), e.order())
     }
 
+    /** A cache that only lets go of spans, as the evictor asks it to. */
+    private fun letting(gone: MutableList<String>, evictor: () -> FreeSpaceCacheEvictor): Cache { lateinit var self: Cache
+        self = Proxy.newProxyInstance(Cache::class.java.classLoader, arrayOf(Cache::class.java)) { _, m, args -> if (m.name != "removeSpan") error("unexpected ${m.name}")
+            val span = args[0] as CacheSpan; gone += parseAudioCacheKey(span.key)!!.second; evictor().onSpanRemoved(self, span); null } as Cache
+        return self
+    }
+
+    @Test fun `over its size the least used goes, never what plays or comes next`() {
+        val gone = mutableListOf<String>(); lateinit var e: FreeSpaceCacheEvictor; val cache = letting(gone) { e }; e = evictor()
+        try {
+            listOf(span("playing", 1), span("next", 2), span("old", 3), span("newer", 4)).forEach { e.onSpanAdded(cache, it) }
+            assertEquals(emptyList<String>(), gone)
+            CacheProtection.hold("test", setOf("playing", "next")); e.most = 30; e.trim(cache); assertEquals(listOf("old"), gone)
+            e.most = 0; e.trim(cache); assertEquals(listOf("old", "newer"), gone); assertEquals(listOf("playing", "next"), e.order())
+            CacheProtection.clearForTest(); e.trim(cache); assertEquals(emptyList<String>(), e.order())
+        } finally { CacheProtection.clearForTest() }
+    }
+
+    @Test fun `on a full phone what plays goes last`() {
+        val gone = mutableListOf<String>(); lateinit var e: FreeSpaceCacheEvictor; val cache = letting(gone) { e }
+        e = FreeSpaceCacheEvictor(File("."), keepFree = 20) { gone.size * 10L }
+        try { CacheProtection.hold("test", setOf("playing")); val full = e; listOf("playing" to 1L, "a" to 2L).forEach { (id, day) -> gone += listOf("", ""); full.onSpanAdded(cache, span(id, day)); gone.clear() }
+            e.trim(cache); assertEquals(listOf("a", "playing"), gone)
+        } finally { CacheProtection.clearForTest() }
+    }
+
     @Test fun `a much-played song outlasts newer songs heard once, and counts re-rank spans already held`() {
         val e = evictor()
         listOf(span("favourite", 10), span("new", 20), span("newer", 25)).forEach { e.onSpanAdded(cache, it) }

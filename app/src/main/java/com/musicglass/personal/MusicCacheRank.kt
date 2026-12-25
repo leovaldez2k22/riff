@@ -23,11 +23,17 @@ internal fun cacheRank(lastTouchMs: Long, plays: Int): Long = lastTouchMs + play
  *
  * Play counts are kept per song (scope, track id) and never read from the database here: [setPlays] and [played] are
  * fed from outside. A changed count re-ranks that song's spans under the same lock, since the set orders by rank.
+ *
+ * [most] is a size on top of the floor, set by the full Riff's cache keeper (25 December 2026); without one there is none.
+ * What plays now and the next songs ([CacheProtection]) never go for the size, and for the floor only when nothing else is left.
  */
 @androidx.annotation.OptIn(markerClass=[androidx.media3.common.util.UnstableApi::class])
 internal class FreeSpaceCacheEvictor(private val dir:File,private val keepFree:Long=CACHE_KEEP_FREE_BYTES,
     private val free:()->Long={dir.usableSpace}):CacheEvictor {
     private val lock=Any()
+    @Volatile var most=Long.MAX_VALUE
+    /** The bytes of every span held. */
+    private var held=0L
     private var songPlays:Map<Pair<String,String>,Int> = emptyMap()
     /** Plays per cache key, so the comparator parses each key once. Cleared whenever [songPlays] changes. */
     private val keyPlays=HashMap<String,Int>()
@@ -38,13 +44,21 @@ internal class FreeSpaceCacheEvictor(private val dir:File,private val keepFree:L
     override fun requiresCacheSpanTouches()=true
     override fun onCacheInitialized() {}
     override fun onStartFile(cache:Cache,key:String,position:Long,length:Long) {evict(cache,maxOf(length,0L))}
-    override fun onSpanAdded(cache:Cache,span:CacheSpan) {synchronized(lock) {spans.add(span)};evict(cache,0)}
-    override fun onSpanRemoved(cache:Cache,span:CacheSpan) {synchronized(lock) {spans.remove(span)}}
+    override fun onSpanAdded(cache:Cache,span:CacheSpan) {synchronized(lock) {if(spans.add(span)) held+=span.length};evict(cache,0)}
+    override fun onSpanRemoved(cache:Cache,span:CacheSpan) {synchronized(lock) {if(spans.remove(span)) held-=span.length}}
     override fun onSpanTouched(cache:Cache,oldSpan:CacheSpan,newSpan:CacheSpan) {onSpanRemoved(cache,oldSpan);onSpanAdded(cache,newSpan)}
     private fun evict(cache:Cache,needed:Long) {
         // Media3 calls this holding the cache's lock; removeSpan calls back into onSpanRemoved on the same thread.
-        while(free()-needed<keepFree) cache.removeSpan(synchronized(lock) {spans.firstOrNull()} ?: return)
+        while(true) {
+            val full=free()-needed<keepFree
+            if(!full && synchronized(lock) {held}+needed<=most) return
+            val spared=CacheProtection.now()
+            val goes=synchronized(lock) {spans.firstOrNull {parseAudioCacheKey(it.key)?.second !in spared} ?: if(full) spans.firstOrNull() else null} ?: return
+            cache.removeSpan(goes)
+        }
     }
+    /** Brings the cache down to the floor and [most] now, instead of at the next write. */
+    fun trim(cache:Cache)=evict(cache,0)
 
     /** Replaces every song's count (the load when the cache opens). Only spans whose count changed are re-ranked. */
     fun setPlays(plays:Map<Pair<String,String>,Int>) = synchronized(lock) {

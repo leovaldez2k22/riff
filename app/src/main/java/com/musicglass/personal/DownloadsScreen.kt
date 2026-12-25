@@ -262,6 +262,7 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
                 else if(filter=="Pending") string(R.string.all_downloads_are_ready) else string(R.string.no_downloaded_songs_yet))
         }
         itemsIndexed(visible,key={_,entry->entry.song.track.videoId}) {index,entry->
+            val motion=LocalMotionPolicy.current
             val song=entry.song.withProgress(store);var menu by remember(song.track.videoId) {mutableStateOf(false)}
             val active=song.status?.pending==true
             // Feature 9 and 15: a finished download of the account in use, as a ringtone or (Riff+) an M4A file.

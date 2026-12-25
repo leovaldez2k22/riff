@@ -16,7 +16,8 @@ private val ALTERNATE_TAG = Regex("(?:^|[:;&])acont=(?:dubbed|dub|descriptive|au
 internal fun originalAudioPlayerResponse(raw: String, wishes: StreamWishes? = null, onAnswer: (JsonObject) -> Unit = {}, onCompressed: (present: Int, removed: Int) -> Unit = { _, _ -> }): String {
     val mayHaveDrc = raw.contains("isDrc") || raw.contains("drc")
     val mayHaveTrack = raw.contains("audioTrack") || raw.contains("acont")
-    if (!mayHaveDrc && !mayHaveTrack && wishes == null) return raw
+    val plain = !PlainFiles.none
+    if (!mayHaveDrc && !mayHaveTrack && wishes == null && !plain) return raw
     val root = Json.parseToJsonElement(raw) as? JsonObject ?: return raw
     onAnswer(root)
     val originalData = root["streamingData"] as? JsonObject ?: return raw
@@ -30,8 +31,33 @@ internal fun originalAudioPlayerResponse(raw: String, wishes: StreamWishes? = nu
         val afterLang = wishes?.language?.let { keepSpokenAudio(data, it) } ?: keepSourceLanguageAudio(data)
         if (afterLang != null) { data = afterLang; changed = true }
     }
-    wishes?.let { wishedPictures(data, it) }?.let { data = it; changed = true }
+    if (plain && PlainFiles.wants(((root["videoDetails"] as? JsonObject)?.get("videoId") as? JsonPrimitive)?.contentOrNull)) plainFormats(data)?.let { data = it; changed = true }
+    else wishes?.let { wishedPictures(data, it) }?.let { data = it; changed = true }
     return if (changed) JsonObject(root.toMutableMap().apply { put("streamingData", data) }).toString() else raw
+}
+
+/** The videos being fetched for a file that other apps are to play. Only the full Riff ever names one. */
+internal object PlainFiles {
+    private val ids = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    val none get() = ids.isEmpty()
+    fun wants(id: String?) = id != null && id in ids
+    fun begin(id: String) { ids += id }
+    fun end(id: String) { ids -= id }
+}
+
+/**
+ * What a gallery, a television or an older computer plays: H.264 and AAC wherever YouTube has them, which for the picture is up to
+ * 1080p. A larger size keeps VP9, or AV1 when there is nothing else. Null when nothing changes.
+ */
+internal fun plainFormats(data: JsonObject): JsonObject? {
+    // Two rounds: the first takes AV1 away wherever another kind is left, the second leaves H.264 where there is some.
+    var now = data
+    for (round in listOf(StreamWishes(softly = setOf("av01"), hdr = false), StreamWishes(codec = "avc1", hdr = false))) now = wishedPictures(now, round) ?: now
+    val all = now["adaptiveFormats"] as? JsonArray ?: return now.takeIf { it !== data }
+    fun aac(f: JsonObject) = f["mimeType"]?.textOrNull.orEmpty().let { it.startsWith("audio/mp4") && it.contains("mp4a") }
+    val sounds = all.filterIsInstance<JsonObject>().filter(::audioFormat)
+    if (sounds.any(::aac) && !sounds.all(::aac)) now = JsonObject(now.toMutableMap().apply { put("adaptiveFormats", JsonArray(all.filter { it !is JsonObject || !audioFormat(it) || aac(it) })) })
+    return now.takeIf { it !== data }
 }
 
 /** Q18-091: how many compressed audio copies a player answer offered and how many were dropped. Counts only. */

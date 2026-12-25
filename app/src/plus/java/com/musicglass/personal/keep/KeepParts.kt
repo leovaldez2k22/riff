@@ -32,6 +32,10 @@ import kotlinx.coroutines.flow.map
 @Composable internal fun kept(id: String): Kept? { val context = LocalContext.current; val store = remember(context) { KeepStore.get(context) }
     val one by remember(store, id) { store.all.map { all -> all.firstOrNull { it.id == id } }.distinctUntilChanged() }.collectAsStateWithLifecycle(store.of(id)); return one }
 
+/** Everything there is of one video: Riff's own, and the files that stand outside. */
+@Composable internal fun keptOf(media: String): List<Kept> { val context = LocalContext.current; val store = remember(context) { KeepStore.get(context) }; fun mine(all: List<Kept>) = all.filter { it.media == media }
+    val some by remember(store, media) { store.all.map(::mine).distinctUntilChanged() }.collectAsStateWithLifecycle(mine(store.all.value)); return some }
+
 /** How a song, an album or a film stands: nothing of it here, on its way, stopped by [trouble], or all here. */
 internal data class KeepSum(val done: Int, val moving: Int, val of: Int, val part: Int?, val trouble: KeepTrouble?) {
     val whole get() = of > 0 && done == of
@@ -40,7 +44,13 @@ internal data class KeepSum(val done: Int, val moving: Int, val of: Int, val par
             return KeepSum(mine.count { it.state == KeepState.Done }, moving.size, ids.size, mine.singleOrNull()?.takeIf { it.state == KeepState.Running }?.part, if (moving.isEmpty()) mine.firstNotNullOfOrNull { it.trouble } else null) }
     }
 }
-internal fun KeepTrouble.said() = when (this) { KeepTrouble.Space -> R.string.keep_no_room; KeepTrouble.Refused -> R.string.keep_refused; KeepTrouble.Server -> R.string.keep_failed }
+/** Why it is not here. [of] is what was to be fetched: YouTube and a server of one's own refuse for other reasons. */
+internal fun KeepTrouble.said(of: String = "") = when (this) { KeepTrouble.Space -> R.string.keep_no_room; KeepTrouble.Refused -> if (of.startsWith("yt:")) R.string.keep_refused_video else R.string.keep_refused; KeepTrouble.Server -> R.string.keep_failed; KeepTrouble.Live -> R.string.keep_live; KeepTrouble.File -> R.string.keep_file_failed }
+/** How far it is as a whole, 0 to 100. A file outside Riff is put together at the end, which is its last fifth. */
+internal fun Kept.far(): Int? = if (!phone) part else saving?.let { 80 + it / 5 } ?: part?.let { it * 4 / 5 }
+/** How far a download is, in words; null once it is there. */
+internal fun standing(one: Kept, wifi: Boolean = false): String? = when (one.state) { KeepState.Done -> null; KeepState.Waiting -> string(if (wifi && one.film) R.string.keep_waits_wifi else R.string.keep_waiting); KeepState.Paused -> string(R.string.keep_paused)
+    KeepState.Running -> one.saving?.let { string(R.string.keep_saving_x, it) } ?: one.part?.let { string(R.string.keep_percent, it) } ?: string(R.string.keep_starting); KeepState.Failed -> string(one.trouble?.said(one.media) ?: R.string.keep_failed) }
 internal fun sizeOf(context: android.content.Context, all: Collection<Kept>) = Formatter.formatShortFileSize(context, all.sumOf { it.got })
 
 /** What one button for [sum] says and does: download, stop, try again, or remove after asking. [draw] draws it in the page's own look. */

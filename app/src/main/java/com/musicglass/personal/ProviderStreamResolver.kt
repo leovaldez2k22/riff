@@ -139,7 +139,8 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
                     runCatching {loadCachePlays(appContext)}
                     runCatching {MusicDiskCache.census(appContext)}.onSuccess {playbackEvents.append(it)}
                     // Stage 2: the daily sweep, after the census so the census shows what it found.
-                    runCatching {sweepCache(appContext) {playbackEvents.append(it)}}}
+                    runCatching {sweepCache(appContext) {playbackEvents.append(it)}}
+                    runCatching {Edition.cacheReady(appContext)}}
                 .onFailure {playbackEvents.append("disk_cache_warm_failed type=${it.javaClass.simpleName}")}
         }
         session.onReset {

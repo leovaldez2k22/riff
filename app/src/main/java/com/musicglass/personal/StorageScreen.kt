@@ -82,6 +82,7 @@ private enum class StoreClear { Cache, Lyrics, Artwork, AnimatedArtwork }
     var maxAge by remember { mutableIntStateOf(cacheMaxAgeDays(context)) }
     val s = sizes
     SettingsPage(model, bottom, string(R.string.storage)) {
+        if (Edition.plus) item("keeper") { Edition.CacheKeeperPart(onNotice) { measured++ } }
         item {
             BentoTile(Modifier.fillMaxWidth()) {
                 SettingsLinkRow(string(R.string.storage_downloads), s?.let { quantity(R.plurals.n_songs_n, it.downloads, storageLabel(it.downloadsBytes)) },

@@ -27,9 +27,7 @@ import com.musicglass.personal.jellyfin.JellyfinAccounts
 import com.musicglass.personal.jellyfin.JellyfinId
 import com.musicglass.personal.jellyfin.JellyfinTogether
 import com.musicglass.personal.jellyfin.JellyfinVideos
-import com.musicglass.personal.keep.KeepCopy
 import com.musicglass.personal.keep.KeepStore
-import com.musicglass.personal.keep.Kept
 import com.musicglass.personal.mediaIdOf
 import com.musicglass.personal.mediaOnBluetooth
 import com.musicglass.personal.ownServer
@@ -415,10 +413,6 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
             if (!historyEnabled(context) || !keepsHistory(context) || !choices.on(WatchSwitch.KeepCounts) && withContext(Dispatchers.IO) { KeepStore.get(context).media(media) != null }) return@collectLatest
             val ticket = acts.began(id).getOrNull() ?: return@collectLatest; var at = 0L; var length = 0L
             try { while (true) { if (playback.state.mediaId == media) { at = playback.positionMs; length = playback.state.durationMs }; delay(1_000) } } finally { if (at > 0 && length > 0) apart.launch { acts.left(ticket, (at / 1000).toInt(), (length / 1000).toInt()) } } } }
-
-    /** Goes on when the page is left; says so when it is there. */
-    fun copy(one: Kept) { apart.launch { KeepCopy.save(context, one).onSuccess { if (it) told(string(R.string.keep_copied_x, KeepCopy.folderName(context))) }.onFailure { told(string(R.string.keep_copy_failed)) } } }
-    private suspend fun told(words: String) = withContext(Dispatchers.Main) { notice(words) }
 
     fun change(what: WatchStore.() -> Unit) { scope.launch(Dispatchers.IO) { runCatching { store.what() } } }
 

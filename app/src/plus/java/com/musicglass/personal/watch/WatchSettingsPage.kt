@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.tidied
 import androidx.compose.ui.unit.dp
 import com.musicglass.personal.hapticClick
 import com.musicglass.personal.here
@@ -194,7 +195,8 @@ internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetti
                 if (choices.alone.isNotEmpty()) item("alone") { Card { Line(string(R.string.watch_set_alone), "${choices.alone.size}", true, "watch_set_alone") { spared = true } } } }
             WatchGroup.Hide -> { item("words") { SetHeading(string(R.string.watch_set_hide_words), "watch_set_hide_words"); Card { HiddenWords(choices) } }
                 if (hidden.isNotEmpty()) item("hidden") { Card { Line(string(R.string.watch_set_unhide), "${hidden.size}", true, "watch_unhide") { sure = R.string.watch_set_unhide } } } }
-            WatchGroup.Downloads -> item("kept") { Card { var free by remember { mutableStateOf(KeepStore.wifiOnly(context)) }; Turn(string(R.string.watch_set_wifi), null, free, true, "watch_set:keep_wifi") { free = it; KeepStore.wifiOnly(context, it); if (!it) Keeping.resume(context) }; Line(string(R.string.watch_your_downloads), "", true, "watch_set_kept") { nav.open(WatchRoute.Server("kept")) }; Line(string(R.string.keep_copy_where), folder, true, "watch_set_copies") { placing = true } } }
+            WatchGroup.Downloads -> item("kept") { Card { var free by remember { mutableStateOf(KeepStore.wifiOnly(context)) }; Turn(string(R.string.watch_set_wifi), null, free, true, "watch_set:keep_wifi") { free = it; KeepStore.wifiOnly(context, it); if (!it) Keeping.resume(context) }; Line(string(R.string.watch_your_downloads), "", true, "watch_set_kept") { nav.open(WatchRoute.Server("kept")) }; Line(string(R.string.keep_copy_where), folder, true, "watch_set_copies") { placing = true }
+                Line(string(R.string.cache_clean_now), string(R.string.cache_clean_help), true, "watch_set_cache") { scope.launch { model.notice(tidied(context)) } } } }
             WatchGroup.Privacy -> item("clear") { Card { Line(string(R.string.watch_clear_history), "", true, "watch_set_clear_history") { sure = R.string.watch_clear_history }; Line(string(R.string.watch_clear_searches), "", true, "watch_set_clear_searches") { sure = R.string.watch_clear_searches } } }
             WatchGroup.Sides -> item("intro") { LocalIntro.current?.let { play -> val other = LocalOtherSide.current; if (other != null) Card { Line(string(R.string.watch_set_intro), "", true, "watch_set_intro") { play { other.straight() } } } } }
             WatchGroup.Advanced -> item("copy") { SetHeading(string(R.string.watch_set_yours), "watch_set_yours"); Card {
@@ -210,7 +212,7 @@ internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetti
         Box(Modifier.size(WatchLook.gap)) } }
     if (placing) GlassSheet({ placing = false }) { val own = KeepCopy.folder(context) != null
         Text(string(R.string.keep_copy_where), color = White, style = SetLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
-        SetRow(null, "Download / Riff", "keep_copy_usual", if (own) "" else "✓") { placing = false; KeepCopy.folder(context, null); folder = KeepCopy.folderName(context) }
+        SetRow(null, "${KeepCopy.USUAL}, ${KeepCopy.USUAL_SOUND}", "keep_copy_usual", if (own) "" else "✓") { placing = false; KeepCopy.folder(context, null); folder = KeepCopy.folderName(context) }
         SetRow(null, string(R.string.keep_copy_other), "keep_copy_other", if (own) folder else "") { placing = false; tried(model) { folders.launch(null) } }
         Box(Modifier.size(WatchLook.gap)) }
     if (spared) GlassSheet({ spared = false }) {
