@@ -138,7 +138,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
                 modifier = Modifier.fillMaxWidth().testTag("history_search"))
         }
         when {
-            shown == null -> item { Text(string(R.string.loading_your_history), color = Muted) }
+            shown == null -> item(key = "loading") { Lively { ListSkeleton(string(R.string.loading_your_history)) } }
             shown.isEmpty() && query.isNotBlank() -> item { Text(string(R.string.no_plays_match_x, query), color = Muted) }
             shown.isEmpty() -> item { Text(if (onDevice) string(R.string.audio_you_play_from_this_phone_will) else string(R.string.songs_you_play_will_appear_here), color = Muted) }
         }
@@ -153,7 +153,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
                 }
             }
             item(key = "play:${entry.eventId}") {
-                HistoryRow(entry, timeFormat.format(java.util.Date(entry.playedAt))) { play(entry) }
+                Lively { HistoryRow(entry, timeFormat.format(java.util.Date(entry.playedAt))) { play(entry) } }
             }
         }
         if (next != null) item {
@@ -206,7 +206,7 @@ internal fun earlierDataSummary(earlier: UnassignedInventory): String {
         item { ScreenTitle(string(R.string.not_interested)) }
         if (entries.isEmpty()) item { Text(string(R.string.nothing_hidden_use_not_interested_in_a), color = Muted) }
         items(entries, key = { it.key }) { entry ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).testTag("not_interested_row"), verticalAlignment = Alignment.CenterVertically) {
+            Row(lively().fillMaxWidth().heightIn(min = 60.dp).testTag("not_interested_row"), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Raised), contentAlignment = Alignment.Center) {
                     val art = entry.artworkUrl ?: entry.key.takeIf { entry.song }?.let(::providerArtworkUrl)
                     if (art != null) AsyncImage(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())

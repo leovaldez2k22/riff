@@ -82,18 +82,18 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
     if(showId(id)) {key(id) {PodcastShowPage(model,bottom,id,routeTitle,provider,playback)};return}
     var page by remember(id) { mutableStateOf(provider.cachedCollection(id)) };var loading by remember(id) { mutableStateOf(true) }
     var error by remember(id) { mutableStateOf<String?>(null) };var retry by remember(id) { mutableIntStateOf(0) }
-    var moreError by remember(id) { mutableStateOf<String?>(null) }
+    var moreError by remember(id) { mutableStateOf<String?>(null) };val opened=rememberOpened()
     LaunchedEffect(id,provider.authRevision,provider.libraryRevision,retry) {
         loading=true;error=null;moreError=null
         (if(collectionNeedsAll(id)) provider.completeCollection(id) else provider.browseCatalog(id)).fold(onSuccess={page=it},onFailure={error=it.message});loading=false
     }
     val shown=page?:provider.partialCollection(id)
-    if(shown!=null && id.startsWith("UC")) {key(id) {ArtistPage(model,bottom,id,shown,provider,playback,onNotice,error) {retry++}};return}
+    if(shown!=null && id.startsWith("UC")) {key(id) {Box(Modifier.arrives(opened())) {ArtistPage(model,bottom,id,shown,provider,playback,onNotice,error) {retry++}}};return}
     if(shown!=null && shownRoute?.videos==true) {
-        key(id) {ArtistVideosScreen(model,bottom,id,routeTitle,shown,provider,playback,onNotice,complete=page!=null,loadingError=error,onRetry={retry++})};return
+        key(id) {Box(Modifier.arrives(opened())) {ArtistVideosScreen(model,bottom,id,routeTitle,shown,provider,playback,onNotice,complete=page!=null,loadingError=error,onRetry={retry++})}};return
     }
     if(shown!=null && (id.startsWith("MPRE") || id.startsWith("VL"))) {
-        key(id) {ImmersiveCollectionDetail(model,bottom,shown,provider,playback,onNotice,complete=page!=null,loadingError=error,onRetry={retry++})};return
+        key(id) {Box(Modifier.arrives(opened())) {ImmersiveCollectionDetail(model,bottom,shown,provider,playback,onNotice,complete=page!=null,loadingError=error,onRetry={retry++})}};return
     }
     fun open(card:ProviderHomeCard)=openCatalogCard(model,card) { scope.launch { playRealTrack(provider,playback,it,onNotice) } }
     ScreenList(model,bottom) {
@@ -102,14 +102,14 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
             modifier=Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(RiffRadius.hero)).testTag("collection_artwork")) } }
         item { ScreenTitle(page?.title?.ifBlank { routeTitle }?:routeTitle,
             page?.subtitle?.takeIf(String::isNotBlank)?.take(600)) }
-        if(loading && page==null) item(key="state:loading") { ListSkeleton(string(R.string.loading)) }
+        if(loading && page==null) item(key="state:loading") { Lively { ListSkeleton(string(R.string.loading)) } }
         error?.let { item(key="state:problem") { ContentProblem(it,onRetry={retry++},onSignIn={model.push(Route.Account)}) } }
         val data=page
         if(!loading && error==null && data!=null && data.cards.isEmpty() && data.shelves.isEmpty()) item(key="state:empty") { ContentEmpty(string(R.string.nothing_here_yet)) }
         if(data!=null) {
             if(data.shelves.size>1) data.shelves.forEachIndexed { i,shelf -> item(key="shelf:$i") {
                 HomeCardShelf(shelf.title,shelf.cards,150.dp,onOpen=::open)
-            } } else items(data.cards,key={it.key()}) {card->CatalogCardRow(card,onEnqueue={scope.launch{enqueueRealTrack(provider,playback,card,onNotice)}}) {open(card)}}
+            } } else items(data.cards,key={it.key()}) {card->Lively {CatalogCardRow(card,onEnqueue={scope.launch{enqueueRealTrack(provider,playback,card,onNotice)}}) {open(card)}}}
             moreError?.let { item(key="state:more") { Text(it,color=White,fontSize=RiffType.body,modifier=Modifier.testTag("load_more_problem")) } }
             if(data.next!=null) item { Button({ uiHaptic(); 
                 val token=data.next;val revision=provider.authRevision;loading=true;moreError=null

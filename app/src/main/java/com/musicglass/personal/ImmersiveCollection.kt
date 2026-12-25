@@ -243,7 +243,7 @@ import kotlinx.coroutines.launch
             val pick:(()->Unit)?=if(selection!=null && track!=null) ({uiHaptic(if(selection.active) HapticCue.Check else HapticCue.SelectStart);selection.toggle(occurrence,track)}) else null
             val picking=pick!=null && selection?.active==true;val picked=pick!=null && selection?.contains(occurrence)==true
             val isPlaying by remember(playback, card.videoId) { derivedStateOf { playback.state.mediaId == "yt:${card.videoId}" } }
-            Column(Modifier.padding(horizontal=20.dp)) {
+            Column(lively().padding(horizontal=20.dp)) {
                 HorizontalDivider(color=White.copy(alpha=.1f))
                 Row(Modifier.fillMaxWidth().heightIn(min=if(playlist) 58.dp else 48.dp)
                     .selectionCheck(picking,picked)

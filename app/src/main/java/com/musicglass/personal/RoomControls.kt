@@ -88,7 +88,7 @@ import kotlin.math.abs
         Column(Modifier.align(Alignment.BottomCenter).widthIn(max = RiffRadio.roomWidest).fillMaxWidth().padding(horizontal = RiffRadio.edge).padding(bottom = RiffSpace.block)) {
             val sleep by remember(playback) { derivedStateOf { playback.state.sleepDeadlineMs } }
             val problem by remember(playback) { derivedStateOf { playback.state.let { Triple(it.notice, it.error, it.playback.failure) } } }
-            if (sleep > 0) SleepTimerCountdown(sleep) { timer = true }
+            Unfolding(sleep.takeIf { it > 0 }) { SleepTimerCountdown(it) { timer = true } }
             PlaybackProblem(problem.first, problem.second, problem.third, onFailureAction)
             val liveOffset by remember(playback) { derivedStateOf { playback.liveOffsetMs } }
             Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
@@ -120,7 +120,7 @@ import kotlin.math.abs
     }
 }
 @Composable internal fun RoomButton(icon: ImageVector, label: String, tag: String, ground: Color = White.copy(alpha = .17f), tint: Color = White, size: Dp = RiffRadio.round, iconSize: Dp = RiffRadio.icon, enabled: Boolean = true, onClick: () -> Unit) =
-    Box(Modifier.size(size).clip(CircleShape).background(ground).clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, label, tint = tint.copy(alpha = if (enabled) 1f else .4f), modifier = Modifier.size(iconSize)) }
+    Box(Modifier.size(size).clip(CircleShape).background(ground).clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, label, tint = tint.copy(alpha = if (enabled) 1f else .4f), modifier = Modifier.popsWith(icon).size(iconSize)) }
 
 /** From here on the words need the place of the pictures. */
 private const val LARGE_TEXT = 1.5f

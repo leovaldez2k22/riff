@@ -122,16 +122,16 @@ internal fun RecordWallPage(route: Route.ArtistShelf, bottom: Dp, revision: Any?
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val top = status + RiffPosters.head
     Box(Modifier.fillMaxSize().drawBehind { drawRect(tone.value); if (!posters) drawRect(Brush.radialGradient(0f to Color.White.copy(alpha = .1f), .45f to Color.Transparent, 1f to Color.Black.copy(alpha = .4f))) }.testTag("artist_shelf")) {
-        val problem = wall.problem
+        val problem = wall.problem; val opened = rememberOpened()
         when {
             cards.isEmpty() && problem != null -> Box(Modifier.padding(top = top, start = RiffArtist.edge, end = RiffArtist.edge)) { ContentProblem(problem, onRetry = { retry++ }, onSignIn = onSignIn) }
             cards.isEmpty() && wall.loading -> Box(Modifier.padding(top = top, start = RiffArtist.edge, end = RiffArtist.edge)) { ListSkeleton(string(R.string.loading_from_youtube_music)) }
             cards.isEmpty() -> Box(Modifier.padding(top = top, start = RiffArtist.edge, end = RiffArtist.edge)) { ContentEmpty(string(R.string.nothing_more_here)) }
-            posters -> RecordPosters(wall, cards, order == RecordOrder.Title || byColour, when (wall.order.takeUnless { byColour }) { RecordOrder.Popular -> string(R.string.most_popular); RecordOrder.Newest -> string(R.string.latest); else -> "" }, list, top, bottom,
-                ::about, ::here, ::tap, { uiHaptic(); onPlay(it, null) }) { scope.launch { wall.more() } }
+            posters -> Box(Modifier.arrives(opened())) { RecordPosters(wall, cards, order == RecordOrder.Title || byColour, when (wall.order.takeUnless { byColour }) { RecordOrder.Popular -> string(R.string.most_popular); RecordOrder.Newest -> string(R.string.latest); else -> "" }, list, top, bottom,
+                ::about, ::here, ::tap, { uiHaptic(); onPlay(it, null) }) { scope.launch { wall.more() } } }
             else -> {
                 fun line(i: Int) = listOfNotNull(about(cards[i]).ifBlank { null }, if (byColour || wall.order != RecordOrder.Popular) null else if (i == 0) string(R.string.most_popular) else string(R.string.x_most_popular, ordinal(i + 1))).joinToString(" · ")
-                DriftField(drift, cards, Modifier.fillMaxSize(), top = top, bottom = bottom + RiffPosters.caption, describe = { i -> cards.getOrNull(i)?.let { it.title + ", " + line(i) }.orEmpty() }) { tap(cards[it]) }
+                DriftField(drift, cards, Modifier.fillMaxSize().arrives(opened()), top = top, bottom = bottom + RiffPosters.caption, describe = { i -> cards.getOrNull(i)?.let { it.title + ", " + line(i) }.orEmpty() }) { tap(cards[it]) }
                 front?.let { card -> DriftCaption(card, line(drift.middle), here(card), wall.moreProblem, bottom, { uiHaptic(); onPlay(card, null) }, { scope.launch { wall.more() } }) }
             }
         }
@@ -169,10 +169,11 @@ private const val NO_COLOUR = 20f
             val orders = RecordOrder.entries.filter { (it != RecordOrder.Title || posters) && wall.offers(it) }
             if (wall.list?.cards.orEmpty().size > 1 && orders.size > 1) Box {
                 val name = string(orderName(order))
+                val steady = rememberSteady(progress ?: 0f)
                 Row(Modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).clickable(role = Role.DropdownList) { uiHaptic(); menu = true }.padding(horizontal = RiffSpace.rowGap)
                     .semantics(mergeDescendants = true) { contentDescription = string(R.string.sort_x, name) }.testTag("artist_shelf_sort"), verticalAlignment = Alignment.CenterVertically) {
                     Text(name, color = White, style = RiffArtist.title)
-                    if (progress != null) CircularProgressIndicator({ progress }, Modifier.padding(start = RiffSpace.chipGap).size(RiffPosters.busy), color = White, trackColor = White.copy(alpha = .25f), strokeWidth = RiffSpace.progressLine)
+                    if (progress != null) CircularProgressIndicator({ steady.value }, Modifier.padding(start = RiffSpace.chipGap).size(RiffPosters.busy), color = White, trackColor = White.copy(alpha = .25f), strokeWidth = RiffSpace.progressLine)
                     else Icon(Icons.Rounded.KeyboardArrowDown, null, tint = White)
                 }
                 SongActionMenu(menu, { menu = false }) { orders.forEach { o ->

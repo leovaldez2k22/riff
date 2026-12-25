@@ -84,9 +84,9 @@ import java.time.LocalTime
                     if (shownFailed) ContentProblem(string(R.string.no_live_stations_could_be_reached_try), onRetry = { scope.launch { directory.load(force = true) } })
                     else DarkFloors(wall)
                 } }
-                shownFloors.forEachIndexed { index, floor -> item(key = "floor:" + floor.name, contentType = "floor") {
+                shownFloors.forEachIndexed { index, floor -> item(key = "floor:" + floor.name, contentType = "floor") { Lively {
                     RadioFloorView(floor, index, floor.name == yours, wall, playingId, lights, rooms, ::open) { dark ->
-                        onNotice(string(R.string.x_is_off_air, dark.name)); uiHaptic() } } }
+                        onNotice(string(R.string.x_is_off_air, dark.name)); uiHaptic() } } } }
                 if (shownFloors.isNotEmpty() || shownFailed) item(key = "shop", contentType = "shop") { RadioShop(wall, bottom) { uiHaptic(); model.searchQuery = LIVE_SEARCH; model.searchFilter = "All"; model.select("Search") } }
             }
         }

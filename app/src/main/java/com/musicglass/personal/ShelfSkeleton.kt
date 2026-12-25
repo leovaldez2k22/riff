@@ -1,6 +1,5 @@
 package com.musicglass.personal
 
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -90,7 +89,7 @@ internal fun CardShelfSkeleton(width: Dp, modifier: Modifier = Modifier) {
 @Composable
 private fun rememberSkeletonPulse(): State<Float> = if (LocalMotionPolicy.current.reduced) remember { mutableFloatStateOf(0.09f) } else
     rememberInfiniteTransition(label = "skeleton").animateFloat(0.06f, 0.12f,
-        infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "skeleton-alpha")
+        infiniteRepeatable(tween(GlassMotion.breatheMs, easing = GlassMotion.breathEasing), RepeatMode.Reverse), label = "skeleton-alpha")
 
 /**
  * Placeholder rows while a list loads (Q12). Each is the size of a real list row, so the first rows of
@@ -112,6 +111,15 @@ internal fun ListSkeleton(label: String, modifier: Modifier = Modifier, rows: In
                 }
             }
         }
+    }
+}
+
+/** Lines of a song still being looked for. The words that say so stand beneath, so this says nothing itself. */
+@Composable
+internal fun LinesSkeleton(modifier: Modifier = Modifier) {
+    val pulse = rememberSkeletonPulse()
+    Column(modifier.fillMaxWidth().clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
+        listOf(.82f, .56f, .7f).forEach { SkeletonBlock(pulse, Modifier.fillMaxWidth(it).height(RiffSpace.screenEdge), RiffSpace.item) }
     }
 }
 

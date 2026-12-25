@@ -72,15 +72,15 @@ internal val PODCAST_GENRES = listOf("For you", "Tech", "True crime", "Politics"
                     PODCAST_GENRES.forEach { g -> ChoiceChip(keyLabel(g), g == genre, "podcast_genre_${g.lowercase().replace(' ', '_')}") { uiHaptic(HapticCue.Selection); model.podcastGenre = g } } }
                 Spacer(Modifier.height(RiffPodcast.stageTop))
             } }
-            if (parts.front.isNotEmpty()) item("stage") { key(genre) { PodcastStage(parts.front, shows, places, provider, { stageSeen && model.sheet.isEmpty() }, { front = it }, ::openShow, ::start) } }
-            else if (loading || (error == null && shelves.isNotEmpty() && parts.showIds.any { it !in shows.latest })) item("state:loading") { StageSkeleton() }
+            if (parts.front.isNotEmpty()) item("stage") { Lively { key(genre) { PodcastStage(parts.front, shows, places, provider, { stageSeen && model.sheet.isEmpty() }, { front = it }, ::openShow, ::start) } } }
+            else if (loading || (error == null && shelves.isNotEmpty() && parts.showIds.any { it !in shows.latest })) item("state:loading") { Lively { StageSkeleton() } }
             if (error != null && !loading) item("state:problem") { Box(Modifier.padding(horizontal = RiffPodcast.edge, vertical = RiffSpace.block)) { ContentProblem(error.orEmpty(), onRetry = { retry++ }, onSignIn = { model.push(Route.Account) }) } }
             if (!loading && error == null && shelves.isEmpty()) item("state:empty") { Box(Modifier.padding(horizontal = RiffPodcast.edge, vertical = RiffSpace.block)) { ContentEmpty(string(R.string.no_recommended_shows_available_yet)) } }
             if (carryOn.isNotEmpty() && genre == PODCAST_GENRES.first()) { item("carry:head") { PodcastHead(string(R.string.carry_on)) }
-                items(carryOn, key = { "carry:" + it.id }) { place -> EpisodeRow(place.episode, string(R.string.x_left, episodeSpan((place.leftMs / 1000).toInt())), place.show, place, "carry_on") { start(place.episode, null, null) } } }
+                items(carryOn, key = { "carry:" + it.id }) { place -> Lively { EpisodeRow(place.episode, string(R.string.x_left, episodeSpan((place.leftMs / 1000).toInt())), place.show, place, "carry_on") { start(place.episode, null, null) } } } }
             if (parts.all.size >= RULER_PICKS) item("ruler") { PodcastRuler(parts.all, places) { start(it, null, null) } }
-            if (tiles.isNotEmpty()) item("shows") { ShowShelf(tiles) { openShow(it.id, it.title) } }
-            parts.topics.forEach { (title, episodes) -> item("topic:$title") { TopicShelf(title, episodes, places) { start(it, null, null) } } }
+            if (tiles.isNotEmpty()) item("shows") { Lively { ShowShelf(tiles) { openShow(it.id, it.title) } } }
+            parts.topics.forEach { (title, episodes) -> item("topic:$title") { Lively { TopicShelf(title, episodes, places) { start(it, null, null) } } } }
             item("find") { FindPodcast { model.searchQuery = "podcasts"; model.searchFilter = "Podcasts"; model.select("Search") } }
         }
     }

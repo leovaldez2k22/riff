@@ -119,7 +119,7 @@ private const val QUEUE_CLOCK_SLACK_MS = 20_000L
             LazyColumn(Modifier.fillMaxSize().testTag("queue_list").onGloballyPositioned { drag.coordinates = it }, state = listState, userScrollEnabled = drag.order == null,
                 contentPadding = PaddingValues(top = header, bottom = below + RiffQueuePage.bar + RiffQueuePage.barBottom * 2)) {
                 val autoplay: LazyListScope.() -> Unit = { item("queue_autoplay", contentType = "heading") {
-                    Column(Modifier.animateItem()) {
+                    Column(lively()) {
                         QueueAutoplayHeading { uiHaptic(HapticCue.Spin); playback.refreshSuggestions() }
                         if (state.queueMixes.isNotEmpty()) QueueMixChips(state.queueMixes, state.queueMix, playback::chooseQueueMix)
                     }

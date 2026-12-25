@@ -1,5 +1,7 @@
 package com.musicglass.personal
 
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -252,12 +254,12 @@ internal fun searchShelfItemIndex(view: SearchView, target: SearchShelf): Int? {
                         if (finds.isNotEmpty()) item("finds") {
                             SearchFinds(finds, if (typing) min(RiffSearch.foundTyping, height * RiffSearch.FOUND_SHARE_TYPING) else min(RiffSearch.found, height * RiffSearch.FOUND_SHARE), {}, ::open, history::remove, ::openArtist) }
                         val texts = if (everything) history.entries.filter { t -> history.finds.none { it.text.equals(t, true) } } else emptyList()
-                        items(texts, key = { "text:$it" }, contentType = { "text" }) { text -> SearchTextRow(text, { model.searchQuery = text; settle() }) { history.remove(text) } }
-                        if (finds.isEmpty() && texts.isEmpty()) item("state:empty") { ContentEmpty(string(R.string.find_your_next_listen), inset) }
+                        items(texts, key = { "text:$it" }, contentType = { "text" }) { text -> Lively { SearchTextRow(text, { model.searchQuery = text; settle() }) { history.remove(text) } } }
+                        if (finds.isEmpty() && texts.isEmpty()) item("state:empty") { Lively { ContentEmpty(string(R.string.find_your_next_listen), inset) } }
                     }
-                    error != null -> item("state:problem") { ContentProblem(error, onRetry = { retry++ }, inset, onSignIn = { model.push(Route.Account) }) }
-                    shown.isEmpty() && (updating || answered != model.searchQuery) -> item("state:loading") { ListSkeleton(string(R.string.searching), inset) }
-                    shown.isEmpty() -> item("state:empty") { SearchNothing(if (everything) null else ({ model.searchFilter = "All" })) }
+                    error != null -> item("state:problem") { Lively { ContentProblem(error, onRetry = { retry++ }, inset, onSignIn = { model.push(Route.Account) }) } }
+                    shown.isEmpty() && (updating || answered != model.searchQuery) -> item("state:loading") { Lively { ListSkeleton(string(R.string.searching), inset) } }
+                    shown.isEmpty() -> item("state:nothing") { Lively { SearchNothing(if (everything) null else ({ model.searchFilter = "All" })) } }
                     everything -> all(view, stale, playingId, playing, ::openArtist, ::open, { model.searchFilter = it.filter }) { best -> Column {
                         SearchBest(best, !typing, beside, status, actions(best), ::openArtist) { open(best) }
                         // In the same item as the best match, so the shelves keep the places the chips scroll to.
@@ -291,7 +293,9 @@ internal fun searchShelfItemIndex(view: SearchView, target: SearchShelf): Int? {
                 if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > covered) drawRect(Brush.verticalGradient(.62f to Ink.copy(alpha = .85f), 1f to Color.Transparent))
             })
             // 5.6.2: drawn over the rows, so they do not move as it comes and goes.
-            if (updating && shown.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth().height(RiffSpace.progressLine).align(Alignment.BottomStart).testTag("search_updating"), color = Pink, trackColor = Color.Transparent)
+            androidx.compose.animation.AnimatedVisibility(updating && shown.isNotEmpty(), Modifier.align(Alignment.BottomStart), fadeIn(GlassMotion.timed(GlassMotion.pressMs, LocalMotionPolicy.current)), fadeOut(GlassMotion.exit(GlassMotion.selectionMs, LocalMotionPolicy.current))) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().height(RiffSpace.progressLine).testTag("search_updating"), color = Pink, trackColor = Color.Transparent)
+            }
         }
         SearchDock(model, if (typing && !lyricsMode && !blank) suggestions.queries else emptyList(), voice, focus, chips = !(low && typing), onTyping = { typing = it }, onSearch = ::settle,
             onClear = { model.searchQuery = ""; if (!lyricsMode) model.searchFilter = "All"; focus.requestFocus(); keyboard?.show() },
@@ -309,22 +313,22 @@ internal fun searchShelfItemIndex(view: SearchView, target: SearchShelf): Int? {
 private fun LazyListScope.lyrics(blank: Boolean, hits: List<LyricsSearchHit>?, query: String, onArtist: (String, String?) -> Unit, onPlay: (LyricsSearchHit) -> Unit) {
     if (blank) item("lyrics:state") { PageHeading(string(R.string.remember_a_line)) }
     else if (hits.isNullOrEmpty()) item("lyrics:state") { ContentEmpty(string(if (hits == null) R.string.searching else R.string.search_lyrics_none), Modifier.padding(horizontal = RiffArtist.edge)) }
-    else items(hits, key = { "lyrics:${it.track.videoId}" }, contentType = { "lyric" }) { hit -> LyricsHitRow(hit, query, onArtist) { onPlay(hit) } }
+    else items(hits, key = { "lyrics:${it.track.videoId}" }, contentType = { "lyric" }) { hit -> Lively { LyricsHitRow(hit, query, onArtist) { onPlay(hit) } } }
 }
 
 /** Every kind: the best match, what shares its name, the other songs, and a shelf for each of the rest. */
 private fun LazyListScope.all(view: SearchView, stale: (ProviderHomeCard) -> Boolean, playingId: String, playing: Boolean, onArtist: (String, String?) -> Unit, onOpen: (ProviderHomeCard) -> Unit, onAll: (SearchShelf) -> Unit, best: @Composable (ProviderHomeCard) -> Unit) {
     val first = view.best ?: return
-    item("best") { best(first) }
+    item("best") { Lively { best(first) } }
     if (view.sameName.isNotEmpty()) {
         item("same") { PageHeading(string(R.string.also_called_x, bareName(first.title)), Modifier.padding(top = RiffSpace.item), onAll = if (view.sameName.size > SAME_NAME_ROWS) ({ onAll(SearchShelf.Songs) }) else null) }
-        items(view.sameName.take(SAME_NAME_ROWS), key = { "same:" + it.key() }, contentType = { "song" }) { card -> SearchSongRow(card, playerArtistLabel(card.subtitle), sameNameLine(card), card.videoId == playingId, playing, stale(card), onArtist = onArtist) { onOpen(card) } }
+        items(view.sameName.take(SAME_NAME_ROWS), key = { "same:" + it.key() }, contentType = { "song" }) { card -> Lively { SearchSongRow(card, playerArtistLabel(card.subtitle), sameNameLine(card), card.videoId == playingId, playing, stale(card), onArtist = onArtist) { onOpen(card) } } }
     }
     view.shelves.forEach { (shelf, cards) ->
         val songs = shelf == SearchShelf.Songs
-        item("shelf:${shelf.name}", contentType = "heading") { PageHeading(string(if (songs && view.sameName.isNotEmpty()) R.string.other_songs else shelf.label), Modifier.padding(top = RiffSpace.item), onAll = { onAll(shelf) }) }
-        if (songs) items(cards.take(SONG_ROWS), key = { "song:" + it.key() }, contentType = { "song" }) { card -> SearchSongRow(card, card.title, songRowLine(card), card.videoId == playingId, playing, stale(card), onArtist = onArtist) { onOpen(card) } }
-        else item("tiles:${shelf.name}", contentType = "tiles") { SearchTiles(cards.take(SHELF_TILES), stale, onArtist, onOpen) }
+        item("shelf:${shelf.name}", contentType = "heading") { Lively { PageHeading(string(if (songs && view.sameName.isNotEmpty()) R.string.other_songs else shelf.label), Modifier.padding(top = RiffSpace.item), onAll = { onAll(shelf) }) } }
+        if (songs) items(cards.take(SONG_ROWS), key = { "song:" + it.key() }, contentType = { "song" }) { card -> Lively { SearchSongRow(card, card.title, songRowLine(card), card.videoId == playingId, playing, stale(card), onArtist = onArtist) { onOpen(card) } } }
+        else item("tiles:${shelf.name}", contentType = "tiles") { Lively { SearchTiles(cards.take(SHELF_TILES), stale, onArtist, onOpen) } }
     }
 }
 
@@ -339,14 +343,14 @@ private fun LazyListScope.one(model: ShellModel, cards: List<ProviderHomeCard>, 
         Box(Modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).background(PageColour.button).clickable(role = Role.Button) { uiHaptic(HapticCue.Selection); model.searchSort = if (byName) "Relevance" else "Title" }
             .padding(horizontal = RiffSpace.block).testTag("search_sort"), contentAlignment = Alignment.Center) { Text(order, color = White, style = RiffArtist.title, modifier = Modifier.semantics { contentDescription = string(R.string.sort_x, order) }) }
     } }
-    if (shelf == SearchShelf.Songs) items(shown, key = { it.key() }, contentType = { "song" }) { card -> SearchSongRow(card, card.title, songRowLine(card), card.videoId == playingId, playing, stale(card), onArtist = onArtist) { onOpen(card) } }
+    if (shelf == SearchShelf.Songs) items(shown, key = { it.key() }, contentType = { "song" }) { card -> Lively { SearchSongRow(card, card.title, songRowLine(card), card.videoId == playingId, playing, stale(card), onArtist = onArtist) { onOpen(card) } } }
     else {
         // One list item per row of tiles: the whole grid in one item composed, measured and fetched every tile of
         // every page loaded at once, and recomposed them all for any change.
         val across = if (shelf == SearchShelf.Videos) (gridWidth / RiffSearch.tileWide).toInt().coerceAtLeast(1) else (gridWidth / RiffSearch.gridTile).toInt().coerceAtLeast(2)
         val rows = shown.chunked(across)
         itemsIndexed(rows, key = { _, row -> "grid:" + row.first().key() }, contentType = { _, _ -> "grid_row" }) { at, row ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = RiffArtist.edge).padding(top = if (at > 0) RiffSpace.screenEdge else Dp.Hairline),
+            Row(Modifier.fillMaxWidth().then(lively()).padding(horizontal = RiffArtist.edge).padding(top = if (at > 0) RiffSpace.screenEdge else Dp.Hairline),
                 horizontalArrangement = Arrangement.spacedBy(RiffLibrary.coverGap)) {
                 row.forEach { card -> key(card.key()) { SearchTile(card, stale(card), Modifier.weight(1f), onArtist = onArtist) { onOpen(card) } } }
                 repeat(across - row.size) { Spacer(Modifier.weight(1f)) }

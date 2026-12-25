@@ -1,5 +1,7 @@
 package com.musicglass.personal
 
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.Path
 import androidx.compose.animation.AnimatedContent
@@ -150,7 +152,9 @@ internal fun rememberSeekLyrics(state: PlaybackUiState, provider: YouTubeMusicPr
  */
 @Composable
 internal fun PlayerLyricLine(playback: PlaybackGateway, provider: YouTubeMusicProvider, visible: Boolean, onLyrics: () -> Unit,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier,
+    /** False while the player moves: the line stays where it is and stands still, so the rows around it do not jump. */
+    resting: Boolean = true) {
     val state = playback.state
     val context = LocalContext.current
     val repository = remember(context) { LyricsRepository.get(context) }
@@ -167,8 +171,8 @@ internal fun PlayerLyricLine(playback: PlaybackGateway, provider: YouTubeMusicPr
     val prepared = remember(document) { PlayerLyrics.of(document) }
     val displayLeadMs = if (state.playing) lyricDisplayLeadMs(LocalUiRefreshRate.current) else 0L
     var position by remember(state.mediaId) { mutableLongStateOf(playback.currentPositionMs()) }
-    LaunchedEffect(visible, state.mediaId, state.playing, prepared, displayLeadMs) {
-        if (!visible) return@LaunchedEffect
+    LaunchedEffect(visible && resting, state.mediaId, state.playing, prepared, displayLeadMs) {
+        if (!visible || !resting) return@LaunchedEffect
         position = playback.currentPositionMs()
         if (state.playing) {
             while (visible && state.playing) {
@@ -181,17 +185,22 @@ internal fun PlayerLyricLine(playback: PlaybackGateway, provider: YouTubeMusicPr
         }
     }
     val row by remember(prepared, visible, displayLeadMs) { derivedStateOf { if (visible) prepared?.rowAt(position + DEFAULT_LYRICS_OFFSET_MS + displayLeadMs) else null } }
+    val lastRow = remember { arrayOfNulls<PlayerLyricRow>(1) }
+    row?.let { lastRow[0] = it }
     val motion = LocalMotionPolicy.current
     // A word-synced line follows the music each frame while it is shown; only its drawing reads the time.
     val parts = (row as? PlayerLyricRow.Line)?.takeUnless { it.past }?.parts.orEmpty()
     var now by remember(state.mediaId) { mutableLongStateOf(position) }
-    LaunchedEffect(visible, state.playing, parts, position) {
+    LaunchedEffect(visible && resting, state.playing, parts, position) {
         now = playback.currentPositionMs()
-        while (visible && state.playing && parts.isNotEmpty()) { withFrameMillis { }; now = playback.currentPositionMs() }
+        while (visible && resting && state.playing && parts.isNotEmpty()) { withFrameMillis { }; now = playback.currentPositionMs() }
     }
     AnimatedVisibility(row != null, modifier,
-        enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
-        val shown = row ?: return@AnimatedVisibility
+        // The rows above and below make room for it and close up again; they used to jump by its height.
+        enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) + expandVertically(GlassMotion.timed(GlassMotion.selectionMs, motion)),
+        exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion)) + shrinkVertically(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
+        // On its way out it still says what it said, instead of vanishing at once.
+        val shown = row ?: lastRow[0] ?: return@AnimatedVisibility
         val spoken = (shown as? PlayerLyricRow.Line)?.text ?: string(R.string.instrumental)
         Row(Modifier.fillMaxWidth().heightIn(min = RiffPlayer.circle).clickable(onClick = hapticClick(onLyrics))
             .semantics(mergeDescendants = true) { contentDescription = string(R.string.lyrics_x_open_full_lyrics, spoken) }

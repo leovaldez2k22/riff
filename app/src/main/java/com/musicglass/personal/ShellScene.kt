@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.EnterTransition
@@ -32,6 +33,9 @@ import androidx.compose.runtime.setValue
 /** The collection the screen being drawn was opened for. Null outside a collection screen. */
 internal val LocalCollectionRoute = androidx.compose.runtime.compositionLocalOf<Route.Collection?> { null }
 
+/** The tabs from first to last, so a change of tab moves the way the finger went. */
+private val TAB_ORDER = listOf("Home", "Podcasts", "Radio", "Library", "Search")
+
 @Composable
 internal fun ShellScene(model: ShellModel, compact: Boolean, showChrome: Boolean,
     playback: PlaybackGateway, collections: LocalCollections, provider: YouTubeMusicProvider,
@@ -60,10 +64,11 @@ internal fun ShellScene(model: ShellModel, compact: Boolean, showChrome: Boolean
     else if (!showChrome) RiffShell.bare else if (showMini) {
         if (compact) RiffShell.compactChrome else RiffShell.regularChrome
     } else if (compact) RiffShell.compactTabs else RiffShell.regularTabs
+    val linkedInset = if (showRemoteBanner) RiffShell.linkedPlaybackInset else RiffShell.none
     val motion = LocalMotionPolicy.current
-    val chromePadding by animateDpAsState(chromePaddingTarget,
+    val chromePadding by animateDpAsState(chromePaddingTarget + linkedInset,
         GlassMotion.timed(GlassMotion.selectionMs, motion), label = "chrome inset")
-    val totalBottomPadding = chromePadding + navigationInset + if (showRemoteBanner) RiffShell.linkedPlaybackInset else RiffShell.none
+    val totalBottomPadding = chromePadding + navigationInset
     Box(Modifier.fillMaxSize()) {
         ShellBackdrop(LocalAccessibilitySettings.current.background, { playback.state.artworkUrl?.takeUnless { playback.state.video || playback.state.live } }, ambient,
             LocalPageBackdrop.current?.let { Modifier.riffBackdropSource(it) } ?: Modifier)
@@ -82,19 +87,20 @@ internal fun ShellScene(model: ShellModel, compact: Boolean, showChrome: Boolean
                         (fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion)) +
                             scaleOut(GlassMotion.exit(GlassMotion.screenMs, motion), targetScale = if (deeper) 1.05f else .92f))
                 } else {
-                    // Deeper slides in from the end, back slides the other way; a change of root only fades.
+                    // Deeper slides in from the end, back slides the other way; another tab comes a little from its own side.
+                    val part = if (initialState.tab != targetState.tab) 24 else 12
                     val direction = when {
-                        initialState.tab != targetState.tab -> 0
+                        initialState.tab != targetState.tab -> (TAB_ORDER.indexOf(targetState.tab) - TAB_ORDER.indexOf(initialState.tab)).coerceIn(-1, 1)
                         targetState.depth >= initialState.depth && targetState.depth > 0 -> 1
                         else -> -1
                     }
                     (fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) +
                         slideInHorizontally(GlassMotion.timed(GlassMotion.screenMs, motion)) {
-                            it * direction / 12
+                            it * direction / part
                         }) togetherWith
                         (fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion)) +
                             slideOutHorizontally(GlassMotion.exit(GlassMotion.screenMs, motion)) {
-                                -it * direction / 12
+                                -it * direction / part
                             })
                 }
             }, label = "scene navigation", modifier = Modifier.fillMaxSize().padding(start = insets.start, end = insets.end)) { screen ->
@@ -148,8 +154,10 @@ internal fun ShellScene(model: ShellModel, compact: Boolean, showChrome: Boolean
                     else -> HomeFeedScreen(model, totalBottomPadding, playback, collections, provider, onNotice)
                 }
                 // W5: Home and Library are where an expired session shows first (empty Library, failing likes).
-                if ((tab == "Home" || tab == "Library") && provider.sessionState == SessionState.Expired && !expiredBannerDismissed)
-                    SessionExpiredBanner(onSignIn = { model.push(Route.Account) }, onDismiss = { expiredBannerDismissed = true })
+                androidx.compose.animation.AnimatedVisibility((tab == "Home" || tab == "Library") && provider.sessionState == SessionState.Expired && !expiredBannerDismissed,
+                    enter = if (motion.reduced) EnterTransition.None else slideInVertically(GlassMotion.settle(motion)) { -it } + fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)),
+                    exit = if (motion.reduced) ExitTransition.None else slideOutVertically(GlassMotion.exit(GlassMotion.selectionMs, motion)) { -it } + fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion)))
+                { SessionExpiredBanner(onSignIn = { model.push(Route.Account) }, onDismiss = { expiredBannerDismissed = true }) }
             }
         }
         }

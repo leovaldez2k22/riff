@@ -111,6 +111,12 @@ internal object GlassMotion {
         if (policy.reduced) snap() else spring(
             dampingRatio = .42f,
             stiffness = Spring.StiffnessMedium / (policy.scale * policy.scale).coerceAtLeast(.01f))
+    /** A button giving way under a finger and coming back; it can be turned round at any moment. */
+    fun <T> press(policy: MotionPolicy): FiniteAnimationSpec<T> =
+        if (policy.reduced) snap() else spring(dampingRatio = .6f, stiffness = Spring.StiffnessMedium / (policy.scale * policy.scale).coerceAtLeast(.01f))
+    /** Placeholders breathe once each way in this time, slowing at both ends. */
+    const val breatheMs = 900
+    val breathEasing = CubicBezierEasing(.45f, 0f, .55f, 1f)
     /** Player cover art and video zooming out gradually while paused and restoring calmly when playback resumes. */
     fun artworkPause(policy: MotionPolicy): FiniteAnimationSpec<Float> =
         if (policy.reduced) snap() else spring(

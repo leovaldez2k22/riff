@@ -1,5 +1,8 @@
 package com.musicglass.personal
 
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import android.os.Bundle
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
@@ -50,8 +53,12 @@ internal fun PlayerStatsLine(playback: PlaybackGateway, visible: Boolean, modifi
     LaunchedEffect(visible, playback.state.mediaId) {
         while (visible) { playback.nerdStats()?.let(::nerdStatsLine)?.let { line = it }; delay(PLAYER_STATS_POLL_MS) }
     }
-    val shown = line.takeIf { visible } ?: return
-    Text(shown, color = White.copy(alpha = .65f), fontSize = RiffPlayer.statsLine, textAlign = TextAlign.Center,
-        style = PlayerStatsStyle, modifier = modifier.fillMaxWidth().testTag("player_stats_line"))
+    val motion = LocalMotionPolicy.current
+    val last = remember { arrayOf("") }
+    line?.let { last[0] = it }
+    AnimatedVisibility(visible && line != null, modifier, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
+        Text(line ?: last[0], color = White.copy(alpha = .65f), fontSize = RiffPlayer.statsLine, textAlign = TextAlign.Center,
+            style = PlayerStatsStyle, modifier = Modifier.fillMaxWidth().testTag("player_stats_line"))
+    }
 }
 

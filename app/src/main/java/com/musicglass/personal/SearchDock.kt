@@ -1,5 +1,9 @@
 package com.musicglass.personal
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -80,17 +84,18 @@ import androidx.compose.ui.text.style.TextOverflow
                         }
                     })
             }
-            if (model.searchQuery.isNotEmpty()) DockButton(Icons.Rounded.Close, string(R.string.clear_search), "search_clear", onClear)
+            AnimatedVisibility(model.searchQuery.isNotEmpty(), enter = popsIn(), exit = popsOut()) { DockButton(Icons.Rounded.Close, string(R.string.clear_search), "search_clear", onClear) }
             DockButton(Icons.Rounded.Mic, string(R.string.voice_search), "search_voice", onVoice)
         }
     }
 }
 /** Compact search category pill inside a 48 dp minimum touch target (review 5.2). */
 @Composable private fun SearchTagChip(label: String, chosen: Boolean, tag: String, onClick: () -> Unit) {
+    val on = rememberChosen(chosen)
     Box(Modifier.heightIn(min = RiffSpace.touch).selectable(chosen, role = Role.Tab, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) {
-        Box(Modifier.heightIn(min = RiffSearch.tagVisual).clip(CircleShape).background(if (chosen) White else RiffSearch.chip).then(if (chosen) Modifier else searchEdge)
+        Box(Modifier.heightIn(min = RiffSearch.tagVisual).clip(CircleShape).drawBehind { drawRect(lerp(RiffSearch.chip, White, on.value)) }.then(searchEdge)
             .padding(horizontal = RiffSearch.tagPadH), contentAlignment = Alignment.Center) {
-            Text(label, color = if (chosen) Color.Black else White, style = RiffSearch.tagText, maxLines = 1)
+            BasicText(label, style = RiffSearch.tagText, maxLines = 1, color = { lerp(White, Color.Black, on.value) })
         }
     }
 }

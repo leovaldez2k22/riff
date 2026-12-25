@@ -30,7 +30,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.ui.input.key.*
@@ -522,7 +521,7 @@ internal fun RiffApp() {
             // Feature 2: snack bars are one panel of Menu glass over the immediate background (player, lyrics, or shell);
             // a dark tint in the same shape keeps them readable over bright covers. Not Material's Snackbar: it pads its
             // own container inside whatever it is given, which drew a dark box inside the glass (phone checks 29 Oct, bug 10).
-            SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter)
+            NoticeHost(snackbar, Modifier.align(Alignment.TopCenter)
                 .padding(WindowInsets.safeDrawing.asPaddingValues()).padding(top = 12.dp)) { data ->
                 GlassNotice(data, backdrop = overlayBackdrop.takeIf { frostedBackdrop.surfaceViews == 0 })
             }

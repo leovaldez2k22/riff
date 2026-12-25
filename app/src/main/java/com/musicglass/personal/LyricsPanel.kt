@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.animateDpAsState
@@ -122,6 +123,7 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
     val uri = LocalUriHandler.current
     // Feature 2: the page's background and faint cover are the backdrop its glass buttons bend.
     val lyricsGlass = rememberRiffBackdrop()
+    val opened = rememberOpened()
     Box(Modifier.fillMaxSize().preferredFrameRate(LocalUiRefreshRate.current)) {
         Box(Modifier.matchParentSize().riffBackdropSource(lyricsGlass)
             .background(Color.Black)) {
@@ -131,7 +133,7 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
         }
         CompositionLocalProvider(LocalRiffBackdrop provides lyricsGlass, LocalPageBackdrop provides lyricsGlass) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            if (sharing) Row(Modifier.fillMaxWidth().padding(start = RiffSpace.rowGap,end = 20.dp,top = RiffSpace.item,bottom = 10.dp).testTag("lyrics_share_header"),
+            if (sharing) Row(Modifier.arrives(opened()).fillMaxWidth().padding(start = RiffSpace.rowGap,end = 20.dp,top = RiffSpace.item,bottom = 10.dp).testTag("lyrics_share_header"),
                 verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = hapticClick { shareRange = null },modifier = Modifier.riffGlass(GlassRole.Button,backdrop = lyricsGlass,kyant = true).testTag("lyrics_share_cancel")) {
                     Icon(Icons.Rounded.Close,string(R.string.stop_sharing_lyrics),tint = White)
@@ -141,7 +143,7 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                     Text(string(R.string.x_of_y_lines,shareRange?.count() ?: 0,LYRIC_SHARE_MAX_LINES),color = White,fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,modifier = Modifier.testTag("lyrics_share_count"))
                 }
-            } else Row(Modifier.fillMaxWidth().padding(start = RiffSpace.rowGap,end = 20.dp,top = RiffSpace.item,bottom = 10.dp),
+            } else Row(Modifier.arrives(opened()).fillMaxWidth().padding(start = RiffSpace.rowGap,end = 20.dp,top = RiffSpace.item,bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = hapticClick(onBack),modifier = Modifier.riffGlass(GlassRole.Button,backdrop = lyricsGlass,kyant = true).testTag("lyrics_back")) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack,string(R.string.back_to_player),tint = White)
@@ -159,9 +161,9 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                 }
             }
             when {
-                songLyrics?.instrumental == true -> LyricsMessage(string(R.string.instrumental),string(R.string.this_recording_has_no_sung_lyrics),Modifier.weight(1f))
+                songLyrics?.instrumental == true -> LyricsMessage(string(R.string.instrumental),string(R.string.this_recording_has_no_sung_lyrics),Modifier.weight(1f).arrives(opened()))
                 songLyrics != null && songLyrics.lines.isNotEmpty() -> {
-                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().arrives(opened())) {
                         val space = maxHeight / 3
                         val blurOn = lyricsBlurOn(LocalAccessibilitySettings.current.let { it.lyricsBlur && !it.lightEffects }, motion.reduced, timed, follow, sharing)
                         val romanMode = if (canRomanize) LocalAccessibilitySettings.current.lyricsRoman else LyricsRomanMode.Original
@@ -224,20 +226,20 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                 }
                 loading -> Column(Modifier.weight(1f).fillMaxWidth().padding(28.dp),
                     verticalArrangement = Arrangement.Center) {
-                    if (!motion.reduced) CircularProgressIndicator(color = Pink,modifier = Modifier.size(26.dp))
+                    LinesSkeleton()
                     Spacer(Modifier.height(20.dp))
                     Text(string(R.string.finding_the_best_lyrics),color = White,fontSize = 20.sp)
                     Text(string(R.string.looking_for_word_and_line_timing),color = Muted,fontSize = RiffType.body)
                 }
-                else -> Column(Modifier.weight(1f).fillMaxWidth().padding(28.dp),verticalArrangement = Arrangement.Center) {
+                else -> Column(Modifier.weight(1f).fillMaxWidth().arrives(opened()).padding(28.dp),verticalArrangement = Arrangement.Center) {
                     Text(if (failed) string(R.string.couldn_t_load_lyrics) else string(R.string.no_lyrics_found),color = White,style = RiffText.headline)
                     Text(if (failed) string(R.string.check_your_connection_and_try_again) else string(R.string.lyrics_aren_t_available_for_this_recording),
                         color = Muted,fontSize = 15.sp,modifier = Modifier.padding(top = 10.dp,bottom = RiffSpace.block))
                     TextButton(onClick = { uiHaptic();  refresh++ },modifier = Modifier.testTag("lyrics_retry")) { Text(string(R.string.try_again),color = Pink) }
                 }
             }
-            if (!follow && timed) TextButton(onClick = { uiHaptic();  follow = true },
-                modifier = Modifier.align(Alignment.CenterHorizontally).testTag("lyrics_follow")) { Text(string(R.string.follow_lyrics),color = Pink) }
+            AnimatedVisibility(!follow && timed,Modifier.align(Alignment.CenterHorizontally),unfolds(),folds()) { TextButton(onClick = { uiHaptic();  follow = true },
+                modifier = Modifier.testTag("lyrics_follow")) { Text(string(R.string.follow_lyrics),color = Pink) } }
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp,vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                 Text(when { songLyrics?.wordTimed == true -> string(R.string.word_synced); timed -> string(R.string.line_synced)
@@ -287,7 +289,7 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                 IconButton(onClick = { uiHaptic(HapticCue.SkipBack); playback.previous() },enabled = state.mediaId.isNotEmpty()) { Icon(Icons.Rounded.FastRewind,string(R.string.previous_track),tint = Muted) }
                 IconButton(onClick = { uiHaptic(if (state.playing) HapticCue.Pause else HapticCue.Play); playback.toggle() },modifier = Modifier.size(56.dp).riffGlass(GlassRole.Button,backdrop = lyricsGlass,kyant = true).testTag("lyrics_toggle")) {
                     Icon(if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        if (state.playing) string(R.string.pause) else string(R.string.play),tint = White,modifier = Modifier.size(34.dp))
+                        if (state.playing) string(R.string.pause) else string(R.string.play),tint = White,modifier = Modifier.popsWith(state.playing).size(34.dp))
                 }
                 IconButton(onClick = { uiHaptic(HapticCue.Skip); playback.next() },enabled = state.queue.size > 1) { Icon(Icons.Rounded.FastForward,string(R.string.next_track),tint = Muted) }
             }

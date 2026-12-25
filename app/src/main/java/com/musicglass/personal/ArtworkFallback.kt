@@ -21,8 +21,8 @@ internal fun artworkPlaceholder(key:String):Int = intArrayOf(
 /** Stable cover per collection; both absent URLs and failed image requests show real artwork. */
 @Composable internal fun CatalogArtwork(url:String?,key:String,modifier:Modifier=Modifier,description:String?=null) {
     val context=LocalPlatformContext.current
-    val fallback=artworkPlaceholder(key)
-    val request=androidx.compose.runtime.remember(context,url,key) {ImageRequest.Builder(context).data(url?.takeIf {it.isNotBlank()})
-        .fallback(fallback).error(fallback).crossfade(false).build()}
+    val fallback=artworkPlaceholder(key);val fade=coverFadeMs()
+    val request=androidx.compose.runtime.remember(context,url,key,fade) {ImageRequest.Builder(context).data(url?.takeIf {it.isNotBlank()})
+        .fallback(fallback).error(fallback).crossfade(fade).build()}
     AsyncImage(request,description,modifier=modifier,contentScale=ContentScale.Crop)
 }
