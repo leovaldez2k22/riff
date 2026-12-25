@@ -43,7 +43,8 @@ class WatchPlayerPartTest {
 
     // ---- the picture on its way
 
-    @Test fun aNewSurfaceShowsNothingUntilItWasGivenAPicture() { val view = View(ApplicationProvider.getApplicationContext<Context>()); fun waits() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200)); try {
+    @Test fun aNewSurfaceShowsNothingUntilItWasGivenAPicture() { val view = View(ApplicationProvider.getApplicationContext<Context>()); fun waits() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+        try {
         PictureStill.shows(view); assertTrue(PictureStill.bare); val before = PictureStill.came; PictureStill.renewed(); assertEquals(before + 1, PictureStill.came); assertTrue("The screen shows it a moment later", PictureStill.bare); waits(); assertFalse(PictureStill.bare)
         // The next surface is not taken for the one before it.
         PictureStill.shows(view); PictureStill.renewed(); PictureStill.shows(View(view.context)); waits(); assertTrue(PictureStill.bare); PictureStill.gone(view); assertTrue("Not the one that is shown", PictureStill.bare)
