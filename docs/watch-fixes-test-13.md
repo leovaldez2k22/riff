@@ -50,3 +50,15 @@ Compared on 25 December: the 589 parser classes and the request paths of YouTube
 | Posts | shared posts (`sharedPostRenderer`) |
 | Search | the card of a channel on top (`officialCardViewModel`) with its shelf, refinements |
 | Other | clips, help panels in a crisis |
+
+## What a signed-in account gets (recorded 25 December)
+
+On the emulator, signed in by the owner, with a recorder that kept only the names of fields and how many there are (62 answers and a few more; `tmp/shapes2`, not in git). Only reading questions were asked, none was refused, nothing was played or searched. Riff's data on the emulator was wiped afterwards and the recorder taken out of the code (`tmp/recorder`).
+
+- **1, searches:** they do come: 15 lines of the account's own. But Riff reads a whole page of YouTube first (812 KB of `/account`) for the token of the search field, and had the list about 12 seconds after the tap on the emulator. The question belongs to the open search page, so leaving it ends it, and it begins anew the next time. Very likely that is why the owner never saw them; not proven on the phone. Fix: fetch the token ahead, outside the page, keep it and the list for the next time.
+- **7, original sound:** the button opens a panel (`engagement-panel-shorts-audio-pivot`) that comes with the Short's own answer (`reel/reel_item_watch`) and goes on with a token. Watch asks a page `FEsfv_audio_pivot` with an address it makes up itself. Read the panel instead.
+- **10, mixes:** `browse` with `VLRD…` gives only an alert. `next` with `videoId` and `playlistId=RD…` gives `playlistPanelRenderer` with 25 `playlistPanelVideoRenderer`; `RDMM` ("My Mix") too, without a video. Not every video has a mix.
+- **Inbox:** no fault. YouTube sends its own notice that there is nothing (`backgroundPromoRenderer`). Show that notice's words.
+- **11, accounts:** `account/accounts_list` answers with the channels of the one Google account, each with name, handle, picture and `selectActiveIdentityEndpoint`.
+- **They answer signed in:** memberships (`FEchannel_memberships`), clips (`FEclips`), films (`FEstorefront`), YouTube's notification settings (`SPaccount_notifications`). `FEmy_videos` does not (400).
+- **Seen now, not read by Watch:** chips over the suggestions (`relatedChipCloudRenderer`), the feed that is described in words on YouTube's own Home (`feedCustomizationFormViewModel`), reactions, emoji picker and the menu of a person in the live chat, products in a video, a playlist in the description.
