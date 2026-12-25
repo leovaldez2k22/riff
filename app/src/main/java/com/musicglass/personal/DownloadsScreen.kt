@@ -262,13 +262,14 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
                 else if(filter=="Pending") string(R.string.all_downloads_are_ready) else string(R.string.no_downloaded_songs_yet))
         }
         itemsIndexed(visible,key={_,entry->entry.song.track.videoId}) {index,entry->
+            val motion=LocalMotionPolicy.current
             val song=entry.song.withProgress(store);var menu by remember(song.track.videoId) {mutableStateOf(false)}
             val active=song.status?.pending==true
             // Feature 9 and 15: a finished download of the account in use, as a ringtone or (Riff+) an M4A file.
             val own=entry.ready && !active && song.scope==store.currentScope
             var ringtone by remember(song.track.videoId) {mutableStateOf(false)}
             if(ringtone) Edition.RingtoneEditor(song.track,song.scope,song.durationMs,{ringtone=false},onNotice)
-            Column(Modifier.padding(horizontal=20.dp).testTag("download_${song.track.videoId}")) {
+            Column((if(motion.reduced) Modifier else Modifier.animateItem()).padding(horizontal=20.dp).testTag("download_${song.track.videoId}")) {
                 HorizontalDivider(color=White.copy(alpha=.1f))
                 Row(Modifier.fillMaxWidth().heightIn(min=60.dp).clickable {if(entry.ready) play(song.track.videoId) else {uiHaptic();detailsId=song.track.videoId}}
                     .testTag("download_track_${song.track.videoId}"),verticalAlignment=Alignment.CenterVertically) {
@@ -296,7 +297,9 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
                     }
                 }
                 if(song.status==DownloadState.Transferring) {
-                    if(song.total>0) LinearProgressIndicator(progress={(song.bytes.toFloat()/song.total).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(2.dp))
+                    // The bytes come in steps; the line moves on between them.
+                    val far by androidx.compose.animation.core.animateFloatAsState(if(song.total>0) (song.bytes.toFloat()/song.total).coerceIn(0f,1f) else 0f,GlassMotion.timed(GlassMotion.screenMs,motion),label="download")
+                    if(song.total>0) LinearProgressIndicator(progress={far},modifier=Modifier.fillMaxWidth().height(2.dp))
                     else LinearProgressIndicator(modifier=Modifier.fillMaxWidth().height(2.dp))
                 }
             }

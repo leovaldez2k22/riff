@@ -1,5 +1,11 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.offset
@@ -85,15 +91,19 @@ import kotlinx.coroutines.launch
     if (naming) return NewList({ naming = false }, here) { name, privacy -> model.newList(name, privacy, video); onClose() }
     WatchPanel(onClose) {
         Text(string(R.string.watch_add_to_list), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
-        if (lists == null && !failed) Box(Modifier.fillMaxWidth().padding(WatchLook.under), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(WatchLook.menuIcon), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV) }
+        Column(Modifier.animateContentSize(GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current))) {
+        if (lists == null && !failed) listOf(.4f, .6f, .5f).forEach { share -> Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.menuRow).padding(horizontal = WatchLook.card), Arrangement.spacedBy(WatchLook.edge), Alignment.CenterVertically) { Box(Modifier.size(WatchLook.menuIcon).background(WatchLook.soft, CircleShape)); Box(Modifier.fillMaxWidth(share).height(WatchLook.badgeEdge).background(WatchLook.soft, RoundedCornerShape(WatchLook.barCorner))) } }
         lists?.forEach { list -> val on = mine.saved["${list.id}|${video.id}"]?.takeIf { !here } ?: list.holds
             Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.menuRow).toggleable(on, role = Role.Checkbox) { uiHaptic(if (it) HapticCue.ToggleOn else HapticCue.ToggleOff); model.save(list.id, video, it) }.padding(horizontal = WatchLook.card).testTag("watch_save_in:${list.id}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.edge)) {
-                Box(Modifier.size(WatchLook.menuIcon).clip(CircleShape).background(if (on) WatchLook.accent else WatchLook.soft), contentAlignment = Alignment.Center) { if (on) Icon(WatchSigns.Tick, null, tint = WatchLook.onChosen, modifier = Modifier.size(WatchLook.chipEdge)) }
-                Text(list.name, color = White, style = WatchLook.name, modifier = Modifier.weight(1f)) } }
+                Held(on)
+                Text(list.name, color = White, style = WatchLook.name, modifier = Modifier.weight(1f)) } } }
         if (lists != null || failed) WatchMenuRow(WatchSigns.Plus, string(R.string.watch_new_list), "watch_new_list") { naming = true }
         Box(Modifier.size(WatchLook.gap))
     }
 }
+/** Whether a list has the video: the round fills and its tick springs up. */
+@Composable private fun Held(on: Boolean) { val motion = LocalMotionPolicy.current; val ground by animateColorAsState(if (on) WatchLook.accent else WatchLook.soft, GlassMotion.timed(GlassMotion.selectionMs, motion), label = "held"); val tick by animateFloatAsState(if (on) 1f else 0f, GlassMotion.pop(motion), label = "tick")
+    Box(Modifier.size(WatchLook.menuIcon).drawBehind { drawCircle(ground) }, contentAlignment = Alignment.Center) { Icon(WatchSigns.Tick, null, tint = WatchLook.onChosen, modifier = Modifier.size(WatchLook.chipEdge).graphicsLayer { alpha = tick.coerceIn(0f, 1f); scaleX = tick; scaleY = tick }) } }
 /** The id YouTube gives Watch later; the phone's own has it too. */
 internal const val LATER = "WL"
 private val PRIVACY = listOf(Triple("PRIVATE", R.string.watch_private_list, R.string.watch_private_list_help), Triple("UNLISTED", R.string.watch_unlisted, R.string.watch_unlisted_help), Triple("PUBLIC", R.string.watch_public, R.string.watch_public_help))
