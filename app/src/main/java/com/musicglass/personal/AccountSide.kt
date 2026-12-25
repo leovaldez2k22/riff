@@ -25,6 +25,8 @@ internal interface AccountSide {
     suspend fun remove(account: SavedAccount, accounts: SavedAccounts): Boolean { accounts.remove(account.key); return true }
     /** The other side of the app and who it uses; null when there is no other side. */
     val beside: AccountBeside? get() = null
+    /** Takes over [account] from the other side when that is signed in with it, so that Google need not be asked. False when it is not, or not well enough. */
+    suspend fun take(account: SavedAccount): Boolean = false
     /** Uses this side's account on the other side too. */
     suspend fun shareWithBeside(): Boolean = false
     /** The two numbers shown once signed in, each told as it arrives; true with a number that is not the whole. */
@@ -75,6 +77,7 @@ internal class ListenAccount(private val context: Context, private val model: Sh
         accounts.remove(account.key); return true
     }
     override val beside get() = Edition.accountBeside(context, provider)
+    override suspend fun take(account: SavedAccount) = beside?.uses(account) == true && Edition.giveListen(context)
     override suspend fun shareWithBeside(): Boolean { Edition.followListen(context); return true }
     override suspend fun count(first: (Int, Boolean) -> Unit, second: (Int, Boolean) -> Unit) { coroutineScope {
         launch { provider.likedSongsCount { so -> first(so, false) }.onSuccess { first(it.total, !it.complete) } }
@@ -103,7 +106,8 @@ internal class SignInWords(@StringRes val bring: Int, @StringRes val account: In
 
 /** How the sign-in looks on a side: its colour, its light and its emblem. The panels, buttons and steps are the same. */
 internal class SignInLook(val accent: Color, val words: SignInWords, /** How long signing out plays, none for a side without a scene of its own for it. */ val leavesMs: Int,
-    val backdrop: @Composable (brightness: Float, modifier: Modifier) -> Unit, val emblem: @Composable (SignInMoment, Modifier) -> Unit)
+    val backdrop: @Composable (brightness: Float, modifier: Modifier) -> Unit, val emblem: @Composable (SignInMoment, Modifier) -> Unit,
+    /** Words and signs that lie on [accent]. */ val onAccent: Color = Color.Black)
 
 internal val ListenSignIn = SignInLook(Pink, SignInWords(R.string.signin_bring_music, R.string.your_youtube_music_account, R.string.connected_to_youtube_music, R.string.your_session_has_expired_reconnect_your_yout, R.string.signin_step_found,
     R.string.signin_step_library, R.string.signin_liked_songs, R.string.signin_playlists, R.string.signin_start_listening, R.string.app_saved_online_tracks_stay_on_this), 0,

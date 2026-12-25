@@ -49,7 +49,7 @@ import kotlinx.coroutines.delay
         modifier = modifier.fillMaxWidth().semantics { heading() })
 
 /** Signed in: who it is, Change account, and the account's own controls (sign out, verify, older saved songs). */
-@Composable internal fun ManageAccount(provider: YouTubeMusicProvider, collections: LocalCollections, status: String?,
+@Composable internal fun ManageAccount(provider: YouTubeMusicProvider, collections: LocalCollections?, status: String?,
     onBack: () -> Unit, onChange: () -> Unit, onReconnect: () -> Unit, onVerify: () -> Unit, onImported: () -> Unit,
     onSignOut: () -> Unit, beside: AccountBeside? = null, onShare: () -> Unit = {}) {
     val words = LocalSignInLook.current.words
@@ -80,11 +80,11 @@ import kotlinx.coroutines.delay
             }
             BesideLine(beside, provider)
             if (beside != null && provider.sessionManager.usable && !beside.sameAs(provider)) SignInGlassButton(string(R.string.signin_use_beside, string(beside.label)), "account_share", onClick = onShare)
-            Text(string(R.string.app_saved_online_tracks_stay_on_this), color = Muted, fontSize = RiffType.detail)
-            val legacyCount = collections.legacyOnlineCount()
+            words.keeps?.let { Text(string(it), color = Muted, fontSize = RiffType.detail) }
+            val legacyCount = collections?.legacyOnlineCount() ?: 0
             if (legacyCount > 0 && provider.accountScopeKey() != null)
                 SignInGlassButton(string(R.string.import_x_older_app_saved_entries, legacyCount), "account_import_legacy") {
-                    if (collections.importLegacyOnlineToCurrentAccount()) onImported()
+                    if (collections?.importLegacyOnlineToCurrentAccount() == true) onImported()
                 }
             TextButton(hapticClick(onSignOut), Modifier.fillMaxWidth().heightIn(min = RiffSpace.touch).testTag("account_sign_out")) {
                 Text(string(R.string.sign_out), color = Muted)

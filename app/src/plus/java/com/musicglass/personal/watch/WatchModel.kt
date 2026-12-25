@@ -105,14 +105,18 @@ internal interface WatchOver {
         stacks = stacks + (root to (stack + route).takeLast(DEEPEST)); val here = root to stack.size
         // Shorts take the player, so there is no video to come back to.
         if (video != null && route !is WatchRoute.Short) left[here] = video else left.remove(here) }
+    /** The account pages lie over everything while this is set, and it is what they were opened for. */
+    var account by mutableStateOf<com.musicglass.personal.SignInAsk?>(null)
+    /** Watch from its beginning, after somebody signed in. */
+    fun home() { root = WatchRoot.Home; stacks = stacks - WatchRoot.Home; left.keys.removeAll { it.first == WatchRoot.Home } }
     val canGoBack get() = stack.isNotEmpty() || root != WatchRoot.Home
     /** Back from a page that was opened from an open video is back to that video. */
     fun back() { if (stack.isNotEmpty()) { val video = left.remove(root to stack.size); stacks = stacks + (root to stack.dropLast(1)); if (video != null) over?.returns(video) } else root = WatchRoot.Home }
 
     companion object {
-        private const val DEEPEST = 20
-        val Saver = listSaver<WatchNav, String>(save = { nav -> listOf(nav.root.name) + nav.stacks.flatMap { (root, routes) -> routes.map { root.name + PART + it.saved() } } },
-            restore = { list -> WatchNav(WatchRoot.valueOf(list[0]), list.drop(1).mapNotNull { line -> routeOf(line.substringAfter(PART))?.let { WatchRoot.valueOf(line.substringBefore(PART)) to it } }.groupBy({ it.first }, { it.second })) })
+        private const val DEEPEST = 20; private const val ACCOUNT = "account"
+        val Saver = listSaver<WatchNav, String>(save = { nav -> listOf(nav.root.name) + nav.stacks.flatMap { (root, routes) -> routes.map { root.name + PART + it.saved() } } + listOfNotNull(ACCOUNT.takeIf { nav.account != null }) },
+            restore = { list -> WatchNav(WatchRoot.valueOf(list[0]), list.drop(1).mapNotNull { line -> routeOf(line.substringAfter(PART))?.let { WatchRoot.valueOf(line.substringBefore(PART)) to it } }.groupBy({ it.first }, { it.second })).also { nav -> if (ACCOUNT in list) nav.account = com.musicglass.personal.SignInAsk() } })
     }
 }
 

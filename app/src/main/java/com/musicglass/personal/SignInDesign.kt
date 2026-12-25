@@ -299,8 +299,8 @@ internal val LocalSignInBackdrop = staticCompositionLocalOf<RiffBackdrop?> { nul
 
 /** Pink, black text, a soft pink glow: the main action on every screen. */
 @Composable internal fun SignInPinkButton(text: String, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val accent = LocalSignInLook.current.accent
-    Button(hapticClick(onClick), colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black),
+    val look = LocalSignInLook.current; val accent = look.accent
+    Button(hapticClick(onClick), colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = look.onAccent),
         shape = RoundedCornerShape(RiffSignIn.corner),
         modifier = modifier.fillMaxWidth().heightIn(min = RiffSignIn.button)
             .shadow(RiffSignIn.buttonGlow, RoundedCornerShape(RiffSignIn.corner), ambientColor = accent, spotColor = accent)
@@ -359,7 +359,7 @@ internal val LocalSignInBackdrop = staticCompositionLocalOf<RiffBackdrop?> { nul
         horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
         Box(Modifier.size(RiffSignIn.stepRing).clip(CircleShape).background(if (done) LocalSignInLook.current.accent else Color.Transparent)
             .border(RiffSignIn.stepRingLine, if (done || current) LocalSignInLook.current.accent else White.copy(alpha = .25f), CircleShape), contentAlignment = Alignment.Center) {
-            if (done) Icon(Icons.Rounded.Check, null, tint = Color.Black, modifier = Modifier.size(RiffSignIn.stepTick))
+            if (done) Icon(Icons.Rounded.Check, null, tint = LocalSignInLook.current.onAccent, modifier = Modifier.size(RiffSignIn.stepTick))
         }
         Text(text, color = if (done || current) White else Muted, fontSize = RiffSignIn.rowTitle)
     }

@@ -20,6 +20,8 @@ internal interface EditionFeatures {
     fun signOutBeside(context: Context) = Unit
     /** The other side uses Listen's account from now on, whoever that is. */
     fun followListen(context: Context) = Unit
+    /** Listen uses the other side's account from now on. False when that could not be done safely. */
+    suspend fun giveListen(context: Context): Boolean = false
     /** 1.0: Listen and Watch, one at a time. An edition without Watch is [listen] alone. */
     @androidx.compose.runtime.Composable
     fun Sides(listen: @androidx.compose.runtime.Composable () -> Unit) = listen()

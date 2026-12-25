@@ -157,6 +157,10 @@ internal class WatchAccountSide(private val accounts: WatchAccounts, private val
         accounts.remove(account.key); return true
     }
     override val beside get() = accounts.asListen
+    override suspend fun take(account: SavedAccount): Boolean {
+        val listen = accounts.base; if (!listen.sessionManager.usable || !usedBy(listen, account)) return false
+        accounts.join(); return true
+    }
     override suspend fun shareWithBeside() = accounts.giveListen()
     override suspend fun count(first: (Int, Boolean) -> Unit, second: (Int, Boolean) -> Unit) = coroutineScope {
         val from = catalog(provider)

@@ -103,20 +103,21 @@ import kotlinx.coroutines.launch
 /** Watch, from its own tabs to the video that plays. [onListen] goes back to the music side. */
 @Composable internal fun WatchApp(onListen: () -> Unit) {
     val context = LocalContext.current; val view = LocalView.current; val owner = LocalLifecycleOwner.current
-    val provider = remember(context) { YouTubeMusicProvider.shared(context) }
+    // Listen's account and session, until somebody gives Watch one of its own.
+    val accounts = remember(context) { WatchAccounts.get(context) }; val provider = accounts.provider
     val playback = remember(context) { MusicPlaybackGateway(context) }
     val accessibility = remember(context) { AccessibilitySettings(context) }
     DisposableEffect(playback) { onDispose { screenGain.value = 1f; playback.close() } }
     DisposableEffect(view, owner, accessibility) { UiHaptics.bind(view, owner.lifecycle, accessibility, SystemHapticPlayer(context)); onDispose { UiHaptics.unbind(view) } }
-    DisposableEffect(owner, playback) {
+    DisposableEffect(owner, playback, accounts) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) { playback.foregrounded(); provider.warmStreams(); provider.warmPictures() } else if (event == Lifecycle.Event.ON_STOP) { playback.backgrounded(); provider.appLeft() }
+            if (event == Lifecycle.Event.ON_START) { playback.foregrounded(); accounts.seen() } else if (event == Lifecycle.Event.ON_STOP) { playback.backgrounded(); accounts.left() }
         }
         owner.lifecycle.addObserver(observer); onDispose { owner.lifecycle.removeObserver(observer) }
     }
     PictureSeen()
     val statusBar = remember { StatusBarRequests() }; StatusBarAppearance(statusBar)
-    WatchScreen(provider, playback, accessibility, WatchStore.get(context), onListen = {
+    WatchScreen(provider, playback, accessibility, WatchStore.get(context), accounts = accounts, onListen = {
         // Listen's own queue comes back paused; nothing starts by itself.
         if (playback.state.watch) playback.pause()
         if (playback.state.watch) playback.restoreSavedQueue { loaded -> if (!loaded) playback.clearProviderPlayback(); onListen() } else onListen()
@@ -124,7 +125,7 @@ import kotlinx.coroutines.launch
 }
 
 /** Everything of Watch that does not belong to the activity, so that tests can show it with a player of their own. */
-@Composable internal fun WatchScreen(provider: YouTubeMusicProvider, playback: PlaybackGateway, accessibility: AccessibilitySettings, store: WatchStore, extras: WatchExtras = WatchExtras.shared, onListen: () -> Unit) {
+@Composable internal fun WatchScreen(provider: YouTubeMusicProvider, playback: PlaybackGateway, accessibility: AccessibilitySettings, store: WatchStore, extras: WatchExtras = WatchExtras.shared, accounts: WatchAccounts? = null, onListen: () -> Unit) {
     val context = LocalContext.current; val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val nav = rememberSaveable(saver = WatchNav.Saver) { WatchNav() }
@@ -137,7 +138,10 @@ import kotlinx.coroutines.launch
     val touch = remember { WatchTouch() }; val stage = remember(model) { WatchStage(model.miniCorner) { model.miniCorner = it } }; val collapse = remember { ChromeCollapseController() }
     var menu by remember { mutableStateOf<WatchVideo?>(null) }
     DisposableEffect(model) { onDispose { model.gone() } }
-    LaunchedEffect(model, playback.state.mediaId, playback.state.watch) { model.adopt() }
+    // What plays was asked for in the name of who was signed in, and ends with them; the user's own server knows nothing of YouTube's accounts.
+    val whose = remember(provider, provider.authRevision) { provider.storageScopeKey() }; val before = remember { arrayOf(whose) }
+    LaunchedEffect(model, whose, playback.state.mediaId, playback.state.watch) { val other = before[0] != whose; before[0] = whose
+        if (other && playback.state.watch && !ownServer(playback.state.mediaId.removePrefix("yt:"))) { playback.pause(); playback.clearProviderPlayback() } else model.adopt() }
     LaunchedEffect(playback.state.error) { playback.state.error?.let { if (playback.state.watch) snackbar.showSnackbar(it) } }
     LaunchedEffect(model, model.video?.id) { model.video?.let { model.askAround(it) } }
     LaunchedEffect(model, model.video?.id, PlaybackModes.words, model.words.chosen, model.choices.revision) { model.video?.let { model.words.follow(it) } }
@@ -163,7 +167,7 @@ import kotlinx.coroutines.launch
     // Read as it changes: with the screen off nothing here is composed again.
     LaunchedEffect(model) { snapshotFlow { PlaybackModes.seen }.collect { seen -> if (!seen && model.video != null && playback.state.watch && !model.choices.on(WatchSwitch.GoesOn)) playback.pause(); if (model.choices.on(WatchSwitch.ShortsDark)) model.circles(seen) } }
     LaunchedEffect(model, model.choices.revision) { model.wish(); if (model.choices.on(WatchSwitch.HideMade)) { val had = MadeChannels.now != null; if (MadeChannels.ready(context) && !had) model.choices.stir() } }
-    CompositionLocalProvider(LocalFloats provides floating, LocalMotionPolicy provides motion, LocalAccessibilitySettings provides accessibility, LocalWatchChoices provides model.choices, LocalReminds provides model, LocalWatchPlaces provides watched, LocalRiffBackdrop provides backdrop, LocalPageBackdrop provides null, LocalWatchTouch provides touch, LocalChannelDoor provides remember(model, nav) { ChannelDoor(model, nav) }, LocalGlassStyle provides flat, LocalFlatGlass provides true,
+    CompositionLocalProvider(LocalFloats provides floating, LocalMotionPolicy provides motion, LocalAccessibilitySettings provides accessibility, LocalWatchChoices provides model.choices, LocalReminds provides model, LocalWatchPlaces provides watched, LocalRiffBackdrop provides backdrop, LocalPageBackdrop provides null, LocalWatchTouch provides touch, LocalWatchAccounts provides accounts, LocalChannelDoor provides remember(model, nav) { ChannelDoor(model, nav) }, LocalGlassStyle provides flat, LocalFlatGlass provides true,
         LocalProblemTint provides WatchLook.accent, LocalFrostedBackdrop provides null, LocalFrostedIntensity provides -1f, LocalPageFont provides WatchLook.font) { RiffTheme { MaterialTheme(typography = WatchLook.type) {
         val density = LocalDensity.current; val keyboard = WindowInsets.ime.getBottom(density) > 0
         // While a Short plays the video that was watched waits out of sight; it is back in the bar once Shorts are left.
@@ -205,6 +209,7 @@ import kotlinx.coroutines.launch
             model.saving?.let { WatchSaveSheet(it, model) { model.saving = null } }
             model.reporting?.let { WatchReportSheet(it, model) { model.reporting = null } }
             model.reminding?.let { WatchRemindSheet(it, model) { model.reminding = null } }
+            if (accounts != null) WatchAccountPages(accounts, nav, glass) { scope.launch { snackbar.showSnackbar(it) } }
             if (floating) FloatingPicture(model)
             else SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).padding(WindowInsets.safeDrawing.asPaddingValues()).padding(top = WatchLook.badgeEdge)) { GlassNotice(it, null, WatchLook.accent) }
         }

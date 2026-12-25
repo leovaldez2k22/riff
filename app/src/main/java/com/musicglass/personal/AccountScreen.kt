@@ -233,13 +233,23 @@ internal fun AccountFlow(side: AccountSide, onNotice: (String) -> Unit, look: Si
 
     fun leave() { closeBrowser(); counting?.cancel(); side.close() }
 
+    /** An account of the list. The one the other side is signed in with is taken from there; any other one is reached through Google. */
+    fun pick(account: SavedAccount) {
+        if (provider.signedIn && account.key == currentKey && signedInNow()) { go(SignInPhase.Manage); return }
+        if (side.beside?.uses(account) != true) { restart(changeAccount = held, account.email, account); return }
+        scope.launch {
+            if (side.take(account)) { uiHaptic(HapticCue.Confirm); status = null; go(SignInPhase.Manage) }
+            else restart(changeAccount = held, account.email, account)
+        }
+    }
+
     // Once: what it was opened for is done or given up by the time the phone was turned.
     var begun by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (begun) return@LaunchedEffect
         begun = true
         if (ask.leave && provider.signedIn) confirmSignOut = true
-        saved.firstOrNull { it.key == ask.account }?.let { restart(changeAccount = held, it.email, it) }
+        saved.firstOrNull { it.key == ask.account }?.let(::pick)
     }
 
     fun verify(view: WebView, token: Int) {
@@ -543,18 +553,12 @@ internal fun AccountFlow(side: AccountSide, onNotice: (String) -> Unit, look: Si
                         { confirmSignOut = true })
                     SignInPhase.Welcome -> WelcomeScreen(saved, currentKey.takeIf { provider.signedIn }, nowMs, status,
                         onClose = ::leave,
-                        onPick = { account ->
-                            if (provider.signedIn && account.key == currentKey && signedInNow()) go(SignInPhase.Manage)
-                            else restart(changeAccount = held, account.email, account)
-                        },
+                        onPick = ::pick,
                         onSeeAll = { go(SignInPhase.AllAccounts) },
                         onAnother = { restart(changeAccount = held || saved.isNotEmpty()) }, beside = side.beside)
                     SignInPhase.AllAccounts -> AllAccountsScreen(saved, currentKey.takeIf { provider.signedIn }, nowMs,
                         onBack = { go(SignInPhase.Welcome) },
-                        onPick = { account ->
-                            if (provider.signedIn && account.key == currentKey && signedInNow()) go(SignInPhase.Manage)
-                            else restart(changeAccount = held, account.email, account)
-                        },
+                        onPick = ::pick,
                         // With one side it goes off the list at once, as it always did; with two, what that ends is said first.
                         onRemove = { if (side.beside != null) removing = it else scope.launch { side.remove(it, accounts) } },
                         onAdd = { restart(changeAccount = true) }, beside = side.beside)

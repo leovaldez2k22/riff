@@ -23,6 +23,7 @@ internal object Edition : EditionFeatures {
     override fun accountsLeft(context: Context, listen: YouTubeMusicProvider) { com.musicglass.personal.watch.WatchAccounts.beside(context, listen)?.mend() }
     override fun signOutBeside(context: Context) = com.musicglass.personal.watch.WatchAccounts.get(context).leave()
     override fun followListen(context: Context) = com.musicglass.personal.watch.WatchAccounts.get(context).join()
+    override suspend fun giveListen(context: Context) = com.musicglass.personal.watch.WatchAccounts.get(context).giveListen()
     override fun takesLink(context: Context, link: String) = com.musicglass.personal.watch.takeLink(context, link)
     override fun watched(context: Context, scope: String, track: ProviderTrack, positionMs: Long, durationMs: Long) {
         if (!historyEnabled(context) || !com.musicglass.personal.watch.keepsHistory(context)) return
