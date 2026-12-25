@@ -144,6 +144,7 @@ import kotlinx.coroutines.launch
     LaunchedEffect(model) { model.tellHistory() }
     val floating = floats(model, stage)
     LaunchedEffect(model) { model.readiesNext() }
+    LaunchedEffect(model) { model.readiesSearched() }
     // Who is signed in was only ever asked for by Listen's Home, so Watch, opened first, did not know.
     val online = provider.sessionState; LaunchedEffect(model, provider.signedIn, online) { if (provider.signedIn && provider.accountProfile == null) provider.profile() }
     LaunchedEffect(model) { drainInbox(WatchInbox) { link -> when (link) {

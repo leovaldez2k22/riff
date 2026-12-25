@@ -197,7 +197,7 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
         }.getOrDefault(emptyList())
     }
     /** What the account searched for before; without it Riff's own earlier searches stand alone. */
-    val past = WatchPast(session)
+    val past = WatchPast(session, PastKeep(session.appContext))
     suspend fun searched(): List<AskedBefore> = past.read()
     /** The videos of the week that were hyped the most, a shelf for each kind: YouTube's own list of them. */
     suspend fun hypeBoard(): Result<WatchPage> = ask({ session.innerTube.browse(client, browseId = HYPE_BOARD, setLogin = signedIn) }) { root -> readPage(root).let { page -> page.copy(shelves = page.shelves.filter { it.title.isNotBlank() && it.items.any { one -> one is WatchVideo } }) } }

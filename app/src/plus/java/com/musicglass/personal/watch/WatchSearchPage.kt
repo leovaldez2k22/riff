@@ -96,14 +96,16 @@ private fun goneWords(context: Context): List<String> = prefs(context).getString
 private fun keepGone(context: Context, words: List<String>) = prefs(context).edit().putString("searches_gone", words.map { it.lowercase().replace('\n', ' ') }.distinct().take(GONE_WORDS).joinToString("\n")).apply()
 /**
  * The earlier searches of this phone and those of the account as one list, newest first and each once. Neither says when it
- * was, but both are in order: what only the phone knows stands before the next one that both know, or behind the last of those.
+ * was, but both are in order. So the searches both know divide the lists into parts, and within a part one of each takes its
+ * turn, the phone's first: neither list pushes the other out of sight. A search that was just made is the phone's newest and
+ * stands on top, before YouTube has told of it as well as after.
  */
 internal fun mergedWords(own: List<String>, theirs: List<String>, most: Int = SHOWN_WORDS): List<String> {
     fun among(all: List<String>, words: String) = all.indexOfFirst { it.equals(words, ignoreCase = true) }
-    val left = own.filterTo(mutableListOf()) { among(theirs, it) < 0 }; if (left.size == own.size) return (own + theirs).take(most)
-    val all = mutableListOf<String>(); var last = 0
-    theirs.forEach { words -> val at = among(own, words); if (at >= 0) { val before = own.take(at).filter { it in left }; all += before; left -= before.toSet() }; all += words; if (at >= 0) last = all.size }
-    all.addAll(last, left); return all.take(most)
+    val left = own.filterTo(mutableListOf()) { among(theirs, it) < 0 }; val all = mutableListOf<String>(); val since = mutableListOf<String>()
+    fun part(mine: List<String>) { for (i in 0 until maxOf(mine.size, since.size)) { mine.getOrNull(i)?.let { all += it }; since.getOrNull(i)?.let { all += it } }; left -= mine.toSet(); since.clear() }
+    theirs.forEach { words -> val at = among(own, words); if (at < 0) since += words else { part(own.take(at).filter { it in left }); all += words } }
+    part(left.toList()); return all.take(most)
 }
 private const val SHOWN_WORDS = 30
 private val LINK = Regex("(?:youtu\\.be/|[?&]v=|/shorts/|/live/|/embed/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])")
@@ -130,8 +132,9 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
     var sifting by remember { mutableStateOf(false) }; var more by remember { mutableStateOf(false) }; var forgets by remember { mutableStateOf<String?>(null) }
     fun keep(words: List<String>) { recent = tidyWords(words); keepWords(context, recent) }
     // The account's own history of searches is only shown, never written to Riff's list. Riff keeping none itself does not hide it: YouTube has it anyway.
-    var theirs by remember(model) { mutableStateOf(model.catalog.past.last) }; var gone by remember { mutableStateOf(goneWords(context)) }; val withTheirs = model.signedIn && !model.choices.on(WatchSwitch.Private)
-    LaunchedEffect(model, withTheirs, asked.isEmpty()) { if (!withTheirs) theirs = emptyList() else if (asked.isEmpty() || theirs.isEmpty()) model.catalog.searched().let { if (it.isNotEmpty()) theirs = it } }
+    // They are read for all of Watch, so they are here at once or come while the page is open, and leaving it stops nothing.
+    var gone by remember { mutableStateOf(goneWords(context)) }; val withTheirs = model.signedIn && !model.choices.on(WatchSwitch.Private); val theirs = if (withTheirs) model.catalog.past.last else emptyList()
+    LaunchedEffect(model, withTheirs, asked.isEmpty()) { if (withTheirs && asked.isEmpty()) model.asksSearched() }
     val before = remember(recent, theirs, gone) { mergedWords(recent, theirs.map { it.words }.filter { it.lowercase() !in gone }) }
     fun forget(words: String) { keep(recent.filterNot { it.equals(words, ignoreCase = true) }); val known = theirs.firstOrNull { it.words.equals(words, ignoreCase = true) } ?: return
         gone = (listOf(words.lowercase()) + gone).distinct(); keepGone(context, gone); val address = model.catalog.past.forgetting(known); if (watchActs && address != null) scope.launch { model.acts.forgetSearch(address, model.catalog.past.page).onSuccess { model.catalog.past.forgot(words) }.onFailure { model.notice(it.message.orEmpty()) } } }
@@ -143,7 +146,7 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
     fun ask(words: String) { val clean = words.trim(); if (clean.isEmpty()) return
         noKeys(); val video = linkedVideo(clean); if (video != null) { model.play(WatchVideo(video, string(R.string.watch_video))); return }
         if (clean.lowercase() in gone) { gone = gone - clean.lowercase(); keepGone(context, gone) }
-        if (clean != asked) sift = SearchSift(); field.setTextAndPlaceCursorAtEnd(clean); asked = clean; if (!model.choices.on(WatchSwitch.Private)) keep(listOf(clean) + recent) }
+        if (clean != asked) sift = SearchSift(); field.setTextAndPlaceCursorAtEnd(clean); asked = clean; if (!model.choices.on(WatchSwitch.Private)) { keep(listOf(clean) + recent); model.catalog.past.again(clean) } }
     val voice = remember(context) { VoiceSearchController(context) }; DisposableEffect(voice) { onDispose { voice.close() } }; fun listen() = voice.start { ask(it) }
     val mayListen = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) listen() else voice.permissionDenied() }
     LaunchedEffect(voice.message, voice.listening) { voice.message?.takeIf { !voice.listening }?.let(model.notice) }
