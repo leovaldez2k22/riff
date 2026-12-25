@@ -11,6 +11,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -28,6 +29,8 @@ internal object PictureStill {
     /** [scale] is how far the picture was pulled larger. */
     class Kept(val of: String, val picture: ImageBitmap, val scale: Float)
     var now by mutableStateOf<Kept?>(null); private set
+    /** Rises whenever a surface was given its first picture. */
+    var came by mutableIntStateOf(0); private set
     private var shown: View? = null; private var turn = 0
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
@@ -35,7 +38,7 @@ internal object PictureStill {
     fun gone(view: View) { if (shown === view) shown = null }
     fun forget() { turn++; now = null }
     /** The new surface was given its first picture; the screen shows it a moment later. */
-    fun renewed() { if (now == null) return; val at = turn; main.postDelayed({ if (turn == at) now = null }, REACHES_SCREEN_MS) }
+    fun renewed() { came++; if (now == null) return; val at = turn; main.postDelayed({ if (turn == at) now = null }, REACHES_SCREEN_MS) }
 
     /** Keeps what the video [of] shows now, then does [go]: at once, or after the few milliseconds a surface of its own takes to be read. */
     fun keep(of: String, go: () -> Unit) {

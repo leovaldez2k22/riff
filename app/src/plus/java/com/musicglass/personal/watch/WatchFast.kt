@@ -53,15 +53,19 @@ import com.musicglass.personal.GlassMotion
 import com.musicglass.personal.HapticCue
 import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.PlaybackGateway
+import com.musicglass.personal.PlaybackModes
 import com.musicglass.personal.R
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.abs
 
 /**
  * A video that plays faster while a finger holds it (owner, 25 December 2026). Drawn down until the ring is full and let go
- * there, it stays so; the same once more ends it. A finger that goes back up before it lets go changes nothing.
+ * there, it stays so; the same once more ends it. A finger that goes back up before it lets go changes nothing. Kept, it
+ * lasts for as long as it is that video, however often that begins anew.
  */
 @Stable internal class FastHold {
     var on by mutableStateOf(false); private set
@@ -80,6 +84,16 @@ import kotlinx.coroutines.flow.first
     /** The finger was taken away by something else: what was, stays. */
     fun drop() { held = false; on = locked; full = false; ring = 0f }
     fun end() { locked = false; drop() }
+
+    /** The video it began with and how fast that played; kept here, so that it outlasts the page or the screen that shows it. */
+    var of: String? = null; private set
+    var before: Float? = null; private set
+    /** It begins with what plays now, unless it only goes on in another place. */
+    fun begins(playback: PlaybackGateway) { if (of != null) return; of = playback.state.mediaId; before = playback.state.speed }
+    /** It is over: its video plays as before. */
+    fun goesBack(playback: PlaybackGateway) { val speed = before; val mine = of; of = null; before = null; if (speed != null && playback.state.mediaId == mine) playback.setPlaybackSpeed(speed) }
+    /** Another speed was picked, or another video plays: that holds from here on, and nothing is put back. */
+    fun leaves() { of = null; before = null; end() }
 }
 private const val STILL_FULL = .85f
 /** The way down that fills the ring, in flicks. */
@@ -95,18 +109,39 @@ internal fun Modifier.locksFast(hold: FastHold): Modifier = pointerInput(hold) {
     } } finally { if (lifted) hold.lift() else hold.drop() }
 } }
 
-/** Plays at [speed] for as long as [hold] says, then as before. A speed picked meanwhile ends it; the next video goes on with it. */
-@Composable internal fun FastWhile(hold: FastHold, playback: PlaybackGateway, speed: Float) {
-    var before by remember(hold) { mutableStateOf<Float?>(null) }
-    LaunchedEffect(hold, hold.on) {
-        if (!hold.on) { before?.let { if (playback.state.speed == speed) playback.setPlaybackSpeed(it) }; before = null; return@LaunchedEffect }
-        while (true) {
-            val of = playback.state.mediaId; before = playback.state.speed; if (before != speed) playback.setPlaybackSpeed(speed)
-            snapshotFlow { playback.state.speed }.first { it == speed }; snapshotFlow { playback.state.speed to playback.state.watch }.first { (now, watch) -> now != speed || !watch }
-            if (!playback.state.watch || !hold.locked || playback.state.mediaId == of) { before = null; hold.end(); break }
-        }
-    }
+/** What is to be done about a video that is held fast. */
+internal enum class FastStep { Stays, Again, Ends }
+/**
+ * [of] was begun fast, and now [id] plays at [speed]. A video that begins anew, by itself or because it was asked for once
+ * more, has its ordinary speed again: then it is made as [fast] as it was. Between two videos the player holds nothing for a
+ * moment, which says nothing yet.
+ */
+internal fun fastStep(of: String?, id: String, watch: Boolean, speed: Float, fast: Float): FastStep = when {
+    of.isNullOrBlank() || id.isBlank() -> FastStep.Stays
+    id != of || !watch -> FastStep.Ends
+    near(speed, fast) -> FastStep.Stays
+    else -> FastStep.Again
 }
+internal fun near(one: Float, other: Float) = abs(one - other) < .001f
+
+/** Plays at [speed] for as long as [hold] says, then as before: through every repeat of the video, until another one begins or the hold is ended. Who picks a speed says so to [hold] first ([FastHold.leaves]). */
+@Composable internal fun FastWhile(hold: FastHold, playback: PlaybackGateway, speed: Float) = LaunchedEffect(hold, hold.on) {
+    // The service gives this speed to a video of Watch that begins, so a repeat does not slow down even for a moment.
+    if (!hold.on) { hold.before?.let { if (near(PlaybackModes.watchSpeed, speed)) PlaybackModes.watchSpeed = it }; hold.goesBack(playback); return@LaunchedEffect }
+    fun step() = playback.state.let { fastStep(hold.of, it.mediaId, it.watch, it.speed, speed) }
+    hold.begins(playback); if (step() != FastStep.Ends) PlaybackModes.watchSpeed = speed
+    while (true) {
+        if (step() == FastStep.Again) { playback.setPlaybackSpeed(speed); withTimeoutOrNull(TAKES_MS) { snapshotFlow { step() }.first { it != FastStep.Again } } }
+        val now = snapshotFlow { step() }.first { it != FastStep.Stays }
+        // Which video it is may be told a moment after how fast it plays.
+        delay(SETTLES_MS); if (now == FastStep.Ends && step() == FastStep.Ends) break
+    }
+    // A last wish for speed may have reached the next video instead.
+    if (playback.state.watch && near(playback.state.speed, speed)) playback.setPlaybackSpeed(PlaybackModes.watchSpeed)
+    hold.leaves()
+}
+private const val TAKES_MS = 500L
+internal const val SETTLES_MS = 60L
 
 /**
  * What is said while it lasts, clear of the camera: how fast, in a ring that fills as the finger goes down. Kept, it opens

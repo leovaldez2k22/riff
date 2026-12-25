@@ -168,6 +168,8 @@ internal interface EditionFeatures {
     /** Hybrid animated artwork: post-EQ bass pulse getter in Riff+ (0f in Riff, zero mic access). */
     @androidx.compose.runtime.Composable
     fun rememberArtworkPulse(active: Boolean, remote: Boolean): () -> Float = { 0f }
+    /** Every answer about a video as YouTube sent it, on the thread it came on, for what the edition shows beyond the stream; Riff has no use for it. */
+    fun playerAnswered(answer: kotlinx.serialization.json.JsonObject) = Unit
 }
 
 /** The other side of the app, Listen's or Watch's; null where the edition has one side only. */

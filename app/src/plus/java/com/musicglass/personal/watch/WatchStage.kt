@@ -215,6 +215,7 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
         if (!there) return@Box
         // On the way to the bar only the picture is left.
         val settled by remember(stage) { derivedStateOf { stage.at >= SETTLED } }
+        if (settled && mine) EndScreen(model, video, length, clear = !controls && !ended && scrub == null)
         AnimatedVisibility(controls && settled && model.coming == null, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
             WordsRise(WatchLook.wordsOver)
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .38f))) {
@@ -259,13 +260,13 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
     val context = LocalContext.current; val shape = LocalConfiguration.current; val lying = shape.smallestScreenWidthDp < WIDE_SCREEN && shape.orientation == Configuration.ORIENTATION_LANDSCAPE
     val was = remember { booleanArrayOf(lying) }; val activity = LocalActivity.current
     LaunchedEffect(lying) { if (lying && !was[0] && activity.fillsTheScreen() && model.open && !model.full && model.video != null && model.playback.state.videoAspectRatio >= 1f) { model.full = true; model.turned = true }; was[0] = lying }
-    if (model.full) { if (model.turned) TurnedBack { model.turned = false; model.full = false }; DisposableEffect(model) { onDispose { model.turned = false } } }
+    if (model.full) { if (model.turned && !model.lock.on) TurnedBack { model.turned = false; model.full = false }; DisposableEffect(model) { onDispose { model.turned = false } } }
 }
 
 /** What the video does while it moves in and out of its page. */
 @Composable internal fun StageMoves(stage: WatchStage, model: WatchModel) {
     val motion = LocalMotionPolicy.current; val touch = LocalWatchTouch.current
-    TurnsFull(model); FastWhile(model.fast, model.playback, model.choices.pick(WatchPick.Fast) / 100f)
+    TurnsFull(model); SoundLost(model); FastWhile(model.fast, model.playback, model.choices.pick(WatchPick.Fast) / 100f)
     LaunchedEffect(stage) { stage.moves.morph.run() }
     LaunchedEffect(model, model.open, motion) { val left = stage.leftAt; if (!model.open && left != null) stage.moves.morph.settle(false, motion, fromDrag = left) else { stage.leftAt = null; stage.moves.sheetChanged(model.open && model.video != null, motion) } }
     LaunchedEffect(stage) { snapshotFlow { stage.at < HERE }.collect { if (it) stage.leftAt = null } }

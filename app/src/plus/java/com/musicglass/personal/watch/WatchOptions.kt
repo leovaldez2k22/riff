@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -49,6 +50,7 @@ import com.musicglass.personal.R
 import com.musicglass.personal.WATCH_SPEED_MAX
 import com.musicglass.personal.WATCH_SPEED_MIN
 import com.musicglass.personal.SleepTimerDialog
+import com.musicglass.personal.SoundTracks
 import com.musicglass.personal.SliderHaptics
 import com.musicglass.personal.VideoQuality
 import com.musicglass.personal.ownServer
@@ -57,7 +59,7 @@ import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 
 /** The pages of the options; the buttons for quality and speed open theirs at once. */
-internal enum class WatchOption { All, Quality, Speed, Words, More }
+internal enum class WatchOption { All, Quality, Speed, Words, Sound, More }
 
 /** Quality, speed, captions, sleep timer, sound only and repeat: a sheet that comes up from below, whose rows open in place. */
 @Composable internal fun OptionsSheet(model: WatchModel, video: WatchVideo, first: WatchOption = WatchOption.All, onClose: () -> Unit) {
@@ -71,11 +73,16 @@ internal enum class WatchOption { All, Quality, Speed, Words, More }
             WatchOption.Quality -> { Named(R.string.fs_quality, back); Qualities(model, video, high, onClose) }
             WatchOption.Speed -> { Named(R.string.playback_speed, back); Speeds(model) }
             WatchOption.Words -> { Named(R.string.fs_captions, back); WordChoices(video, model, onClose) }
+            WatchOption.Sound -> { Named(R.string.watch_sound_track, back); SoundChoices(model, video, LocalContext.current, onClose) }
             WatchOption.All -> {
                 // The file of the user's own server plays as it is.
                 if (!ownServer(video.id)) WatchMenuRow(WatchSigns.Sliders, string(R.string.fs_quality), "watch_option_quality", qualityWords(model, video, high)) { page = WatchOption.Quality }
                 if (!video.live) WatchMenuRow(WatchSigns.Speed, string(R.string.playback_speed), "watch_option_speed", playbackSpeedLabel(playback.state.speed)) { page = WatchOption.Speed }
                 WatchMenuRow(WatchSigns.Words, string(R.string.fs_captions), "watch_option_captions", string(if (PlaybackModes.captions) R.string.watch_on else R.string.watch_off)) { page = WatchOption.Words }
+                // A live video has one language, and so has a file on the phone or on the user's own server.
+                if (!video.live && !ownServer(video.id) && model.qualities(video)?.isEmpty() != true) WatchMenuRow(WatchSigns.Voice, string(R.string.watch_sound_track), "watch_option_language",
+                    SoundTracks.of(video.id)?.takeIf { it.size > 1 }?.let { soundNow(it, SoundTracks.picked(video.id)?.id, PlaybackModes.wishes?.language)?.name }.orEmpty()) { page = WatchOption.Sound }
+                if (model.open && PlaybackModes.watch) WatchMenuRow(WatchSigns.Lock, string(R.string.watch_lock), "watch_option_lock") { onClose(); model.lock.close(); model.full = true }
                 if (model.open) WatchMenuRow(WatchSigns.Ears, string(R.string.watch_listening), "watch_option_listening") { onClose(); model.full = false; model.listening = true }
                 WatchMenuRow(WatchSigns.Sound, string(R.string.watch_sound_only), "watch_option_sound", string(if (PlaybackModes.watch) R.string.watch_off else R.string.watch_on)) { PlaybackModes.watch = !PlaybackModes.watch; onClose() }
                 WatchMenuRow(WatchSigns.Dots, string(R.string.watch_more_short), "watch_option_more") { page = WatchOption.More }

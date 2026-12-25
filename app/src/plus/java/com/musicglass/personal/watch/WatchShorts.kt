@@ -104,7 +104,8 @@ import kotlinx.coroutines.delay
     LaunchedEffect(pager) { snapshotFlow { if (dragged) null else pager.targetPage }.collect { if (it != null) landed = it } }
     val at = shorts.getOrNull(landed)
     LaunchedEffect(at?.id) { if (at != null) { delay(SETTLE_MS); model.playShort(at); model.readyShorts(at, shorts.drop(landed + 1).take(READY_AHEAD)) } }
-    LaunchedEffect(landed) { model.shortTalk = null }
+    // Scrolled on: what was fast was the Short before.
+    LaunchedEffect(landed) { model.shortTalk = null; model.fast.end() }
     // The silence is that of Shorts alone: it ends with them, and with whatever takes the player from them.
     LaunchedEffect(model) { snapshotFlow { model.shortMuted && model.shortPlays }.collect { screenMute.value = it } }
     BackHandler(model.shortClear && !model.open) { model.shortClear = false }

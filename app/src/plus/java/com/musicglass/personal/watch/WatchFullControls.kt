@@ -94,7 +94,7 @@ internal class PlayWays(val previous: (() -> Unit)?, val next: (() -> Unit)?)
  * middle, and below the time with its chapter, the line, and what can be done with the video.
  */
 @Composable internal fun BoxScope.WatchFullControls(on: FullScreenControls, video: WatchVideo, details: WatchDetails?, model: WatchModel, talks: Boolean, more: WatchVideo?, onMore: () -> Unit, onTalk: () -> Unit) {
-    val sheet = model.options != null; LaunchedEffect(sheet) { on.busy(sheet) }; WordsRise(WatchLook.wordsOverFull)
+    val sheet = model.options != null || model.sharing != null; LaunchedEffect(sheet) { on.busy(sheet) }; WordsRise(WatchLook.wordsOverFull)
     val context = LocalContext.current; val clear by animateFloatAsState(if (on.scrubbing) 0f else 1f, GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current), label = "watch full clear"); val away = Modifier.graphicsLayer { alpha = clear }
     Row(Modifier.align(Alignment.TopCenter).then(away).fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.gap), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
         PaneButton(WatchSigns.Down, string(R.string.leave_full_screen), "fs_back", plain = true, onClick = on.leave)
@@ -125,7 +125,7 @@ internal class PlayWays(val previous: (() -> Unit)?, val next: (() -> Unit)?)
             if (video.live && details?.chat != null) Mark(WatchSigns.Talk, string(R.string.watch_live_chat), string(R.string.watch_live_chat), "watch_full_chat", talks) { on.touched(); onTalk() }
             else if (details?.comments != null && model.choices.on(WatchSwitch.Comments)) Mark(WatchSigns.Talk, details.talk.ifBlank { string(R.string.watch_comments) }, string(R.string.watch_comments), "watch_full_comments", talks) { on.touched(); onTalk() }
             if (!ownServer(video.id) && (watchActs || !model.signedIn)) Mark(WatchSigns.Save, string(R.string.watch_save), string(R.string.watch_save), "watch_full_save") { on.touched(); model.saving = details?.video?.copy(seconds = maxOf(video.seconds, details.video.seconds)) ?: video }
-            if (!ownServer(video.id)) Mark(WatchSigns.Share, string(R.string.share), string(R.string.share), "watch_full_share") { on.touched(); shareVideo(context, video.id, video.title) }
+            if (!ownServer(video.id)) Mark(WatchSigns.Share, string(R.string.share), string(R.string.share), "watch_full_share") { on.touched(); model.share(context, video) }
             if (!on.isLive) WatchKeepAction(video, model) { icon, words, tag, onClick -> Mark(icon, words, words, "watch_full_$tag") { on.touched(); onClick() } }
             Mark(WatchSigns.Lock, string(R.string.fs_lock), string(R.string.fs_lock), "fs_lock", onClick = on.lock)
         }
