@@ -48,6 +48,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -95,8 +96,8 @@ import kotlin.math.roundToInt
     var shift by mutableStateOf(Offset.Zero)
     /** From here on it belongs to [to], [left] away from it. */
     fun stays(to: MiniCorner, left: Offset) { if (to != corner) { corner = to; onCorner(to) }; shift = left }
-    /** Where the picture stands once nothing moves, and the screen it stands on; for the window over other apps. */
-    var stands: () -> Pair<Rect, Size>? = { null }
+    /** Where the picture stands once nothing moves, and the screen it stands on; for the window over other apps, which waits for it to change. */
+    var stands by mutableStateOf<() -> Pair<Rect, Size>?>({ null })
     /** The picture pulled up on its page: at 1 letting go opens full screen. */
     var pulled by mutableFloatStateOf(0f)
     /** How large the back gesture left the page; it shrinks on from there. */
@@ -256,8 +257,8 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
 /** A phone turned on its side while a video is open shows it in full screen, and turned back shows the page again. Where the phone does not turn by itself, nothing happens. */
 @Composable private fun TurnsFull(model: WatchModel) {
     val context = LocalContext.current; val shape = LocalConfiguration.current; val lying = shape.smallestScreenWidthDp < WIDE_SCREEN && shape.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val was = remember { booleanArrayOf(lying) }
-    LaunchedEffect(lying) { if (lying && !was[0] && model.open && !model.full && model.video != null && model.playback.state.videoAspectRatio >= 1f) { model.full = true; model.turned = true }; was[0] = lying }
+    val was = remember { booleanArrayOf(lying) }; val activity = LocalActivity.current
+    LaunchedEffect(lying) { if (lying && !was[0] && activity.fillsTheScreen() && model.open && !model.full && model.video != null && model.playback.state.videoAspectRatio >= 1f) { model.full = true; model.turned = true }; was[0] = lying }
     if (model.full) { if (model.turned) TurnedBack { model.turned = false; model.full = false }; DisposableEffect(model) { onDispose { model.turned = false } } }
 }
 

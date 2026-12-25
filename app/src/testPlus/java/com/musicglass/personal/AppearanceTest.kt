@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.test.core.app.ApplicationProvider
@@ -157,6 +158,20 @@ class AppearanceTest {
         assertEquals("Idempotent", listOf("LauncherDuotoneIndigo"), on())
         Appearance.applyLauncher(activity, AppearanceChoice())
         assertEquals(listOf("LauncherARose"), on())
+    }
+
+    @Test fun theIconChangesOnlyOnceRiffWasLeft() {
+        val screen = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val pm = context.packageManager
+        fun on(key: String) = pm.getComponentEnabledSetting(ComponentName(context, launcherIcons.getValue(key).alias)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        val gold = AppearanceChoice(AccentPreset.Gold)
+        Appearance.save(context, gold); val key = Appearance.choice(context).iconKey
+        Appearance.applyIcon(screen.get())
+        assertFalse("Android would close Riff under the finger", on(key))
+        screen.pause()
+        assertFalse(on(key))
+        screen.stop()
+        assertTrue(on(key))
     }
 
     @Test fun riffClearsTheLaunchScreenOnlyWhenRiffPlusSetOne() {

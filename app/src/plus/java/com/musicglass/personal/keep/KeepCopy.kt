@@ -124,7 +124,8 @@ internal fun freeName(name: String, kind: String, taken: Set<String>): String = 
 @OptIn(UnstableApi::class)
 internal suspend fun join(context: Context, from: List<File>, out: FileOutputStream, progress: (Float) -> Unit) {
     val readers = from.map { file -> MediaExtractorCompat(context).also { it.setDataSource(file.absolutePath) } }
-    val muxer = Mp4Muxer.Builder(out).build(); var closed = false; val now = Mp4TimestampData.unixTimeToMp4TimeSeconds(System.currentTimeMillis())
+    // Its list of contents goes to the end: kept at the start it is written anew for every second of video, more than half of the work.
+    val muxer = Mp4Muxer.Builder(out).setAttemptStreamableOutputEnabled(false).build(); var closed = false; val now = Mp4TimestampData.unixTimeToMp4TimeSeconds(System.currentTimeMillis())
     try {
         val buffer = ByteBuffer.allocateDirect(SAMPLE_MOST); var length = 0L
         val tracks = readers.map { reader -> val index = (0 until reader.trackCount).firstOrNull { reader.getTrackFormat(it).getString(android.media.MediaFormat.KEY_MIME).orEmpty().let { mime -> MimeTypes.isVideo(mime) || MimeTypes.isAudio(mime) } } ?: throw IOException("No track")

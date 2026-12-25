@@ -175,10 +175,12 @@ internal fun listenFast(choices: WatchChoices): Int = minOf(choices.pick(WatchPi
 /** As in Watch: how long the mark of a skip stands, and with it the taps that go on. */
 private const val SKIPPED_SHOWS_MS = 1_100L
 
+/** The window over other apps, or half a screen, is often wider than tall while the phone stands upright: that is not a turned phone. */
+internal fun android.app.Activity?.fillsTheScreen() = this?.isInMultiWindowMode != true
 /** A phone turned on its side while a film is watched shows it in full screen. Where the phone does not turn by itself, nothing happens. */
 @Composable private fun TurnedOver(onFull: () -> Unit) {
-    val shape = LocalConfiguration.current; val lying = shape.smallestScreenWidthDp < WIDE_SCREEN && shape.orientation == Configuration.ORIENTATION_LANDSCAPE; val was = remember { booleanArrayOf(lying) }; val full by rememberUpdatedState(onFull)
-    LaunchedEffect(lying) { if (lying && !was[0]) { ListenFilm.turned = true; full() }; was[0] = lying }
+    val shape = LocalConfiguration.current; val lying = shape.smallestScreenWidthDp < WIDE_SCREEN && shape.orientation == Configuration.ORIENTATION_LANDSCAPE; val was = remember { booleanArrayOf(lying) }; val full by rememberUpdatedState(onFull); val activity = LocalActivity.current
+    LaunchedEffect(lying) { if (lying && !was[0] && activity.fillsTheScreen()) { ListenFilm.turned = true; full() }; was[0] = lying }
 }
 /** Tells once that the phone stands upright again after it lay on its side. */
 @Composable internal fun TurnedBack(onUpright: () -> Unit) {

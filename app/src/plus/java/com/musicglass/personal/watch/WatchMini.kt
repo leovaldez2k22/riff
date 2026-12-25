@@ -4,6 +4,7 @@ import com.musicglass.personal.*
 import kotlinx.coroutines.Job
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import android.os.SystemClock
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.animation.core.VectorConverter
@@ -51,6 +52,8 @@ private const val FLIES_ON = .16f
 /** Faster than this down, in screens a second, the video is thrown away. */
 private const val THROWN = 1.1f
 
+/** A finger that kept still for this long before it let go does not throw. */
+private const val RESTED_MS = 60L
 /**
  * The shrunk video goes wherever the finger does and, let go, springs into the nearest corner with the finger's speed.
  * Pushed down past the lower corners it is closed.
@@ -59,7 +62,7 @@ private const val THROWN = 1.1f
     val motion = LocalMotionPolicy.current; val scope = rememberCoroutineScope(); val places by rememberUpdatedState(corner); val moving = remember { arrayOfNulls<Job>(1) }
     val high = LocalWindowInfo.current.containerSize.height.toFloat()
     return pointerInput(stage, model, motion, high) {
-        val speed = VelocityTracker(); var way = Offset.Zero
+        val speed = VelocityTracker(); var way = Offset.Zero; var last = 0L
         fun leaves() { moving[0] = scope.launch { uiHaptic(HapticCue.Dismiss); val from = stage.shift
             animate(0f, 1f, animationSpec = GlassMotion.exit(GlassMotion.selectionMs, motion)) { value, _ -> stage.shift = from + Offset(0f, WatchLook.nav.toPx() * 4 * value) }; model.close(); stage.shift = Offset.Zero } }
         fun end(flying: Offset) {
@@ -68,8 +71,8 @@ private const val THROWN = 1.1f
             val to = nearestCorner(now, flying, places); if (to != stage.corner) uiHaptic(HapticCue.Selection)
             stage.stays(to, now.topLeft - places(to).topLeft)
             moving[0] = scope.launch { animate(Offset.VectorConverter, stage.shift, Offset.Zero, if (motion.reduced) Offset.Zero else flying, GlassMotion.tossed(motion)) { value, _ -> stage.shift = value } } }
-        detectDragGestures(onDragStart = { moving[0]?.cancel(); speed.resetTracking(); way = Offset.Zero; uiHaptic(HapticCue.Selection) }, onDragEnd = { val flying = speed.calculateVelocity(); end(Offset(flying.x, flying.y)) }, onDragCancel = { end(Offset.Zero) }) { change, by ->
-            change.consume(); way += by; speed.addPosition(change.uptimeMillis, way); stage.shift += by }
+        detectDragGestures(onDragStart = { moving[0]?.cancel(); speed.resetTracking(); way = Offset.Zero; uiHaptic(HapticCue.Selection) }, onDragEnd = { val flying = speed.calculateVelocity(); end(if (SystemClock.uptimeMillis() - last > RESTED_MS) Offset.Zero else Offset(flying.x, flying.y)) }, onDragCancel = { end(Offset.Zero) }) { change, by ->
+            change.consume(); way += by; last = change.uptimeMillis; speed.addPosition(change.uptimeMillis, way); stage.shift += by }
     }
 }
 

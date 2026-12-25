@@ -49,3 +49,16 @@ Point 11: only innertubex was raised, 0.13.2 to 0.14.0 (owner, 25 December); its
 - Data saver and "Wi-Fi only" hold back downloads of videos too.
 - In Listen, 2x is the most a held finger gives, and sliding never goes past 100 % loudness: Listen has its own settings for both.
 - Point 17 reaches episodes, videos that are not songs, and stations. A switch between a song and its video is left to the owner: it changes what plays, the queue and the data used.
+- The icon on the home screen changes after Riff was left, not at once: Android closes an app the moment the icon it was opened with goes. A picker over Riff, a turned phone and a dark screen do not count as leaving.
+- A finger that rested before it let the miniplayer go does not throw it: it goes to the nearest corner.
+
+### What the emulator showed (25 December 2026)
+
+- **innertubex 0.14.0 played nothing at first.** Its questions without an account go through a client of its own that asks for packed answers, and Riff's own filter read the packed bytes as text. Riff's hooks now sit in the shared engine (`OriginalAudioTransport`), where both clients pass. Its maintainers have a newer, unreleased repair for visitors YouTube refuses.
+- **The white window (21)** came from Riff never telling Android where the picture is, so Android laid a plain light sheet over the change. `WatchStage.stands` was not observed, so the place was always empty.
+- **Saving a video on the phone (3)** spent more than half of its time rewriting the file's list of contents for every second of video; the list is written once, at the end, now.
+- **Not from this round, also in test build 10:** a song with a moving cover shows no cover on the emulator until the player is dragged, and its white title is hard to read on a white cover.
+
+### Only the owner's phone can tell
+
+Hype (6) and earlier searches (15) need a real account: a video under 7 days old from a channel under 500,000 subscribers, then Watch's search page, while `adb logcat -s RiffWatch` is read. The feed of a channel answered 503 to this computer, so new uploads (2) were tested with made-up answers.

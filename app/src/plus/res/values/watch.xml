@@ -591,7 +591,7 @@
     <string name="look_video">The video</string>
     <string name="look_video_help">Watch takes the colour of the picture of the video you play</string>
     <string name="look_app_icon">App icon</string>
-    <string name="look_app_icon_help">Riff has one icon on your home screen. You can change it from Listen and from Watch</string>
+    <string name="look_app_icon_help">Riff has one icon on your home screen. You can change it from Listen and from Watch, and it changes when you leave Riff</string>
     <string name="look_icon_from">The icon’s colour</string>
     <string name="look_icon_listen">As Listen</string>
     <string name="look_icon_watch">As Watch</string>

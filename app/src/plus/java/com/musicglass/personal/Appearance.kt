@@ -1,5 +1,11 @@
 package com.musicglass.personal
 
+import android.os.PowerManager
+import java.lang.ref.WeakReference
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
+import android.app.ActivityManager
 import com.musicglass.personal.watch.AppSide
 import android.app.Activity
 import android.content.ComponentName
@@ -292,14 +298,31 @@ internal object Appearance {
     }
 
     /** The icon and the launch screen of what is chosen, when they are not there already. */
-    fun applyIcon(activity: Activity) {
-        val choice = choice(activity)
-        // Skip the 256-alias PackageManager IPC scan on cold start once the current iconKey has already been applied.
-        val p = prefs(activity)
-        if (p.getString("launcher_applied_key", null) != choice.iconKey ||
-            (android.os.Build.VERSION.SDK_INT >= 31 && p.getString("launch_screen", null) != choice.iconKey)) {
-            applyLauncher(activity, choice)
-        }
+    fun applyIcon(activity: Activity) { if (iconWaits(activity)) onceLeft(activity) }
+
+    /** Skips the 256-alias PackageManager IPC scan on cold start once the current iconKey has already been applied. */
+    private fun iconWaits(activity: Activity): Boolean { val p = prefs(activity); val key = choice(activity).iconKey
+        return p.getString("launcher_applied_key", null) != key || (android.os.Build.VERSION.SDK_INT >= 31 && p.getString("launch_screen", null) != key) }
+
+    /**
+     * Android closes an app at once when the icon it was opened with goes, so the icons change places after Riff was left:
+     * not for a picker or another page over it, whose answer would be lost, nor while the phone turns or its screen goes dark.
+     */
+    private fun onceLeft(activity: Activity) {
+        val life = (activity as? LifecycleOwner)?.lifecycle ?: return applyLauncher(activity)
+        if (waiting?.get() === activity) return
+        waiting = WeakReference(activity)
+        life.addObserver(LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && !activity.isChangingConfigurations && iconWaits(activity) && wasLeft(activity)) applyLauncher(activity)
+        })
+    }
+    private var waiting: WeakReference<Activity>? = null
+
+    private fun wasLeft(activity: Activity): Boolean {
+        if (activity.isFinishing) return true
+        if (activity.getSystemService(PowerManager::class.java)?.isInteractive == false) return false
+        val top = runCatching { activity.getSystemService(ActivityManager::class.java).appTasks.firstOrNull { it.taskInfo?.taskId == activity.taskId }?.taskInfo?.topActivity }.getOrNull()
+        return top == null || top == activity.componentName || top.className == activity.javaClass.name
     }
 
     fun widgetAccent(context: Context): Int? = choice(context).takeIf { it.tints }?.let { c ->
