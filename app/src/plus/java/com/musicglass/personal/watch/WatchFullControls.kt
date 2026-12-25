@@ -93,7 +93,7 @@ internal class PlayWays(val previous: (() -> Unit)?, val next: (() -> Unit)?)
  * The controls over a video that fills the screen, where YouTube has them: its name above, the way back and forth in the
  * middle, and below the time with its chapter, the line, and what can be done with the video.
  */
-@Composable internal fun BoxScope.WatchFullControls(on: FullScreenControls, video: WatchVideo, details: WatchDetails?, model: WatchModel, talks: Boolean, more: WatchVideo?, onMore: () -> Unit, onTalk: () -> Unit) {
+@Composable internal fun BoxScope.WatchFullControls(on: FullScreenControls, video: WatchVideo, details: WatchDetails?, model: WatchModel, talks: Boolean, more: WatchVideo?, onMore: () -> Unit, offer: AheadOffer? = null, onTalk: () -> Unit) {
     val sheet = model.options != null || model.sharing != null; LaunchedEffect(sheet) { on.busy(sheet) }; WordsRise(WatchLook.wordsOverFull)
     val context = LocalContext.current; val clear by animateFloatAsState(if (on.scrubbing) 0f else 1f, GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current), label = "watch full clear"); val away = Modifier.graphicsLayer { alpha = clear }
     Row(Modifier.align(Alignment.TopCenter).then(away).fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.gap), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
@@ -112,11 +112,12 @@ internal class PlayWays(val previous: (() -> Unit)?, val next: (() -> Unit)?)
         Row(Modifier.fillMaxWidth().then(away), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             if (on.isLive) { if (shouldShowGoLive(on.behindMs)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Text(formatBehindLive(on.behindMs), color = Color.White, style = WatchLook.button); GoLiveButton(on.goLive) }
                 else LivePane() }
-            else TimePane(on.at, on.durationMs, details?.chapters.orEmpty(), Modifier.weight(1f, fill = false), onChapters = on.chapters)
-            Row {
+            else TimePane(on.at, on.durationMs, details?.chapters.orEmpty(), Modifier.weight(1f, fill = false).padding(end = WatchLook.gap), onChapters = on.chapters)
+            if (!ownServer(video.id)) LaunchedEffect(video.id) { model.learnSizes(video) }
+            LinePanes(offer, model.playback, {
                 if (!on.isLive) WordPane(playbackSpeedLabel(on.speed), string(R.string.playback_speed), "fs_speed") { uiHaptic(); model.options = WatchOption.Speed }
-                if (!ownServer(video.id)) { LaunchedEffect(video.id) { model.learnSizes(video) }; val now = model.qualityNow(video, PlaybackModes.quality); if (model.qualities(video)?.isEmpty() != true) WordPane(if (now == VideoQuality.Auto) string(now.labelRes) else "${now.maxHeight}", string(R.string.fs_quality), "watch_full_quality") { uiHaptic(); model.options = WatchOption.Quality } }
-            PaneButton(WatchSigns.Narrow, string(R.string.leave_full_screen), "room_full_close", onClick = on.leave) }
+                if (!ownServer(video.id)) { val now = model.qualityNow(video, PlaybackModes.quality); if (model.qualities(video)?.isEmpty() != true) WordPane(if (now == VideoQuality.Auto) string(now.labelRes) else "${now.maxHeight}", string(R.string.fs_quality), "watch_full_quality") { uiHaptic(); model.options = WatchOption.Quality } }
+            }) { PaneButton(WatchSigns.Narrow, string(R.string.leave_full_screen), "room_full_close", Modifier.padding(start = WatchLook.gap), onClick = on.leave) }
         }
         on.timeline()
         Row(Modifier.fillMaxWidth().then(away), verticalAlignment = Alignment.CenterVertically) { Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {

@@ -173,8 +173,7 @@ internal object WatchLook {
     /** The line of full screen begins this much further in than what stands around it. */
     val lineIn = 32.dp
     val besidePicture = 44.dp
-    /** Round panes over the picture, and the arrow that carries a number. */
-    val pane = 42.dp
+    /** The arrow that carries a number. */
     val jumpIcon = 27.dp
     /** From this many dp across, the row over a video that fills the screen has room to spread. */
     const val wideFrom = 480

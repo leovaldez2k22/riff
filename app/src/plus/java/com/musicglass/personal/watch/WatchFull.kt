@@ -41,6 +41,9 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -214,7 +217,7 @@ internal fun talks(details: WatchDetails, video: WatchVideo) = video.live && det
     val slides = remember(window, playback) { WatchFullSlides(context, window, playback, model.choices, model.fast, { model.video?.live == true }) { more = true } }
     DisposableEffect(slides) { slides.show(); onDispose { slides.leave() } }
     // The comments stand beside the picture, which makes room for them.
-    var jumps by remember(video.id) { mutableIntStateOf(0) }; val jumped = remember { intArrayOf(0) }
+    var jumps by remember(video.id) { mutableIntStateOf(0) }; val jumped = remember { intArrayOf(0) }; val ahead = rememberAhead(model, jumps, playback)
     var talk by remember(video.id) { mutableStateOf(false) }; val upright = playback.state.videoAspectRatio < UPRIGHT && playback.state.mediaId == mediaIdOf(video.id)
     val aside by animateDpAsState(if (talk && !upright) WatchLook.talkWide else RiffShell.none, GlassMotion.timed(GlassMotion.screenMs, motion), label = "watch full aside")
     val below by animateFloatAsState(if (talk && upright) TALK_HIGH else 0f, GlassMotion.timed(GlassMotion.screenMs, motion), label = "watch full below")
@@ -227,12 +230,13 @@ internal fun talks(details: WatchDetails, video: WatchVideo) = video.live && det
         CompositionLocalProvider(LocalFullScreenTint provides WatchLook.accent, LocalControlsStay provides model.choices.controlsMs, LocalWatchedMost provides remember(details) { details?.heat.orEmpty().map { it.part } }) { FullScreenPlayer(title = shownTitle(video.id, video.title), subtitle = video.channel, isLive = video.live, playback = remember(playback, model) { object : PlaybackGateway by playback { override fun setPlaybackSpeed(speed: Float) = model.pickSpeed(speed) } }, film = rememberFrames(model, video, if (playback.state.mediaId == mediaIdOf(video.id)) playback.state.durationMs else 0L, true), chapters = remember(details) { details?.chapters.orEmpty().map { Chapter(it.startSeconds * 1000L, it.title) } },
             onSoundOnly = { PlaybackModes.watch = false; model.full = false }, onNotice = model.notice, onClose = { model.full = false }, backSeconds = model.choices.pick(WatchPick.DoubleTap), forwardSeconds = model.choices.pick(WatchPick.DoubleTap), slides = slides, marks = model.skipper?.marks.orEmpty(), upright = upright, skipMark = { total -> if (total > 0) SideEffect { if (jumped[0] != total) { jumped[0] = total; jumps++ } } else jumped[0] = 0; JumpShade(total) },
             lock = model.lock, unlock = { onUnlock -> UnlockPill(onUnlock) },
-            controls = { on -> DisposableEffect(Unit) { controls = true; onDispose { controls = false } }; WatchFullControls(on, video, details, model, talk, next.firstOrNull(), { more = true }) { talk = !talk } }) { zoom -> Box(Modifier.fillMaxSize().glows(glow, aside = true)); if (!LocalFloats.current && model.full) NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom, ground = if (glow == null) Color.Black else Color.Transparent) else if (!model.full) LeavingStill(); FirstStill(playback, video) } }
+            controls = { on -> DisposableEffect(Unit) { controls = true; onDispose { controls = false } }; WatchFullControls(on, video, details, model, talk, next.firstOrNull(), { more = true }, ahead) { talk = !talk } }) { zoom -> Box(Modifier.fillMaxSize().glows(glow, aside = true)); if (!LocalFloats.current && model.full) NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom, ground = if (glow == null) Color.Black else Color.Transparent) else if (!model.full) LeavingStill(); FirstStill(playback, video) } }
         val here = playback.state.mediaId == mediaIdOf(video.id)
         if (here && !locked) EndScreen(model, video, playback.state.durationMs, clear = !controls && !more && playback.state.playback.status != PlaybackStatus.Ended)
         if (model.choices.on(WatchSwitch.Facts)) WatchFacts(playback, video.id, Modifier.align(Alignment.TopStart).padding(top = WatchLook.nav, start = WatchLook.levelIn))
         if (!locked) SkipButton(model.skipper, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.levelIn, bottom = WatchLook.levelHigh))
-        if (!locked) JumpAhead(model, jumps, playback, Modifier.align(Alignment.BottomCenter).padding(bottom = WatchLook.levelHigh))
+        // With the controls up it stands among them ([LinePanes]). Without them it is as low as the line, above the corner "Hide" may have.
+        if (!locked && !controls) JumpAhead(ahead, playback, Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(end = WatchLook.edge, bottom = WatchLook.levelIn))
         }
         if (!locked && playback.state.mediaId == mediaIdOf(video.id) && playback.state.playback.status == PlaybackStatus.Ended) Coming(model)
         if (talk) BackHandler { talk = false }
