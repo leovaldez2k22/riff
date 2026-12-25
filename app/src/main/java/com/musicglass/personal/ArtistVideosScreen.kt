@@ -130,9 +130,8 @@ private fun artistVideosPrefs(context: Context) = context.applicationContext.get
             videos.isEmpty() && loadingError != null -> Box(Modifier.padding(top = headHeight, start = RiffArtist.edge, end = RiffArtist.edge)) {
                 ContentProblem(loadingError, onRetry = onRetry, onSignIn = { model.push(Route.Account) })
             }
-            videos.isEmpty() && !complete -> Box(Modifier.padding(top = headHeight, start = RiffArtist.edge, end = RiffArtist.edge)) {
-                ListSkeleton(string(R.string.loading_from_youtube_music))
-            }
+            videos.isEmpty() && !complete -> if (asList) Box(Modifier.padding(top = headHeight)) { VideoRowsSkeleton() }
+                else FieldSkeleton(string(R.string.loading_from_youtube_music), headHeight, bottom)
             videos.isEmpty() -> Box(Modifier.padding(top = headHeight, start = RiffArtist.edge, end = RiffArtist.edge)) {
                 ContentEmpty(string(R.string.nothing_more_here))
             }

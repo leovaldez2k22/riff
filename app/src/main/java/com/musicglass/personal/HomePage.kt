@@ -177,7 +177,7 @@ internal fun homeUsesMoodTint(mood: String): Boolean = mood.isNotBlank()
             }
             if (loadingMore) item(key = "home_loading_more", contentType = "state") {
                 // The shelf that is coming, where it will stand.
-                Column(Modifier.padding(top = RiffHome.between).then(lively()).testTag("home_loading_more")) { CardShelfSkeleton(RiffHome.mood) }
+                Box(lively().testTag("home_loading_more")) { HomeShelfSkeleton() }
             } else if (loadMoreFailed && hasMore) item(key = "home_load_more_retry", contentType = "state") {
                 Box(Modifier.fillMaxWidth().padding(vertical = RiffSpace.block), contentAlignment = Alignment.Center) {
                     Box(Modifier.heightIn(min = RiffSpace.touch).clip(CircleShape)

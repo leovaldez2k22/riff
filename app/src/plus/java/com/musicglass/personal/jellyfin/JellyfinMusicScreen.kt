@@ -62,7 +62,8 @@ import com.musicglass.personal.ContentProblem
 import com.musicglass.personal.PlayerActionMenu
 import com.musicglass.personal.watch.watchMenuPosition
 import com.musicglass.personal.HapticCue
-import com.musicglass.personal.ListSkeleton
+import com.musicglass.personal.PageBones
+import com.musicglass.personal.ROUND_CORNER
 import com.musicglass.personal.MusicPlaybackGateway
 import com.musicglass.personal.Muted
 import com.musicglass.personal.PageColour
@@ -89,6 +90,7 @@ import com.musicglass.personal.keep.KeepSum
 import com.musicglass.personal.keep.Keeping
 import com.musicglass.personal.keep.kept
 import com.musicglass.personal.keep.said
+import com.musicglass.personal.plainText
 import com.musicglass.personal.quantity
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
@@ -154,7 +156,7 @@ private fun JellyfinShelf.label() = when (this) { JellyfinShelf.Albums -> R.stri
         item(key = "field") { JellyfinField(words, string(R.string.jf_search), "jf_field") { words = it } }
         if (words.isNotBlank()) {
             val all = found.items?.firstOrNull()
-            if (all == null || all.none) end(found, R.string.jf_no_match) { scope.launch { found.more() } } else { covers(all.cards, across, model); songs(all.songs, playback, onNotice) { at -> playback.playCollection(all.songs, at, words) } }
+            if (all == null || all.none) end(found, JellyfinShelf.Albums, across, R.string.jf_no_match) { scope.launch { found.more() } } else { covers(all.cards, across, model); songs(all.songs, playback, onNotice) { at -> playback.playCollection(all.songs, at, words) } }
             return@ScreenList
         }
         item(key = "kinds") { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
@@ -163,7 +165,7 @@ private fun JellyfinShelf.label() = when (this) { JellyfinShelf.Albums -> R.stri
         if (here && mine.isNotEmpty()) { songs(mine, playback, onNotice) { at -> playback.playCollection(mine, at, string(R.string.keep_done)) }; return@ScreenList }
         val own = cards[shelf]
         if (own != null) covers(own.items.orEmpty(), across, model) else songs(songs.items.orEmpty(), playback, onNotice) { at -> playback.playCollection(songs.items.orEmpty().take(MOST_AT_ONCE), at, string(R.string.jf_songs)) }
-        end(shown) { scope.launch { shown.more() } }
+        end(shown, shelf, across) { scope.launch { shown.more() } }
     }
 }
 
@@ -184,8 +186,8 @@ private fun JellyfinShelf.label() = when (this) { JellyfinShelf.Albums -> R.stri
                 KeepAction(route.title, ids, sum, { Keeping.add(context, all.mapIndexed { at, song -> song.toKeep(at) }) }) { icon, words, tag, onClick -> Pill(icon, words, tag, false, true, onClick) }
                 sum.trouble?.let { Text(string(it.said()), color = Muted, fontSize = RiffType.detail, textAlign = TextAlign.Center, modifier = Modifier.padding(top = RiffSpace.tight)) } }
         } }
-        if (shelf == JellyfinShelf.Artists) { covers(albums.items.orEmpty(), across, model); end(albums) { scope.launch { albums.more() } } }
-        else { songs(tracks.items.orEmpty(), playback, onNotice) { play(it) }; end(tracks) { scope.launch { tracks.more() } } }
+        if (shelf == JellyfinShelf.Artists) { covers(albums.items.orEmpty(), across, model); end(albums, JellyfinShelf.Albums, across) { scope.launch { albums.more() } } }
+        else { songs(tracks.items.orEmpty(), playback, onNotice) { play(it) }; end(tracks, JellyfinShelf.Songs, across) { scope.launch { tracks.more() } } }
     }
 }
 
@@ -229,12 +231,20 @@ private fun LazyListScope.songs(songs: List<ProviderTrack>, playback: PlaybackGa
     }
 }
 
+/** The places of a kind's covers, or of songs, until the server has answered. */
+@Composable internal fun JellyfinSkeleton(kind: JellyfinShelf, across: Int) = PageBones(string(R.string.jf_loading), gap = RiffSpace.item) {
+    val name = plainText(RiffType.body); val line = plainText(RiffType.detail)
+    if (kind == JellyfinShelf.Songs) Rows(8, RiffSpace.listRow, JellyfinLook.songCover, RiffRadius.artwork, RiffSpace.rowGap, name, line, above = RiffSpace.tight, end = RiffSpace.touch)
+    else repeat(3) { Row(Modifier.fillMaxWidth().padding(bottom = RiffSpace.item), horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) { repeat(across) { Column(Modifier.weight(1f)) { val round = kind == JellyfinShelf.Artists
+        Slab(Modifier.fillMaxWidth().aspectRatio(1f), if (round) ROUND_CORNER else RiffRadius.card); Line(name, .7f, Modifier.padding(top = RiffSpace.tight), middle = round); if (!round) Line(line, .5f) } } } }
+}
+
 /** What stands under a list: that it loads, why it did not, that there is nothing, or the next part on its way. */
-private fun LazyListScope.end(list: JellyfinParts<*>, none: Int = R.string.jf_nothing, more: () -> Unit) {
+private fun LazyListScope.end(list: JellyfinParts<*>, kind: JellyfinShelf, across: Int, none: Int = R.string.jf_nothing, more: () -> Unit) {
     val trouble = list.trouble
     when {
         trouble != null -> item(key = "state") { ContentProblem(string(trouble), onRetry = more) }
-        list.items == null -> item(key = "state") { ListSkeleton(string(R.string.jf_loading)) }
+        list.items == null -> item(key = "state") { JellyfinSkeleton(kind, across) }
         list.items!!.all { it is JellyfinFound && it.none } && list.whole -> item(key = "state") { ContentEmpty(string(none)) }
         !list.whole -> item(key = "more") { LaunchedEffect(list.items!!.size) { more() }; Box(Modifier.fillMaxWidth().heightIn(min = RiffSpace.listRow)) }
     }

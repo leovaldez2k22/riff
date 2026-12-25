@@ -78,14 +78,14 @@ import kotlinx.coroutines.withContext
     private var gone = false; private var answers = 0
 
     /** What moves: who is there and what runs. [all] reads the rest too. */
-    suspend fun read(all: Boolean) { try {
+    suspend fun readAll(all: Boolean) { try {
         withContext(io) { Triple(manage.guests(), manage.tasks(), manage.folders()) }.let { (who, what, where) -> guests = who; tasks = what; folders = where }
         if (all) withContext(io) { Triple(manage.state(), manage.people(), manage.events()) }.let { (now, who, what) -> state = now; people = who; events = what }
         // It answers for a moment after it was told; it is back once it was silent, or never was.
         trouble = null; if (away != null && (gone || ++answers >= STILL_THERE)) away = null } catch (e: CancellationException) { throw e } catch (e: JellyfinException) { if (away != null) gone = true else trouble = e.trouble.said() } }
     /** Does [work] on the server and then reads anew; null when it went well, else what went wrong. */
     suspend fun act(all: Boolean = true, rests: Int? = null, work: JellyfinManage.() -> Unit): Int? { if (busy) return null; busy = true
-        return try { withContext(io) { manage.work() }; if (rests != null) { gone = false; answers = 0; trouble = null; away = rests } else read(all); null } catch (e: CancellationException) { throw e } catch (e: JellyfinException) { e.trouble.said() } finally { busy = false } }
+        return try { withContext(io) { manage.work() }; if (rests != null) { gone = false; answers = 0; trouble = null; away = rests } else readAll(all); null } catch (e: CancellationException) { throw e } catch (e: JellyfinException) { e.trouble.said() } finally { busy = false } }
     private companion object { const val STILL_THERE = 4 }
 }
 
@@ -94,7 +94,7 @@ import kotlinx.coroutines.withContext
     val context = LocalContext.current; val scope = rememberCoroutineScope(); val account = remember(context) { JellyfinAccounts.get(context) }.active?.takeIf { it.admin && it.token != null }
     val desk = remember(account) { account?.let { JellyfinDesk(JellyfinManage(JellyfinAccounts.api(context), it)) } }; val owner = LocalLifecycleOwner.current
     // Only while it is on the screen, and quicker while the server works on something.
-    if (desk != null) LaunchedEffect(desk) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { var turn = 0; while (true) { desk.read(turn++ % 6 == 0); delay(if (desk.tasks.any { it.part != null }) 2_000 else 5_000) } } }
+    if (desk != null) LaunchedEffect(desk) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { var turn = 0; while (true) { desk.readAll(turn++ % 6 == 0); delay(if (desk.tasks.any { it.part != null }) 2_000 else 5_000) } } }
     fun act(done: Int?, rests: Int? = null, work: JellyfinManage.() -> Unit) { scope.launch { val trouble = desk?.act(rests = rests, work = work); if (trouble == null) { uiHaptic(HapticCue.Confirm); done?.let { onNotice(string(it)) } } else { uiHaptic(HapticCue.Reject); onNotice(string(trouble)) } } }
     var sure by remember { mutableStateOf<Pair<Int, JellyfinManage.() -> Unit>?>(null) }; var telling by remember { mutableStateOf<JellyfinGuest?>(null) }; var adding by remember { mutableStateOf(false) }; var allTasks by remember { mutableStateOf(false) }; var allEvents by remember { mutableStateOf(false) }
 
@@ -109,7 +109,7 @@ import kotlinx.coroutines.withContext
     SettingsPage(model, bottom, string(R.string.jf_manage)) {
         if (desk == null) { item(key = "none") { ContentEmpty(string(R.string.jf_not_yours)) }; return@SettingsPage }
         desk.away?.let { away -> item(key = "away") { BentoTile(Modifier.fillMaxWidth(), lit = true, tint = Coral, tag = "jf_away") { BentoTitle(string(away)) } } }
-        desk.trouble?.let { trouble -> item(key = "trouble") { ContentProblem(string(trouble), { scope.launch { desk.read(true) } }) } }
+        desk.trouble?.let { trouble -> item(key = "trouble") { ContentProblem(string(trouble), { scope.launch { desk.readAll(true) } }) } }
         desk.state?.let { now -> item(key = "state") { BentoTile(Modifier.fillMaxWidth(), lit = true, tint = Coral, tag = "jf_state") { BentoTitle(now.name); BentoHelp(string(R.string.jf_version, now.version), White)
             if (now.free > 0) BentoHelp(string(R.string.jf_room, Formatter.formatShortFileSize(context, now.free), Formatter.formatShortFileSize(context, now.free + now.used)), White)
             if (now.update) BentoHelp(string(R.string.jf_update), White); if (now.restartNeeded) BentoHelp(string(R.string.jf_restart_needed), White)

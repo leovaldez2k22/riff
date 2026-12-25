@@ -126,7 +126,7 @@ internal fun OnDeviceScreen(model: ShellModel, bottom: androidx.compose.ui.unit.
             item { OutlinedTextField(query, onValueChange = { query = it },
                 singleLine = true, label = { Text(string(R.string.search_on_device_audio)) },
                 modifier = Modifier.fillMaxWidth().testTag("device_search")) }
-            if (loading && tracks.isEmpty()) item(key = "state:loading") { Lively { ListSkeleton(string(R.string.reading_audio_files)) } }
+            if (loading && tracks.isEmpty()) item(key = "state:loading") { Lively { OwnFilesSkeleton() } }
             loadError?.let { error -> item(key = "state:problem") { ContentProblem(error, onRetry = { refreshKey++ }) } }
             if (!loading && loadError == null && results.isEmpty()) item(key = "state:empty") {
                 ContentEmpty(if (tracks.isEmpty()) string(R.string.no_music_files_were_found_on_this)

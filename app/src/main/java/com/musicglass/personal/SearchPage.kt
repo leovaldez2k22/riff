@@ -235,7 +235,9 @@ internal fun searchShelfItemIndex(view: SearchView, target: SearchShelf): Int? {
     }
     val finds = remember(history.finds, model.searchFilter) { if (everything) history.finds else history.finds.filter { shelfOf(it.card).filter == model.searchFilter } }
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val hero = !blank && view.best != null && error == null
+    val waiting = shown.isEmpty() && (updating || answered != model.searchQuery)
+    // The best match's place reaches under the status bar while it is on its way too, so nothing moves when it comes.
+    val hero = !blank && error == null && (view.best != null || waiting && everything)
     val headFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (blank && !lyricsMode && model.searchFocusRequest == 0) runCatching { headFocus.requestFocus() } }
 
@@ -258,7 +260,7 @@ internal fun searchShelfItemIndex(view: SearchView, target: SearchShelf): Int? {
                         if (finds.isEmpty() && texts.isEmpty()) item("state:empty") { Lively { ContentEmpty(string(R.string.find_your_next_listen), inset) } }
                     }
                     error != null -> item("state:problem") { Lively { ContentProblem(error, onRetry = { retry++ }, inset, onSignIn = { model.push(Route.Account) }) } }
-                    shown.isEmpty() && (updating || answered != model.searchQuery) -> item("state:loading") { Lively { ListSkeleton(string(R.string.searching), inset) } }
+                    waiting -> item("state:loading") { Lively { SearchSkeleton(if (everything) "" else model.searchFilter, !typing, beside, status, gridWidth) } }
                     shown.isEmpty() -> item("state:nothing") { Lively { SearchNothing(if (everything) null else ({ model.searchFilter = "All" })) } }
                     everything -> all(view, stale, playingId, playing, ::openArtist, ::open, { model.searchFilter = it.filter }) { best -> Column {
                         SearchBest(best, !typing, beside, status, actions(best), ::openArtist) { open(best) }
@@ -312,7 +314,8 @@ internal fun searchShelfItemIndex(view: SearchView, target: SearchShelf): Int? {
 
 private fun LazyListScope.lyrics(blank: Boolean, hits: List<LyricsSearchHit>?, query: String, onArtist: (String, String?) -> Unit, onPlay: (LyricsSearchHit) -> Unit) {
     if (blank) item("lyrics:state") { PageHeading(string(R.string.remember_a_line)) }
-    else if (hits.isNullOrEmpty()) item("lyrics:state") { ContentEmpty(string(if (hits == null) R.string.searching else R.string.search_lyrics_none), Modifier.padding(horizontal = RiffArtist.edge)) }
+    else if (hits == null) item("lyrics:loading") { Lively { LyricsHitsSkeleton() } }
+    else if (hits.isEmpty()) item("lyrics:state") { ContentEmpty(string(R.string.search_lyrics_none), Modifier.padding(horizontal = RiffArtist.edge)) }
     else items(hits, key = { "lyrics:${it.track.videoId}" }, contentType = { "lyric" }) { hit -> Lively { LyricsHitRow(hit, query, onArtist) { onPlay(hit) } } }
 }
 

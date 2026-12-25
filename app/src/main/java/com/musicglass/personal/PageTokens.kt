@@ -431,7 +431,7 @@ internal object RiffEncorePage {
     val goal = 8.dp
     val goalSide = 64.dp
     val quiet = 14.dp
-    val quietWide = 190.dp
+    val quietWide = 190.dp; val chipWide = 98.dp
     /** One cover up close. */
     val close = 282.dp
     val closeLeast = 120.dp
@@ -663,4 +663,23 @@ internal object RiffOwnFiles { val row = 64.dp; val play = 48.dp }
 internal object RiffCollection {
     val title = TextStyle(fontSize = 28.sp.larger(), lineHeight = 34.sp.larger(), fontWeight = FontWeight.SemiBold)
     val artist = TextStyle(fontSize = 22.sp.larger(), lineHeight = 27.sp.larger())
+    /** The picture's share of the screen's height, and what lies in from its edges. */
+    const val HERO = .57f
+    val inner = 24.dp
+    /** The buttons under it. */
+    val edge = 28.dp; val between = 14.dp; val round = 52.dp; val play = 56.dp
+    /** A playlist's rows with their covers, and an album's with their numbers. */
+    val row = 58.dp; val cover = 42.dp; val coverCorner = 6.dp; val coverGap = 10.dp
+    val track = 48.dp; val mark = 18.dp; val number = 34.dp
+    val name = 15.sp.larger(); val line = 12.sp.larger(); val trackName = 16.sp.larger()
+}
+
+/** The placeholders of pages that are loading (ShelfSkeleton.kt, PageSkeletons.kt); what a page has a size for is taken from there. */
+internal object RiffBones {
+    val corner = 10.dp; val dialCorner = 13.dp; val dot = 7.dp; val field = 56.dp; val chip = 32.dp; val pill = 88.dp; val button = 40.dp
+    /** The cards of [HomeCardShelf] and the rows of [CatalogCardRow]. */
+    val cardCorner = 15.dp; val cardGap = 7.dp; val cardName = 13.sp.larger(); val cardLine = 12.sp.larger(); val rowName = 14.sp.larger()
+    val historyCorner = 10.dp; val dayTop = 10.dp; val day = 16.sp.larger()
+    /** How high a line's bar is beside its letters, how round, and how long the last line of several is beside the others. */
+    const val LETTER = .7f; const val ROUND = .4f; const val LAST = .62f
 }

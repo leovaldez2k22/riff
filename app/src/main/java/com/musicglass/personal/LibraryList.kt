@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 /** The same things as rows, with a search box and A to Z. [head] stands in the list itself where the screen is low. */
-@Composable internal fun LibraryList(kind: String, cards: List<ProviderHomeCard>, source: LibraryItems.Kind, top: Dp, bottom: Dp, head: (@Composable () -> Unit)?, instead: (@Composable () -> Unit)?, signIn: (@Composable () -> Unit)?,
+@Composable internal fun LibraryList(kind: String, cards: List<ProviderHomeCard>, source: LibraryItems.Kind, top: Dp, bottom: Dp, head: (@Composable () -> Unit)?, coming: Boolean, instead: (@Composable () -> Unit)?, signIn: (@Composable () -> Unit)?,
     line: (ProviderHomeCard) -> String, isNow: (ProviderHomeCard) -> Boolean, playing: Boolean, busy: String?, canPlay: (ProviderHomeCard) -> Boolean, onRetry: (() -> Unit)?,
     onOpen: (ProviderHomeCard) -> Unit, onPlay: (ProviderHomeCard) -> Unit, onMore: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -61,7 +61,8 @@ import kotlinx.coroutines.launch
         if (head != null) item("head") { head() }
         if (signIn != null) item("sign_in") { Box(Modifier.padding(horizontal = RiffArtist.edge, vertical = RiffSpace.item)) { signIn() } }
         if (onRetry != null) item("trouble") { Box(Modifier.padding(horizontal = RiffArtist.edge, vertical = RiffSpace.item)) { LibraryTrouble(source.problem.orEmpty(), "library_retry", onRetry) } }
-        if (instead != null) item("instead") { Lively { Box(Modifier.padding(horizontal = RiffArtist.edge)) { instead() } } }
+        if (coming) item("coming") { Lively { LibrarySkeleton(kind == "Artists") } }
+        else if (instead != null) item("instead") { Lively { Box(Modifier.padding(horizontal = RiffArtist.edge)) { instead() } } }
         else if (cards.isNotEmpty()) item("tools") { LibraryTools(kind, query, { query = it }, byName) { uiHaptic(HapticCue.Selection); byName = !byName; scope.launch { list.scrollToItem(0) } } }
         items(rows, key = { it.key() }, contentType = { "row" }) { card -> Lively { LibraryRow(card, line(card), isNow(card), playing, busy == card.key(), canPlay(card), { onOpen(card) }) { onPlay(card) } } }
         if (rows.isEmpty() && cards.isNotEmpty() && !source.filling) item("none") { Text(string(R.string.nothing_matches_x, query.trim()), color = PageColour.dim, style = RiffArtist.body, modifier = Modifier.padding(RiffArtist.edge).testTag("library_none")) }
@@ -69,7 +70,7 @@ import kotlinx.coroutines.launch
             source.moreProblem != null -> item("more") { Box(Modifier.padding(horizontal = RiffArtist.edge, vertical = RiffSpace.item)) {
                 LibraryTrouble(if (whole) string(R.string.library_part_missing) else source.moreProblem.orEmpty(), "library_load_more") { if (whole) scope.launch { source.more(); source.fill() } else onMore() } } }
             whole && source.filling -> item("more") { Text(string(R.string.library_n_loaded, source.cards.orEmpty().size), color = PageColour.dim, style = RiffArtist.small, modifier = Modifier.padding(horizontal = RiffArtist.edge, vertical = RiffSpace.rowGap).testTag("library_filling")) }
-            source.next != null && cards.isNotEmpty() -> item("more") { Box(Modifier.padding(RiffArtist.edge)) { ListSkeleton(string(R.string.loading_your_library), rows = 1) } }
+            source.next != null && cards.isNotEmpty() -> item("more") { LibrarySkeleton(kind == "Artists", rows = 1, tools = false) }
         }
     }
 }

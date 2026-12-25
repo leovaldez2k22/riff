@@ -164,12 +164,12 @@ internal class WatchAccountSide(private val accounts: WatchAccounts, private val
     override suspend fun shareWithBeside() = accounts.giveListen()
     override suspend fun count(first: (Int, Boolean) -> Unit, second: (Int, Boolean) -> Unit) = coroutineScope {
         val from = catalog(provider)
-        launch { all(from, WatchList.Channels) { it is WatchChannel }?.let { first(it.first, it.second) } }
-        launch { all(from, WatchList.Playlists) { it is WatchPlaylist }?.let { second(it.first, it.second) } }
+        launch { mineIn(from, WatchList.Channels) { it is WatchChannel }?.let { first(it.first, it.second) } }
+        launch { mineIn(from, WatchList.Playlists) { it is WatchPlaylist }?.let { second(it.first, it.second) } }
         Unit
     }
     /** How many there are, and whether there are more than were counted. */
-    private suspend fun all(from: WatchCatalog, list: WatchList, mine: (Any) -> Boolean): Pair<Int, Boolean>? {
+    private suspend fun mineIn(from: WatchCatalog, list: WatchList, mine: (Any) -> Boolean): Pair<Int, Boolean>? {
         var next: String? = null; var many = 0
         repeat(PAGES) { turn -> val page = from.list(list, next).getOrNull() ?: return if (turn == 0) null else many to true
             many += page.items.count(mine); next = page.next ?: return many to false }

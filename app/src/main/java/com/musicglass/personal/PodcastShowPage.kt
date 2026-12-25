@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
     Box(Modifier.fillMaxSize().background(RiffPodcast.ground).drawBehind { drawRect(Brush.verticalGradient(0f to tone.value, .36f to lerp(RiffPodcast.ground, tone.value, .55f), .7f to RiffPodcast.ground)) }) {
         LazyColumn(Modifier.fillMaxSize().testTag("podcast_show_list"), list, PaddingValues(bottom = bottom + RiffSpace.screenEdge)) {
             item("head") { ShowHead(title, shown?.artistName ?: known?.author.orEmpty(), cover, id, shown?.description.orEmpty(), status) }
-            if (loading) item("state:loading") { Box(lively().padding(horizontal = RiffPodcast.edge)) { ListSkeleton(string(R.string.loading)) } }
+            if (loading) item("state:loading") { Lively { ShowSkeleton() } }
             error?.let { item("state:problem") { Box(Modifier.padding(horizontal = RiffPodcast.edge)) { ContentProblem(it, onRetry = { retry++ }, onSignIn = { model.push(Route.Account) }) } } }
             if (!loading && error == null && episodes.isEmpty()) item("state:empty") { Box(Modifier.padding(horizontal = RiffPodcast.edge)) { ContentEmpty(string(R.string.nothing_here_yet)) } }
             episodes.firstOrNull()?.let { newest -> item("newest") { Lively { NewestEpisode(newest, places[newest.id], provider, { model.sheet.isEmpty() && !list.isScrollInProgress }) { start(newest) } } } }

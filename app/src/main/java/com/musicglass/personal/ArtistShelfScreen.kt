@@ -125,7 +125,7 @@ internal fun RecordWallPage(route: Route.ArtistShelf, bottom: Dp, revision: Any?
         val problem = wall.problem; val opened = rememberOpened()
         when {
             cards.isEmpty() && problem != null -> Box(Modifier.padding(top = top, start = RiffArtist.edge, end = RiffArtist.edge)) { ContentProblem(problem, onRetry = { retry++ }, onSignIn = onSignIn) }
-            cards.isEmpty() && wall.loading -> Box(Modifier.padding(top = top, start = RiffArtist.edge, end = RiffArtist.edge)) { ListSkeleton(string(R.string.loading_from_youtube_music)) }
+            cards.isEmpty() && wall.loading -> if (posters) WallSkeleton(top, order == RecordOrder.Title, LocalConfiguration.current.screenWidthDp.dp) else FieldSkeleton(string(R.string.loading_from_youtube_music), top, bottom)
             cards.isEmpty() -> Box(Modifier.padding(top = top, start = RiffArtist.edge, end = RiffArtist.edge)) { ContentEmpty(string(R.string.nothing_more_here)) }
             posters -> Box(Modifier.arrives(opened())) { RecordPosters(wall, cards, order == RecordOrder.Title || byColour, when (wall.order.takeUnless { byColour }) { RecordOrder.Popular -> string(R.string.most_popular); RecordOrder.Newest -> string(R.string.latest); else -> "" }, list, top, bottom,
                 ::about, ::here, ::tap, { uiHaptic(); onPlay(it, null) }) { scope.launch { wall.more() } } }

@@ -231,7 +231,7 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
                 Box(Modifier.statusBarsPadding().padding(horizontal=16.dp)) {BackHeading(string(R.string.library),model::back,overPicture=true)}
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                     Text(string(R.string.downloads),color=White,style=RiffText.largeTitle)
-                    Text(if(!loaded) string(R.string.loading_2) else quantity(R.plurals.n_songs_n, ready.size, storageLabel(used)),
+                    Text(if(!loaded) "" else quantity(R.plurals.n_songs_n, ready.size, storageLabel(used)),
                         color=White.copy(alpha=.78f),fontSize=15.sp.larger(),modifier=Modifier.padding(top=6.dp))
                 }
             }
@@ -256,6 +256,7 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
                     label={Text(name,fontSize=12.sp.larger())},modifier=Modifier.testTag("downloads_filter_${name.lowercase()}"))}
             }
         }
+        if(!loaded) item(key="loading") {Lively {DownloadsSkeleton()}}
         // Feature 28: the shared empty look, with the reason in its title.
         if(loaded && visible.isEmpty()) item {
             EmptyState(Icons.Rounded.DownloadDone,if(query.isNotBlank()) string(R.string.no_songs_match_this_search) else if(entries.isEmpty()) string(R.string.download_a_song_from_its_menu_or)

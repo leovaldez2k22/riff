@@ -89,12 +89,14 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
     }
     val shown=page?:provider.partialCollection(id)
     if(shown!=null && id.startsWith("UC")) {key(id) {Box(Modifier.arrives(opened())) {ArtistPage(model,bottom,id,shown,provider,playback,onNotice,error) {retry++}}};return}
-    if(shown!=null && shownRoute?.videos==true) {
-        key(id) {Box(Modifier.arrives(opened())) {ArtistVideosScreen(model,bottom,id,routeTitle,shown,provider,playback,onNotice,complete=page!=null,loadingError=error,onRetry={retry++})}};return
+    if(shownRoute?.videos==true && (shown!=null || loading)) {
+        key(id) {Box(Modifier.arrives(opened())) {ArtistVideosScreen(model,bottom,id,routeTitle,shown?:CatalogPage(emptyList(),title=routeTitle),provider,playback,onNotice,complete=page!=null,loadingError=error,onRetry={retry++})}};return
     }
     if(shown!=null && (id.startsWith("MPRE") || id.startsWith("VL"))) {
         key(id) {Box(Modifier.arrives(opened())) {ImmersiveCollectionDetail(model,bottom,shown,provider,playback,onNotice,complete=page!=null,loadingError=error,onRetry={retry++})}};return
     }
+    // An album, a playlist and an artist have pages of their own, and so has their loading.
+    if(loading && (id.startsWith("UC") || id.startsWith("MPRE") || id.startsWith("VL"))) {CatalogSkeleton(id,routeTitle,bottom,model::back);return}
     fun open(card:ProviderHomeCard)=openCatalogCard(model,card) { scope.launch { playRealTrack(provider,playback,it,onNotice) } }
     ScreenList(model,bottom) {
         item { BackHeading(string(R.string.back),model::back) }

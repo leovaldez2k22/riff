@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
     val tone by androidx.compose.animation.animateColorAsState(if (BlackPages.on) Color.Black else animatedTone ?: staticTone, GlassMotion.timed(GlassMotion.artworkMs, LocalMotionPolicy.current), label = "collection tone")
     val context=LocalContext.current
     val playCounts = remember(context) { AppContainer.get(context).playCounts }
-    val height=(LocalConfiguration.current.screenHeightDp*.57f).dp
+    val height=(LocalConfiguration.current.screenHeightDp*RiffCollection.HERO).dp
     var playlistTrack by remember {mutableStateOf<ProviderTrack?>(null)}
     playlistTrack?.let {PlaylistPicker(it,{playlistTrack=null},onNotice)}
     var removing by remember {mutableStateOf<ProviderHomeCard?>(null)}
@@ -164,7 +164,7 @@ import kotlinx.coroutines.launch
                         }
                     }
                 }
-                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(24.dp),
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(RiffCollection.inner),
                     horizontalAlignment=Alignment.CenterHorizontally) {
                     Text(shownTitle,color=White,style=LocalTextStyle.current.merge(RiffCollection.title),textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,
                         modifier=Modifier.fillMaxWidth())
@@ -181,17 +181,17 @@ import kotlinx.coroutines.launch
             }
         }
         if(tracks.isNotEmpty()) item {
-            Row(Modifier.fillMaxWidth().padding(horizontal=28.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,
-                horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-                FilledTonalIconButton({ uiHaptic(); play(tracks.indices.random(),true)},enabled=caps.playAll !is Capability.Unavailable,modifier=Modifier.size(52.dp).testTag("album_shuffle"),
+            Row(Modifier.fillMaxWidth().padding(horizontal=RiffCollection.edge,vertical=RiffSpace.rowGap),verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement=Arrangement.spacedBy(RiffCollection.between)) {
+                FilledTonalIconButton({ uiHaptic(); play(tracks.indices.random(),true)},enabled=caps.playAll !is Capability.Unavailable,modifier=Modifier.size(RiffCollection.round).testTag("album_shuffle"),
                     colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=White.copy(alpha=.12f))) {Icon(Icons.Rounded.Shuffle,if(playlist) string(R.string.shuffle_playlist) else string(R.string.shuffle_album),tint=White)}
-                Button({ uiHaptic(); play()},enabled=caps.playAll !is Capability.Unavailable,modifier=Modifier.weight(1f).height(56.dp).testTag("album_play"),shape=RoundedCornerShape(50),
+                Button({ uiHaptic(); play()},enabled=caps.playAll !is Capability.Unavailable,modifier=Modifier.weight(1f).height(RiffCollection.play).testTag("album_play"),shape=RoundedCornerShape(50),
                     colors=ButtonDefaults.buttonColors(containerColor=White,contentColor=tone)) {
                     Icon(Icons.Rounded.PlayArrow,null);Spacer(Modifier.width(8.dp));Text(string(R.string.play),fontSize=22.sp.larger(),fontWeight=FontWeight.SemiBold)
                 }
                 FilledTonalIconButton({if(!caps.save.available) onNotice(caps.save.reason?:CHECKING_ACCOUNT_NOTICE) else scope.launch {
                     provider.saveAlbum(collectionId).fold(onSuccess={uiHaptic(HapticCue.Confirm);onNotice(if(playlist) string(R.string.playlist_saved_to_youtube_music) else string(R.string.album_saved_to_youtube_music))},onFailure={uiHaptic(HapticCue.Reject);onNotice(it.message?:string(R.string.could_not_save_collection))})
-                }},modifier=Modifier.size(52.dp).testTag("album_save"),colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=White.copy(alpha=.12f))) {
+                }},modifier=Modifier.size(RiffCollection.round).testTag("album_save"),colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=White.copy(alpha=.12f))) {
                     Icon(Icons.Rounded.Add,if(playlist) string(R.string.save_playlist) else string(R.string.save_album),tint=White)
                 }
             }
@@ -199,7 +199,7 @@ import kotlinx.coroutines.launch
         if(tracks.isNotEmpty()) item {
             OutlinedButton(onClick={uiHaptic();downloading=true;pendingDownload=true
                 if(!complete) onNotice(string(R.string.download_will_start_once_all_songs_load))},enabled=!downloading && caps.downloadAll !is Capability.Unavailable,
-                modifier=Modifier.fillMaxWidth().padding(horizontal=28.dp).testTag("collection_download_all"),shape=RoundedCornerShape(50)) {
+                modifier=Modifier.fillMaxWidth().padding(horizontal=RiffCollection.edge).testTag("collection_download_all"),shape=RoundedCornerShape(50)) {
                 Icon(Icons.Rounded.Download,null);Spacer(Modifier.width(8.dp))
                 Text(if(downloading && !complete) string(R.string.waiting_for_all_songs) else if(downloading) string(R.string.queuing_downloads) else string(R.string.download_all_songs),color=White)
             }
@@ -244,27 +244,27 @@ import kotlinx.coroutines.launch
             val isPlaying by remember(playback, card.videoId) { derivedStateOf { playback.state.mediaId == "yt:${card.videoId}" } }
             Column(lively().padding(horizontal=20.dp)) {
                 HorizontalDivider(color=White.copy(alpha=.1f))
-                Row(Modifier.fillMaxWidth().heightIn(min=if(playlist) 58.dp else 48.dp)
+                Row(Modifier.fillMaxWidth().heightIn(min=if(playlist) RiffCollection.row else RiffCollection.track)
                     .selectionCheck(picking,picked)
                     .then(if(pick==null) Modifier else Modifier.semantics {selected=picked
                         customActions=listOf(CustomAccessibilityAction(string(if(picked) R.string.selection_unselect else R.string.selection_select)) {pick();true})})
                     .combinedClickable(onLongClick=pick,onClick=if(picking) pick!! else ({ uiHaptic(); play(index)})).testTag("album_track_$index"),verticalAlignment=Alignment.CenterVertically) {
                     Text(if(isPlaying) "\u2022" else if(provider.songLikes[card.videoId]==true) "★" else "",
-                        color=White.copy(alpha=.7f),modifier=Modifier.width(if(playlist) 0.dp else 18.dp))
-                    if(!playlist) Text("${index+1}",color=White.copy(alpha=.65f),fontSize=18.sp.larger(),modifier=Modifier.width(34.dp))
+                        color=White.copy(alpha=.7f),modifier=Modifier.width(if(playlist) 0.dp else RiffCollection.mark))
+                    if(!playlist) Text("${index+1}",color=White.copy(alpha=.65f),fontSize=18.sp.larger(),modifier=Modifier.width(RiffCollection.number))
                     if(playlist) {
-                        CatalogArtwork(card.artworkUrl,card.key(),Modifier.size(42.dp).clip(RoundedCornerShape(6.dp)).testTag("playlist_art_$index"))
+                        CatalogArtwork(card.artworkUrl,card.key(),Modifier.size(RiffCollection.cover).clip(RoundedCornerShape(RiffCollection.coverCorner)).testTag("playlist_art_$index"))
                         val artistText = playerArtistLabel(card.track()?.artist ?: card.subtitle)
                         val resolvedPlays = card.facts?.count?.trim()?.takeIf {it.isNotEmpty()} ?: card.videoId?.let { playCounts.counts[it] }
                         val subtitle = listOfNotNull(artistText.takeIf {it.isNotBlank()}, resolvedPlays).joinToString(" · ")
-                        Column(Modifier.weight(1f).padding(start=10.dp,top=6.dp,bottom=6.dp)) {
-                            Text(card.title,color=White,fontSize=15.sp.larger(),maxLines=1,overflow=TextOverflow.Ellipsis)
-                            Text(subtitle,color=White.copy(alpha=.64f),fontSize=12.sp.larger(),maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.testTag("playlist_artist_$index"))
+                        Column(Modifier.weight(1f).padding(start=RiffCollection.coverGap,top=RiffSpace.chipGap,bottom=RiffSpace.chipGap)) {
+                            Text(card.title,color=White,fontSize=RiffCollection.name,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            Text(subtitle,color=White.copy(alpha=.64f),fontSize=RiffCollection.line,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.testTag("playlist_artist_$index"))
                         }
                     } else {
                         val plays = card.facts?.count?.trim()?.takeIf {it.isNotEmpty()} ?: card.videoId?.let { playCounts.counts[it] }
                         Column(Modifier.weight(1f).padding(vertical=RiffSpace.chipGap)) {
-                            Text(card.title,color=White,fontSize=16.sp.larger(),maxLines=1,overflow=TextOverflow.Ellipsis)
+                            Text(card.title,color=White,fontSize=RiffCollection.trackName,maxLines=1,overflow=TextOverflow.Ellipsis)
                             if(plays!=null) Text(plays,color=White.copy(alpha=.64f),style=RiffArtist.small,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.testTag("album_plays_$index"))
                         }
                     }

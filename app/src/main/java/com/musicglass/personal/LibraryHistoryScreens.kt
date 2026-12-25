@@ -138,7 +138,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
                 modifier = Modifier.fillMaxWidth().testTag("history_search"))
         }
         when {
-            shown == null -> item(key = "loading") { Lively { ListSkeleton(string(R.string.loading_your_history)) } }
+            shown == null -> item(key = "loading") { Lively { HistorySkeleton() } }
             shown.isEmpty() && query.isNotBlank() -> item { Text(string(R.string.no_plays_match_x, query), color = Muted) }
             shown.isEmpty() -> item { Text(if (onDevice) string(R.string.audio_you_play_from_this_phone_will) else string(R.string.songs_you_play_will_appear_here), color = Muted) }
         }

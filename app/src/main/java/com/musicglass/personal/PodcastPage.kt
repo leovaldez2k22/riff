@@ -87,15 +87,6 @@ internal val PODCAST_GENRES = listOf("For you", "Tech", "True crime", "Politics"
 }
 private const val CARRY_ON = 3
 
-/** The stage's place while it loads. */
-@Composable private fun StageSkeleton() { val words = string(R.string.loading_x, string(R.string.podcasts))
-    BoxWithConstraints(Modifier.fillMaxWidth().semantics { contentDescription = words }.testTag("podcast_loading")) { val wide = min(RiffPodcast.card, maxWidth * .8f)
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
-            Box(Modifier.align(Alignment.CenterHorizontally).size(wide, wide / EPISODE_WIDE).clip(RoundedCornerShape(RiffPodcast.cardCorner)).background(PageColour.slot))
-            Box(Modifier.fillMaxWidth().height(RiffPodcast.film).background(RiffPodcast.celluloid))
-            Column(Modifier.padding(horizontal = RiffPodcast.edge), verticalArrangement = Arrangement.spacedBy(RiffPodcast.gap)) { listOf(.9f, .6f).forEach { Box(Modifier.fillMaxWidth(it).height(RiffPodcast.gap * 2).clip(RoundedCornerShape(RiffPodcast.smallCorner)).background(PageColour.slot)) } }
-        } } }
-
 private const val OPEN_MS = 1_500L
 /** Starts an episode: with or without its picture, and from a place or from where it was left. */
 internal class EpisodePlays(private val playback: PlaybackGateway, private val scope: CoroutineScope, private val model: ShellModel) {

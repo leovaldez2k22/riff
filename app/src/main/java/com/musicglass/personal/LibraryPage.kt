@@ -121,14 +121,16 @@ private val LIBRARY_KIND_OF = mapOf("Albums" to CatalogKind.Album, "Artists" to 
         view.cards.isNotEmpty() -> null
         !signedIn -> null
         source.problem != null -> ({ ContentProblem(source.problem, onRetry = onRetry, onSignIn = onSignIn) })
-        source.loading || source.cards == null -> ({ ListSkeleton(string(R.string.loading_your_library)) })
+        source.loading || source.cards == null -> null
         else -> ({ LibraryNothing(kind, onSearch) })
     }
     val signIn: (@Composable () -> Unit)? = if (signedIn) null else ({ PillAction(Icons.Rounded.AccountCircle, string(R.string.sign_in_to_youtube_music), "library_sign_in", light = true, onClick = hapticClick(onSignIn)) })
     val opened = rememberOpened()
+    val coming = view.cards.isEmpty() && signedIn && source.problem == null && (source.loading || source.cards == null)
     Box(Modifier.fillMaxSize().testTag("library")) {
         val more = { if (!source.loading) scope.launch { source.more() }; Unit }
-        if (asList || instead != null) Box(Modifier.arrives(opened())) { LibraryList(kind, view.cards, source, if (low) Dp.Hairline else headHeight, bottom, head.takeIf { low }, instead, signIn, ::line, ::isNow, playing, busy, ::canPlay, onRetry.takeIf { source.problem != null && view.cards.isNotEmpty() }, onOpen = onOpen, onPlay = onPlay, onMore = more) }
+        if (coming && !asList) FieldSkeleton(string(R.string.loading_your_library), headHeight, bottom, kind == "Artists")
+        else if (asList || instead != null) Box(Modifier.arrives(opened())) { LibraryList(kind, view.cards, source, if (low) Dp.Hairline else headHeight, bottom, head.takeIf { low }, coming, instead, signIn, ::line, ::isNow, playing, busy, ::canPlay, onRetry.takeIf { source.problem != null && view.cards.isNotEmpty() }, onOpen = onOpen, onPlay = onPlay, onMore = more) }
         else Box(Modifier.arrives(opened())) { LibraryField(kind, view.cards, source, stands, headHeight, bottom, signIn, ::line, ::isNow, playing, busy, ::canPlay, onRetry.takeIf { source.problem != null }, onFront = {}, onOpen = onOpen, onPlay = onPlay, onMore = more) }
         if (!low) Box(Modifier.onSizeChanged { headHeight = with(density) { it.height.toDp() } }) { head() }
     }

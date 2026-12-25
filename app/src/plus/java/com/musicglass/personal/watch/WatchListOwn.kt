@@ -182,15 +182,15 @@ internal const val LIKED_LIST = "LL"
     var going by mutableStateOf(false); private set
     private val gate = Mutex(); private var turn = 0
 
-    fun start() { if (!loading) scope.launch { read(null) } }
-    private fun again() { scope.launch { read(null) } }
-    fun more() { val next = known?.next ?: return; if (!loading && failure == null) scope.launch { read(next) } }
+    fun start() { if (!loading) scope.launch { readPart(null) } }
+    private fun again() { scope.launch { readPart(null) } }
+    fun more() { val next = known?.next ?: return; if (!loading && failure == null) scope.launch { readPart(next) } }
     fun retry() { if (known == null) start() else { failure = null; more() } }
-    private suspend fun read(token: String?): Boolean { val mine = ++turn; loading = true; failure = null; val answer = place.load(token); if (mine != turn) return false; loading = false
+    private suspend fun readPart(token: String?): Boolean { val mine = ++turn; loading = true; failure = null; val answer = place.load(token); if (mine != turn) return false; loading = false
         answer.onSuccess { came -> val old = known; known = if (token == null || old == null) came else old.copy(rows = (old.rows + came.rows).distinctBy { it.key }, next = came.next.takeIf { it != token }) }.onFailure { failure = it }
         return answer.isSuccess }
     /** The rest of a long list, for what needs its end. False when it did not come. */
-    private suspend fun whole(): Boolean { while (true) { val next = known?.next ?: return known != null; if (!read(next)) return false } }
+    private suspend fun whole(): Boolean { while (true) { val next = known?.next ?: return known != null; if (!readPart(next)) return false } }
 
     private fun change(how: (OwnList) -> OwnList, then: () -> Unit = {}, ask: suspend () -> Result<Unit>) { val step = Step(how); steps = steps + step
         scope.launch { val answer = gate.withLock { ask() }
@@ -198,7 +198,7 @@ internal const val LIKED_LIST = "LL"
             answer.onSuccess { onChanged(); then() }.onFailure { failed(it) } } }
     private suspend fun failed(e: Throwable) { val why = e.message.orEmpty(); notice(if (e is MutationUnconfirmed) why else "$why ${string(R.string.watch_edit_taken_back)}".trim())
         // Nobody knows whether it went through, so the list is looked at again. That changes nothing.
-        if (e is MutationUnconfirmed) { onChanged(); read(null) } }
+        if (e is MutationUnconfirmed) { onChanged(); readPart(null) } }
 
     fun rename(name: String) { val to = name.trim(); if (to.isEmpty() || to == list?.name) return; change({ it.copy(name = to) }) { place.rename(to) } }
     fun describe(about: String) { val to = about.trim(); if (to == list?.about) return; change({ it.copy(about = to) }) { place.describe(to) } }

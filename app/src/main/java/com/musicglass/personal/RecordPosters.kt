@@ -60,7 +60,7 @@ import androidx.compose.ui.unit.Dp
                 if (wall.moreProblem != null) Column(Modifier.padding(RiffArtist.edge)) {
                     Text(wall.moreProblem.orEmpty(), color = White, style = RiffArtist.small)
                     TextButton(hapticClick(onMore), Modifier.testTag("artist_shelf_retry")) { Text(string(R.string.try_again), color = White) }
-                } else if (wall.loading) Box(Modifier.padding(RiffArtist.edge)) { ListSkeleton(string(R.string.loading_from_youtube_music), rows = 1) }
+                } else if (wall.loading) WallMoreSkeleton(columns)
             }
         }
     }

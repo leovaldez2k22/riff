@@ -52,7 +52,7 @@ import kotlinx.coroutines.withContext
         item(key = "back") { BackHeading(string(R.string.back), model::back) }
         item(key = "title") { ScreenTitle(shown?.title ?: route.title, string(R.string.encore_your_history)) }
         when {
-            !loaded -> item(key = "loading") { Lively { ListSkeleton(string(R.string.encore_loading), rows = 3) } }
+            !loaded -> item(key = "loading") { Lively { EncoreDetailSkeleton() } }
             shown == null -> item(key = "none") { ContentEmpty(string(R.string.encore_history_none)) }
             else -> {
                 item(key = "numbers") { Lively {
