@@ -341,7 +341,7 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, WatchSi
         WatchMenuRow(WatchSigns.Account, string(R.string.watch_open_channel), "watch_menu_channel") { onClose(); model.open = false; nav.open(WatchRoute.Channel(id, video.channel)) } }
     if (model.choices.on(WatchSwitch.Parts) && !ownServer(video.id)) video.channelId?.let { id -> val alone = id in model.choices.alone
         WatchMenuRow(WatchSigns.Next, string(if (alone) R.string.watch_menu_skip_again else R.string.watch_menu_skip_never), "watch_menu_alone") { model.choices.leaveAlone(id, if (alone) null else video.channel); onClose() } }
-    if (nav.route == WatchRoute.History && !model.open) WatchMenuRow(WatchSigns.Close, string(R.string.watch_forget), "watch_menu_forget") { onClose(); model.change { forget(model.owner, video.id) }; model.notice(string(R.string.watch_forgotten)) }
+    if (nav.route == WatchRoute.History && !model.open) WatchMenuRow(WatchSigns.Close, string(R.string.watch_forget), "watch_menu_forget") { onClose(); model.forgetWatched(video) }
     WatchMenuRow(WatchSigns.NotThis, string(R.string.not_interested), "watch_menu_hide") { hide(video.id, R.string.watch_video_hidden) }
     video.channelId?.let { id -> WatchMenuRow(WatchSigns.NotTheirs, string(R.string.watch_hide_channel), "watch_menu_hide_channel") { hide(id, R.string.watch_channel_hidden) } }
 }

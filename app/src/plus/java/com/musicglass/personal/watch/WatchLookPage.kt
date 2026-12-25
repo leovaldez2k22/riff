@@ -1,8 +1,8 @@
 package com.musicglass.personal.watch
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.musicglass.personal.AccentGrid
@@ -60,11 +60,9 @@ import com.musicglass.personal.activity
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 import java.time.LocalDate
-import java.time.format.TextStyle
-import java.util.Locale
 
 /** The rows of Watch's settings that are kept outside of them. [ask] opens their answers. */
-@Composable internal fun MoreRow(which: WatchMore, model: WatchModel, modifier: Modifier, ask: (SetQuestion) -> Unit) {
+@Composable internal fun MoreRow(which: WatchMore, model: WatchModel, modifier: Modifier, onTime: () -> Unit = {}, ask: (SetQuestion) -> Unit) {
     val context = LocalContext.current; val whole = LocalAccessibilitySettings.current; val tag = "watch_set:${which.key}"; val help = which.help?.let { string(it) }
     @Composable fun turn(on: Boolean, onChange: (Boolean) -> Unit) = SetTurn(string(which.label), help, on, true, tag, modifier, onChange)
     @Composable fun line(value: String, usable: Boolean = true, onOpen: () -> Unit) = SetLine(string(which.label), value, usable, tag, modifier, WatchLook.accent, help, onOpen)
@@ -84,7 +82,7 @@ import java.util.Locale
             line(string(if (sound.enabled) R.string.watch_set_sound_saver else names[now.ordinal]), !sound.enabled) { ask(SetQuestion(string(which.label), names.mapIndexed { i, name -> i to string(name) }, now.ordinal) { sound.updateNetworkQuality(metered, SongQuality.entries[it]) }) } }
         WatchMore.Equalizer -> { val kept = remember(context) { EqualizerSettings.prefs(context) }; var on by remember { mutableStateOf(EqualizerSettings.read(kept).enabled) }; turn(on) { on = it; EqualizerSettings.write(kept, EqualizerSettings.read(kept).copy(enabled = it)) } }
         WatchMore.SoundEffects -> { var open by remember { mutableStateOf(false) }; line("") { open = true }; if (open) PlusSoundSheetDialog { open = false } }
-        WatchMore.Watched -> WatchedPart(modifier.testTag(tag))
+        WatchMore.Watched -> WatchedPart(modifier.clickable(role = Role.Button) { uiHaptic(); onTime() }.testTag(tag))
     }
 }
 
@@ -117,12 +115,9 @@ private val WHEEL = Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Gr
         IconGrid(now.style, now.iconAccent, SetLook.small) { style -> apply { Appearance.save(context, now.copy(style = style)) } } } }
 
 /** Today's time and the week's, a bar for each day; the bars grow in one after the other. */
-@Composable private fun WatchedPart(modifier: Modifier) { val context = LocalContext.current; val motion = LocalMotionPolicy.current; val today = remember { LocalDate.now() }; val week = remember { WatchTime(context).week(today.toEpochDay()) }; val most = week.max().coerceAtLeast(1L)
+@Composable private fun WatchedPart(modifier: Modifier) { val context = LocalContext.current; val today = remember { LocalDate.now() }; val week = remember { WatchTime(context).week(today.toEpochDay()) }
     val told = "${string(R.string.watch_time_today)}, ${timeWords(week.last())}. ${string(R.string.watch_time_usual, timeWords(week.sum() / week.size))}"
     Column(modifier.fillMaxWidth().padding(horizontal = SetLook.edge, vertical = WatchLook.badgeEdge), Arrangement.spacedBy(WatchLook.dot)) {
         Column(Modifier.semantics(mergeDescendants = true) { contentDescription = told }) { Text(string(R.string.watch_time_watched), color = WatchLook.dim, style = SetLook.small); Text(timeWords(week.last()), color = White, style = SetLook.title); Text(string(R.string.watch_time_usual, timeWords(week.sum() / week.size)), color = WatchLook.dim, style = SetLook.small) }
-        Row(Modifier.fillMaxWidth().padding(top = WatchLook.gap), Arrangement.spacedBy(WatchLook.gap)) { week.forEachIndexed { i, ms -> val day = today.minusDays(6L - i); val last = i == week.lastIndex; val grown = remember { Animatable(if (motion.reduced) 1f else 0f) }; LaunchedEffect(Unit) { grown.animateTo(1f, GlassMotion.grown(i, motion)) }
-            Column(Modifier.weight(1f), Arrangement.spacedBy(WatchLook.dot), Alignment.CenterHorizontally) { val ink = if (last) WatchLook.accent else WatchLook.stack
-                Canvas(Modifier.fillMaxWidth().height(WatchLook.standsDisc)) { val high = (size.height * ms / most * grown.value).coerceAtLeast(WatchLook.line.toPx()); drawRoundRect(ink, Offset(0f, size.height - high), Size(size.width, high), CornerRadius(minOf(WatchLook.dot.toPx(), high / 2))) }
-                Text(day.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()), color = if (last) White else WatchLook.dim, style = SetLook.small) } } }
+        WeekBars(week, today, WatchLook.standsDisc, SetLook.small)
         Text(string(R.string.watch_time_help), color = WatchLook.dim, style = SetLook.small) } }

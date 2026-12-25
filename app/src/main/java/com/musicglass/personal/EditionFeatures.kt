@@ -105,8 +105,8 @@ internal interface EditionFeatures {
     /** What the user's own server has for a search in Listen, beside what YouTube Music found. */
     @androidx.compose.runtime.Composable
     fun OwnServerFound(words: String, model: ShellModel, playback: PlaybackGateway, onNotice: (String) -> Unit) = Unit
-    /** Every few seconds while the player lives, and with no item once it ends: what the user's own server is told of where a song or a film is. */
-    fun ownTick(context: Context, item: androidx.media3.common.MediaItem?, placeMs: Long, playing: Boolean) = Unit
+    /** Every few seconds while the player lives, and with no item once it ends: what the user's own server, or YouTube, is told of where a song or a film is. [lengthMs] is 0 for what is live. */
+    fun ownTick(context: Context, item: androidx.media3.common.MediaItem?, placeMs: Long, playing: Boolean, lengthMs: Long = 0L, speed: Float = 1f) = Unit
     /** The lyrics the user's own server has of one of its songs. */
     suspend fun ownLyrics(context: Context, mediaId: String, durationMs: Long): LyricsDocument? = null
     @androidx.compose.runtime.Composable

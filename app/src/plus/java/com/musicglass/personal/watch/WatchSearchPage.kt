@@ -134,7 +134,7 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
     LaunchedEffect(model, withTheirs, asked.isEmpty()) { if (!withTheirs) theirs = emptyList() else if (asked.isEmpty() || theirs.isEmpty()) model.catalog.searched().let { if (it.isNotEmpty()) theirs = it } }
     val before = remember(recent, theirs, gone) { mergedWords(recent, theirs.map { it.words }.filter { it.lowercase() !in gone }) }
     fun forget(words: String) { keep(recent.filterNot { it.equals(words, ignoreCase = true) }); val known = theirs.firstOrNull { it.words.equals(words, ignoreCase = true) } ?: return
-        gone = (listOf(words.lowercase()) + gone).distinct(); keepGone(context, gone); if (watchActs && known.forget != null) scope.launch { model.acts.forgetSearch(known.forget).onFailure { model.notice(it.message.orEmpty()) } } }
+        gone = (listOf(words.lowercase()) + gone).distinct(); keepGone(context, gone); val address = model.catalog.past.forgetting(known); if (watchActs && address != null) scope.launch { model.acts.forgetSearch(address).onSuccess { model.catalog.past.forgot(words) }.onFailure { model.notice(it.message.orEmpty()) } } }
     val board = LocalSoftwareKeyboardController.current; val view = LocalView.current; val density = LocalDensity.current
     // Asked while the keyboard is still on its way: it comes up afterwards, for nobody. So it is watched for a moment.
     fun noKeys() { focusManager.clearFocus(); board?.hide(); scope.launch { val ime = android.view.WindowInsets.Type.ime(); var came = false; val until = SystemClock.uptimeMillis() + KEYS_LATE_MS

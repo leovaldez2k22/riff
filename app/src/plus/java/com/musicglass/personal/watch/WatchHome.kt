@@ -61,7 +61,7 @@ import kotlinx.coroutines.withContext
 
 /** Something the phone keeps for this account, read again whenever it changes. */
 @Composable internal fun <T> WatchModel.kept(empty: T, read: WatchStore.() -> T): T {
-    val value by produceState(empty, this, store.revision) { value = withContext(Dispatchers.IO) { runCatching { store.read() }.getOrDefault(empty) } }
+    val value by produceState(empty, this, store.revision, owner) { value = withContext(Dispatchers.IO) { runCatching { store.read() }.getOrDefault(empty) } }
     return value
 }
 

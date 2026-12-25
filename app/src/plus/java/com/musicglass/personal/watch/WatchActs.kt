@@ -53,7 +53,8 @@ internal fun HttpRequestBuilder.signed(account: InnerTube.SessionSnapshot, clien
 }
 
 /** The site [client] belongs to: its requests go there, and are signed for it. */
-internal fun hostOf(client: YouTubeClient) = if (client.clientName == "MWEB") PHONE_HOST else "https://www.youtube.com"
+internal fun hostOf(client: YouTubeClient) = if (client.clientName == "MWEB") PHONE_HOST else SITE
+internal const val SITE = "https://www.youtube.com"
 
 /** Whether Watch may change anything at YouTube. Off in a release until the owner has tried it with an account of their own. */
 internal val watchActs: Boolean get() = BuildConfig.DEBUG || BuildConfig.WATCH_ACTS
@@ -64,8 +65,8 @@ internal fun <T> Result<T>.onWatch(): Result<T> = exceptionOrNull()?.let { e -> 
 internal enum class Rating { None, Up, Down }
 /** A list a video can be put in; [holds] when it is there. */
 internal data class SaveList(val id: String, val name: String, val holds: Boolean, val public: Boolean = false)
-/** Where YouTube wants to hear that a video is watched. */
-internal class SeenTicket(val began: String, val went: String?, val mark: String)
+/** Where YouTube wants to hear that a video is watched, for the sign-in it was given to ([revision]) and as the site that asked ([client]). */
+internal class SeenTicket(val began: String, val went: String?, val mark: String, val revision: Int, val client: YouTubeClient, val at: Long)
 
 /** The AI thinks its whole answer out before it sends any of it. */
 private const val ASKING = "get_panel"
@@ -141,23 +142,44 @@ internal class WatchActs(private val session: ProviderSessionManager) {
 
     suspend fun notWanted(token: String): Result<Unit> = send("feedback", true, { putJsonArray("feedbackTokens") { add(token) }; put("isFeedbackTokenUnencrypted", false); put("shouldMerge", false) }) { root -> accepted(root["feedbackResponses"].list.firstOrNull()["isProcessed"].string != "false") }
 
-    /** The user's own history at YouTube: first that the video began, then how far it was watched. */
-    suspend fun began(videoId: String): Result<SeenTicket> = send("player", false, { put("videoId", videoId); put("contentCheckOk", true); put("racyCheckOk", true) }) { root ->
-        SeenTicket(checkNotNull(root["playbackTracking"]["videostatsPlaybackUrl"]["baseUrl"].string), root["playbackTracking"]["videostatsWatchtimeUrl"]["baseUrl"].string, String(CharArray(16) { MARKS[Random.nextInt(MARKS.length)] }))
-    }.mapCatching { ticket -> tell(ticket.began, ticket.mark, 0, null).getOrThrow(); ticket }
-    suspend fun left(ticket: SeenTicket, atSeconds: Int, lengthSeconds: Int): Result<Unit> = tell(ticket.went ?: return Result.success(Unit), ticket.mark, atSeconds, lengthSeconds)
+    /** Uses one of the commands that came with the account's history: takes an entry out, clears it all, pauses it or lets it go on. Only a clear yes counts. */
+    suspend fun past(token: String): Result<Unit> = send("feedback", true, { putJsonArray("feedbackTokens") { add(token) }; put("isFeedbackTokenUnencrypted", false); put("shouldMerge", false) }) { root ->
+        val said = root["feedbackResponses"].list.firstOrNull()["isProcessed"].string; if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "history changed answers=${root["feedbackResponses"].list.size} processed=$said"); accepted(said == "true") }
+
+    /**
+     * Where the account's history at YouTube wants to hear of a video. YouTube says so only to a player that names its own
+     * number ([stamp]); without it the answer is that the page must be loaded again. The phone's site is asked when the large one says nothing.
+     */
+    suspend fun ticket(videoId: String, stamp: Int): Result<SeenTicket> {
+        suspend fun from(site: YouTubeClient): Result<SeenTicket?> = send("player", false, { put("videoId", videoId); put("contentCheckOk", true); put("racyCheckOk", true)
+            putJsonObject("playbackContext") { putJsonObject("contentPlaybackContext") { put("html5Preference", "HTML5_PREF_WANTS"); put("signatureTimestamp", stamp) } } }, site) { root ->
+            val began = root["playbackTracking"]["videostatsPlaybackUrl"]["baseUrl"].string; val went = root["playbackTracking"]["videostatsWatchtimeUrl"]["baseUrl"].string
+            if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "history player site=${site.clientName} says=${root["playabilityStatus"]["status"].string?.take(24)} began=${began != null} went=${went != null}")
+            began?.let { ours(it.toHttpUrlOrNull()); SeenTicket(it, went, String(CharArray(16) { MARKS[Random.nextInt(MARKS.length)] }), session.authRevision, site, System.currentTimeMillis()) } }
+        val first = from(client); if (first.isFailure || first.getOrNull() != null) return first.mapCatching { it!! }
+        return from(PHONE_SITE).mapCatching { checkNotNull(it) { string(R.string.watch_not_accepted) } }
+    }
+    /** The video began: this puts it in the history. */
+    suspend fun begun(ticket: SeenTicket, atMs: Long): Result<Unit> = tell(ticket.began, ticket) { setQueryParameter("cmt", seconds(atMs)) }
+    /** A [part] of it was seen; [last] when it was left after that. */
+    suspend fun went(ticket: SeenTicket, part: SeenPart, lengthMs: Long, last: Boolean): Result<Unit> = tell(ticket.went ?: return Result.success(Unit), ticket) {
+        setQueryParameter("st", seconds(part.fromMs)); setQueryParameter("et", seconds(part.toMs)); setQueryParameter("cmt", seconds(part.toMs)); setQueryParameter("len", seconds(lengthMs)); if (last) setQueryParameter("final", "1") }
+    private fun seconds(ms: Long) = String.format(java.util.Locale.ROOT, "%.3f", ms / 1000.0)
     /** What is sent there carries the account: nowhere but YouTube. */
     private fun ours(url: HttpUrl?): HttpUrl { check(url != null && url.isHttps && (url.host == "youtube.com" || url.host.endsWith(".youtube.com"))) { "history address" }; return url }
-    private suspend fun tell(address: String, mark: String, at: Int, length: Int?): Result<Unit> = session.providerResult {
-        val account = account(); val url = ours(address.toHttpUrlOrNull())
-        val full = url.newBuilder().setQueryParameter("ver", "2").setQueryParameter("cpn", mark).setQueryParameter("cmt", "$at").setQueryParameter("el", "detailpage").apply { if (length != null) { setQueryParameter("st", "0"); setQueryParameter("et", "$at"); setQueryParameter("len", "$length") } }.build()
+    private suspend fun tell(address: String, ticket: SeenTicket, more: HttpUrl.Builder.() -> Unit): Result<Unit> = session.providerResult {
+        val account = account(); val url = ours(address.toHttpUrlOrNull()); check(ticket.revision == session.authRevision) { string(R.string.account_changed_while_saving) }
+        // YouTube's own site sends them to itself, not to the place that is named for others.
+        val full = url.newBuilder().apply { if (url.host == "s.youtube.com") host("www.youtube.com"); setQueryParameter("ver", "2"); setQueryParameter("cpn", ticket.mark); setQueryParameter("el", "detailpage"); setQueryParameter("c", ticket.client.clientName); setQueryParameter("cver", ticket.client.clientVersion)
+            setQueryParameter("rt", seconds((System.currentTimeMillis() - ticket.at).coerceAtLeast(0))); more() }.build()
         val response = session.http.get(full.toString()) { signed(account, client) }
+        if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "history told ${full.encodedPath.substringAfterLast('/')} status=${response.status.value}")
         if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
     }
 
-    /** Takes one search out of the account's history, with the [address] that came with it. */
+    /** Takes one search out of the account's history, with the [address] that stands for it at YouTube's site. */
     suspend fun forgetSearch(address: String): Result<Unit> = session.providerResult {
-        val account = account(); val url = ours(SUGGESTS.toHttpUrlOrNull()?.resolve(address))
+        val account = account(); val url = ours(SITE.toHttpUrlOrNull()?.resolve(address))
         val response = try { session.http.get(url.toString()) { signed(account, client) } } catch (_: IOException) { throw MutationUnconfirmed(string(R.string.watch_not_confirmed)) }
         if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
     }.onWatch()
