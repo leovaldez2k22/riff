@@ -39,3 +39,18 @@ The owner's words, shortened. State: open, done, or what was found. Nothing here
 9. The channel's face is missing at the heart its maker gave a comment.
 10. The player's controls come and go a while after the tap; make that almost at once (not the animation's speed).
 11. Add what is worth adding from what YouTube sends and Riff passes over: verified ticks, the start of upcoming videos, the rewatch curve, gifts, members and stickers in live chat with a viewer count that moves, the matching chapter in search, a label for members' videos, 4K and CC.
+
+## States (25 December 2026)
+
+Everything above is written (`9387afc0` and the commit after it). "Seen" means looked at on the emulator (Android 12, signed out).
+
+- Seen: A2, A3, A4 (top edge), A6, A7, A8 and A9 (Watch's settings), A11 to A14, A16, A20, A21, B1 (Listen closes the window and the sound goes on), B5, B6 in search, B7 on You.
+- A1: a cold start that used to give up after 7.6 s now asks again and finds the stream, 19 s after the tap on the emulator. Warm starts find it in 0.4 to 0.8 s; playback began at 1.6 s from the beginning of a video and at 3.5 to 5.5 s in the others timed.
+- Only tested: A5, A10, A15, A17 to A19, B4, B9, B10, and most of B11.
+- Need the owner's account: B2 (the vote itself), B3 (which of three causes it was), B6 (marks in Subs), B8.
+
+Found while looking:
+
+- YouTube refused the emulator's video pages for a while ("your computer or network may be sending automated queries"), after many quick test openings. Riff showed "Content-Length mismatch"; now it says that YouTube is not answering and to try again in a while, and a refusal is not asked again at once. An answer that broke off on its way is asked for once more. Test with few openings.
+- A live preview showed a countdown and a full line instead of "Live". It keeps the mark now, and a stream opened from its preview begins at what goes on now.
+- `adb` key events put Android in keyboard mode, where the search field takes the focus back and the keyboard stays. By touch it closes; not a fault of Riff.

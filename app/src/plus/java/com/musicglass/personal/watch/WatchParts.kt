@@ -214,7 +214,7 @@ internal fun LazyListScope.cards(videos: List<WatchVideo>, beside: Int, card: @C
     val still = rememberStillPlace(); val touch = LocalWatchTouch.current
     Column(modifier.fillMaxWidth().combinedClickable(onLongClick = { uiHaptic(HapticCue.Peek); onMenu(video) }, onLongClickLabel = string(R.string.watch_options), role = Role.Button) { uiHaptic(); touch.from = still.bounds(); onOpen(video) }
         .semantics(mergeDescendants = true) { contentDescription = spoken(video) }.padding(bottom = under).testTag("watch_card:${video.id}")) {
-        Box(Modifier.fillMaxWidth().aspectRatio(WIDE).stillPlace(still)) { WatchStill(video.id, Modifier.fillMaxSize().seen(video)); val preview = LocalPreview.current; if (preview?.of != video.id || !preview.moves) StillMarks(video); if (preview != null) MovingStill(preview, video.id) }
+        Box(Modifier.fillMaxWidth().aspectRatio(WIDE).stillPlace(still)) { WatchStill(video.id, Modifier.fillMaxSize().seen(video)); val preview = LocalPreview.current; val moves = preview?.of == video.id && preview.moves; if (!moves) StillMarks(video); if (preview != null) MovingStill(preview, video.id); if (moves && video.live) StillMarks(video) }
         Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.dotsIn, top = WatchLook.textTop), horizontalArrangement = Arrangement.spacedBy(WatchLook.avatarGap)) {
             val faced = onChannel != null && video.channelId != null; val own = LocalOwnPage.current
             if (video.channel.isNotBlank() && !own) WatchLiveFace(video.avatar, video.channel, WatchLook.avatar, video.live, if (faced) Modifier.clip(CircleShape).clickable(onClickLabel = video.channel, role = Role.Button) { uiHaptic(); onChannel!!(video) } else Modifier)

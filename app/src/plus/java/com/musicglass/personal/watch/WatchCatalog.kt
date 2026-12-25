@@ -1,5 +1,9 @@
 package com.musicglass.personal.watch
 
+import kotlinx.serialization.SerializationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import java.io.IOException
 import androidx.compose.runtime.mutableStateMapOf
 import com.metrolist.innertubex.InnerTubeHttpException
 import com.musicglass.personal.BuildConfig
@@ -46,11 +50,11 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
     private val signedIn get() = session.signedIn
     private val tree = ReplyTree(session).also { it.attach() }
 
+    /** Only reads: an answer that broke off on its way is asked for once more before anyone is told. */
     private suspend fun <T> ask(request: suspend () -> HttpResponse, read: (JsonElement) -> T): Result<T> = session.providerResult {
         val revision = session.authRevision
-        val response = request()
-        if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
-        val root = session.json.parseToJsonElement(response.bodyAsText())
+        suspend fun answer(): JsonElement { val response = request(); if (response.status.value >= 400) throw ProviderHttpException(response.status.value); return session.json.parseToJsonElement(response.bodyAsText()) }
+        val root = try { answer() } catch (e: Exception) { if (!brokeOff(e)) throw e; delay(ASKS_AGAIN_MS); answer() }
         providerEnvelopeError(root)?.let { throw it }
         check(revision == session.authRevision) { string(R.string.account_changed_while_loading) }
         read(root)
@@ -164,6 +168,12 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
 /** Before a token of a post's comments, which are asked for elsewhere than a video's; and before what only names the post. */
 internal const val POST_TALK = "post:"; internal const val POST_PAGE = "page:"
 private const val POST_DETAIL = "FEpost_detail"
+private const val ASKS_AGAIN_MS = 400L
+/** YouTube said no and the library threw its page away, which leaves only this complaint. Asking again at once would make it worse. */
+internal fun refused(e: Throwable): Boolean = e.message.orEmpty().startsWith("Content-Length mismatch")
+/** Whether an answer was lost on its way, and not refused: then the same question may well be answered. */
+internal fun brokeOff(e: Exception): Boolean = e !is CancellationException && e !is ProviderHttpException && !refused(e) && (e is IOException || e is SerializationException)
+
 /** Where YouTube's search field gets its words. */
 internal const val SUGGESTS = "https://suggestqueries-clients6.youtube.com"
 /** YouTube's name for the search inside a channel. */

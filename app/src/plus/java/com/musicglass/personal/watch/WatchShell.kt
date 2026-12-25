@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.LocalProblemTint
 import com.musicglass.personal.blockTouchesBelow
 import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalConfiguration
@@ -170,7 +171,7 @@ import kotlinx.coroutines.launch
     LaunchedEffect(model) { snapshotFlow { PlaybackModes.seen }.collect { seen -> if (!seen && model.video != null && playback.state.watch && !model.choices.on(WatchSwitch.GoesOn)) playback.pause(); if (model.choices.on(WatchSwitch.ShortsDark)) model.circles(seen) } }
     LaunchedEffect(model, model.choices.revision) { model.wish(); if (model.choices.on(WatchSwitch.HideMade)) { val had = MadeChannels.now != null; if (MadeChannels.ready(context) && !had) model.choices.stir() } }
     CompositionLocalProvider(LocalFloats provides floating, LocalMotionPolicy provides motion, LocalAccessibilitySettings provides accessibility, LocalWatchChoices provides model.choices, LocalWatchPlaces provides watched, LocalRiffBackdrop provides backdrop, LocalPageBackdrop provides null, LocalWatchTouch provides touch, LocalGlassStyle provides flat, LocalFlatGlass provides true,
-        LocalFrostedBackdrop provides null, LocalFrostedIntensity provides -1f, LocalPageFont provides WatchLook.font) { RiffTheme { MaterialTheme(typography = WatchLook.type) {
+        LocalProblemTint provides WatchLook.accent, LocalFrostedBackdrop provides null, LocalFrostedIntensity provides -1f, LocalPageFont provides WatchLook.font) { RiffTheme { MaterialTheme(typography = WatchLook.type) {
         val density = LocalDensity.current; val keyboard = WindowInsets.ime.getBottom(density) > 0
         // While a Short plays the video that was watched waits out of sight; it is back in the bar once Shorts are left.
         val shorts = nav.onShorts; val waits = shorts && model.shortPlays && !model.open; val shrunk = model.video != null && !waits

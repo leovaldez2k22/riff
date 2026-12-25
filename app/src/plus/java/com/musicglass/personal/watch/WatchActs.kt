@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import kotlinx.serialization.SerializationException
 import okhttp3.HttpUrl
 import io.ktor.client.plugins.timeout
 import androidx.compose.runtime.Stable
@@ -53,7 +54,7 @@ internal fun HttpRequestBuilder.signed(account: InnerTube.SessionSnapshot, clien
 internal val watchActs: Boolean get() = BuildConfig.DEBUG || BuildConfig.WATCH_ACTS
 
 /** The words for a failure were written for the music side; here it is YouTube. */
-internal fun <T> Result<T>.onWatch(): Result<T> = exceptionOrNull()?.let { e -> val said = e.message; if (said != null && "YouTube Music" in said) Result.failure(IOException(said.replace("YouTube Music", "YouTube"), e)) else null } ?: this
+internal fun <T> Result<T>.onWatch(): Result<T> = exceptionOrNull()?.let { e -> val said = e.message; if (refused(e)) Result.failure(IOException(string(R.string.watch_turned_down), e)) else if (e is SerializationException) Result.failure(IOException(string(R.string.youtube_music_could_not_load_this_content).replace("YouTube Music", "YouTube"), e)) else if (said != null && "YouTube Music" in said) Result.failure(IOException(said.replace("YouTube Music", "YouTube"), e)) else null } ?: this
 
 internal enum class Rating { None, Up, Down }
 /** A list a video can be put in; [holds] when it is there. */

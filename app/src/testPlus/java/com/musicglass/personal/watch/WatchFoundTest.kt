@@ -10,5 +10,7 @@ class WatchFoundTest {
 
     @Test fun aStreamThatWasNotReadyYetIsAskedForAgain() { assertEquals(3 to true, asked("Track unavailable: UNAVAILABLE", "Could not prepare this track", null)) }
     @Test fun itStopsAfterThree() { val (many, good) = asked("a", "b", "c"); assertEquals(3, many); assertTrue(!good) }
+    @Test fun onlyWhatWasLostOnItsWayIsAskedForAgain() { assertTrue(brokeOff(java.io.IOException("reset"))); assertTrue(!brokeOff(IllegalStateException("Content-Length mismatch: expected 1103 bytes, but received 0 bytes")))
+        assertTrue(!brokeOff(com.musicglass.personal.ProviderHttpException(403))); assertTrue(!brokeOff(kotlinx.coroutines.CancellationException("left"))); assertTrue(!brokeOff(IllegalStateException("no such video"))) }
     @Test fun aRefusalIsTheLastWord() { assertEquals(1 to false, asked("Track unavailable: AGE_RESTRICTED", null)) }
 }

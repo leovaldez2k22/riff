@@ -554,4 +554,5 @@
     <string name="watch_mute">Mute</string>
     <string name="watch_unmute">Unmute</string>
     <string name="watch_float_listen">Only listen</string>
+    <string name="watch_turned_down">YouTube is not answering this right now. Try again in a while.</string>
 </resources>

@@ -65,7 +65,7 @@ internal fun ContentProblem(message: String?, onRetry: () -> Unit, modifier: Mod
         Row {
             TextButton(onClick = { uiHaptic(); if (kind == ProblemKind.SessionExpired) onSignIn?.invoke() else onRetry() },
                 modifier = Modifier.heightIn(min = RiffSpace.touch).testTag("content_problem_action")) {
-                Text(kind.action, color = Pink, fontWeight = FontWeight.SemiBold)
+                Text(kind.action, color = LocalProblemTint.current, fontWeight = FontWeight.SemiBold)
             }
             if (downloads != null) TextButton(onClick = { uiHaptic(); downloads() },
                 modifier = Modifier.heightIn(min = RiffSpace.touch).testTag("content_problem_downloads")) {
@@ -98,3 +98,6 @@ internal fun ContentEmpty(message: String, modifier: Modifier = Modifier) {
     Text(message, color = Muted, fontSize = RiffType.body,
         modifier = modifier.fillMaxWidth().heightIn(min = RiffSpace.touch).padding(vertical = RiffSpace.item).testTag("content_empty"))
 }
+
+/** The colour of what can be done about a problem; Watch has its own. */
+internal val LocalProblemTint = androidx.compose.runtime.staticCompositionLocalOf { Pink }

@@ -51,7 +51,7 @@ import kotlinx.coroutines.launch
     var ratio by mutableFloatStateOf(16f / 9); private set
     /** Whether it says nothing; kept for the next ones too. */
     var quiet by mutableStateOf(prefs(context).getBoolean(QUIET, true)); private set
-    /** Where it is and how long it is, for the line under it. */
+    /** Where it is and how long it is, for the line under it; what is live has neither, and opens at what goes on now. */
     var atMs by mutableLongStateOf(0L); private set
     var lengthMs by mutableLongStateOf(0L); private set
     /** Someone listens to it or moved it: it goes on, and its page begins where it is. */
@@ -78,7 +78,7 @@ import kotlinx.coroutines.launch
             // Whoever looks at it may well open it: then its page begins at once.
             launch { provider.resolve(id, live, video = true) }
             // It invites, it does not replace: after a while the still is back, unless someone listens or moved it.
-            var left = LONG_MS; while (left > 0 || touched || !quiet) { made.value.let { atMs = it.currentPosition; lengthMs = it.duration.coerceAtLeast(0) }; delay(TICK_MS); left -= TICK_MS }; stop() } }
+            var left = LONG_MS; while (left > 0 || touched || !quiet) { if (!live) made.value.let { atMs = it.currentPosition; lengthMs = it.duration.coerceAtLeast(0) }; delay(TICK_MS); left -= TICK_MS }; stop() } }
     fun stop() { job?.cancel(); job = null; of = null; moves = false; touched = false; atMs = 0; lengthMs = 0; if (made.isInitialized()) made.value.apply { stop(); clearMediaItems() }
         // Pieces are kept under the stream's name, so each stream has its own and lets go of it.
         piece?.let { SabrAcquisitions.close("sabrvideo:$it"); SabrAcquisitions.close("sabr:$it") }; piece = null }
