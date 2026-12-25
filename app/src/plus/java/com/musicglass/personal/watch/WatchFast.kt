@@ -134,14 +134,14 @@ internal fun near(one: Float, other: Float) = abs(one - other) < .001f
         if (step() == FastStep.Again) { playback.setPlaybackSpeed(speed); withTimeoutOrNull(TAKES_MS) { snapshotFlow { step() }.first { it != FastStep.Again } } }
         val now = snapshotFlow { step() }.first { it != FastStep.Stays }
         // Which video it is may be told a moment after how fast it plays.
-        delay(SETTLES_MS); if (now == FastStep.Ends && step() == FastStep.Ends) break
+        delay(FAST_SETTLES_MS); if (now == FastStep.Ends && step() == FastStep.Ends) break
     }
     // A last wish for speed may have reached the next video instead.
     if (playback.state.watch && near(playback.state.speed, speed)) playback.setPlaybackSpeed(PlaybackModes.watchSpeed)
     hold.leaves()
 }
 private const val TAKES_MS = 500L
-internal const val SETTLES_MS = 60L
+internal const val FAST_SETTLES_MS = 60L
 
 /**
  * What is said while it lasts, clear of the camera: how fast, in a ring that fills as the finger goes down. Kept, it opens

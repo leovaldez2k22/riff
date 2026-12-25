@@ -85,7 +85,7 @@ internal object ListenFilm {
         fun other() = playback.state.mediaId.let { it.isNotBlank() && it != hold.of }
         snapshotFlow { other() || near(playback.state.speed, speed) }.first { it }; snapshotFlow { other() || !near(playback.state.speed, speed) }.first { it }
         // Another speed was picked, or a song came with its own: that one holds from here on.
-        delay(SETTLES_MS); if (other() && near(playback.state.speed, speed)) hold.before?.let(playback::setPlaybackSpeed); hold.leaves()
+        delay(FAST_SETTLES_MS); if (other() && near(playback.state.speed, speed)) hold.before?.let(playback::setPlaybackSpeed); hold.leaves()
     }
 }
 /** Listen's own speed control ends here, so holding does too. */

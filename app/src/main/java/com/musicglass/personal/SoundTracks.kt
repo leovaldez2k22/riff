@@ -73,7 +73,7 @@ internal object SoundTracks {
     fun looks(videoId: String) { missed -= videoId }
     /** An answer had no such language; another client's may. */
     fun misses(videoId: String) { missed += videoId }
-    fun missing(videoId: String) = videoId in missed && videoId in picks
+    fun missing(videoId: String) = videoId in missed && picks.containsKey(videoId)
     /** The video whose picked language could not be had from anywhere: it plays as it would have without. */
     var lost by mutableStateOf<String?>(null)
     fun giveUp(videoId: String) { picks -= videoId; missed -= videoId; lost = videoId }

@@ -1,5 +1,10 @@
 package com.musicglass.personal.watch
 
+import android.content.Context
+import android.os.Looper
+import android.view.View
+import androidx.test.core.app.ApplicationProvider
+import com.musicglass.personal.PictureStill
 import com.musicglass.personal.SoundTrack
 import com.musicglass.personal.SoundTracks
 import com.musicglass.personal.StreamWishes
@@ -16,8 +21,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
 
 /** What the player's part of test build 12 reads and decides, with invented answers. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class WatchPlayerPartTest {
     private fun json(text: String) = Json.parseToJsonElement(text) as JsonObject
 
@@ -28,6 +40,14 @@ class WatchPlayerPartTest {
         assertEquals(FastStep.Stays, step("yt:a", 2f)); assertEquals("A repeat has its ordinary speed", FastStep.Again, step("yt:a", 1f)); assertEquals(FastStep.Ends, step("yt:b", 1f)); assertEquals("Another one that came as fast", FastStep.Ends, step("yt:b", 2f))
         assertEquals("Between two streams the player holds nothing", FastStep.Stays, step("", 1f)); assertEquals("Listen took over", FastStep.Ends, step("yt:a", 2f, watch = false)); assertEquals(FastStep.Stays, fastStep(null, "yt:a", true, 1f, 2f))
     }
+
+    // ---- the picture on its way
+
+    @Test fun aNewSurfaceShowsNothingUntilItWasGivenAPicture() { val view = View(ApplicationProvider.getApplicationContext<Context>()); fun waits() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200)); try {
+        PictureStill.shows(view); assertTrue(PictureStill.bare); val before = PictureStill.came; PictureStill.renewed(); assertEquals(before + 1, PictureStill.came); assertTrue("The screen shows it a moment later", PictureStill.bare); waits(); assertFalse(PictureStill.bare)
+        // The next surface is not taken for the one before it.
+        PictureStill.shows(view); PictureStill.renewed(); PictureStill.shows(View(view.context)); waits(); assertTrue(PictureStill.bare); PictureStill.gone(view); assertTrue("Not the one that is shown", PictureStill.bare)
+    } finally { PictureStill.forget() }; assertFalse(PictureStill.bare) }
 
     // ---- sharing
 

@@ -21,14 +21,17 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import com.musicglass.personal.PictureStill
 import com.musicglass.personal.blockTouchesBelow
+import com.musicglass.personal.coverFadeMs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * A video goes into full screen or out of it: its last picture stands over everything, the same both ways, until the phone's
- * screen lies as it should and, on the way in, the surface over the whole screen has a picture of its own. Without it there
- * was black on the way in, and on the way out the page was seen lying down for a moment (owner, 25 December 2026).
+ * screen lies as it should and, on the way in, the surface over the whole screen has a picture of its own. Without it the page
+ * gave up its picture at once while full screen only faded in over it, which was black; and on the way out the page was seen
+ * lying down for a moment (owner, 25 December 2026).
  */
 @Composable internal fun WatchTurns(model: WatchModel) {
     var was by remember { mutableStateOf(model.full) }; if (was != model.full) Turning(model) { was = model.full } }
@@ -39,10 +42,17 @@ import kotlinx.coroutines.withTimeoutOrNull
     val turns = shape.smallestScreenWidthDp < WatchLook.tabletFrom && LocalActivity.current.fillsTheScreen() && !(into && state.videoAspectRatio < UPRIGHT)
     val still = remember(into) { PictureStill.now }; val since = remember(into) { PictureStill.came }
     val done by rememberUpdatedState(if (into) (!turns || lies) && (still == null || !state.playing || PictureStill.came != since) else !turns || !lies)
-    LaunchedEffect(into) { withTimeoutOrNull(if (into) INTO_MS else OUT_MS) { snapshotFlow { done }.first { it }; if (into && still != null) delay(REACHES_MS) }; onDone() }
+    // Full screen fades in meanwhile, and has to be there when this goes.
+    val fades = coverFadeMs()
+    LaunchedEffect(into) { val covers = launch { if (into && still != null) delay(fades.toLong()) }; withTimeoutOrNull(if (into) INTO_MS else OUT_MS) { snapshotFlow { done }.first { it }; if (into && still != null) delay(REACHES_MS) }; covers.join(); onDone() }
     if (if (into) still != null else turns && lies) Box(Modifier.fillMaxSize().background(Color.Black).blockTouchesBelow().testTag("watch_turns")) {
         still?.let { Image(it.picture, null, Modifier.fillMaxSize().graphicsLayer { scaleX = it.scale; scaleY = it.scale }, contentScale = ContentScale.Fit) } }
 }
+
+/** What full screen showed last, while it fades away without its surface: a phone that need not turn, and a tablet, would see black there. */
+@Composable internal fun LeavingStill() { val still = remember { PictureStill.now } ?: return
+    Image(still.picture, null, Modifier.fillMaxSize().graphicsLayer { scaleX = still.scale; scaleY = still.scale }.testTag("watch_leaving_still"), contentScale = ContentScale.Fit) }
+
 /** Nothing waits longer than this for the phone to turn, or for a picture. */
 private const val OUT_MS = 700L
 private const val INTO_MS = 1_200L

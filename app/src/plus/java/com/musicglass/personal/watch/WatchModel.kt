@@ -387,14 +387,16 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     /** The video whose end screen and cards were put away. */
     var endsHidden by mutableStateOf<String?>(null)
     private val endingsAsked = HashSet<String>()
-    /** Asked for once, and not where an answer that came anyway has told ([WatchEndings] reads it as it passes). */
-    suspend fun learnEnding(video: WatchVideo) { if (WatchEndings.of(video.id) == null && qualities(video)?.isEmpty() != true && endingsAsked.add(video.id)) catalog.ending(video.id) }
+    /** Asked for once, and not where an answer that came anyway has told ([WatchEndings] reads it as it passes). Going into full screen meanwhile does not call the question off. */
+    fun learnEnding(video: WatchVideo) { if (WatchEndings.of(video.id) == null && qualities(video)?.isEmpty() != true && endingsAsked.add(video.id)) scope.launch { catalog.ending(video.id) } }
 
     /** Which language was picked for which video. */
     val sounds = KeptSounds(prefs).also { kept -> kept.all().forEach { (id, pick) -> SoundTracks.remember(id, pick) } }
     private val soundsAsked = HashSet<String>()
-    /** One question, and only when the list of languages is opened. [SoundTracks] reads them from the answer as it passes. */
-    /** @return false when nothing could be learned, which does not mean that there is only one. */
+    /**
+     * One question, and only when the list of languages is opened. [SoundTracks] reads them from the answer as it passes.
+     * @return false when nothing could be learned, which does not mean that there is only one.
+     */
     suspend fun learnSounds(id: String): Boolean { if (id in soundsAsked) return true
         return (isVideoId(id) && withTimeoutOrNull(SOUNDS_COME_MS) { !catalog.heights(id).getOrNull().isNullOrEmpty() } == true).also { if (it) soundsAsked += id } }
 
