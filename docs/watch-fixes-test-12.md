@@ -1,6 +1,6 @@
 # Fixes and features after test build 11 (owner, 25 December 2026)
 
-Nothing here is pushed; installing needs the owner's word. The owner's words, shortened:
+**Paused on 25 December: start from the [handoff](handoff-test-build-12-2026-12-25.md).** Nothing here is pushed; installing needs the owner's word. The owner's words, shortened:
 
 1. No history shows, neither videos nor searches. Bring over the "Time watched" numbers too, if at all possible.
 2. The locked 2x speed goes away when a video plays again. It stays for that video, however often it repeats, and goes once the user scrolls to another.
@@ -17,6 +17,7 @@ And every feature YouTube has that Watch had not: 9 rename, reorder, sort and se
 
 - `WatchHistoryScreen` lists only what this phone wrote down; `WatchList.History` (`FEhistory`) was never asked for.
 - `WatchModel.owner` is read once, for each `authRevision`. The key can change with `storageRevision` or once the account is verified, and then page and writer look in different places.
+- The `player` question behind each report had no `signatureTimestamp`, so YouTube sent no address to report to and nothing watched in Riff ever reached the account (found by the history part, signed out).
 - What is watched is told to the host YouTube names, `s.youtube.com`, which many blockers stop. YouTube.js sends it to `www.youtube.com`.
 - Earlier searches were asked for at `suggestqueries-clients6.youtube.com`. YouTube's field asks `https://www.youtube.com/complete/search`. Kaset (sozercan/kaset, pull request 585, verified there on 14 November 2026) gets them with the cookies alone and `tok` = `PSUGGEST_TOKEN` out of a signed-in page (`https://www.youtube.com/account`): `?ds=yt&hl=..&client=youtube&gs_ri=youtube&tok=..&q=&cp=0`; lines of the account have type 35 or subtype 39. Forgetting one: `GET /complete/deleteitems?client=youtube&delq=<words>&tok=<token>`. No choice of a brand account is known there.
 - `SPtime_watched` is a real page of `browse` (service `GetTimeWatched`): the clients WEB, MWEB and ANDROID get 200 for it, signed out without content; an invented id gets 400.
