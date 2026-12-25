@@ -36,7 +36,7 @@ private val LAYOUT: Map<WatchGroup, List<SettingPart>> by lazy { mapOf(
     WatchGroup.Look to listOf(SettingPart(R.string.accent_colour, WatchMore.Same, WatchMore.Accent), SettingPart(R.string.icon_style, WatchMore.Icon), SettingPart(R.string.watch_part_both, WatchMore.Buzzes, WatchMore.LessMotion, WatchMore.Calm, WatchMore.Effects, WatchMore.Contrast, WatchMore.Folds)),
     WatchGroup.Skipping to listOf(SettingPart(null, WatchSwitch.Parts), SettingPart(R.string.watch_part_behaves, WatchSwitch.PartsTold, WatchSwitch.PartsBrief, WatchSwitch.PartsLength, WatchSwitch.PartsKept, WatchPick.ShortParts, WatchSwitch.PartsCounted)),
     WatchGroup.Playback to listOf(SettingPart(R.string.watch_part_picture, WatchPick.QualityWifi, WatchPick.QualityMobile, WatchSwitch.Saver, WatchSwitch.KeepsQuality, WatchSwitch.Sharp, WatchSwitch.Hdr, WatchSwitch.Glow), SettingPart(R.string.watch_side_speed, WatchPick.Speed, WatchSwitch.KeepsSpeed, WatchPick.Fast, WatchSwitch.MusicNormal),
-        SettingPart(R.string.watch_part_next, WatchSwitch.Autoplay, WatchSwitch.ListsGoOn, WatchSwitch.RepeatAll), SettingPart(R.string.watch_part_leaving, WatchSwitch.Floats, WatchSwitch.GoesOn)),
+        SettingPart(R.string.watch_part_next, WatchSwitch.Autoplay, WatchSwitch.ListsGoOn, WatchSwitch.RepeatAll, WatchSwitch.Ends), SettingPart(R.string.watch_part_leaving, WatchSwitch.Floats, WatchSwitch.GoesOn)),
     WatchGroup.Sound to listOf(SettingPart(null, WatchSwitch.Original, WatchSwitch.Evens, WatchSwitch.NoSilence, WatchPick.Late), SettingPart(R.string.watch_part_both, WatchMore.SoundWifi, WatchMore.SoundMobile, WatchMore.Equalizer, WatchMore.SoundEffects)),
     WatchGroup.Gestures to listOf(SettingPart(R.string.watch_part_sliding, WatchPick.SlideLeft, WatchPick.SlideRight, WatchPick.SlideFar, WatchSwitch.AutoLight, WatchSwitch.KeepLight, WatchSwitch.Louder, WatchSwitch.Across), SettingPart(R.string.watch_part_swiping, WatchSwitch.UpOpens, WatchSwitch.DownLeaves),
         SettingPart(R.string.watch_part_tapping, WatchPick.DoubleTap, WatchPick.Controls, WatchSwitch.Pinch, WatchSwitch.Fills, WatchSwitch.Felt)),
@@ -79,6 +79,8 @@ internal enum class WatchSwitch(override val key: String, override val group: Wa
     WordsWhole("words_whole", WatchGroup.Words, R.string.watch_set_words_whole, false, R.string.watch_set_words_whole_help),
     WordsFloat("words_float", WatchGroup.Words, R.string.watch_set_words_float, true),
     KeepCounts("keep_counts", WatchGroup.Downloads, R.string.watch_set_keep_counts, false, R.string.watch_set_keep_counts_help),
+    /** What lies over the end of a video, and its cards. */
+    Ends("end_screens", WatchGroup.Playback, R.string.watch_set_ends, true, R.string.watch_set_ends_help),
     KeepUntilSeen("keep_until_seen", WatchGroup.Downloads, R.string.watch_set_until_seen, false, R.string.watch_set_until_seen_help),
     ListsGoOn("lists_go_on", WatchGroup.Playback, R.string.watch_set_lists_go_on, true, R.string.watch_set_lists_go_on_help),
     Floats("floats", WatchGroup.Playback, R.string.watch_set_floats, true, R.string.watch_set_floats_help),

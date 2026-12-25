@@ -1,6 +1,8 @@
 package com.musicglass.personal.watch
 
 import com.musicglass.personal.PictureStill
+import com.musicglass.personal.SoundTracks
+import com.musicglass.personal.FullScreenLock
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import kotlinx.coroutines.Deferred
@@ -119,6 +121,10 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     fun inBackground(work: suspend () -> Unit) { scope.launch { work() } }
     /** The video whose quality is asked for before it is downloaded. */
     var keeping by mutableStateOf<WatchVideo?>(null)
+    /** The video being shared that plays, and the second it was at. */
+    var sharing by mutableStateOf<Pair<WatchVideo, Int>?>(null)
+    /** The screen is locked while this video is watched over all of it; that ends with full screen. */
+    val lock = FullScreenLock()
     /** The options of the video that plays, open at one of their pages. */
     var options by mutableStateOf<WatchOption?>(null)
     /** The few large buttons for listening on the way lie over the video's page. */
@@ -145,7 +151,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     private var fills by mutableStateOf(false); private var willFill = false
     /** Whether it fills the screen. What it shows as that changes is kept until the other surface shows it too. */
     var full: Boolean get() = fills
-        set(value) { willFill = value; if (value != fills) PictureStill.keep(playback.state.mediaId) { fills = willFill } }
+        set(value) { if (!value) lock.open(); willFill = value; if (value != fills) PictureStill.keep(playback.state.mediaId) { fills = willFill } }
     /** The finger that holds a picture, on its page, in full screen or in Shorts. */
     val fast = FastHold()
     private val prefs = context.getSharedPreferences("watch", Context.MODE_PRIVATE)
@@ -294,8 +300,9 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     private var set = PlaybackModes.quality; private var shortQuality = false
     /** Another quality was picked while something played. */
     fun picked(quality: VideoQuality) { if (quality == set) return; set = quality; if (choices.on(WatchSwitch.KeepsQuality) && quality.lines in WatchPick.QualityWifi.answers) choices.set(qualityPick(MeteredNetwork.metered(context), shortQuality), quality.lines) }
-    fun pickSpeed(speed: Float) { playback.setPlaybackSpeed(speed); pickedSpeed(speed) }
-    fun pickedSpeed(speed: Float) { if (shortId != null) choices.keptShortSpeed = speed else choices.keptSpeed = speed }
+    fun pickSpeed(speed: Float) { fast.leaves(); playback.setPlaybackSpeed(speed); pickedSpeed(speed) }
+    /** It stays for as long as this video does, also when that begins again. */
+    fun pickedSpeed(speed: Float) { PlaybackModes.watchSpeed = speed; if (shortId != null) choices.keptShortSpeed = speed else choices.keptSpeed = speed }
 
     /** Where films of the user's own server were left just now, until the server says so itself. */
     val left = mutableStateMapOf<String, Long>()
@@ -390,9 +397,25 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     /** The quality that plays when [picked] is asked for: a video has no more than it has. */
     fun qualityNow(video: WatchVideo, picked: VideoQuality): VideoQuality = if (picked == VideoQuality.Auto) picked else qualities(video)?.map { it.first }?.filter { it != VideoQuality.Auto }?.let { all -> all.firstOrNull { it.maxHeight <= picked.maxHeight } ?: all.lastOrNull() } ?: picked
 
+    /** The video whose end screen and cards were put away. */
+    var endsHidden by mutableStateOf<String?>(null)
+    private val endingsAsked = HashSet<String>()
+    /** Asked for once, and not where an answer that came anyway has told ([WatchEndings] reads it as it passes). Going into full screen meanwhile does not call the question off. */
+    fun learnEnding(video: WatchVideo) { if (WatchEndings.of(video.id) == null && qualities(video)?.isEmpty() != true && endingsAsked.add(video.id)) scope.launch { catalog.ending(video.id) } }
+
+    /** Which language was picked for which video. */
+    val sounds = KeptSounds(prefs).also { kept -> kept.all().forEach { (id, pick) -> SoundTracks.remember(id, pick) } }
+    private val soundsAsked = HashSet<String>()
+    /**
+     * One question, and only when the list of languages is opened. [SoundTracks] reads them from the answer as it passes.
+     * @return false when nothing could be learned, which does not mean that there is only one.
+     */
+    suspend fun learnSounds(id: String): Boolean { if (id in soundsAsked) return true
+        return (isVideoId(id) && withTimeoutOrNull(SOUNDS_COME_MS) { !catalog.heights(id).getOrNull().isNullOrEmpty() } == true).also { if (it) soundsAsked += id } }
+
     /** The rest of what is known about the video once its page has come. */
     fun learned(details: WatchDetails) { store.learn(details.video); talks(details); if (video?.id == details.video.id) video = details.video.copy(channel = details.video.channel.ifBlank { video?.channel.orEmpty() }, channelId = details.video.channelId ?: video?.channelId, avatar = details.video.avatar ?: video?.avatar, live = video?.live == true || details.video.live, seconds = maxOf(details.video.seconds, video?.seconds ?: 0)) }
-    fun close() { callOff(); leftHere(); if (video?.let { ownServer(it.id) } == true) together.leave(); job?.cancel(); starting = false; failed = false; screenGain.value = 1f; playback.pause(); if (playback.state.watch) playback.clearProviderPlayback(); video = null; held = null; line = emptyList(); queued = emptySet(); open = false; full = false }
+    fun close() { callOff(); fast.leaves(); leftHere(); if (video?.let { ownServer(it.id) } == true) together.leave(); job?.cancel(); starting = false; failed = false; screenGain.value = 1f; playback.pause(); if (playback.state.watch) playback.clearProviderPlayback(); video = null; held = null; line = emptyList(); queued = emptySet(); open = false; full = false }
 
     /** The marked parts of the video, and how many disliked it: both an outside guess, both there only when they answer. */
     private var parts by mutableStateOf<WatchSkipper?>(null)
@@ -470,7 +493,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         if (answers.isNotEmpty() && answers.all { it.isFailure }) Result.failure(answers.first().exceptionOrNull()!!)
         else Result.success(WatchPage(listOf(WatchShelf("", interleaved(answers.map { it.getOrDefault(emptyList()) }))), "more".takeIf { pages.values.any { it != null } }))
     }
-    private companion object { const val FOLLOWED_ASKED = 8; const val POSTS_AT_ONCE = 3; const val POSTS_EACH = 5; const val POSTS_TAB = "EgVwb3N0c_IGBAoCSgA%3D"; const val SIZES_COME_MS = 4_000L; const val EACH_CHANNEL = 5; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val FORGETS_MS = 400L; const val PAGES_KEPT = 24; const val COUNTED = 8; const val NEXT_READY_MS = 8_000L; const val REFUSED_MS = 10_000L }
+    private companion object { const val FOLLOWED_ASKED = 8; const val POSTS_AT_ONCE = 3; const val POSTS_EACH = 5; const val POSTS_TAB = "EgVwb3N0c_IGBAoCSgA%3D"; const val SIZES_COME_MS = 4_000L; const val SOUNDS_COME_MS = 8_000L; const val EACH_CHANNEL = 5; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val FORGETS_MS = 400L; const val PAGES_KEPT = 24; const val COUNTED = 8; const val NEXT_READY_MS = 8_000L; const val REFUSED_MS = 10_000L }
 }
 
 /**

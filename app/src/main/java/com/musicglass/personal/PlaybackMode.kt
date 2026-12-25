@@ -120,7 +120,7 @@ internal class PictureSwitch(scope: CoroutineScope, private val player: ExoPlaye
             override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) = VideoWords.say(cueGroup)
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) = player.chooseWords(tracks)
         })
-        scope.launch { snapshotFlow { listOf(PlaybackModes.picture, PlaybackModes.seen, moved, PlaybackModes.quality, PlaybackModes.words) }.collectLatest {
+        scope.launch { snapshotFlow { listOf(PlaybackModes.picture, PlaybackModes.seen, moved, PlaybackModes.quality, PlaybackModes.words, SoundTracks.turn) }.collectLatest {
             val wanted = PlaybackModes.picture; val seen = PlaybackModes.seen
             // A glance at another app should not cost a station two gaps.
             if (!wanted && !seen && PlaybackModes.watch) delay(LEAVE_MS)
@@ -137,6 +137,12 @@ internal class PictureSwitch(scope: CoroutineScope, private val player: ExoPlaye
         val quality = PlaybackModes.quality
         val qualityChanged = quality != appliedQuality
         appliedQuality = quality
+        // Another language of the same video is another stream, taken up where this one is.
+        SoundTracks.changed?.takeIf { it == item.mediaId.removePrefix("yt:") }?.let { id ->
+            if (wanted && able) player.showPicture(true, context)
+            if (!reload(item.entryId(), wanted && able, true) && SoundTracks.picked(id) != null) SoundTracks.giveUp(id)
+            SoundTracks.taken(id); return
+        }
         val isHls = item.localConfiguration?.mimeType == androidx.media3.common.MimeTypes.APPLICATION_M3U8
         when (qualitySwitchAction(wanted, able, has, qualityChanged, isHls)) {
             QualitySwitchAction.FlushSeek -> {

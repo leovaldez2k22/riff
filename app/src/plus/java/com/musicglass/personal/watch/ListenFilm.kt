@@ -78,14 +78,14 @@ internal object ListenFilm {
     val hold = FastHold()
     /** Full screen came by turning the phone, so turning it back leaves it. */
     var turned = false
-    private var before: Float? = null
-    /** As [FastWhile], for the page and full screen in turn: what it was before is kept from one to the other. */
+    /** As [FastWhile], for the page and full screen in turn. A repeat keeps the speed here by itself; the next film would too, so it gets the one from before. */
     @Composable fun Runs(playback: PlaybackGateway, speed: Float) = LaunchedEffect(hold.on) {
-        if (!hold.on) { before?.let(playback::setPlaybackSpeed); before = null; return@LaunchedEffect }
-        if (before == null) { before = playback.state.speed; playback.setPlaybackSpeed(speed) }
-        // Another speed was picked, or a song came: that one holds from here on.
-        snapshotFlow { playback.state.speed }.first { it == speed }; snapshotFlow { playback.state.speed }.first { it != speed }
-        before = null; hold.end()
+        if (!hold.on) { hold.goesBack(playback); return@LaunchedEffect }
+        if (hold.of == null) { hold.begins(playback); playback.setPlaybackSpeed(speed) }
+        fun other() = playback.state.mediaId.let { it.isNotBlank() && it != hold.of }
+        snapshotFlow { other() || near(playback.state.speed, speed) }.first { it }; snapshotFlow { other() || !near(playback.state.speed, speed) }.first { it }
+        // Another speed was picked, or a song came with its own: that one holds from here on.
+        delay(FAST_SETTLES_MS); if (other() && near(playback.state.speed, speed)) hold.before?.let(playback::setPlaybackSpeed); hold.leaves()
     }
 }
 /** Listen's own speed control ends here, so holding does too. */

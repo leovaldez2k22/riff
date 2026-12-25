@@ -157,6 +157,8 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
         val body = buildJsonObject { put("context", session.json.encodeToJsonElement(headset.toContext(session.innerTube.locale, session.innerTube.visitorData, null))); put("videoId", videoId); put("contentCheckOk", true); put("racyCheckOk", true) }
         session.http.post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false") { header("User-Agent", headset.userAgent); session.innerTube.visitorData?.let { header("X-Goog-Visitor-Id", it) }; setBody(TextContent(body.toString(), ContentType.Application.Json)) }
     }, read)
+    /** Has the site say what lies over the end of a video; [WatchEndings] takes it from the answer as that passes. */
+    suspend fun ending(videoId: String): Result<Unit> = session.providerResult { site("player") { put("videoId", videoId); put("contentCheckOk", true); put("racyCheckOk", true) }; Unit }
     suspend fun spoken(track: WordTrack, to: String?): Result<List<SpokenLine>> = session.providerResult { readSpoken(session.json.parseToJsonElement(session.innerTube.fetchCaptionText(track.asked(to)))) }
 
     /** What YouTube would finish [typed] with. Asked for without any account; nothing is said when it fails. */

@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
 import com.musicglass.personal.*
 import android.os.SystemClock
 import com.musicglass.personal.LocalControlsStay
@@ -124,7 +126,7 @@ internal class WatchFullSlides(private val context: Context, private val window:
             if (abs(by.y) > abs(by.x) && (from.y < edge || from.y > area.height - edge)) { idle = true; return true }
             kind = slideOf(from.x, by.x, by.y, area.width, live() || playback.state.durationMs <= 0, SIDES[choices.pick(WatchPick.SlideLeft)], SIDES[choices.pick(WatchPick.SlideRight)]).also { if (it == null || it == Slide.Speed && live() || it == Slide.More && onMore == null || it == Slide.Leave && choices.on(WatchSwitch.DownLeaves) || it == Slide.Place && !choices.on(WatchSwitch.Across)) { refused = true; return false } }
             sliding = true; shown = kind; up = 0f; onLeft = from.x < area.width / 2; way = SLIDES_FAR[choices.pick(WatchPick.SlideFar)]
-            when (kind) { Slide.Brightness -> this.from = brightness ?: phoneLight(); Slide.Volume -> { volume.begin(loudness(), SystemClock.uptimeMillis()); level = volume.level }; Slide.Place -> { fromMs = playback.positionMs; placeMs = fromMs; snap = SeekSnap(fromMs, (minOf(ACROSS_MS, playback.state.durationMs) * SNAP_PART).toLong()) }; Slide.Speed -> { this.from = playback.state.speed; speed = this.from }; else -> Unit }
+            when (kind) { Slide.Brightness -> this.from = brightness ?: phoneLight(); Slide.Volume -> { volume.begin(loudness(), SystemClock.uptimeMillis()); level = volume.level }; Slide.Place -> { fromMs = playback.positionMs; placeMs = fromMs; snap = SeekSnap(fromMs, (minOf(ACROSS_MS, playback.state.durationMs) * SNAP_PART).toLong()) }; Slide.Speed -> { this.from = playback.state.speed; speed = this.from; hold.leaves() }; else -> Unit }
         }
         up = -by.y / area.height.coerceAtLeast(1f) * if (kind == Slide.More) 1f else way
         when (kind) {
@@ -145,7 +147,7 @@ internal class WatchFullSlides(private val context: Context, private val window:
         when (kind) {
             Slide.Brightness -> prefs.edit().putFloat(BRIGHTNESS, brightness ?: -1f).apply()
             Slide.Volume -> if (volume.end(SystemClock.uptimeMillis()) && louder) { val told = prefs.getInt(LOUDER_TOLD, 0); if (told < LOUDER_TELLS) { prefs.edit().putInt(LOUDER_TOLD, told + 1).apply(); hint++ } }
-            Slide.Speed -> if (!listens) choices.keptSpeed = speed
+            Slide.Speed -> if (!listens) { choices.keptSpeed = speed; PlaybackModes.watchSpeed = speed }
             Slide.Place -> if (!cancelled && snap?.held != true) { feel(HapticCue.Skip); playback.seekTo(placeMs) }
             Slide.More -> if (!cancelled && up > MORE_AT) { uiHaptic(); onMore?.invoke() }
             else -> Unit
@@ -195,7 +197,12 @@ private const val MORE_AT = .1f
 /** Comments under an upright video take this much of the screen. */
 private const val TALK_HIGH = .62f
 /** Taller than this and full screen stands upright. */
-private const val UPRIGHT = .9f
+internal const val UPRIGHT = .9f
+
+/** What a tap on a locked screen brings for a moment, the one thing there that can be touched. */
+@Composable internal fun BoxScope.UnlockPill(onUnlock: () -> Unit) = Row(Modifier.align(Alignment.BottomCenter).padding(bottom = WatchLook.levelIn).clip(CircleShape).background(WatchLook.chosen).clickable(role = Role.Button) { uiHaptic(HapticCue.Confirm); onUnlock() }
+    .heightIn(min = WatchLook.touch).padding(horizontal = WatchLook.card).testTag("fs_unlock"), Arrangement.spacedBy(WatchLook.gap), Alignment.CenterVertically) {
+    Icon(WatchSigns.Lock, null, tint = WatchLook.onChosen, modifier = Modifier.size(WatchLook.card)); Text(string(R.string.watch_unlock), color = WatchLook.onChosen, style = WatchLook.button) }
 
 /** Whether something stands beside the picture: the chat of a live video, or the comments. */
 internal fun talks(details: WatchDetails, video: WatchVideo) = video.live && details.chat != null || details.comments != null
@@ -203,7 +210,7 @@ internal fun talks(details: WatchDetails, video: WatchVideo) = video.live && det
 /** The video over the whole screen, with its controls, Watch's slides, and more videos along the lower edge. */
 @Composable internal fun WatchFull(video: WatchVideo, details: WatchDetails?, model: WatchModel, nav: WatchNav, next: List<WatchVideo>) {
     val context = LocalContext.current; val window = LocalActivity.current?.window; val playback = model.playback; val motion = LocalMotionPolicy.current
-    var more by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }; var controls by remember { mutableStateOf(false) }; val locked = model.lock.on
     val slides = remember(window, playback) { WatchFullSlides(context, window, playback, model.choices, model.fast, { model.video?.live == true }) { more = true } }
     DisposableEffect(slides) { slides.show(); onDispose { slides.leave() } }
     // The comments stand beside the picture, which makes room for them.
@@ -211,18 +218,23 @@ internal fun talks(details: WatchDetails, video: WatchVideo) = video.live && det
     var talk by remember(video.id) { mutableStateOf(false) }; val upright = playback.state.videoAspectRatio < UPRIGHT && playback.state.mediaId == mediaIdOf(video.id)
     val aside by animateDpAsState(if (talk && !upright) WatchLook.talkWide else RiffShell.none, GlassMotion.timed(GlassMotion.screenMs, motion), label = "watch full aside")
     val below by animateFloatAsState(if (talk && upright) TALK_HIGH else 0f, GlassMotion.timed(GlassMotion.screenMs, motion), label = "watch full below")
+    // Nothing that takes a touch is left beside or over a locked picture.
+    LaunchedEffect(locked) { if (locked) { talk = false; more = false } }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // The light of the picture, in what a picture of another shape leaves free of the screen.
         var room by remember { mutableStateOf(IntSize.Zero) }; val glow = rememberGlow(model, PlaybackModes.picture, freeBeside(room.width.toFloat(), room.height.toFloat(), playback.state.videoAspectRatio))
         Box(Modifier.fillMaxWidth().fillMaxHeight(1f - below).padding(end = aside).onSizeChanged { room = it }) {
         CompositionLocalProvider(LocalFullScreenTint provides WatchLook.accent, LocalControlsStay provides model.choices.controlsMs, LocalWatchedMost provides remember(details) { details?.heat.orEmpty().map { it.part } }) { FullScreenPlayer(title = shownTitle(video.id, video.title), subtitle = video.channel, isLive = video.live, playback = remember(playback, model) { object : PlaybackGateway by playback { override fun setPlaybackSpeed(speed: Float) = model.pickSpeed(speed) } }, film = rememberFrames(model, video, if (playback.state.mediaId == mediaIdOf(video.id)) playback.state.durationMs else 0L, true), chapters = remember(details) { details?.chapters.orEmpty().map { Chapter(it.startSeconds * 1000L, it.title) } },
             onSoundOnly = { PlaybackModes.watch = false; model.full = false }, onNotice = model.notice, onClose = { model.full = false }, backSeconds = model.choices.pick(WatchPick.DoubleTap), forwardSeconds = model.choices.pick(WatchPick.DoubleTap), slides = slides, marks = model.skipper?.marks.orEmpty(), upright = upright, skipMark = { total -> if (total > 0) SideEffect { if (jumped[0] != total) { jumped[0] = total; jumps++ } } else jumped[0] = 0; JumpShade(total) },
-            controls = { on -> WatchFullControls(on, video, details, model, talk, next.firstOrNull(), { more = true }) { talk = !talk } }) { zoom -> Box(Modifier.fillMaxSize().glows(glow, aside = true)); if (!LocalFloats.current && model.full) NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom, ground = if (glow == null) Color.Black else Color.Transparent) } }
+            lock = model.lock, unlock = { onUnlock -> UnlockPill(onUnlock) },
+            controls = { on -> DisposableEffect(Unit) { controls = true; onDispose { controls = false } }; WatchFullControls(on, video, details, model, talk, next.firstOrNull(), { more = true }) { talk = !talk } }) { zoom -> Box(Modifier.fillMaxSize().glows(glow, aside = true)); if (!LocalFloats.current && model.full) NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom, ground = if (glow == null) Color.Black else Color.Transparent) else if (!model.full) LeavingStill() } }
+        val here = playback.state.mediaId == mediaIdOf(video.id)
+        if (here && !locked) EndScreen(model, video, playback.state.durationMs, clear = !controls && !more && playback.state.playback.status != PlaybackStatus.Ended)
         if (model.choices.on(WatchSwitch.Facts)) WatchFacts(playback, video.id, Modifier.align(Alignment.TopStart).padding(top = WatchLook.nav, start = WatchLook.levelIn))
-        SkipButton(model.skipper, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.levelIn, bottom = WatchLook.levelHigh))
-        JumpAhead(model, jumps, playback, Modifier.align(Alignment.BottomCenter).padding(bottom = WatchLook.levelHigh))
+        if (!locked) SkipButton(model.skipper, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.levelIn, bottom = WatchLook.levelHigh))
+        if (!locked) JumpAhead(model, jumps, playback, Modifier.align(Alignment.BottomCenter).padding(bottom = WatchLook.levelHigh))
         }
-        if (playback.state.mediaId == mediaIdOf(video.id) && playback.state.playback.status == PlaybackStatus.Ended) Coming(model)
+        if (!locked && playback.state.mediaId == mediaIdOf(video.id) && playback.state.playback.status == PlaybackStatus.Ended) Coming(model)
         if (talk) BackHandler { talk = false }
         if (details != null && talks(details, video)) AnimatedVisibility(talk, Modifier.align(if (upright) Alignment.BottomCenter else Alignment.CenterEnd), enter = if (upright) slideInVertically(GlassMotion.timed(GlassMotion.screenMs, motion)) { it } else slideInHorizontally(GlassMotion.timed(GlassMotion.screenMs, motion)) { it }, exit = if (upright) slideOutVertically(GlassMotion.exit(GlassMotion.screenMs, motion)) { it } else slideOutHorizontally(GlassMotion.exit(GlassMotion.screenMs, motion)) { it }) {
             Box((if (upright) Modifier.fillMaxWidth().fillMaxHeight(TALK_HIGH) else Modifier.width(WatchLook.talkWide).fillMaxHeight()).background(WatchLook.ground).blockTouchesBelow().imePadding().testTag("watch_full_talk")) { if (video.live && details.chat != null) WatchChat(rememberChat(details.chat, model, details.channel?.id ?: video.channelId, video.id), model, nav, Modifier, video.views) { talk = false } else details.comments?.let { WatchTalk(it, model, nav, Modifier, details) { talk = false } } } }

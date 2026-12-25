@@ -107,6 +107,9 @@ internal class FullScreenControls(
     controls: (@Composable BoxScope.(FullScreenControls) -> Unit)? = null,
     /** Shows what double taps skipped, in seconds and 0 for nothing, instead of the small words at the side. */
     skipMark: (@Composable BoxScope.(Int) -> Unit)? = null,
+    /** Kept by whoever locks the screen from elsewhere too; [unlock] is then the way out, in place of holding the pill. */
+    lock: FullScreenLock? = null,
+    unlock: (@Composable BoxScope.(onUnlock: () -> Unit) -> Unit)? = null,
     videoContent: @Composable BoxScope.(zoom: VideoZoom) -> Unit,
 ) {
     val context = LocalContext.current
@@ -117,8 +120,9 @@ internal class FullScreenControls(
     val talkBack = remember(context) { context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true }
 
     var controlsVisible by remember { mutableStateOf(true) }
-    var locked by remember { mutableStateOf(false) }
-    var unlockPrompt by remember { mutableStateOf(false) }
+    val latch = lock ?: remember { FullScreenLock() }
+    var locked by latch::on
+    var unlockPrompt by latch::asks
     var settingsOpen by remember { mutableStateOf(false) }
     var chaptersOpen by remember { mutableStateOf(false) }
     var outputOpen by remember { mutableStateOf(false) }
@@ -321,7 +325,9 @@ internal class FullScreenControls(
         }
 
         // Locked state: 3 px progress line at bottom + Hold-to-unlock pill when tapped
-        if (locked) {
+        if (locked && unlock != null) {
+            if (unlockPrompt || talkBack) unlock { commitOverlay { locked = false; unlockPrompt = false; controlsVisible = true; interactionTick++ } }
+        } else if (locked) {
             val tint = fullScreenTint()
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(RiffSpace.tight).drawBehind {
                 val frac = if (durationMs > 0L) (at().toFloat() / durationMs).coerceIn(0f, 1f) else if (isLive) 1f else 0f
@@ -422,6 +428,15 @@ internal class FullScreenControls(
 }
 
 private const val LOCKED_LINE_PX = 3f
+
+/** A locked screen takes no touch but the one that unlocks it; [asks] while the way to that shows. */
+@Stable internal class FullScreenLock {
+    var on by mutableStateOf(false)
+    var asks by mutableStateOf(false)
+    /** Locked from outside the player, which says at once how it is unlocked again. */
+    fun close() { on = true; asks = true }
+    fun open() { on = false; asks = false }
+}
 
 @Composable private fun BottomControlRow(
     isLive: Boolean, durationMs: Long, liveOffsetMs: Long, chapters: List<Chapter>, speed: Float, at: () -> Long,

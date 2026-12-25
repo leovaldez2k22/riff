@@ -306,7 +306,7 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
             if (up) Half(likes.orEmpty(), if (likes == null) string(R.string.watch_like) else string(R.string.watch_likes_x, likes), "watch_likes", if (rates) ({ rate(Rating.Up) }) else null) { Box(Modifier.likeBurst(cheer)) { LikeThumb(rating == Rating.Up, cheer, WatchLook.pillThumb, White) } }
             if (up && down) Box(Modifier.size(WatchLook.thinLine, WatchLook.card).background(Color.White.copy(alpha = .22f)))
             if (down) Half(about, if (count == null) string(R.string.watch_dislike) else string(R.string.watch_dislikes_x, shortNumber(count)), "watch_dislikes", if (rates) ({ rate(Rating.Down) }) else null) { Icon(if (rating == Rating.Down) WatchSigns.Disliked else WatchSigns.Dislike, null, tint = White, modifier = Modifier.size(WatchLook.pillThumb)) } }
-        Action(WatchSigns.Share, "", "watch_share", spoken = string(R.string.share)) { shareVideo(context, video.id, video.title) }
+        Action(WatchSigns.Share, "", "watch_share", spoken = string(R.string.share)) { model.share(context, video) }
         if (details?.thanks == true) Action(WatchSigns.Heart, string(R.string.watch_thanks_short), "watch_thanks") { thanks = true }
         if (ask != null) LaunchedEffect(ask) { ask.look() }
         if (ask != null && (ask.canAsk || ask.summary.isNotBlank())) { val wanted = string(R.string.watch_ask_overview); Action(WatchSigns.Star, "", "watch_overview_open", spoken = string(R.string.watch_summary)) { onAsk(); if (ask.canAsk && ask.summary.isBlank() && ask.overview?.answer == null) ask.sumUp(wanted) } }

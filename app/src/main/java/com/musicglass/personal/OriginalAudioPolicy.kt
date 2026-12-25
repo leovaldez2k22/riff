@@ -6,7 +6,7 @@ import java.net.URLDecoder
 private val FORMAT_ARRAYS = listOf("adaptiveFormats", "formats")
 private val XTAGS_PARAM = Regex("[?&]xtags=([^&]+)")
 private val DRC_TAG = Regex("(?:^|[:;&])drc=1(?:$|[:;&])")
-private val ORIGINAL_TAG = Regex("(?:^|[:;&])acont=original(?:$|[:;&])")
+internal val ORIGINAL_TAG = Regex("(?:^|[:;&])acont=original(?:$|[:;&])")
 private val ALTERNATE_TAG = Regex("(?:^|[:;&])acont=(?:dubbed|dub|descriptive|auto_dubbed)(?:$|[:;&])")
 
 /**
@@ -17,9 +17,10 @@ internal fun originalAudioPlayerResponse(raw: String, wishes: StreamWishes? = nu
     val mayHaveDrc = raw.contains("isDrc") || raw.contains("drc")
     val mayHaveTrack = raw.contains("audioTrack") || raw.contains("acont")
     val plain = !PlainFiles.none
-    if (!mayHaveDrc && !mayHaveTrack && wishes == null && !plain) return raw
+    if (!mayHaveDrc && !mayHaveTrack && wishes == null && !plain && SoundTracks.none) return raw
     val root = Json.parseToJsonElement(raw) as? JsonObject ?: return raw
     onAnswer(root)
+    val videoId = ((root["videoDetails"] as? JsonObject)?.get("videoId") as? JsonPrimitive)?.contentOrNull
     val originalData = root["streamingData"] as? JsonObject ?: return raw
     var data = originalData
     var changed = false
@@ -27,11 +28,14 @@ internal fun originalAudioPlayerResponse(raw: String, wishes: StreamWishes? = nu
         val afterDrc = dropCompressedAudio(data, onCompressed)
         if (afterDrc != null) { data = afterDrc; changed = true }
     }
-    if (mayHaveTrack) {
-        val afterLang = wishes?.language?.let { keepSpokenAudio(data, it) } ?: keepSourceLanguageAudio(data)
+    // What was picked for this video goes before what the settings say.
+    val pick = SoundTracks.picked(videoId)
+    if (pick != null && !pick.original) keepPickedAudio(data, pick.id) { SoundTracks.misses(videoId!!) }?.let { data = it; changed = true }
+    else if (mayHaveTrack) {
+        val afterLang = wishes?.takeIf { pick == null }?.language?.let { keepSpokenAudio(data, it) } ?: keepSourceLanguageAudio(data)
         if (afterLang != null) { data = afterLang; changed = true }
     }
-    if (plain && PlainFiles.wants(((root["videoDetails"] as? JsonObject)?.get("videoId") as? JsonPrimitive)?.contentOrNull)) plainFormats(data)?.let { data = it; changed = true }
+    if (plain && PlainFiles.wants(videoId)) plainFormats(data)?.let { data = it; changed = true }
     else wishes?.let { wishedPictures(data, it) }?.let { data = it; changed = true }
     return if (changed) JsonObject(root.toMutableMap().apply { put("streamingData", data) }).toString() else raw
 }
@@ -63,10 +67,10 @@ internal fun plainFormats(data: JsonObject): JsonObject? {
 /** Q18-091: how many compressed audio copies a player answer offered and how many were dropped. Counts only. */
 internal fun compressedAudioEvent(present: Int, removed: Int) = "audio_drc present=$present removed=$removed"
 
-private fun audioFormat(f: JsonObject) =
+internal fun audioFormat(f: JsonObject) =
     f["mimeType"]?.textOrNull?.startsWith("audio/") == true || f["audioQuality"] != null || f["audioTrack"] != null
 
-private fun formatTags(f: JsonObject): String {
+internal fun formatTags(f: JsonObject): String {
     val tag = f["xtags"]?.textOrNull.orEmpty()
     val url = f["url"]?.textOrNull.orEmpty()
     val encoded = XTAGS_PARAM.find(url)?.groupValues?.get(1).orEmpty()
@@ -97,6 +101,19 @@ private fun dropCompressedAudio(data: JsonObject, onCompressed: (present: Int, r
     for (key in FORMAT_ARRAYS) (data[key] as? JsonArray)?.let { array ->
         edited[key] = JsonArray(array.filter { node -> (node as? JsonObject)?.let { !audioFormat(it) || !compressed(it) } ?: true })
     }
+    return JsonObject(edited)
+}
+
+/**
+ * Only the sound with this [id]. An answer without it is left with no sound at all, not even with one mixed into a picture:
+ * the next client is asked then, instead of another language playing.
+ */
+private fun keepPickedAudio(data: JsonObject, id: String, onMissing: () -> Unit): JsonObject? {
+    val all = (data["adaptiveFormats"] as? JsonArray).orEmpty(); val sounds = all.filterIsInstance<JsonObject>().filter(::audioFormat)
+    val has = sounds.any { soundTrackId(it) == id }; if (!has) onMissing()
+    if (has && sounds.all { soundTrackId(it) == id } && listOf("formats", "hlsManifestUrl", "dashManifestUrl").none { it in data }) return null
+    val edited = data.toMutableMap(); edited["adaptiveFormats"] = JsonArray(all.filter { node -> (node as? JsonObject)?.let { !audioFormat(it) || soundTrackId(it) == id } ?: true })
+    edited.remove("formats"); edited.remove("hlsManifestUrl"); edited.remove("dashManifestUrl"); if (!has) edited.remove("serverAbrStreamingUrl")
     return JsonObject(edited)
 }
 

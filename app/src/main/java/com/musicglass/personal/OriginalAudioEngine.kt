@@ -41,7 +41,7 @@ internal class OriginalAudioTransport(private val delegate:HttpClientEngine):Htt
         val bytes=channel.readRemaining().readByteArray()
         val raw=bytes.toString(Charsets.UTF_8)
         refusedStatus(raw)?.let {onEvent?.invoke("player_refused client=${data.headers["X-YouTube-Client-Name"] ?: "none"} status=$it")}
-        val filtered=originalAudioPlayerResponse(raw,PlaybackModes.wishes,PictureSizes::learn) {present,removed->onEvent?.invoke(compressedAudioEvent(present,removed))}.toByteArray(Charsets.UTF_8)
+        val filtered=originalAudioPlayerResponse(raw,PlaybackModes.wishes,{PictureSizes.learn(it);SoundTracks.learn(it);Edition.playerAnswered(it)}) {present,removed->onEvent?.invoke(compressedAudioEvent(present,removed))}.toByteArray(Charsets.UTF_8)
         val headers=Headers.build {
             response.headers.forEach {name,values->if(!name.equals(HttpHeaders.ContentLength,true)) appendAll(name,values)}
             append(HttpHeaders.ContentLength,filtered.size.toString())

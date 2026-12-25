@@ -305,7 +305,9 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
     /** A station that gives no sound alone is asked for its playlist; when that answers, the others are not tried without it first. */
     private suspend fun resolveLiveOr(request:StreamRequest):Result<ProviderStream> {
         val soundAlone = request.live && !request.video && !request.download && givesLiveSound()
-        val first = resolveUsingExtractor(request,soundAlone)
+        SoundTracks.looks(request.videoId);val first = resolveUsingExtractor(request,soundAlone)
+        // A language that was picked and that no client has must not keep the video from playing.
+        if(first.isFailure && SoundTracks.missing(request.videoId)) {SoundTracks.giveUp(request.videoId);return resolveLiveOr(request)}
         return if(!soundAlone || first.isSuccess) first else resolveUsingExtractor(request,false).onSuccess {refuseLiveSound()}
     }
     private suspend fun resolveUsingExtractor(request:StreamRequest,soundOfLive:Boolean):Result<ProviderStream> = withContext(dependencies.dispatchers.io) {

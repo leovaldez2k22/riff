@@ -15,8 +15,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.musicglass.personal.GlassMotion
 import com.musicglass.personal.LocalOtherSide
 import androidx.compose.ui.draw.alpha
-import android.content.Context
-import android.content.Intent
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -95,9 +93,6 @@ internal object WatchIcons {
 internal fun clock(seconds: Int): String = if (seconds < 3600) "%d:%02d".format(seconds / 60, seconds % 60) else "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
 /** The line under a title, from what is known. */
 internal fun watchLine(video: WatchVideo, channel: Boolean = true): String = listOf(video.channel.takeIf { channel }.orEmpty(), video.views, ageOrStart(video)).filter { it.isNotBlank() }.joinToString(" · ")
-
-internal fun shareVideo(context: Context, id: String, title: String) =
-    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$title\nhttps://youtu.be/$id"), string(R.string.share)))
 
 /** A plain sign on the page, as large to the finger as any button. */
 @Composable internal fun WatchRound(icon: ImageVector, label: String, tag: String, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, onClick: () -> Unit) =

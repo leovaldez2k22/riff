@@ -115,6 +115,7 @@ internal object WatchSigns {
     val Faster by sign("Faster", full("M3.5 6.3v11.4L12 12z"), full("M12.8 6.3v11.4L21.3 12z"))
     val Plays by sign("Plays", line("M7.5 5.2v13.6L18.4 12z"))
     // What only Riff has, in the same hand.
+    val Info by sign("Info", line(RING), line("M12 11v6"), full("M10.7 7.6a1.3 1.3 0 1 1 2.6 0 1.3 1.3 0 0 1-2.6 0z"))
     val Swap by sign("Swap", sharp("M4 8h15.6M16 4l4 4-4 4M20 16H4.4M8 12l-4 4 4 4"))
     val Shuffle by sign("Shuffle", sharp("M3 6h3.5c4.5 0 6 12 10.5 12h3.6M18 15l3 3-3 3M3 18h3.5c1.6 0 2.7-1.5 3.7-3.4M13.6 9.4C14.5 7.5 15.5 6 17 6h3.6M18 3l3 3-3 3"))
     val People by sign("People", line("M5 8a4 4 0 1 1 8 0 4 4 0 0 1-8 0z"), line("M2 20.5a7 7 0 0 1 14 0M16 4.2a4 4 0 0 1 0 7.6M18.5 14.6a7 7 0 0 1 3.5 5.9"))

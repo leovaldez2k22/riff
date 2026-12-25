@@ -1,14 +1,8 @@
 package com.musicglass.personal.watch
 
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.Image
-import com.musicglass.personal.PictureStill
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.Crossfade
 import com.musicglass.personal.LocalProblemTint
-import com.musicglass.personal.blockTouchesBelow
-import kotlinx.coroutines.delay
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -19,19 +13,12 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.snapshotFlow
 import android.content.Context
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.lerp
-import kotlin.math.roundToInt
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -51,7 +38,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -103,7 +89,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -207,13 +192,14 @@ import kotlinx.coroutines.launch
                 val shown = remember { model.video }; val video = model.video ?: shown ?: return@AnimatedVisibility
                 WatchFull(video, model.known?.takeIf { it.video.id == video.id }, model, nav, if (ownServer(video.id)) model.line.let { line -> line.drop(line.indexOfFirst { it.id == video.id } + 1) } else model.suggested) }
             WatchPictures(model.album)
-            TurnsBack(model)
+            WatchTurns(model)
             WatchHabits(model, nav)
             menu?.let { video -> WatchMenu(video, model, nav, context, { message, undo -> scope.launch { snackbar.currentSnackbarData?.dismiss()
                     if (snackbar.showSnackbar(message, string(R.string.undo), duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) undo() } }) { menu = null } }
             model.tuned?.let { OptionsSheet(model, it) { model.tuned = null } }
             model.options?.let { page -> val video = model.video; if (video == null) SideEffect { model.options = null } else OptionsSheet(model, video, page) { model.options = null } }
             model.keeping?.let { WatchKeepSheet(it, model) { model.keeping = null } }
+            model.sharing?.let { (video, at) -> ShareSheet(video, at) { model.sharing = null } }
             model.saving?.let { WatchSaveSheet(it, model) { model.saving = null } }
             model.reporting?.let { WatchReportSheet(it, model) { model.reporting = null } }
             model.reminding?.let { WatchRemindSheet(it, model) { model.reminding = null } }
@@ -222,12 +208,6 @@ import kotlinx.coroutines.launch
         }
     } } }
 }
-/** Full screen was left and the phone's picture has not turned yet: the video's last picture stands there until it has, or the page would be seen lying down for a moment. */
-@Composable private fun TurnsBack(model: WatchModel) { val at = LocalConfiguration.current; val lies = at.screenWidthDp > at.screenHeightDp && at.smallestScreenWidthDp < WatchLook.tabletFrom; var was by remember { mutableStateOf(false) }
-    LaunchedEffect(model.full) { if (!model.full && was) delay(TURNS_MS); was = model.full }
-    if (was && !model.full && lies) { val still = remember { PictureStill.now }; Box(Modifier.fillMaxSize().background(Color.Black).blockTouchesBelow().testTag("watch_turns")) {
-        still?.let { Image(it.picture, null, Modifier.fillMaxSize().graphicsLayer { scaleX = it.scale; scaleY = it.scale }, contentScale = ContentScale.Fit) } } } }
-private const val TURNS_MS = 700L
 
 /** How much of the screen a Short's comments take. */
 private const val SHORT_TALK = .64f
@@ -340,7 +320,7 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, WatchSi
         WatchMenuRow(WatchSigns.Save, string(R.string.watch_add_to_list), "watch_menu_lists") { onClose(); model.saving = video } }
     if (!video.live && !video.upcoming) WatchKeepAction(video, model, onClose) { icon, words, tag, onClick -> WatchMenuRow(icon, words, tag, onClick = onClick) }
     if (video.upcoming && !ownServer(video.id)) WatchRemindAction(video, model, onClose) { icon, words, tag, onClick -> WatchMenuRow(icon, words, tag, onClick = onClick) }
-    WatchMenuRow(WatchSigns.Share, string(R.string.share), "watch_menu_share") { onClose(); shareVideo(context, video.id, video.title) }
+    WatchMenuRow(WatchSigns.Share, string(R.string.share), "watch_menu_share") { onClose(); model.share(context, video) }
     video.channelId?.let { id ->
         WatchMenuRow(WatchSigns.Account, string(R.string.watch_open_channel), "watch_menu_channel") { onClose(); model.open = false; nav.open(WatchRoute.Channel(id, video.channel)) } }
     if (model.choices.on(WatchSwitch.Parts) && !ownServer(video.id)) video.channelId?.let { id -> val alone = id in model.choices.alone

@@ -45,6 +45,7 @@ Approved by the owner on 22 December 2026 (page 10 of the Watch review). Generat
 | What plays next: Autoplay | On, Off | Off |  | Plays a suggestion when a video ends |
 | What plays next: Playlists carry on | On, Off | On |  | To the next video in the list |
 | What plays next: Repeat every video | On, Off | Off |  |  |
+| What plays next: End screens and cards | On, Off | On |  | Videos and links the maker adds near the end |
 | When you leave Riff: Float over other apps | On, Off | On |  |  |
 | When you leave Riff: Carry on with the screen off | On, Off | On |  | As sound only |
 

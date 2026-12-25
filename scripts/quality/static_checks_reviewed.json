@@ -26,6 +26,8 @@
     {"file": "WatchFull.kt", "contains": "fromMs = playback.positionMs", "reason": "Read once, when a finger begins to slide sideways."},
     {"file": "FullScreenPlayer.kt", "contains": "snap = SeekSnap(playback.positionMs", "reason": "Read once, when a finger takes hold of the line."},
     {"file": "WatchVideoPage.kt", "contains": "val snap = SeekSnap(playback.positionMs", "reason": "Read once, when a finger takes hold of the line."},
+    {"file": "WatchEndScreen.kt", "contains": "playback.positionMs > lengthMs - ASKED_BEFORE_MS", "reason": "In a derivedStateOf that changes once, when the end of the video comes near."},
+    {"file": "WatchEndScreen.kt", "contains": "ending.over(playback.positionMs)", "reason": "In a derivedStateOf that changes only when something over the end of the video, or a card's word, comes or goes."},
     {"file": "WatchSkip.kt", "contains": "skipper.at(playback.positionMs", "reason": "Read four times a second in an effect, never while composing."},
     {"file": "WatchMini.kt", "contains": "if (mine && length > 0) playback.positionMs.toFloat() / length", "reason": "The small card: the line under the shrunk video is read and drawn in drawBehind, so a tick only draws it again."},
     {"file": "WatchShorts.kt", "contains": "(playback.positionMs.toFloat() / length).coerceIn(0f, 1f) else 0f; drawRect", "reason": "A Short's own line is read and drawn in drawBehind, so a tick only draws it again."},
