@@ -72,15 +72,15 @@ internal fun cardsInSight(cards: List<Triple<Any, Int, Int>>, start: Int, end: I
 /** The videos of the cards in sight, and the one in the middle of a list that rests. */
 private data class InSight(val seen: Set<String>, val middle: String?)
 /** Follows [list]: once it rests, the card in its middle begins to move, and goes on through scrolling until it leaves or another takes over. [videos] says which keys can. */
-@Composable internal fun rememberPreview(model: WatchModel, list: LazyListState, busy: Boolean, videos: (Any) -> String?): WatchPreview? {
+@Composable internal fun rememberPreview(model: WatchModel, list: LazyListState, busy: Boolean, live: (String) -> Boolean = { false }, videos: (Any) -> String?): WatchPreview? {
     val context = LocalContext.current.applicationContext; val scope = rememberCoroutineScope(); val owner = LocalLifecycleOwner.current
     val answer = model.choices.pick(WatchPick.Previews); if (answer == 2 || LocalMotionPolicy.current.reduced) return null
     val preview = remember(model) { WatchPreview(context, model.provider, scope) }; DisposableEffect(preview) { onDispose { preview.close() } }
-    val ids by rememberUpdatedState(videos); val held by rememberUpdatedState(busy)
+    val ids by rememberUpdatedState(videos); val runs by rememberUpdatedState(live); val held by rememberUpdatedState(busy)
     LaunchedEffect(preview, list, answer) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { try {
         snapshotFlow { if (!previewsNow(answer, MeteredNetwork.metered(context), held)) InSight(emptySet(), null) else list.layoutInfo.let { all -> val cards = all.visibleItemsInfo.filter { it.contentType == "card" }.map { it.asCard() }; val from = all.viewportStartOffset + all.beforeContentPadding; val to = all.viewportEndOffset - all.afterContentPadding
             InSight(cardsInSight(cards, from, to).mapNotNullTo(HashSet()) { ids(it) }, if (list.isScrollInProgress) null else middleCard(cards, from, to)?.let(ids)) } }
-            .collectLatest { now -> if (preview.of?.let { it !in now.seen } == true) preview.show(null); if (now.middle != null && now.middle != preview.of) { delay(REST_MS); preview.show(now.middle) } } } finally { preview.stop() } } }
+            .collectLatest { now -> if (preview.of?.let { it !in now.seen } == true) preview.show(null); if (now.middle != null && now.middle != preview.of) { delay(REST_MS); preview.show(now.middle, runs(now.middle)) } } } finally { preview.stop() } } }
     return preview
 }
 private fun LazyListItemInfo.asCard() = Triple(key, offset, size)

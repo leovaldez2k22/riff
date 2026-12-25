@@ -88,4 +88,21 @@ class WatchCatalogTest {
         assertEquals("5,283", catalog.comments(page.comments!!).getOrThrow().count)
         assertEquals(page.comments, w.calls.last { it.endpoint == "next" }.continuation)
     }
+    @Test fun earlierSearchesAreAskedForInTheAccountsNameAndAreMissedQuietly() = runBlocking {
+        val own = """window.google.ac.h(["",[["Sails",35,[39],{"du":"/complete/deleteitems?delq=sails"}],["boats",0,[512]]]])"""
+        var (catalog, w) = watch(signedIn = true) { ProviderWorld.Reply(own) }; assertEquals(listOf("Sails"), catalog.searched().map { it.words }); val asked = w.calls.last()
+        assertEquals("suggestqueries-clients6.youtube.com", asked.host); assertEquals("", asked.query["q"]); assertTrue(asked.says("Authorization").orEmpty().startsWith("SAPISIDHASH ")); assertTrue(!asked.says("Cookie").isNullOrBlank()); w.close()
+        watch(signedIn = true) { ProviderWorld.Reply("<html>", 403) }.let { (c, other) -> assertEquals(emptyList<AskedBefore>(), c.searched()); other.close() }
+        watch(signedIn = true) { ProviderWorld.Reply("not a list") }.let { (c, other) -> assertEquals(emptyList<AskedBefore>(), c.searched()); other.close() }
+        watch { error("asked") }.let { (c, other) -> assertEquals(emptyList<AskedBefore>(), c.searched()); assertTrue(other.calls.isEmpty()) }
+    }
+    @Test fun whoIsLiveComesFromTheListAtTheSide() = runBlocking {
+        val guide = """{"items":[{"guideSubscriptionsSectionRenderer":{"items":[{"guideEntryRenderer":{"navigationEndpoint":{"browseEndpoint":{"browseId":"UCaaaaaaaaaaaaaaaaaaaaaa"}},"badges":{"liveBroadcasting":true}}},{"guideEntryRenderer":{"navigationEndpoint":{"browseEndpoint":{"browseId":"UCbbbbbbbbbbbbbbbbbbbbbb"}},"badges":{"liveBroadcasting":false}}}]}}]}"""
+        val (catalog, w) = watch(signedIn = true) { ProviderWorld.Reply(guide) }; catalog.learnLive(); assertEquals("guide", w.calls.last().endpoint); assertEquals(true, catalog.live["UCaaaaaaaaaaaaaaaaaaaaaa"]); assertEquals(false, catalog.live["UCbbbbbbbbbbbbbbbbbbbbbb"])
+    }
+    @Test fun viewersAreCountedAgainWithWhatTheLastAnswerGave() = runBlocking {
+        val (catalog, w) = watch { ProviderWorld.Reply("""{"continuation":{"timedContinuationData":{"timeoutMs":10000,"continuation":"N1"}},"actions":[{"updateViewershipAction":{"viewCount":{"videoViewCountRenderer":{"viewCount":{"simpleText":"4,857 watching now"}}}}}]}""") }
+        assertEquals(Viewers("4,857 watching now", "N1", 10_000), catalog.viewers("dQw4w9WgXcQ", null).getOrThrow()); assertEquals("updated_metadata", w.calls.last().endpoint); assertEquals("dQw4w9WgXcQ", w.calls.last().field("videoId"))
+        catalog.viewers("dQw4w9WgXcQ", "N1").getOrThrow(); assertEquals("N1", w.calls.last().continuation)
+    }
 }

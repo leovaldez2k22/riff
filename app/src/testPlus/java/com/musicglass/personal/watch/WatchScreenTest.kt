@@ -216,6 +216,14 @@ class WatchScreenTest {
         hold("watch_written_delete"); waitFor("watch_delete_comment"); assertTrue("Asked first", w.calls.none { it.endpoint == "comment/perform_comment_action" }); act("watch_delete_comment")
         compose.waitUntil(5_000) { count("watch_comment:c1") == 0 && w.calls.any { it.endpoint == "comment/perform_comment_action" } }
     }
+    @Test fun twoTapsLikeACommentAndNeverTakeTheLikeBack() {
+        show(signedIn = true); val w = world!!; val before = w.route; val likeable = OWN_COMMENT.replace("\"key\":\"f\",", "\"key\":\"f\",\"likeCommand\":{\"performCommentActionEndpoint\":{\"action\":\"up\"}},")
+        w.route = { call -> when { call.endpoint == "next" && call.continuation != null -> ProviderWorld.Reply(likeable); call.endpoint.startsWith("comment/") -> ProviderWorld.Reply("""{"actionResults":[{"status":"STATUS_SUCCEEDED"}]}"""); else -> before(call) } }
+        openFirst(); waitFor("watch_comments"); compose.onNodeWithTag("watch_comments").performScrollTo().performClick(); waitFor("watch_comment:c1"); compose.waitForIdle()
+        fun likes() = w.calls.count { it.endpoint == "comment/perform_comment_action" }
+        fun twice() { compose.onNodeWithTag("watch_comment:c1").performTouchInput { repeat(2) { click(Offset(width * .5f, 20f)); advanceEventTime(100) } }; compose.mainClock.advanceTimeBy(1_000); compose.waitForIdle() }
+        twice(); compose.waitUntil(5_000) { likes() == 1 }; twice(); assertEquals(1, likes())
+    }
     @Test fun aVideoPutInTheQueueComesNext() {
         show(); openFirst(); waitFor("watch_about"); back(); waitFor("watch_mini"); val first = player.state.mediaId
         val second = compose.onAllNodes(some("watch_card:*")).fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag].replace("watch_card:", "watch_dots:") }.first { it != "watch_dots:" + first.removePrefix("yt:") }

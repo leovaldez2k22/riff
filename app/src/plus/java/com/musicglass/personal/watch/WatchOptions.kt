@@ -1,17 +1,23 @@
 package com.musicglass.personal.watch
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -26,9 +32,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.media3.common.Player
 import com.musicglass.personal.CapsuleSlider
 import com.musicglass.personal.GlassMotion
@@ -101,6 +111,19 @@ private fun qualityWords(model: WatchModel, video: WatchVideo, high: Int): Strin
     fun choose(to: Float) { if (to != speed) { speed = to; model.pickSpeed(to) } }
     Text(playbackSpeedLabel(speed), color = White, style = WatchLook.title, modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = WatchLook.gap).testTag("watch_speed_value"))
     CapsuleSlider(speedPlace(speed), { choose(speedAt(it)) }, speedPlace(WATCH_SPEED_MIN)..speedPlace(WATCH_SPEED_MAX), Modifier.fillMaxWidth().padding(horizontal = WatchLook.under).testTag("watch_speed_slider"), haptics = SliderHaptics.Intensity, label = name, spokenValue = playbackSpeedLabel(speed), tint = WatchLook.accent)
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).heightIn(min = WatchLook.touch).padding(horizontal = WatchLook.edge), Arrangement.spacedBy(WatchLook.gap, Alignment.CenterHorizontally)) {
-        WATCH_SPEEDS.forEach { one -> WatchChip(playbackSpeedLabel(one), speed == one, "watch_speed:$one") { uiHaptic(HapticCue.Selection); choose(one) } } }
+    SpeedChoices(speed, ::choose)
+}
+
+/** How many of [count] stand beside each other in [room] when each takes [each] and [gap] lies between: as many as make two rows, or as many as there is room for. */
+internal fun inRow(room: Float, each: Float, gap: Float, count: Int): Int = ((room + gap) / (each + gap)).toInt().coerceIn(1, (count + 1) / 2)
+/** All speeds at once, in two rows. Where the letters are too large for that they give way a little, and then there are more rows. */
+@Composable private fun SpeedChoices(speed: Float, onChoose: (Float) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).selectableGroup().testTag("watch_speeds")) {
+    val measurer = rememberTextMeasurer(); val density = LocalDensity.current; val room = constraints.maxWidth.toFloat()
+    val (style, each) = remember(room, density, measurer) { with(density) { listOf(WatchLook.button, WatchLook.length).map { style ->
+        style to inRow(room, WATCH_SPEEDS.maxOf { measurer.measure(playbackSpeedLabel(it), style, softWrap = false, maxLines = 1).size.width } + (WatchLook.badgePadV * 2).toPx(), WatchLook.dot.toPx(), WATCH_SPEEDS.size) }.let { all -> all.firstOrNull { it.second * 2 >= WATCH_SPEEDS.size } ?: all.first() } } }
+    Column { WATCH_SPEEDS.chunked(each).forEach { row -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(WatchLook.dot)) {
+        row.forEach { one -> val chosen = one == speed
+            Box(Modifier.weight(1f).heightIn(min = WatchLook.touch).selectable(chosen, remember { MutableInteractionSource() }, null, role = Role.RadioButton) { uiHaptic(HapticCue.Selection); onChoose(one) }.testTag("watch_speed:$one"), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().heightIn(min = WatchLook.chip).clip(RoundedCornerShape(WatchLook.chipCorner)).background(if (chosen) WatchLook.chosen else WatchLook.pill), contentAlignment = Alignment.Center) { Text(playbackSpeedLabel(one), color = if (chosen) WatchLook.onChosen else White, style = style, maxLines = 1, softWrap = false) } } }
+        repeat(each - row.size) { Spacer(Modifier.weight(1f)) } } } }
 }

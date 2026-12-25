@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.SONG_PICTURE
+import android.view.TextureView
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Handler
@@ -137,11 +139,11 @@ private const val TOUCHED = .28f; private const val DIMS_MS = 220; private const
 /** How much of the light stays behind a sheet. */
 internal const val BEHIND_SHEET = .5f
 
-/** The surface the video is drawn on, wherever it stands in the window. */
-private fun shownSurface(view: View): SurfaceView? = when { !view.isShown -> null; view is SurfaceView -> view.takeIf { it !is MeteorView && it.holder.surface?.isValid == true && it.width > 0 }; view is ViewGroup -> (view.childCount - 1 downTo 0).firstNotNullOfOrNull { shownSurface(view.getChildAt(it)) }; else -> null }
+/** What the video is drawn on, wherever it stands in the window: a surface of its own in full screen, a part of the page elsewhere. */
+private fun shownSurface(view: View): View? = when { !view.isShown -> null; view is TextureView -> view.takeIf { it.tag == SONG_PICTURE && it.isAvailable && it.width > 0 }; view is SurfaceView -> view.takeIf { it !is MeteorView && it.holder.surface?.isValid == true && it.width > 0 }; view is ViewGroup -> (view.childCount - 1 downTo 0).firstNotNullOfOrNull { shownSurface(view.getChildAt(it)) }; else -> null }
 /** The picture on [surface] in a few pixels; null when the phone does not give it. */
-private suspend fun copied(surface: SurfaceView, into: Bitmap, on: Handler): IntArray? = suspendCancellableCoroutine { goes ->
-    try { PixelCopy.request(surface, into, { said -> goes.resume(if (said == PixelCopy.SUCCESS) IntArray(COPY_WIDE * COPY_HIGH).also { into.getPixels(it, 0, COPY_WIDE, 0, 0, COPY_WIDE, COPY_HIGH) } else null) }, on) } catch (gone: IllegalArgumentException) { goes.resume(null) } }
+private suspend fun copied(surface: View, into: Bitmap, on: Handler): IntArray? = if (surface is TextureView) { surface.getBitmap(into); IntArray(COPY_WIDE * COPY_HIGH).also { into.getPixels(it, 0, COPY_WIDE, 0, 0, COPY_WIDE, COPY_HIGH) }.takeIf { all -> all.any { it ushr 24 != 0 } } } else suspendCancellableCoroutine { goes ->
+    try { PixelCopy.request(surface as SurfaceView, into, { said -> goes.resume(if (said == PixelCopy.SUCCESS) IntArray(COPY_WIDE * COPY_HIGH).also { into.getPixels(it, 0, COPY_WIDE, 0, 0, COPY_WIDE, COPY_HIGH) } else null) }, on) } catch (gone: IllegalArgumentException) { goes.resume(null) } }
 
 /**
  * Follows the playing picture for as long as [on]. Nothing is copied while Riff is not to be seen or the battery is being

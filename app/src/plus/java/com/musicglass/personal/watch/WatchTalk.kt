@@ -1,6 +1,10 @@
 package com.musicglass.personal.watch
 
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -135,9 +139,10 @@ private data class TalkPage(val part: TalkPart, val title: String, val token: St
 
 /**
  * The comments, over the page while the video plays on. Beside them, a swipe or a tap on their names away, lie the newest
- * ones, the topics YouTube's AI found in them, and the hype of the video; which of these there are, [about] and the comments tell.
+ * ones, the topics YouTube's AI found in them, and the hype of the video; which of these there are, [about] and the comments tell. [maker] is the face of whoever they are
+ * written to, for where [about] does not say.
  */
-@Composable internal fun WatchTalk(token: String, model: WatchModel, nav: WatchNav, pulls: Modifier, about: WatchDetails? = null, start: TalkPart = TalkPart.Comments, counts: Boolean = false, onClose: () -> Unit) {
+@Composable internal fun WatchTalk(token: String, model: WatchModel, nav: WatchNav, pulls: Modifier, about: WatchDetails? = null, start: TalkPart = TalkPart.Comments, counts: Boolean = false, maker: String? = null, onClose: () -> Unit) { val face = about?.channel?.avatar ?: about?.video?.avatar ?: maker
     var sorts by remember(token) { mutableStateOf(model.talkOf(token).second) }; var sought by remember(token) { mutableStateOf<String?>(null) }; var count by remember(token) { mutableStateOf(model.firstTalk[token]?.count.orEmpty().ifBlank { model.talkOf(token).first }) }
     LaunchedEffect(token, about) { if (about != null) model.learnTopics(token, about) }
     val topics = model.topicsOf(token); val hypes = about?.hype?.isNotBlank() == true; val names = listOf(string(R.string.watch_comments), string(R.string.watch_talk_topics), string(R.string.watch_hype))
@@ -160,16 +165,16 @@ private data class TalkPage(val part: TalkPart, val title: String, val token: St
         AnimatedVisibility(pages.size > 1 && !reads, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) { WatchChips(pages, here, "watch_talk_sort", { if (it.part == TalkPart.Topics) "✨ ${it.title}" else it.title }) { one -> val at = pages.indexOf(one); scope.launch { pager.animateScrollToPage(at) } } }
         WatchHairline()
         HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f).nestedScroll(goes).testTag("watch_talk_pages"), key = { at -> pages.getOrNull(at)?.let { "${it.part}:${it.token}" } ?: at }) { at -> val page = pages.getOrNull(at) ?: return@HorizontalPager; when (page.part) {
-            TalkPart.Comments -> TalkList(page.token ?: token, model, nav, sought, token) { more -> if (more.sorts.isNotEmpty() && sorts.isEmpty()) sorts = more.sorts; if (more.count.isNotBlank()) count = more.count }
+            TalkPart.Comments -> TalkList(page.token ?: token, model, nav, sought, token, face) { more -> if (more.sorts.isNotEmpty() && sorts.isEmpty()) sorts = more.sorts; if (more.count.isNotBlank()) count = more.count }
             TalkPart.Topics -> topic.let { one -> if (one == null) TopicsPage(topics) { topic = it } else { RiffBackHandler(true, LocalMotionPolicy.current.reduced) { topic = null }
                 Column(Modifier.fillMaxSize()) { Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(onClickLabel = string(R.string.watch_topics_back), role = Role.Button) { uiHaptic(); topic = null }.padding(horizontal = WatchLook.edge).testTag("watch_topic_back"), Arrangement.spacedBy(WatchLook.gap), Alignment.CenterVertically) { Icon(WatchSigns.Back, null, tint = White, modifier = Modifier.size(WatchLook.roundIcon)); Text(one.title, color = White, style = WatchLook.name) }
-                    TalkList(one.token, model, nav, null, token, writes = false) {} } } }
+                    TalkList(one.token, model, nav, null, token, face, writes = false) {} } } }
             TalkPart.Hype -> about?.let { HypePage(it, model) } } }
     }
 }
 
 /** One list of comments. [from] opens it, [home] is what the comments of the video opened with, and [onFirst] hears what its first answer says of them all. A time in a comment is blue and moves the video there. */
-@Composable private fun TalkList(from: String, model: WatchModel, nav: WatchNav, sought: String?, home: String, writes: Boolean = true, onFirst: (WatchComments) -> Unit) {
+@Composable private fun TalkList(from: String, model: WatchModel, nav: WatchNav, sought: String?, home: String, face: String?, writes: Boolean = true, onFirst: (WatchComments) -> Unit) {
     val scope = rememberCoroutineScope(); val token = from; val mayWrite = writes
     var all by remember(from) { mutableStateOf(model.firstTalk[from]) }; val told by rememberUpdatedState(onFirst)
     var failed by remember(from) { mutableStateOf<Throwable?>(null) }; var asking by remember(from) { mutableStateOf(false) }
@@ -177,6 +182,8 @@ private data class TalkPage(val part: TalkPart, val title: String, val token: St
         all = all?.let { old -> val known = old.list.mapTo(HashSet()) { it.id }; old.copy(list = old.list + more.list.filter { known.add(it.id) }, next = more.next.takeIf { it != what }) } ?: more }.onFailure { failed = it }; asking = false }
     LaunchedEffect(from) { all?.let { told(it) } ?: ask(from) }
     val list = rememberLazyListState()
+    // Their own comment has their face too, where nobody else knew it.
+    val maker = face ?: remember(all) { all?.list?.firstOrNull { it.byCreator }?.avatar }
     // What was written just now, by the comment it answers; null for a new one. YouTube's own pages bring it later.
     var write by remember(token) { mutableStateOf(model.firstTalk[home]?.write) }; all?.write?.let { if (write == null) SideEffect { write = it } }
     var answered by remember(token) { mutableStateOf<Pair<WatchComment, String>?>(null) }; val mine = remember(token) { mutableStateMapOf<String?, List<WatchComment>>() }; val writes = mayWrite && watchActs && all != null && (write != null || !model.signedIn)
@@ -198,12 +205,12 @@ private data class TalkPage(val part: TalkPart, val title: String, val token: St
     /** A comment and, while they are open, its replies as a tree whose branches fold. */
     fun LazyListScope.talk(one: WatchComment) {
         val branch = branches[one.id]; val new = mine[one.id].orEmpty(); val rows = trees[one.id].orEmpty()
-        item(one.id) { Comment(one, model, nav, one.replies + new.count { it.id !in model.mine.removed }, { answered = one to one.id; edited = null }, { edited = it; answered = null }, open = branch != null) { uiHaptic(); if (branch == null) unfold(one) else branches.remove(one.id) } }
+        item(one.id) { Comment(one, model, nav, maker, one.replies + new.count { it.id !in model.mine.removed }, { answered = one to one.id; edited = null }, { edited = it; answered = null }, open = branch != null) { uiHaptic(); if (branch == null) unfold(one) else branches.remove(one.id) } }
         if (branch == null) return
         items(rows, { (row, _) -> "${one.id}>${row.comment.id}${if (row.more) ">more" else ""}" }) { (row, on) -> val reply = row.comment; val shut = reply.id in folded; val fold = { uiHaptic(); if (shut) folded.remove(reply.id) else folded[reply.id] = true; Unit }
             if (row.more) MoreUnder(reply, row.deep, on, branch.askingUnder == reply.id) { scope.launch { branch.askUnder(model.catalog, reply).onFailure { model.notice(it.message.orEmpty()) } } }
-            else if (shut) Folded(reply, row.deep, on, row.below, fold) else Comment(reply, model, nav, 0, { answered = it to one.id; edited = null }, { edited = it; answered = null }, row.deep, on, onFold = fold) }
-        item("${one.id}>tail") { Box(Modifier.fillMaxWidth().joined(1, 0, WatchLook.touch / 2).padding(start = inset(1), end = WatchLook.edge)) {
+            else if (shut) Folded(reply, row.deep, on, row.below, fold) else Comment(reply, model, nav, maker, 0, { answered = it to one.id; edited = null }, { edited = it; answered = null }, row.deep, on, onFold = fold) }
+        item("${one.id}>tail") { if (branch.asking && rows.isEmpty()) TalkWaiting(one.replies.coerceIn(1, 3), 1) else Box(Modifier.fillMaxWidth().joined(1, 0, WatchLook.touch / 2).padding(start = inset(1), end = WatchLook.edge)) {
             if (branch.failed != null) ContentProblem(branch.failed?.message, { scope.launch { branch.ask(model.catalog) } })
             else if (branch.asking) Box(Modifier.heightIn(min = WatchLook.touch), contentAlignment = Alignment.CenterStart) { CircularProgressIndicator(Modifier.size(WatchLook.card), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV) }
             else Row(horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
@@ -213,7 +220,7 @@ private data class TalkPage(val part: TalkPart, val title: String, val token: St
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watch_talk_list"), list, PaddingValues(bottom = WatchLook.under + if (writes) RiffShell.none else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())) {
             val shown = all
-            if (shown == null) item("first") { if (failed != null) ContentProblem(failed?.message, { scope.launch { ask(from) } }, Modifier.padding(horizontal = WatchLook.edge)) else WatchRowsWaiting(6) }
+            if (shown == null) item("first") { if (failed != null) ContentProblem(failed?.message, { scope.launch { ask(from) } }, Modifier.padding(horizontal = WatchLook.edge)) else TalkWaiting(6) }
             else { val new = mine[null].orEmpty(); val known = new.mapTo(HashSet()) { it.id }; val gone = model.mine.removed; if (sought.isNullOrBlank()) new.forEach { if (it.id !in gone) talk(it) }
                 fits.forEach { if (it.id !in known && it.id !in gone) talk(it) }
                 if (!sought.isNullOrBlank() && (rests || shown.next == null)) item("found") { Column(Modifier.fillMaxWidth().padding(WatchLook.edge), verticalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
@@ -255,31 +262,46 @@ private fun Modifier.joined(depth: Int, on: Int, at: Dp): Modifier = drawBehind 
 /** A reply folded to one line, with how many went with it. */
 @Composable private fun Folded(reply: WatchComment, deep: Int, on: Int, below: Int, onUnfold: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).joined(deep, on, WatchLook.touch / 2).clickable(onClickLabel = string(R.string.watch_unfold_reply), role = Role.Button, onClick = onUnfold).padding(start = inset(deep), end = WatchLook.edge).testTag("watch_folded:${reply.id}"), Arrangement.spacedBy(WatchLook.replyGap), Alignment.CenterVertically) {
     WatchFace(reply.avatar, reply.author.removePrefix("@"), WatchLook.replyFace)
-    Text(listOf(reply.author, reply.age).filter { it.isNotBlank() }.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+    TalkName(reply, WatchLook.dim, Modifier.weight(1f, fill = false))
     if (below > 0) Text(quantity(R.plurals.watch_n_replies, below), color = White, style = WatchLook.small, maxLines = 1) }
 
-/** One comment, or one reply [deep] in the tree under it, as YouTube's app shows them. The line under its face folds what hangs on it. */
-@Composable private fun Comment(comment: WatchComment, model: WatchModel, nav: WatchNav, answers: Int, onReply: (WatchComment) -> Unit, onEdit: (WatchComment) -> Unit, deep: Int = 0, on: Int = 0, open: Boolean = false, onFold: (() -> Unit)? = null, onReplies: () -> Unit = {}) {
+/** What people wrote, before it comes: their faces, their names and a few lines each, as flat bars. [deep] is 1 for replies, which hang on their comment. */
+@Composable internal fun TalkWaiting(rows: Int, deep: Int = 0) { val pulse = rememberTalkPulse(); val face = face(deep)
+    Column(Modifier.fillMaxWidth().testTag("watch_waiting").clearAndSetSemantics { contentDescription = string(R.string.watch_loading_talk); liveRegion = LiveRegionMode.Polite }) {
+        repeat(rows) { at -> Row(Modifier.fillMaxWidth().joined(deep, if (deep > 0 && at < rows - 1) 1 else 0, WatchLook.badgeRise + face / 2).padding(start = inset(deep), end = WatchLook.edge, top = WatchLook.badgeRise, bottom = WatchLook.badgeRise), Arrangement.spacedBy(if (deep == 0) WatchLook.talkGap else WatchLook.replyGap)) {
+            Box(Modifier.size(face).graphicsLayer { alpha = pulse.value }.background(WatchLook.soft, CircleShape))
+            Column(Modifier.weight(1f).padding(top = WatchLook.badgePadV), Arrangement.spacedBy(WatchLook.gap)) { TalkBar(pulse, .3f); TalkBar(pulse, .94f, WatchLook.barHigh); if (at % 2 == 0) TalkBar(pulse, .86f, WatchLook.barHigh); TalkBar(pulse, if (at % 2 == 0) .48f else .64f, WatchLook.barHigh) } } } }
+}
+
+/**
+ * One comment, or one reply [deep] in the tree under it, as YouTube's app shows them. The line under its face folds what hangs
+ * on it. Two taps like it, and never take a like back; three open its replies, and then nothing is liked.
+ */
+@Composable private fun Comment(comment: WatchComment, model: WatchModel, nav: WatchNav, maker: String?, answers: Int, onReply: (WatchComment) -> Unit, onEdit: (WatchComment) -> Unit, deep: Int = 0, on: Int = 0, open: Boolean = false, onFold: (() -> Unit)? = null, onReplies: () -> Unit = {}) {
     var whole by remember(comment.id) { mutableStateOf(false) }; var cut by remember(comment.id) { mutableStateOf(false) }; var menu by remember(comment.id) { mutableStateOf(false) }; var sure by remember(comment.id) { mutableStateOf(false) }; val context = LocalContext.current
     val reworded = model.mine.reworded[comment.id]; val text = reworded ?: comment.text; val face = face(deep); val lines = if (deep == 0) { if (open) 1 else 0 } else on; val hangs = lines shr minOf(deep, DEEPEST) and 1 == 1
+    // The second tap shows the like at once. It goes out when no third one came, for it stands under the user's name.
+    val was = model.mine.liked[comment.id] ?: comment.liked; var soon by remember(comment.id) { mutableStateOf(false) }; val mayLike = model.signedIn && comment.likeAction != null; val cheer = rememberCheer(comment.id)
+    fun like() { soon = false; if (!watchActs) return; if (!mayLike) model.notice(string(R.string.watch_sign_in_comments)) else if (!(model.mine.liked[comment.id] ?: comment.liked)) model.mine.like(comment) }
+    val taps = Modifier.countsTaps(comment.id, { if (watchActs && mayLike) { if (!was) { soon = true; uiHaptic(HapticCue.ToggleOn) }; cheer.go() } }, { like() }) { if (deep == 0 && answers > 0 && !open) { soon = false; onReplies() } else like() }
     if (menu) WrittenMenu(comment.author, text, comment.authorId?.let { id -> { model.open = false; nav.open(WatchRoute.Channel(id, comment.author)) } }, if (watchActs && comment.own && comment.editParams != null) ({ onEdit(comment) }) else null, if (watchActs && comment.own && comment.deleteAction != null) ({ sure = true }) else null) { menu = false }
     if (sure) WatchPanel({ sure = false }) { Text(string(R.string.watch_delete_comment_sure), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap)); WatchMenuRow(WatchSigns.Bin, string(R.string.delete), "watch_delete_comment") { sure = false; model.mine.remove(comment) }; Box(Modifier.size(WatchLook.gap)) }
     Box(Modifier.fillMaxWidth().joined(deep, lines, WatchLook.badgeRise + face / 2)) {
-        Row(Modifier.fillMaxWidth().combinedClickable(remember { MutableInteractionSource() }, null, onLongClickLabel = string(R.string.watch_options), onLongClick = { uiHaptic(HapticCue.Peek); menu = true }) {}.padding(start = inset(deep), top = WatchLook.badgeRise).testTag("watch_comment:${comment.id}"), horizontalArrangement = Arrangement.spacedBy(if (deep == 0) WatchLook.talkGap else WatchLook.replyGap)) {
+        Row(Modifier.fillMaxWidth().combinedClickable(remember { MutableInteractionSource() }, null, onLongClickLabel = string(R.string.watch_options), onLongClick = { uiHaptic(HapticCue.Peek); menu = true }) {}.then(taps).padding(start = inset(deep), top = WatchLook.badgeRise).testTag("watch_comment:${comment.id}"), horizontalArrangement = Arrangement.spacedBy(if (deep == 0) WatchLook.talkGap else WatchLook.replyGap)) {
             WatchFace(comment.avatar, comment.author.removePrefix("@"), face, if (comment.authorId == null) Modifier else Modifier.clip(CircleShape).clickable(onClickLabel = comment.author, role = Role.Button) { uiHaptic(); model.open = false; nav.open(WatchRoute.Channel(comment.authorId, comment.author)) })
             Column(Modifier.weight(1f)) {
                 if (comment.pinned) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgePadH)) { Icon(WatchSigns.Pin, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.badgeEdge)); Text(string(R.string.watch_pinned), color = WatchLook.dim, style = WatchLook.small) }
-                Text(listOf(comment.author, comment.age).filter { it.isNotBlank() }.joinToString(" · "), color = if (comment.byCreator) WatchLook.accent else WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = WatchLook.touch))
+                TalkName(comment, if (comment.byCreator) WatchLook.accent else WatchLook.dim, Modifier.padding(end = WatchLook.touch))
                 Text(remember(comment, reworded) { written(text, if (reworded == null) comment.links else emptyList(), { model.playback.seekTo(it * 1000L) }) { openWritten(context, it, model.choices.on(WatchSwitch.Straight)) } }, color = White, style = WatchLook.talk, maxLines = if (whole) Int.MAX_VALUE else COMMENT_LINES, overflow = TextOverflow.Ellipsis, onTextLayout = { if (it.hasVisualOverflow) cut = true }, modifier = Modifier.padding(top = WatchLook.badgePadV, end = WatchLook.edge))
                 if (cut) Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); whole = !whole }.testTag("watch_comment_more"), contentAlignment = Alignment.CenterStart) { Text(string(if (whole) R.string.watch_read_less else R.string.watch_read_more), color = WatchLook.dim, style = WatchLook.button) }
                 Row(Modifier.heightIn(min = WatchLook.touch), verticalAlignment = Alignment.CenterVertically) {
-                    val liked = model.mine.liked[comment.id] ?: comment.liked; val likes = if (liked && comment.likesOwn.isNotBlank()) comment.likesOwn else comment.likes; val cheer = rememberCheer(comment.id)
-                    if (likes.isNotBlank() || watchActs) Row(Modifier.heightIn(min = WatchLook.touch).then(if (!watchActs) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.watch_like), role = Role.Button) { if (!model.signedIn || comment.likeAction == null) model.notice(string(R.string.watch_sign_in_comments)) else { uiHaptic(if (liked) HapticCue.ToggleOff else HapticCue.ToggleOn); if (!liked) cheer.go(); model.mine.like(comment) } }).padding(end = WatchLook.badgeEdge).testTag("watch_like:${comment.id}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.headingTop)) {
+                    val liked = was || soon; val likes = if (liked && comment.likesOwn.isNotBlank()) comment.likesOwn else comment.likes
+                    if (likes.isNotBlank() || watchActs) Row(Modifier.heightIn(min = WatchLook.touch).then(if (!watchActs) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.watch_like), role = Role.Button) { if (!mayLike) model.notice(string(R.string.watch_sign_in_comments)) else { uiHaptic(if (was) HapticCue.ToggleOff else HapticCue.ToggleOn); if (!was) cheer.go(); model.mine.like(comment) } }).padding(end = WatchLook.badgeEdge).testTag("watch_like:${comment.id}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.headingTop)) {
                         Box(Modifier.likeBurst(cheer)) { LikeThumb(liked, cheer, WatchLook.card, White, string(R.string.watch_likes)) }; if (likes.isNotBlank()) Text(likes, color = White.copy(alpha = .86f), style = WatchLook.small) }
                     if (watchActs) { val down = model.mine.disliked[comment.id] ?: comment.disliked
                         Mark(if (down) WatchSigns.Disliked else WatchSigns.Dislike, string(R.string.watch_dislike), "watch_dislike:${comment.id}") { if (!model.signedIn || comment.dislikeAction == null) model.notice(string(R.string.watch_sign_in_comments)) else { uiHaptic(if (down) HapticCue.ToggleOff else HapticCue.ToggleOn); model.mine.dislike(comment) } }
                         Mark(WatchSigns.Talk, string(R.string.watch_reply), "watch_reply:${comment.id}") { if (comment.replyParams == null) model.notice(string(R.string.watch_sign_in_comments)) else { uiHaptic(); onReply(comment) } } }
-                    if (comment.hearted) Icon(WatchSigns.Hearted, string(R.string.watch_hearted), tint = WatchLook.live, modifier = Modifier.padding(start = WatchLook.gap).size(WatchLook.chipEdge))
+                    if (comment.hearted) HeartedBy(maker, Modifier.padding(start = WatchLook.gap))
                 }
                 if (deep == 0 && answers > 0 && !open) Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(onClickLabel = string(R.string.watch_show_replies), role = Role.Button, onClick = onReplies).padding(end = WatchLook.gap).testTag("watch_replies:${comment.id}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgePadV)) { Text(quantity(R.plurals.watch_n_replies, answers), color = White, style = WatchLook.button); Icon(WatchSigns.Down, null, tint = White, modifier = Modifier.size(WatchLook.card)) }
             }

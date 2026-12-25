@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.runtime.mutableStateMapOf
 import com.metrolist.innertubex.InnerTubeHttpException
 import com.musicglass.personal.BuildConfig
 import com.metrolist.innertubex.fetchCaptionText
@@ -64,7 +65,14 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
 
     /** A channel, opened on the tab that [params] names, or on its home. */
     suspend fun channel(id: String, params: String? = null): Result<WatchChannelPage> =
-        ask({ session.innerTube.browse(client, browseId = id, params = params, setLogin = signedIn) }) { root -> checkNotNull(readChannel(root, id)) { string(R.string.youtube_music_could_not_load_this_content) } }
+        ask({ session.innerTube.browse(client, browseId = id, params = params, setLogin = signedIn) }) { root -> checkNotNull(readChannel(root, id)) { string(R.string.youtube_music_could_not_load_this_content) } }.onSuccess { live[id] = it.channel.live }
+    /** Channels that were seen to be live, or no longer to be, by their ids: on their own pages, and in YouTube's list of who is followed. */
+    val live = mutableStateMapOf<String, Boolean>()
+    /** YouTube's site keeps those who are followed at its side, with a mark on whoever is live now. Without it only the marks are missing. */
+    suspend fun learnLive() { if (signedIn) session.providerResult { readLiveNow(site("guide") {}) }.onSuccess { live.putAll(it) } }
+
+    /** How many watch a live video right now: first by its id, and then each time with the [token] of the answer before. */
+    suspend fun viewers(videoId: String, token: String?): Result<Viewers> = session.providerResult { readViewers(site("updated_metadata") { if (token == null) put("videoId", videoId) else put("continuation", token) }) }.onWatch()
 
     /** What a channel tells of itself; [token] came with its page. */
     suspend fun about(token: String): Result<WatchAbout> = ask({ session.innerTube.browse(client, continuation = token, setLogin = signedIn) }) { root -> checkNotNull(readAbout(root)) { string(R.string.youtube_music_could_not_load_this_content) } }
@@ -135,8 +143,19 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
     suspend fun suggestions(typed: String): List<String> {
         if (typed.isBlank()) return emptyList()
         return session.providerResult {
-            val answer = session.http.get("https://suggestqueries-clients6.youtube.com/complete/search") { parameter("client", "youtube"); parameter("ds", "yt"); parameter("q", typed.trim().take(100)) }
+            val answer = session.http.get("$SUGGESTS/complete/search") { parameter("client", "youtube"); parameter("ds", "yt"); parameter("q", typed.trim().take(100)) }
             readSuggestions(session.json, answer.bodyAsText())
+        }.getOrDefault(emptyList())
+    }
+    /**
+     * What the account searched for before, newest first: YouTube's own field asks the same place as for suggestions, as whoever
+     * is signed in and with nothing typed yet. Nothing is said when it fails, and then Riff's own earlier searches stand alone.
+     */
+    suspend fun searched(): List<AskedBefore> {
+        val account = if (signedIn) session.innerTube.sessionSnapshot().takeIf { !it.cookie.isNullOrBlank() && !it.sapisid.isNullOrBlank() } else null; if (account == null) return emptyList()
+        return session.providerResult { val revision = session.authRevision
+            val answer = session.http.get("$SUGGESTS/complete/search") { signed(account, client); parameter("client", "youtube"); parameter("gs_ri", "youtube"); parameter("ds", "yt"); parameter("hl", account.locale.hl); parameter("gl", account.locale.gl); parameter("cp", "0"); parameter("q", "") }
+            if (answer.status.value >= 400 || revision != session.authRevision) emptyList() else readSearched(session.json, answer.bodyAsText())
         }.getOrDefault(emptyList())
     }
     private companion object { const val FIRST_SHORTS = "CA8%3D" }
@@ -145,5 +164,7 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
 /** Before a token of a post's comments, which are asked for elsewhere than a video's; and before what only names the post. */
 internal const val POST_TALK = "post:"; internal const val POST_PAGE = "page:"
 private const val POST_DETAIL = "FEpost_detail"
+/** Where YouTube's search field gets its words. */
+internal const val SUGGESTS = "https://suggestqueries-clients6.youtube.com"
 /** YouTube's name for the search inside a channel. */
 private const val IN_CHANNEL = "EgZzZWFyY2jyBgQKAloA"

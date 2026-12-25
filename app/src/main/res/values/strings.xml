@@ -1419,7 +1419,7 @@
     <string name="wifi_sync_handoff_failed">Could not continue what %1$s was playing</string>
     <string name="wifi_sync_added_from">Added %1$d from %2$s</string>
     <string name="wifi_sync_play_on">Play on %1$s</string>
-    <string name="wifi_sync_queue_on">Add to the queue on %1$s</string>
+    <string name="wifi_sync_queue_on">Add to queue on %1$s</string>
     <string name="wifi_sync_continue_on">Continue on %1$s</string>
     <string name="wifi_sync_cannot_hand_off">This song cannot be continued on another device</string>
     <string name="wifi_sync_linked">Linked now</string>
@@ -1461,7 +1461,7 @@
     <string name="wifi_sync_handoff_prompt_confirm">Continue</string>
     <string name="wifi_sync_handoff_prompt_dismiss">Keep on phone</string>
     <string name="wifi_sync_sent_play_on">Playing on %1$s</string>
-    <string name="wifi_sync_sent_queue_on">Added %1$d to the queue on %2$s</string>
+    <string name="wifi_sync_sent_queue_on">Added %1$d to queue on %2$s</string>
     <string name="wifi_sync_collection_load_failed">Could not load songs to send to %1$s</string>
     <string name="wifi_sync_remote_title">Remote: %1$s</string>
     <string name="wifi_sync_remote_open">Open remote</string>
@@ -1478,7 +1478,7 @@
     <string name="wifi_sync_remote_search_button">Search</string>
     <string name="wifi_sync_remote_search_empty">No songs found.</string>
     <string name="wifi_sync_remote_search_failed">Search failed. Try again.</string>
-    <string name="wifi_sync_remote_added_song">Added %1$s to the queue on %2$s</string>
+    <string name="wifi_sync_remote_added_song">Added %1$s to queue on %2$s</string>
     <string name="wifi_sync_remote_playing_now">Playing now</string>
     <string name="wifi_sync_project_lyrics">Project lyrics</string>
     <string name="wifi_sync_projecting_lyrics">Projecting lyrics to %1$s</string>

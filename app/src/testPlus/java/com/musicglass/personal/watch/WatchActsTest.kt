@@ -89,6 +89,25 @@ class WatchActsTest {
         assertEquals(listOf(b, a), store.inList("me", "phone:1")); assertEquals(listOf(a), store.inList("me", LATER)); assertEquals(emptyList<WatchVideo>(), store.inList("other", LATER))
         assertEquals(listOf(SaveList(LATER, "", false), SaveList("phone:1", "Boats", true)), store.savedIn("me", "bbbbbbbbbbb")); assertEquals("2 videos", store.lists("me").single().count)
         store.save("me", "phone:1", b, false, 5); store.dropList("me", "phone:1"); assertTrue(store.lists("me").isEmpty()); assertTrue(store.inList("me", "phone:1").isEmpty()); assertEquals(1, store.inList("me", LATER).size); store.close() }
+    private fun poll(quiz: Boolean = false) = WatchPost("p1", "A maker", null, null, "Which?", poll = WatchPoll(listOf("a", "b").map { WatchChoice(it, null, false, "take-$it", "leave-$it", null, null, if (quiz) it == "a" else null, "") }, "9 votes", quiz, false))
+    private fun WatchActs.votesOf(work: CoroutineScope, notes: MutableList<String> = ArrayList()) = WatchMine(this, work) { notes += it }
+    @Test fun aVoteIsGivenMovedAndTakenBack() = runBlocking {
+        val acts = acts { ProviderWorld.Reply(done) }; val post = poll(); lateinit var mine: WatchMine
+        kotlinx.coroutines.coroutineScope { mine = acts.votesOf(this); mine.vote(post, 0); assertEquals("Shown at once", 0, mine.poll(post)!!.chosen) }; assertEquals("take-a", last.body["actions"].list.single().string)
+        kotlinx.coroutines.coroutineScope { val again = acts.votesOf(this).also { it.votes += mine.votes }; again.vote(post, 1); assertEquals(1, again.poll(post)!!.chosen); again.vote(post, 1); assertEquals(-1, again.poll(post)!!.chosen) }
+        assertEquals(listOf("take-a", "take-b", "leave-b"), world!!.calls.map { it.body["actions"].list.single().string }); assertTrue(world!!.calls.all { it.endpoint == "comment/perform_comment_action" })
+    }
+    @Test fun aVoteThatFailsIsTakenBackAndSaid() = runBlocking {
+        val notes = ArrayList<String>(); val acts = acts { ProviderWorld.Reply("""{"actionResults":[{"status":"STATUS_FAILED"}]}""") }; lateinit var mine: WatchMine
+        kotlinx.coroutines.coroutineScope { mine = acts.votesOf(this, notes); mine.vote(poll(), 1) }; assertEquals(-1, mine.poll(poll())!!.chosen); assertEquals(1, notes.size)
+    }
+    @Test fun aQuizIsAnsweredOnce() = runBlocking {
+        val acts = acts { ProviderWorld.Reply(done) }; kotlinx.coroutines.coroutineScope { val mine = acts.votesOf(this); mine.vote(poll(quiz = true), 1); mine.vote(poll(quiz = true), 0); assertEquals(1, mine.poll(poll(quiz = true))!!.chosen) }; assertEquals(1, world!!.calls.size)
+    }
+    @Test fun aSearchIsForgottenOnlyAtYouTube() = runBlocking {
+        val acts = acts { ProviderWorld.Reply("") }; assertTrue(acts.forgetSearch("/complete/deleteitems?delq=sails").isSuccess); assertEquals("suggestqueries-clients6.youtube.com", last.host); assertEquals("sails", last.query["delq"])
+        assertTrue(acts.forgetSearch("https://youtube.com.example.org/complete/deleteitems?delq=sails").isFailure); assertTrue(acts.forgetSearch("http://www.youtube.com/x").isFailure); assertEquals(1, world!!.calls.size)
+    }
 }
 /** A comment of the account itself, as YouTube is known to send it. Made up: nothing of a real account. */
 internal const val OWN_COMMENT = """{"items":[{"commentThreadRenderer":{"commentViewModel":{"commentViewModel":{"commentKey":"k","toolbarStateKey":"s","toolbarSurfaceKey":"f"}}}}],

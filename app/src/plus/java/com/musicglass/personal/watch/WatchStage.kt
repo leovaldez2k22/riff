@@ -1,5 +1,9 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.quickTaps
+import com.musicglass.personal.TapCount
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -217,14 +221,18 @@ private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; priv
     LaunchedEffect(skips) { if (skips > 0) { delay(SKIP_SHOWS_MS); skipped = 0 } }
     var aheads by remember(video.id) { mutableIntStateOf(0) }
     fun skip(by: Long) { skipped = if (skipped > 0 == by > 0) skipped + by else by; skips++; if (by > 0) aheads++; uiHaptic(if (by > 0) HapticCue.Skip else HapticCue.SkipBack); playback.seekTo((playback.positionMs + by).coerceIn(0, (length - 500).coerceAtLeast(0))) }
-    val hold = remember(video.id) { FastHold(with(density) { WatchLook.flick.toPx() }) }; val film = rememberFrames(model, video, length, controls); val chapters = model.known?.takeIf { it.video.id == video.id }?.chapters.orEmpty()
+    val wait = LocalViewConfiguration.current.doubleTapTimeoutMillis; val taps = remember(video.id) { TapCount(wait) }; val before = remember(video.id) { booleanArrayOf(false) }
+    fun sideOf(at: Offset, area: IntSize) = if (at.x < area.width / 3f) -1 else if (at.x > area.width * 2 / 3f) 1 else 0
+    val hold = remember(video.id) { FastHold(with(density) { WatchLook.flick.toPx() }) }; val film = rememberFrames(model, video, length, controls); val chapters = model.known?.takeIf { it.video.id == video.id }?.chapters.orEmpty(); val heat = remember(model.known, video.id) { model.known?.takeIf { it.video.id == video.id }?.heat.orEmpty().map { it.part } }
     val came = pictureCame(playback, mediaIdOf(video.id), mine && PlaybackModes.picture)
     val gestures = Modifier.locksFast(hold).pullsVideo(stage, model).pointerInput(video.id, length, step, model.open) {
         if (!model.open) detectTapGestures { uiHaptic(HapticCue.PlayerOpen); touch.from = null; model.open = true }
-        else detectTapGestures(onTap = { at -> if (skipped < 0 && at.x < size.width / 3f) skip(-step) else if (skipped > 0 && at.x > size.width * 2 / 3f) skip(step) else { controls = !controls; touched++ } }, onDoubleTap = { at -> if (video.live) Unit else if (at.x < size.width / 3f) skip(-step) else if (at.x > size.width * 2 / 3f) skip(step) else { playback.toggle() } },
-            onLongPress = { if (!video.live && playback.state.playing) { hold.press(); controls = false; uiHaptic(HapticCue.Threshold) } }, onPress = { tryAwaitRelease(); hold.lift() }) }
+        else quickTaps(taps, chains = { at, area -> skipped != 0L && sideOf(at, area) == if (skipped > 0) 1 else -1 }, onHold = { if (!video.live && playback.state.playing) { hold.press(); controls = false; uiHaptic(HapticCue.Threshold) } }, onLift = { hold.lift() }) { at, area, count ->
+            // The controls answer at once; a second tap takes that back and does what two taps do.
+            val side = sideOf(at, area); if (count == 2) { controls = before[0]; if (!video.live) { if (side == 0) playback.toggle() else skip(side * step) } }
+            else if (skipped != 0L && side != 0 && (skipped > 0) == (side > 0)) skip(side * step) else { before[0] = controls; controls = !controls; touched++ } } }
     Box(modifier.background(Color.Black).testTag("watch_picture").then(gestures)) {
-        if (mine && PlaybackModes.watch && !LocalFloats.current && !model.full) NativeSongVideo(playback, Modifier.fillMaxSize(), words = there)
+        if (mine && PlaybackModes.watch && !LocalFloats.current && !model.full) NativeSongVideo(playback, Modifier.fillMaxSize(), words = there, blends = true)
         if (!came) WatchStill(video.id, Modifier.fillMaxSize())
         if (!there) return@Box
         FastWhile(hold, playback, model.choices.pick(WatchPick.Fast) / 100f)
@@ -265,7 +273,7 @@ private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; priv
         if (mine && model.choices.on(WatchSwitch.Facts)) WatchFacts(playback, video.id, Modifier.align(Alignment.TopStart).padding(top = WatchLook.touch, start = WatchLook.badgeEdge))
         SkipButton(model.skipper, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.badgeEdge, bottom = WatchLook.nav))
         JumpAhead(model, aheads, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.badgeEdge, bottom = if (controls) WatchLook.nav else WatchLook.badgeRise))
-        if (!video.live && length > 0) SeekLine(playback, length, model.skipper?.marks.orEmpty(), chapters, controls, { scrub }, { scrub = it; controls = true; touched++ }, { moved -> if (moved) scrub?.let(playback::seekTo); scrub = null })
+        if (!video.live && length > 0) SeekLine(playback, length, model.skipper?.marks.orEmpty(), chapters, heat, controls, { scrub }, { scrub = it; controls = true; touched++ }, { moved -> if (moved) scrub?.let(playback::seekTo); scrub = null })
     }
 }
 

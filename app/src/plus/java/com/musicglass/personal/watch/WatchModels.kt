@@ -31,15 +31,28 @@ internal data class WatchVideo(
     val refuse: String? = null,
     /** A Short that YouTube lists among ordinary videos. */
     val short: Boolean = false,
+    /** When an upcoming one begins, in milliseconds since 1970; 0 when YouTube does not say. [premiere]: a finished video that is shown to all at once then. */
+    val startsAt: Long = 0L,
+    val premiere: Boolean = false,
+    /** YouTube knows its channel to be who it says it is. */
+    val verified: Boolean = false,
+    /** The ids of everyone who made it, when several channels did; [channelId] is the first of them. */
+    val makers: List<String> = emptyList(),
+    /** The part of it that fits what was searched for. */
+    val moment: WatchMoment? = null,
 ) : WatchItem {
     override val key get() = "v:$id"
     val picture get() = watchPicture(id)
 }
 
+/** A place in a video that YouTube found for a search; [label] is what YouTube calls it, "Matching chapter". */
+@Immutable
+internal data class WatchMoment(val title: String, val startSeconds: Int, val picture: String? = null, val label: String = "")
+
 @Immutable
 internal data class WatchShort(val id: String, val title: String, val views: String = "", val channelId: String? = null) : WatchItem {
     override val key get() = "s:$id"
-    val picture get() = "https://i.ytimg.com/vi/$id/oardefault.jpg"
+    val picture get() = "https://i.ytimg.com/vi/$id/oar2.jpg"
 }
 
 @Immutable
@@ -54,6 +67,11 @@ internal data class WatchChannel(
     val about: String = "",
     /** "1.8K videos", as YouTube writes it. */
     val videos: String = "",
+    /** YouTube knows it to be who it says it is. */
+    val verified: Boolean = false,
+    /** It is live now; [liveVideo] is what its face leads to then, where YouTube names it. */
+    val live: Boolean = false,
+    val liveVideo: String? = null,
 ) : WatchItem {
     override val key get() = "c:$id"
 }
@@ -81,8 +99,40 @@ internal data class WatchPost(
     val links: List<WatchTextLink> = emptyList(),
     /** "1K" comments, and what opens them. */
     val talk: String = "", val talkToken: String? = null,
+    /** The same poll, or a quiz, with all that is needed to vote in it. */
+    val poll: WatchPoll? = null,
 ) : WatchItem {
     override val key get() = "o:$id"
+}
+
+/** What a choice got: [part] of the votes, 0 to 1, and how YouTube writes that, "45%". */
+@Immutable
+internal data class WatchShare(val part: Float, val words: String)
+
+/** One answer of a poll. YouTube sends what it got twice, with the account's own vote on it and without, so that a vote shows at once. */
+@Immutable
+internal data class WatchChoice(
+    val text: String,
+    val picture: String? = null,
+    val chosen: Boolean = false,
+    /** What YouTube wants back to vote for it, and to take that back. Null signed out. */
+    val vote: String? = null,
+    val unvote: String? = null,
+    val with: WatchShare? = null,
+    val without: WatchShare? = null,
+    /** In a quiz: whether it is the right one, and why. */
+    val right: Boolean? = null,
+    val why: String = "",
+)
+
+@Immutable
+internal data class WatchPoll(val choices: List<WatchChoice>, /** "80K votes", as YouTube writes it. */ val total: String = "", val quiz: Boolean = false, /** The shares may be shown before a vote: YouTube sent them as they are. */ val told: Boolean = false) {
+    val chosen: Int get() = choices.indexOfFirst { it.chosen }
+    val voted: Boolean get() = chosen >= 0
+    /** What the choice [at] got, once it may be known. */
+    fun share(at: Int): WatchShare? = if (!voted && !told) null else choices.getOrNull(at)?.let { if (it.chosen) it.with ?: it.without else it.without ?: it.with }
+    /** The same poll with the account's vote on [at], or on none. */
+    fun chose(at: Int): WatchPoll = copy(choices = choices.mapIndexed { i, one -> one.copy(chosen = i == at) })
 }
 
 @Immutable

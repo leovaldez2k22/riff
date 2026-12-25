@@ -91,7 +91,7 @@ internal fun library(found: List<WatchPlaylist>, liked: WatchPlaylist, later: Wa
         else if (signedIn) library(found, liked, later, order) else library(phone, later, later, order).distinctBy { it.id } }
     UnderBars(list, padding, stays = true, bars = { Row(Modifier.fillMaxWidth().height(WatchLook.bar).padding(start = WatchLook.inset, end = WatchLook.badgePadV), verticalAlignment = Alignment.CenterVertically) {
             Edged(string(R.string.watch_you_accounts), "watch_you_title", WatchSigns.Down) { accounts = true }; Spacer(Modifier.weight(1f)); WatchToListen("watch_you_listen", onListen)
-            WatchRound(WatchSigns.Seek, string(R.string.search), "watch_you_search") { nav.choose(WatchRoot.Search) }; WatchRound(WatchSigns.Gear, string(R.string.settings), "watch_open_settings") { nav.open(WatchRoute.Settings()) } } }) { under -> LazyColumn(Modifier.fillMaxSize().testTag("watch_you"), list, under) {
+            WatchRound(WatchSigns.Seek, string(R.string.search), "watch_you_search") { nav.choose(WatchRoot.Search) }; WatchRound(WatchSigns.Gear, string(R.string.settings), "watch_open_settings") { nav.open(WatchRoute.Settings()) } } }) { under -> WatchRefresh(feed.loading, { if (signedIn) { feed.start(again = true); if (feed !== own) own.start(again = true) } }, under) { LazyColumn(Modifier.fillMaxSize().testTag("watch_you"), list, under) {
         item("who") { Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.under)) { WatchFace(profile?.artworkUrl, profile?.name ?: "R", WatchLook.ownFace)
             Column(Modifier.weight(1f), Arrangement.spacedBy(WatchLook.badgePadV)) { Text(profile?.name?.takeIf { it.isNotBlank() } ?: string(if (signedIn) R.string.your_account else R.string.watch_signed_out), color = White, style = WatchLook.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }.testTag("watch_you_name"))
                 val said = if (signedIn && model.provider.sessionState == SessionState.Expired) string(R.string.your_youtube_music_session_has_expired_sign) else if (!signedIn) string(R.string.watch_signed_out_body) else profile?.handle.orEmpty()
@@ -114,7 +114,7 @@ internal fun library(found: List<WatchPlaylist>, liked: WatchPlaylist, later: Wa
         if (only == null || only == ONLY_KEPT) item("kept") { LibraryPlace(WatchSigns.Load, string(R.string.watch_downloads), here.firstOrNull()?.id, "watch_open_kept") { nav.open(WatchRoute.Server("kept")) } }
         if (only == null && server != null) item("server") { LibraryPlace(WatchSigns.Server, server.server.name, null, "watch_open_server") { nav.open(WatchRoute.Server()) } }
         if (only == null && !signedIn) item("topics") { LibraryPlace(WatchSigns.Sliders, string(R.string.watch_change_topics), null, "watch_open_topics") { topics = true } }
-    } }
+    } } }
     if (topics) WatchPanel({ topics = false }) { TopicChoice(model) { topics = false } }
     if (ordering) WatchPanel({ ordering = false }) { LibraryOrder.entries.forEach { one -> WatchChoiceRow(string(one.label), one == order, "watch_you_order:${one.name}") { ordering = false; order = one } }; Box(Modifier.size(WatchLook.gap)) }
     if (accounts) { val quiet = LocalQuietly.current; WatchFloatingMenu(string(R.string.watch_you_accounts), { accounts = false }) { close ->

@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.ListenShows
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -103,7 +104,7 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     val upright = LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
     // The first start with two sides plays the intro once; it is made for a screen held upright and leaves out who asked for less motion.
     var asking by remember { mutableStateOf(if (!asked && asksFirst(context, choices)) (!context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).getBoolean("side_asked", false)).let { SideQuestion(null, it, it && upright && !policy.reduced) } else null) }
-    SideEffect { asked = true }
+    SideEffect { asked = true; ListenShows.now = shown == AppSide.Listen && asking == null }
     var quietly by remember { mutableStateOf(false) }
     fun go(to: AppSide) { side = to; if (choices.onlySide.let { it == null || it == to }) saveSide(context, to); if (quietly && to == AppSide.Listen) SharedLinkInbox.shortcut.value = AppShortcut.Settings }
     // Watch puts Listen's queue back before it crosses.

@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.watchedMost
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -137,7 +138,7 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
             val moved by remember(list) { derivedStateOf { list.firstVisibleItemIndex >= CARD_GONE } }; val named = topics.size > 1 && details != null && moved; val stands by animateFloatAsState(if (named) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, motion), label = "topics")
             LazyColumn(Modifier.fillMaxSize().padding(top = below).then(moves).drawWithContent { clipRect(top = WatchLook.touch.toPx() * stands) { this@drawWithContent.drawContent() } }.graphicsLayer { alpha = fresh.value; translationY = (1f - fresh.value) * WatchLook.under.toPx() }.testTag("watch_details"), list, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
                 if (own) { serverBelow(film, model.line, video, model) { model.playLine(model.line, it) }; return@LazyColumn }
-                item("about") { About(video, details) { laid = Laid.About } }
+                item("about") { About(video, details, model) { laid = Laid.About } }
                 item("actions") { Actions(video, details, model, nav, place, ask, { laid = Laid.Ask }, onOptions) }
                 val at = model.line.indexOfFirst { it.id == video.id }; if (at >= 0 && model.line.size > 1) item("line") { LineCard(model, at) { laid = Laid.Line } }
                 if (chat != null) item("chat") { Box(arrives()) { ChatPreview(chat) { laid = Laid.Chat } } }
@@ -185,7 +186,7 @@ private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideo
 
 @Composable internal fun Over(icon: ImageVector, label: String, tag: String, modifier: Modifier, onClick: () -> Unit) = Box(modifier.size(WatchLook.touch).clip(CircleShape).clickable(role = Role.Button, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, label, tint = Color.White, modifier = Modifier.size(WatchLook.menuIcon)) }
 /** The line along the lower edge; a finger on it moves the video, and with the controls up it has a dot. */
-@Composable internal fun BoxScope.SeekLine(playback: PlaybackGateway, length: Long, marks: List<BarMark>, chapters: List<WatchChapter>, grown: Boolean, scrub: () -> Long?, onScrub: (Long) -> Unit, onDone: (moved: Boolean) -> Unit) {
+@Composable internal fun BoxScope.SeekLine(playback: PlaybackGateway, length: Long, marks: List<BarMark>, chapters: List<WatchChapter>, heat: List<Float>, grown: Boolean, scrub: () -> Long?, onScrub: (Long) -> Unit, onDone: (moved: Boolean) -> Unit) {
     var home by remember { mutableStateOf<Long?>(null) }
     val shown by rememberUpdatedState(grown); val parts by rememberUpdatedState(chapters); val name = string(R.string.position); val second by remember(playback) { derivedStateOf { playback.positionMs / 1000 } }
     Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(WatchLook.seekTouch).then(Modifier.pointerInput(length) { awaitEachGesture {
@@ -199,6 +200,7 @@ private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideo
         move(down.position.x); horizontalDrag(down.id) { move(it.position.x); it.consume() }; home = null; onDone(!snap.held) } })
         .semantics { contentDescription = name; progressBarRangeInfo = ProgressBarRangeInfo((second * 1000f).coerceAtMost(length.toFloat()), 0f..length.toFloat()); setProgress { playback.seekTo(it.toLong()); true } }.testTag("watch_seek").drawBehind {
             val high = if (scrub() != null) WatchLook.line.toPx() * 2 else if (grown) WatchLook.line.toPx() else WatchLook.badgePadV.toPx(); val top = size.height - high
+            if (scrub() != null) watchedMost(heat, top, WatchLook.seekTouch.toPx())
             fun line(part: Float, color: Color) = drawRect(color, Offset(0f, top), Size(size.width * part.coerceIn(0f, 1f), high))
             line(1f, Color.White.copy(alpha = .28f)); line(playback.bufferedMs.toFloat() / length, Color.White.copy(alpha = .3f))
             val at = (scrub() ?: playback.positionMs).toFloat() / length; line(at, if (grown) WatchLook.accent else Color.White.copy(alpha = .85f))
@@ -226,13 +228,13 @@ private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideo
 
 private val HASH = Regex("(?<!\\S)#[\\p{L}\\p{N}_]+")
 /** The title, who made it and what is known of it; a tap brings up the description and the chapters. */
-@Composable private fun About(video: WatchVideo, details: WatchDetails?, onOpen: () -> Unit) =
+@Composable private fun About(video: WatchVideo, details: WatchDetails?, model: WatchModel, onOpen: () -> Unit) =
     Column(Modifier.fillMaxWidth().clickable(enabled = details != null, onClickLabel = string(R.string.watch_description), role = Role.Button) { uiHaptic(); onOpen() }.padding(horizontal = WatchLook.edge).padding(top = WatchLook.badgeEdge, bottom = WatchLook.badgePadV).testTag("watch_about")) {
         FadingLine(shownTitle(video.id, video.title), WatchLook.page, Modifier.fillMaxWidth().semantics { heading() }.testTag("watch_title"))
         val maker = details?.channel?.handle?.ifBlank { null } ?: video.channel.ifBlank { details?.channel?.name.orEmpty() }; val hash = remember(details) { details?.description?.let { HASH.find(it)?.value }.orEmpty() }
         Row(Modifier.padding(top = WatchLook.badgePadH), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-            if (maker.isNotBlank()) Text(maker, color = White, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).testTag("watch_maker"))
-            Text(listOf(video.views, shortAge(video.age)).filter { it.isNotBlank() }.joinToString("  "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1)
+            if (maker.isNotBlank()) Text(maker, color = White, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).testTag("watch_maker")); if (details?.channel?.verified == true) WatchKnown()
+            Text(listOf(viewsNow(video, model), if (video.startsAt > 0) whenOf(video) else shortAge(video.age)).filter { it.isNotBlank() }.joinToString("  "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1)
             if (hash.isNotEmpty()) Text(hash, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(.4f, fill = false)); if (details != null) Text(string(R.string.watch_more_dots), color = White, style = WatchLook.small, maxLines = 1) }
     }
 
@@ -293,7 +295,7 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
         val votes = model.votes; val rates = watchActs; val rating = model.mine.rating(details); val cheer = rememberCheer(video.id, address = details?.cheer)
         fun rate(to: Rating) { if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else if (details != null) { if (to == Rating.Up && rating != to) cheer.go(); model.mine.rate(details, if (rating == to) Rating.None else to) } }
         val likes = details?.likes?.ifBlank { null } ?: votes?.likes?.takeIf { details != null && it > 0 && model.choices.on(WatchSwitch.LikesGuessed) }?.let { "~" + shortNumber(it) }; val up = likes != null || rates && details != null
-        val count = votes?.dislikes; val about = if (count == null) "" else details?.likes?.takeIf { model.choices.on(WatchSwitch.DislikesPart) }?.let { dislikedPart(it, count) } ?: ("~" + shortNumber(count)); val down = count != null || rates && details != null
+        val count = votes?.dislikes; val about = if (count == null) "" else details?.likes?.takeIf { model.choices.on(WatchSwitch.DislikesPart) }?.let { dislikedPart(it, count) } ?: shortNumber(count); val down = count != null || rates && details != null
         if (up || down) Row(Modifier.height(WatchLook.chip).background(WatchLook.pill, CircleShape), verticalAlignment = Alignment.CenterVertically) {
             if (up) Half(likes.orEmpty(), if (likes == null) string(R.string.watch_like) else string(R.string.watch_likes_x, likes), "watch_likes", if (rates) ({ rate(Rating.Up) }) else null) { Box(Modifier.likeBurst(cheer)) { LikeThumb(rating == Rating.Up, cheer, WatchLook.pillThumb, White) } }
             if (up && down) Box(Modifier.size(WatchLook.thinLine, WatchLook.card).background(Color.White.copy(alpha = .22f)))

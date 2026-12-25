@@ -1,5 +1,9 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
@@ -27,7 +31,7 @@ internal interface FullScreenSlides {
 }
 
 /** This much of the line, to either side of where a finger set out, leads back to there. */
-internal const val SNAP_PART = .03f
+internal const val SNAP_PART = .01f
 /**
  * Where a video was when a finger began to move through it. Once the finger has been away, coming near again holds it at
  * just that place, so that letting go there changes nothing. [near] is how near, in milliseconds.
@@ -50,6 +54,19 @@ internal data class BarMark(val startMs: Long, val endMs: Long, val color: andro
 
 /** Loudness past the phone's own, asked for by a screen for as long as it shows a video; 1 is none. The booster in Settings is apart. */
 internal val screenGain = MutableStateFlow(1f)
+/** Watch's Shorts are silent for as long as they play; what is not Watch's is always heard ([PictureSwitch]). */
+internal val screenMute = MutableStateFlow(false)
 
 /** The colour of the line, the dot and what is chosen in a full-screen player: pink in Listen, Watch brings its own. */
 internal val LocalFullScreenTint = androidx.compose.runtime.staticCompositionLocalOf { RiffFullPlayer.pink }
+
+/** How much each part of the video is watched, 0 to 1 from its beginning to its end; empty where that is not known. */
+internal val LocalWatchedMost = staticCompositionLocalOf<List<Float>> { emptyList() }
+/** The hills of what is watched most, standing on [foot] and at most [high] tall, as YouTube shows them while a finger moves through the video. */
+internal fun DrawScope.watchedMost(parts: List<Float>, foot: Float, high: Float) {
+    if (parts.size < 2) return
+    val step = size.width / parts.size; fun x(i: Int) = (i + .5f) * step
+    fun y(i: Int) = foot - parts[i].coerceIn(0f, 1f) * high
+    val hills = Path().apply { moveTo(0f, foot); lineTo(0f, y(0)); lineTo(x(0), y(0)); for (i in 1 until parts.size) { val middle = (x(i - 1) + x(i)) / 2; cubicTo(middle, y(i - 1), middle, y(i), x(i), y(i)) }; lineTo(size.width, y(parts.lastIndex)); lineTo(size.width, foot); close() }
+    drawPath(hills, Color.White.copy(alpha = .32f))
+}

@@ -37,7 +37,8 @@ internal fun formatBehindLive(liveOffsetMs: Long): String = string(R.string.fs_b
 internal fun clampLiveSeekMs(targetMs: Long, windowMs: Long): Long = targetMs.coerceIn(0L, windowMs.coerceAtLeast(0L))
 
 internal const val FS_HIDE_DELAY_MS = 3_000L
-internal const val FS_SINGLE_TAP_DELAY_MS = 250L
+/** How soon after a tap a second one at the same side makes the two a skip. */
+internal const val FS_DOUBLE_TAP_MS = 300L
 internal const val FS_DOUBLE_TAP_CHAIN_MS = 750L
 internal const val FS_UNLOCK_HOLD_MS = 600L
 internal const val FS_BACK_SECONDS = 15

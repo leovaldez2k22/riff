@@ -99,13 +99,13 @@ private const val SHELF_ROWS = 4
     val name = feed.page?.name.orEmpty().ifBlank { route.title }
     if (sure) WatchPanel({ sure = false }) { Text(string(R.string.watch_delete_list_ask, route.title), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap)); WatchMenuRow(WatchSigns.Close, string(R.string.watch_delete_list), "watch_delete_list_sure") { sure = false; nav.back(); model.change { dropList(model.owner, route.id) } }; Box(Modifier.padding(WatchLook.gap)) }
     val plain = route.id == "LL" || route.id == "WL" || route.id == LATER; val gone by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 0 } }; val shown = if (part == null) videos else videos.filter { (it.short || it.seconds in 1..SHORT_MS / 1000) == part }
-    UnderBars(list, padding, stays = true, bars = { WatchTop(if (gone) name else "", "watch_playlist_top", nav::back) { WatchRound(WatchSigns.Seek, string(R.string.search), "watch_playlist_search") { nav.choose(WatchRoot.Search) }; if (route.id.startsWith(ON_PHONE)) WatchRound(WatchSigns.Bin, string(R.string.watch_delete_list), "watch_delete_list") { sure = true } } }) { under -> LazyColumn(Modifier.fillMaxSize().testTag("watch_playlist_page"), list, under) {
+    UnderBars(list, padding, stays = true, bars = { WatchTop(if (gone) name else "", "watch_playlist_top", nav::back) { WatchRound(WatchSigns.Seek, string(R.string.search), "watch_playlist_search") { nav.choose(WatchRoot.Search) }; if (route.id.startsWith(ON_PHONE)) WatchRound(WatchSigns.Bin, string(R.string.watch_delete_list), "watch_delete_list") { sure = true } } }) { under -> WatchRefresh(feed.loading, { if (!here) feed.start(again = true) }, under) { LazyColumn(Modifier.fillMaxSize().testTag("watch_playlist_page"), list, under) {
         item("head") { ListHead(name, feed.page?.head, videos, nav, feed.page?.next != null, plain, route.id) { all -> model.playLine(all, all.first(), name) } }
         if (route.id == "LL" && videos.isNotEmpty()) item("kinds") { WatchChips(listOf(null, false, true), part, "watch_playlist_kind", { string(if (it == null) R.string.all else if (it) R.string.watch_shorts else R.string.watch_only_videos) }) { part = it } }
         if (if (here) own == null else watchFirst(feed, small = true)) return@LazyColumn
         if (videos.isEmpty()) { item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
         items(shown, { it.key }) { Box(arrives()) { WatchRow(it, { chosen -> model.playLine(shown, chosen, name) }, onMenu) } }; watchTail(feed)
-    } }
+    } } }
 }
 
 /** What a playlist is and who made it, and the ways to play it. [more] while the rest of it is still to come; [plain] for the two every account has, which show no picture. */

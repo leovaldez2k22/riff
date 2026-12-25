@@ -59,14 +59,12 @@ internal class TopBars(private val list: LazyListState) : NestedScrollConnection
         return Velocity.Zero }
 }
 
-/** A page with [bars] of the height [high] over its [list], on black up to the top of the screen. [stays]: they do not go with it. */
+/** A page with [bars] of the height [high] over its [list], which go up to the top of the screen; once they are away the page passes behind the camera. [stays]: they do not go with it. */
 @Composable internal fun UnderBars(list: LazyListState, padding: PaddingValues, high: Dp = WatchLook.bar, stays: Boolean = false, bars: @Composable ColumnScope.() -> Unit, content: @Composable (PaddingValues) -> Unit) {
-    val state = remember(list) { TopBars(list) }; val tall = with(LocalDensity.current) { high.toPx() }; val motion = LocalMotionPolicy.current; SideEffect { state.high = tall; state.motion = motion }
+    val state = remember(list) { TopBars(list) }; val tall = with(LocalDensity.current) { (high + padding.calculateTopPadding()).toPx() }; val motion = LocalMotionPolicy.current; SideEffect { state.high = tall; state.motion = motion }
     WatchGround { Box(Modifier.fillMaxSize().then(if (stays) Modifier else Modifier.nestedScroll(state))) {
         content(PaddingValues(top = padding.calculateTopPadding() + high, bottom = padding.calculateBottomPadding()))
         Column(Modifier.fillMaxWidth().graphicsLayer { translationY = if (stays) 0f else -state.away }.background(WatchLook.ground).statusBarsPadding(), content = bars)
-        // Nothing of the page passes behind the clock.
-        Box(Modifier.fillMaxWidth().background(WatchLook.ground).height(padding.calculateTopPadding()))
     } }
 }
 

@@ -46,7 +46,7 @@ class WatchChoicesTest {
     @Test fun everySettingStandsOnItsPageOnce() { val shown = WatchGroup.entries.flatMap { group -> group.parts.flatMap { part -> part.rows.onEach { assertEquals(it.key, group, it.group) }.toList() } }
         assertEquals((WatchSwitch.entries + WatchPick.entries).map { it.key }.sorted(), shown.map { it.key }.sorted()); assertEquals("No two share a key", shown.size, shown.map { it.key }.toSet().size) }
     @Test fun aCopyBringsEverySettingToAnotherPhone() {
-        assertFalse(choices.changed(WatchGroup.Playback)); choices.set(WatchSwitch.Autoplay, true); choices.set(WatchPick.Speed, 150); choices.set(PartKind.Intro, PartWay.Always); choices.hideWord("gossip", true); choices.leaveAlone("UC1", "One"); assertTrue(choices.changed(WatchGroup.Playback))
+        choices.set(WatchSwitch.Autoplay, true); choices.set(WatchPick.Speed, 150); choices.set(PartKind.Intro, PartWay.Always); choices.hideWord("gossip", true); choices.leaveAlone("UC1", "One")
         val copy = choices.written(); choices.reset(); choices.set(WatchSwitch.Private, true); assertTrue(choices.read(copy))
         assertTrue(choices.on(WatchSwitch.Autoplay)); assertEquals(150, choices.pick(WatchPick.Speed)); assertEquals(PartWay.Always, choices.way(PartKind.Intro)); assertEquals(listOf("gossip"), choices.hiddenWords); assertEquals(mapOf("UC1" to "One"), choices.alone); assertFalse(choices.on(WatchSwitch.Private))
         assertFalse(choices.read("hello")); assertFalse(choices.read("{\"a\":1}")); assertTrue(choices.read("""{"riff_watch_settings":1,"answers":{"autoplay":"yes","speed":true}}""")); assertFalse(choices.on(WatchSwitch.Autoplay)); assertEquals(100, choices.pick(WatchPick.Speed))

@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import kotlinx.coroutines.Deferred
 import com.musicglass.personal.PictureSizes
@@ -135,6 +136,12 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     private var asking: VideoAsk? = null
     /** The overview of [details]' video and what was asked about it; it lasts until another video's is wanted. */
     fun ask(details: WatchDetails): VideoAsk = asking?.takeIf { it.videoId == details.video.id } ?: VideoAsk(details.video.id, details.summary, scope, extras::summary, if (signedIn && watchActs) acts::ask else null).also { asking = it }
+    /** Everything over a Short is out of sight until it is asked for again. */
+    var shortClear by mutableStateOf(false)
+    /** Shorts play without sound until it is wanted again; nothing else is silent for it. */
+    var shortMuted by mutableStateOf(false)
+    /** The face of whoever wrote the post whose comments show; a post has no details of its own. */
+    var shortMaker by mutableStateOf<String?>(null)
     /** The comments of the Short that shows, while they are read. */
     var shortTalk by mutableStateOf<String?>(null)
     /** The Short whose comments are open. */
@@ -174,6 +181,9 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     /** A list this phone keeps itself. */
     suspend fun stored(list: String): List<WatchVideo> = withContext(Dispatchers.IO) { runCatching { store.inList(owner, list) }.getOrDefault(emptyList()) }
     private val written = mutableStateMapOf<String, List<WatchPost>>(); private val writing = kotlinx.coroutines.sync.Semaphore(POSTS_AT_ONCE)
+    /** Rises when what the channels wrote is to be read anew. */
+    var postsTurn by mutableIntStateOf(0); private set
+    fun forgetPosts() { written.clear(); postsTurn++ }
     fun postsOf(channel: String): List<WatchPost> = written[channel].orEmpty()
     /** The latest posts of [channels], each asked once while Watch is open. */
     suspend fun learnPosts(channels: List<String>) = coroutineScope { channels.filter { it !in written }.forEach { id -> launch { writing.acquire(); try { if (id !in written) catalog.channel(id, POSTS_TAB).onSuccess { page -> written[id] = page.page.items.filterIsInstance<WatchPost>().take(POSTS_EACH) } } finally { writing.release() } } } }
@@ -209,7 +219,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         callOff(); open = true; val chosen = video?.takeIf { it.id == asked.id } ?: asked
         // The one that plays goes on, and keeps what is known of it: a link names no title. A time asked for is still gone to.
         if (video?.id == chosen.id && playback.state.mediaId == mediaIdOf(chosen.id)) { if (startMs > 0) playback.seekTo(startMs); playback.resume(); return }
-        if (chosen.upcoming) { open = video != null; notice(string(R.string.watch_not_started)); return }
+        if (chosen.upcoming) { open = video != null; notice(if (chosen.startsAt > 0) ageOrStart(chosen) else string(R.string.watch_not_started)); return }
         val same = video?.id == chosen.id; shortPlays = false
         if (!going && !same) video?.let { before.addLast(it to (line to lineName)); if (before.size > BACK_KEPT) before.removeFirst(); canGoBack = true }
         if (!same) { val old = video; line = if (queued.isEmpty()) emptyList() else line.filter { it.id != chosen.id }.let { rest -> val at = rest.indexOfFirst { it.id == old?.id }; rest.take(at + 1) + chosen + rest.drop(at + 1) }; if (queued.isEmpty()) lineName = ""; suggested = emptyList() }
@@ -226,12 +236,14 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
             }
             val from = if (chosen.live) 0L else if (startMs > 0) startMs else waited ?: withContext(Dispatchers.IO) { runCatching { store.place(owner, chosen.id) }.getOrDefault(0L) }
             if (!chosen.live && withContext(Dispatchers.IO) { KeepStore.get(context).media(mediaIdOf(chosen.id)) != null }) { if (video?.id == chosen.id) { starting = false; handOver(chosen, from) }; return@launch }
-            val stream = provider.resolve(chosen.id, chosen.live, video = true)
+            val stream = found { provider.resolve(chosen.id, chosen.live, video = true) }
             if (video?.id != chosen.id) return@launch
             starting = false
             stream.fold({ playback.playProvider(watchTrack(chosen), it, from); if (choices.on(WatchSwitch.RepeatAll)) keepsRound(chosen.id) else rounding?.cancel() }, { failed = true })
         }
     }
+    /** The video that would come next is looked up while this one plays, so that going on does not wait. */
+    suspend fun readiesNext() = snapshotFlow { following?.id?.takeIf { playback.state.watch && playback.state.playing && !shortPlays && isVideoId(it) } }.collectLatest { id -> if (id != null) { delay(NEXT_READY_MS); provider.resolve(id, false, video = true) } }
     private fun handOver(chosen: WatchVideo, place: Long) = playback.playHandoff(listOf(watchTrack(chosen)), 0, chosen.title, place, false, if (choices.on(WatchSwitch.RepeatAll) && !chosen.live) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF)
     /** The player forgets going round with every new video, sometimes a moment after it took it. So it is told again whenever it has. */
     private var rounding: Job? = null
@@ -300,7 +312,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         callOff(); leftHere(); video?.let { if (playback.state.mediaId == mediaIdOf(it.id)) held = it.id to if (playback.state.playback.status == PlaybackStatus.Ended) 0L else playback.currentPositionMs() }
         shortId = short.id; shortPlays = true; starting = false; open = false; failed = false; screenGain.value = 1f; job?.cancel(); playback.pause(); PlaybackModes.watch = true; ready(short.asVideo(), short = true)
         job = scope.launch {
-            val stream = provider.resolve(short.id, false, video = true, maxVideoHeight = shortLines())
+            val stream = found { provider.resolve(short.id, false, video = true, maxVideoHeight = shortLines()) }
             if (shortId != short.id) return@launch
             stream.fold({ playback.playProvider(watchTrack(short.asVideo()), it, 0L)
                 if (!choices.on(WatchSwitch.ShortsGoOn)) { rounds = true; keepsRound(short.id, short = true) } else rounding?.cancel() }, { notice(it.message ?: string(R.string.watch_could_not_play)) })
@@ -425,8 +437,19 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         if (answers.isNotEmpty() && answers.all { it.isFailure }) Result.failure(answers.first().exceptionOrNull()!!)
         else Result.success(WatchPage(listOf(WatchShelf("", interleaved(answers.map { it.getOrDefault(emptyList()) }))), "more".takeIf { pages.values.any { it != null } }))
     }
-    private companion object { const val FOLLOWED_ASKED = 8; const val POSTS_AT_ONCE = 3; const val POSTS_EACH = 5; const val POSTS_TAB = "EgVwb3N0c_IGBAoCSgA%3D"; const val SIZES_COME_MS = 4_000L; const val EACH_CHANNEL = 5; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val FORGETS_MS = 400L; const val PAGES_KEPT = 24; const val COUNTED = 8; const val REFUSED_MS = 10_000L }
+    private companion object { const val FOLLOWED_ASKED = 8; const val POSTS_AT_ONCE = 3; const val POSTS_EACH = 5; const val POSTS_TAB = "EgVwb3N0c_IGBAoCSgA%3D"; const val SIZES_COME_MS = 4_000L; const val EACH_CHANNEL = 5; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val FORGETS_MS = 400L; const val PAGES_KEPT = 24; const val COUNTED = 8; const val NEXT_READY_MS = 8_000L; const val REFUSED_MS = 10_000L }
 }
+
+/**
+ * A stream, asked for again when YouTube gave none: right after Riff opens, or after the network changed, the way in may not be
+ * ready yet, which YouTube answers as if the video were gone, and a moment later it is. What it refuses for a reason is not
+ * asked for again.
+ */
+internal suspend fun <T> found(again: List<Long> = listOf(700L, 1_800L), look: suspend () -> Result<T>): Result<T> { var last = look()
+    for (wait in again) { if (last.isSuccess || last.exceptionOrNull()?.message.orEmpty().substringAfter("Track unavailable: ", "") in REFUSED) break; delay(wait); last = look() }
+    return last }
+
+private val REFUSED = setOf("AGE_RESTRICTED", "EXPLICIT_UNSUPPORTED")
 
 /** How the ids of the phone's own lists begin. */
 internal const val ON_PHONE = "phone:"

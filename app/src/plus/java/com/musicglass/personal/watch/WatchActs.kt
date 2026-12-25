@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import okhttp3.HttpUrl
 import io.ktor.client.plugins.timeout
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateMapOf
@@ -111,7 +112,7 @@ internal class WatchActs(private val session: ProviderSessionManager) {
     suspend fun reword(comment: WatchComment, text: String): Result<Unit> = comment.editParams.let { params -> if (params == null) Result.failure(IllegalStateException(string(R.string.watch_not_accepted))) else
         send(if (comment.answer) "comment/update_comment_reply" else "comment/update_comment", true, { put(if (comment.answer) "updateReplyParams" else "updateCommentParams", params); put(if (comment.answer) "replyText" else "commentText", text) }) { root -> accepted(root["actionResult"]["status"].string.let { it == null || it == DONE }) } }
     private fun written(root: JsonElement): WatchComment? { accepted(root["actionResult"]["status"].string.let { it == null || it == DONE }); return readComments(root).list.firstOrNull() }
-    /** Likes a comment, or takes it back: [action] is the one of the two that came with the comment. */
+    /** Likes a comment, votes in a poll, or takes that back: [action] is the one that came with the comment or the choice. */
     suspend fun act(action: String): Result<Unit> = send("comment/perform_comment_action", true, { putJsonArray("actions") { add(action) } }) { root -> accepted(root["actionResults"].list.firstOrNull()["status"].string.let { it == null || it == DONE }) }
 
     /** The chat as the account sees it: with it comes what is needed to write in it. */
@@ -133,14 +134,21 @@ internal class WatchActs(private val session: ProviderSessionManager) {
         SeenTicket(checkNotNull(root["playbackTracking"]["videostatsPlaybackUrl"]["baseUrl"].string), root["playbackTracking"]["videostatsWatchtimeUrl"]["baseUrl"].string, String(CharArray(16) { MARKS[Random.nextInt(MARKS.length)] }))
     }.mapCatching { ticket -> tell(ticket.began, ticket.mark, 0, null).getOrThrow(); ticket }
     suspend fun left(ticket: SeenTicket, atSeconds: Int, lengthSeconds: Int): Result<Unit> = tell(ticket.went ?: return Result.success(Unit), ticket.mark, atSeconds, lengthSeconds)
+    /** What is sent there carries the account: nowhere but YouTube. */
+    private fun ours(url: HttpUrl?): HttpUrl { check(url != null && url.isHttps && (url.host == "youtube.com" || url.host.endsWith(".youtube.com"))) { "history address" }; return url }
     private suspend fun tell(address: String, mark: String, at: Int, length: Int?): Result<Unit> = session.providerResult {
-        val account = account(); val url = address.toHttpUrlOrNull()
-        // It carries the account: nowhere but YouTube.
-        check(url != null && url.isHttps && (url.host == "youtube.com" || url.host.endsWith(".youtube.com"))) { "history address" }
+        val account = account(); val url = ours(address.toHttpUrlOrNull())
         val full = url.newBuilder().setQueryParameter("ver", "2").setQueryParameter("cpn", mark).setQueryParameter("cmt", "$at").setQueryParameter("el", "detailpage").apply { if (length != null) { setQueryParameter("st", "0"); setQueryParameter("et", "$at"); setQueryParameter("len", "$length") } }.build()
         val response = session.http.get(full.toString()) { signed(account, client) }
         if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
     }
+
+    /** Takes one search out of the account's history, with the [address] that came with it. */
+    suspend fun forgetSearch(address: String): Result<Unit> = session.providerResult {
+        val account = account(); val url = ours(SUGGESTS.toHttpUrlOrNull()?.resolve(address))
+        val response = try { session.http.get(url.toString()) { signed(account, client) } } catch (_: IOException) { throw MutationUnconfirmed(string(R.string.watch_not_confirmed)) }
+        if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
+    }.onWatch()
 
     private companion object { const val SITE = "https://www.youtube.com"; const val DONE = "STATUS_SUCCEEDED"; const val NAME_LONGEST = 150; const val MARKS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" }
 }
@@ -176,5 +184,11 @@ internal fun readSaveLists(root: JsonElement): List<SaveList> = root.every("play
     fun like(comment: WatchComment) { val on = !(liked[comment.id] ?: comment.liked); val action = (if (on) comment.likeAction else comment.unlikeAction) ?: return; if (on) disliked[comment.id] = false; change(liked, comment.id, on, !on) { acts.act(action) } }
     val disliked = mutableStateMapOf<String, Boolean>()
     fun dislike(comment: WatchComment) { val on = !(disliked[comment.id] ?: comment.disliked); val action = (if (on) comment.dislikeAction else comment.undislikeAction) ?: return; if (on) liked[comment.id] = false; change(disliked, comment.id, on, !on) { acts.act(action) } }
+    /** Polls, by the post they hang on: which choice has the vote, -1 for none. */
+    val votes = mutableStateMapOf<String, Int>()
+    fun poll(post: WatchPost): WatchPoll? = post.poll?.let { poll -> votes[post.id]?.let(poll::chose) ?: poll }
+    /** Votes for the choice [at], moves the vote there, or takes it back from there. A quiz takes only a first answer. */
+    fun vote(post: WatchPost, at: Int) { val poll = poll(post) ?: return; val one = poll.choices.getOrNull(at) ?: return; if (poll.quiz && poll.voted) return
+        val action = (if (one.chosen) one.unvote else one.vote) ?: return; change(votes, post.id, if (one.chosen) -1 else at, poll.chosen) { acts.act(action) } }
     fun save(listId: String, videoId: String, on: Boolean, done: () -> Unit = {}) = change(saved, "$listId|$videoId", on, !on, done) { acts.save(listId, videoId, on) }
 }

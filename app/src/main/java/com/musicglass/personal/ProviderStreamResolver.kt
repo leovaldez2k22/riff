@@ -112,6 +112,8 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
     )
     // When the streams were last made ready (at start and by warmUp); completion-tracked so failures retry cleanly.
     private val warmupTracker = StreamWarmupTracker(dependencies.clocks::monotonicMillis)
+    private val pictureWarmup = StreamWarmupTracker(dependencies.clocks::monotonicMillis)
+    @Volatile private var fullyWarmAtMs: Long? = null
     private var bootstrapCacheSet = false
     init {
         cipherIsolated=runCatching {dependencies.installSolverBridge(extractor,remoteCipher)}
@@ -141,7 +143,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
                 .onFailure {playbackEvents.append("disk_cache_warm_failed type=${it.javaClass.simpleName}")}
         }
         session.onReset {
-            warmupTracker.reset()
+            warmupTracker.reset(); pictureWarmup.reset(); fullyWarmAtMs = null
             synchronized(cacheLock) {streamCache.clear();streamFlights.values.forEach {it.job.cancel()};streamFlights.clear()}
         }
     }
@@ -155,6 +157,18 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
         if (!cipherIsolated || !dependencies.startProviderBackgroundWork) return
         warmupTracker.launchIfDue(runtimeScope) {
             prewarm("foreground", streamWarmupMode(session.signedIn, remoteCipher.solveCount > 0L))
+        }
+    }
+
+    /**
+     * Watch: a picture's stream always needs a token and the solver, signed in or not, and signed in the usual warm-up
+     * leaves both out. Without them the first video waited for all of it, or was given up before they were ready.
+     */
+    fun warmUpPictures() {
+        if (!cipherIsolated || !dependencies.startProviderBackgroundWork) return
+        pictureWarmup.launchIfDue(runtimeScope) {
+            warmupTracker.idle()
+            if (!streamRewarmDue(fullyWarmAtMs, dependencies.clocks.monotonicMillis())) true else prewarm("watch", StreamWarmupMode.Full)
         }
     }
 
@@ -199,6 +213,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
                 }
             }.fold(
                 onSuccess = {
+                    if (mode == StreamWarmupMode.Full) fullyWarmAtMs = dependencies.clocks.monotonicMillis()
                     playbackEvents.append("stream_prewarm reason=$reason phase=$phase ms=${dependencies.clocks.monotonicMillis() - started}")
                     true
                 },
@@ -404,6 +419,8 @@ internal class StreamWarmupTracker(private val nowMs: () -> Long, private val in
 
     fun lastCompletedAtMs(): Long? = synchronized(lock) { completedAtMs }
     fun reset() = synchronized(lock) { completedAtMs = null }
+    /** Waits for the warm-up that runs now, if one does. */
+    suspend fun idle() { synchronized(lock) { active }?.join() }
 
     fun launchIfDue(scope: CoroutineScope, force: Boolean = false, work: suspend () -> Boolean): Boolean {
         synchronized(lock) {

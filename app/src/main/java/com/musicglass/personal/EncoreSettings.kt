@@ -42,6 +42,6 @@ import androidx.compose.ui.semantics.semantics
     Box(Modifier.fillMaxWidth().height(RiffLibrary.line).background(White.copy(alpha = .1f)))
     Row(Modifier.fillMaxWidth().heightIn(min = RiffEncorePage.row).toggleable(on, role = Role.Switch) { uiHaptic(); onChange() }.testTag(tag), Arrangement.spacedBy(RiffSpace.rowGap), Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(vertical = RiffSpace.item)) { Text(name, color = White, style = RiffEncorePage.song); detail?.let { Text(it, color = RiffEncorePage.soft, style = RiffEncorePage.line) } }
-        GlassSwitch(on)
+        GlassSwitch(on, onCheckedChange = { onChange() })
     }
 }

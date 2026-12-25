@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.media3.exoplayer.hls.HlsMediaSource
 import com.metrolist.innertubex.sabr.SabrBootstrap
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.common.AudioAttributes
@@ -70,10 +71,12 @@ import kotlinx.coroutines.launch
     /** Where the page of [id] goes on from: here once it was touched or has gone on for a while, unless it was [begun] before. */
     fun placeOf(id: String, begun: Boolean): Long = if (of != id || !moves || !touched && (begun || atMs < SEEN_MS)) 0L else atMs
 
-    fun show(id: String?) { if (id == of) return; stop(); of = id ?: return
+    fun show(id: String?, live: Boolean = false) { if (id == of) return; stop(); of = id ?: return
         job = scope.launch {
-            val stream = provider.resolve(id, video = true, maxVideoHeight = LINES).getOrNull(); val source = stream?.let(::source); if (of != id || source == null) { if (of == id) of = null; return@launch }
+            val stream = provider.resolve(id, live, video = true, maxVideoHeight = LINES).getOrNull(); val source = stream?.let(::source); if (of != id || source == null) { if (of == id) of = null; return@launch }
             made.value.apply { setMediaSource(source); prepare(); play() }
+            // Whoever looks at it may well open it: then its page begins at once.
+            launch { provider.resolve(id, live, video = true) }
             // It invites, it does not replace: after a while the still is back, unless someone listens or moved it.
             var left = LONG_MS; while (left > 0 || touched || !quiet) { made.value.let { atMs = it.currentPosition; lengthMs = it.duration.coerceAtLeast(0) }; delay(TICK_MS); left -= TICK_MS }; stop() } }
     fun stop() { job?.cancel(); job = null; of = null; moves = false; touched = false; atMs = 0; lengthMs = 0; if (made.isInitialized()) made.value.apply { stop(); clearMediaItems() }
@@ -83,9 +86,9 @@ import kotlinx.coroutines.launch
     fun off(view: TextureView) { if (made.isInitialized()) made.value.clearVideoTextureView(view) }
     fun close() { stop(); if (made.isInitialized()) made.value.release(); if (sabr.isInitialized()) sabr.value.close() }
 
-    /** Its picture, and its sound for when that is asked for; a video whose picture comes only in a playlist stays still. */
+    /** Its picture, and its sound for when that is asked for; what is live comes as a playlist of both. */
     private fun source(stream: ProviderStream): MediaSource? {
-        if (stream.mimeType?.contains("mpegurl", true) == true) return null
+        if (stream.mimeType?.contains("mpegurl", true) == true) return HlsMediaSource.Factory(DataSource.Factory { MediaHttpTransport.createDataSource(context, http, stream.headers) }).createMediaSource(MediaItem.fromUri(stream.url))
         val name = UUID.randomUUID().toString(); piece = name
         fun one(part: SabrBootstrap?, scheme: String, url: String?): MediaSource? {
             val from = DataSource.Factory { ProviderMediaDataSource(MediaHttpTransport.createDataSource(context, http, stream.headers), sabr.value, { part }, {}) }

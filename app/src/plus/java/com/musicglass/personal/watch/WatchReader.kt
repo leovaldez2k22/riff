@@ -57,6 +57,12 @@ private fun channelIdIn(node: JsonElement?): String? = node.every("browseId").fi
 private fun continuationIn(node: JsonElement?): String? = node.at("continuationEndpoint", "continuationCommand", "token").string
     ?: node.at("continuationEndpoint").first("continuationCommand")["token"].string
 
+/** The tick YouTube puts behind the name of a channel it knows: a badge in the older shape, a small picture in the text in the newer. */
+private fun knows(name: JsonElement?): Boolean = name.every("style").any { it.string == "BADGE_STYLE_TYPE_VERIFIED" || it.string == "BADGE_STYLE_TYPE_VERIFIED_ARTIST" } ||
+    (name.every("iconType") + name.every("imageName")).any { it.string == "CHECK_CIRCLE_THICK" || it.string == "CHECK_CIRCLE_FILLED" }
+/** The ids of all who made a video, from the list that opens behind their names; empty when it was one. */
+private fun makersIn(by: JsonElement?): List<String> = by.every("listItemViewModel").mapNotNull(::channelIdIn).distinct().takeIf { it.size > 1 }.orEmpty()
+
 // ---- one item
 
 private fun renderedVideo(node: JsonElement): WatchVideo? {
@@ -65,14 +71,23 @@ private fun renderedVideo(node: JsonElement): WatchVideo? {
     val badges = node["badges"].list.mapNotNull { it["metadataBadgeRenderer"] }
     val overlays = node["thumbnailOverlays"].list
     val status = overlays.firstNotNullOfOrNull { it["thumbnailOverlayTimeStatusRenderer"] }
+    val makers = makersIn(by); val event = node["upcomingEventData"]
     val live = status["style"].string == "LIVE" || badges.any { it.at("icon", "iconType").string == "LIVE" || it["style"].string == "BADGE_STYLE_TYPE_LIVE_NOW" }
     return WatchVideo(id, words(node["title"]).ifBlank { return null }, words(by), channelIdIn(by),
         picture(node["channelThumbnailSupportedRenderers"].first("thumbnail")), words(node["shortViewCountText"] ?: node["viewCountText"]), words(node["publishedTimeText"]),
-        seconds = if (live) 0 else clockSeconds(words(node["lengthText"] ?: status["text"])), live = live, upcoming = node["upcomingEventData"] != null,
+        seconds = if (live) 0 else clockSeconds(words(node["lengthText"] ?: status["text"])), live = live, upcoming = event != null,
         watched = overlays.firstNotNullOfOrNull { it.at("thumbnailOverlayResumePlaybackRenderer", "percentDurationWatched").string?.toIntOrNull() } ?: 0,
         members = badges.any { it["style"].string == "BADGE_STYLE_TYPE_MEMBERS_ONLY" },
-        marks = badges.filter { it.at("icon", "iconType").string != "LIVE" }.map { words(it["label"]) }.filter { it.isNotBlank() }, refuse = refusal(node),
-        short = status["style"].string == "SHORTS" || node["navigationEndpoint"].first("reelWatchEndpoint") != null)
+        marks = badges.filter { it.at("icon", "iconType").string == null }.map { words(it["label"]) }.filter { it.isNotBlank() }, refuse = refusal(node),
+        short = status["style"].string == "SHORTS" || node["navigationEndpoint"].first("reelWatchEndpoint") != null,
+        startsAt = event["startTime"].string?.toLongOrNull()?.times(1000) ?: 0L, premiere = premieres(words(event["upcomingEventText"])),
+        // Behind the names of several it would not say whose it is.
+        verified = makers.isEmpty() && knows(node["ownerBadges"]), makers = makers, moment = momentIn(node.at("expandableMetadata", "expandableMetadataRenderer")))
+}
+/** The chapter that fits a search. The same place also holds a video's plain chapters, or an AI's summary: those mark none of theirs. */
+private fun momentIn(all: JsonElement?): WatchMoment? {
+    val mark = all.first("horizontalCardListRenderer")["cards"].list.mapNotNull { it["macroMarkersListItemRenderer"] }.firstOrNull { it["isHighlighted"].string == "true" } ?: return null
+    return WatchMoment(words(mark["title"]).ifBlank { return null }, mark["onTap"].first("watchEndpoint")["startTimeSeconds"].string?.toIntOrNull() ?: clockSeconds(words(mark["timeDescription"])), picture(mark["thumbnail"]), words(all.at("header", "collapsedLabel")).ifBlank { words(all.first("collapsedLabel")) })
 }
 
 /** "Not interested" in the menu of a card, in the older and the newer of YouTube's two shapes. */
@@ -83,6 +98,8 @@ private const val NOT_WANTED = "NOT_INTERESTED"
 /** One word under a title. Beside a video YouTube shortens them to "3M" and "1y ago", and says them in full only for a screen reader. */
 private fun fact(part: JsonElement?): String { val text = words(part["text"]).trim(); val spoken = part["accessibilityLabel"].string.orEmpty()
     return if (text.isEmpty()) "" else if (spoken.endsWith(" views") && "view" !in text) "$text views" else if (spoken.endsWith(" ago")) spoken else text }
+
+private val AGO = Regex("\\d.* ago$")
 
 /** A playlist's kinds share one shape with videos; [WatchItem] says which it was. */
 private fun lockup(node: JsonElement): WatchItem? {
@@ -96,14 +113,21 @@ private fun lockup(node: JsonElement): WatchItem? {
         "LOCKUP_CONTENT_TYPE_VIDEO", "LOCKUP_CONTENT_TYPE_EPISODE" -> {
             if (!isVideoId(id)) return null
             val live = badges.any { it["badgeStyle"].string == "THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE" }
-            // A channel's own page leaves out the channel, on its home beside its picture: then its only row is views and age.
-            val named = rows.size > 1 || meta["image"] != null && rows.firstOrNull()?.size == 1
-            val facts = if (named) rows.drop(1).firstOrNull().orEmpty() else rows.firstOrNull().orEmpty()
+            // A channel's own page leaves out the channel, on its home beside its picture: then its only row is views and age, or for members the age alone.
+            val head = meta.at("metadata", "contentMetadataViewModel", "metadataRows").list.firstOrNull()
+            val named = rows.size > 1 || channelIdIn(head) != null || meta["image"] != null && rows.firstOrNull()?.singleOrNull()?.let { !AGO.containsMatchIn(it) } == true
+            val facts = if (named) rows.drop(1).firstOrNull().orEmpty() else rows.firstOrNull().orEmpty(); val signs = meta["metadata"].every("badgeViewModel")
+            // When it begins stands only among the words here, and no mark is sure to say that it has not begun.
+            val starts = if (live) 0L else facts.firstNotNullOfOrNull { fact -> startIn(fact).takeIf { it > 0 } } ?: 0L
+            val upcoming = !live && (starts > 0 || badges.any { it["badgeStyle"].string == "THUMBNAIL_OVERLAY_BADGE_STYLE_UPCOMING" || words(it["text"]) == "Upcoming" })
+            // For members only it leaves out how often, for one to come sometimes how many wait.
+            val alone = facts.singleOrNull()?.takeIf { upcoming || AGO.containsMatchIn(it) }; val makers = makersIn(meta["image"]).ifEmpty { makersIn(meta["metadata"]) }
             return WatchVideo(id, title, if (named) rows.firstOrNull()?.firstOrNull().orEmpty() else "", channelId, picture(meta["image"]),
-                facts.getOrNull(0).orEmpty(), facts.getOrNull(1).orEmpty(), if (live) 0 else badges.firstNotNullOfOrNull { b -> clockSeconds(words(b["text"])).takeIf { it > 0 } } ?: 0, live,
-                upcoming = badges.any { it["badgeStyle"].string == "THUMBNAIL_OVERLAY_BADGE_STYLE_UPCOMING" },
+                if (alone != null) "" else facts.getOrNull(0).orEmpty(), alone ?: facts.getOrNull(1).orEmpty(), if (live) 0 else badges.firstNotNullOfOrNull { b -> clockSeconds(words(b["text"])).takeIf { it > 0 } } ?: 0, live,
+                upcoming = upcoming,
                 watched = node["contentImage"].first("thumbnailOverlayProgressBarViewModel")["startPercent"].string?.toFloatOrNull()?.toInt() ?: 0,
-                members = meta.every("badgeViewModel").any { it["badgeStyle"].string == "BADGE_MEMBERS_ONLY" }, refuse = refusal(node))
+                members = signs.any { it["badgeStyle"].string == "BADGE_MEMBERS_ONLY" }, marks = signs.filter { it["badgeStyle"].string != "BADGE_MEMBERS_ONLY" }.map { words(it["badgeText"]) }.filter { it.isNotBlank() }, refuse = refusal(node),
+                startsAt = starts, premiere = facts.any(::premieres), verified = named && makers.isEmpty() && knows(head), makers = makers)
         }
         "LOCKUP_CONTENT_TYPE_PLAYLIST", "LOCKUP_CONTENT_TYPE_ALBUM", "LOCKUP_CONTENT_TYPE_PODCAST" ->
             return WatchPlaylist(id, title, rows.firstOrNull()?.firstOrNull().orEmpty(), channelId, badges.firstNotNullOfOrNull { words(it["text"]).takeIf(String::isNotBlank) }.orEmpty(), picture(node["contentImage"]), node["contentImage"].first("stackColor")["darkTheme"].string?.toLongOrNull()?.toInt())
@@ -123,7 +147,7 @@ private fun channelCard(node: JsonElement): WatchChannel? {
     // YouTube puts the handle where the subscribers used to be, and the subscribers where the videos were.
     val lines = listOf(words(node["subscriberCountText"]), words(node["videoCountText"])).filter { it.isNotBlank() }
     return WatchChannel(id, words(node["title"]).ifBlank { return null }, picture(node["thumbnail"]), lines.firstOrNull { it.startsWith("@") }.orEmpty(), lines.firstOrNull { !it.startsWith("@") }.orEmpty(),
-        node.first("subscribed").string?.toBooleanStrictOrNull(), words(node["descriptionSnippet"]))
+        node.first("subscribed").string?.toBooleanStrictOrNull(), words(node["descriptionSnippet"]), verified = knows(node["ownerBadges"]))
 }
 
 private fun playlistCard(node: JsonElement): WatchPlaylist? = node["playlistId"].string?.let { id ->
@@ -132,7 +156,7 @@ private fun playlistCard(node: JsonElement): WatchPlaylist? = node["playlistId"]
 }
 
 private fun post(node: JsonElement): WatchPost? {
-    val id = node["postId"].string ?: return null; val hung = node["backstageAttachment"]; val poll = hung["pollRenderer"]
+    val id = node["postId"].string ?: return null; val hung = node["backstageAttachment"]; val poll = readPoll(hung)
     val runs = node["contentText"]["runs"].list; var at = 0
     val links = runs.mapNotNull { run -> val from = at; at += run["text"].string.orEmpty().length; val to = run["navigationEndpoint"]
         val url = to["urlEndpoint"]["url"].string ?: to["browseEndpoint"]["browseId"].string?.takeIf { it.startsWith("UC") }?.let { "https://www.youtube.com/channel/$it" }
@@ -140,8 +164,8 @@ private fun post(node: JsonElement): WatchPost? {
         url?.let { WatchTextLink(from, at, it) } }
     return WatchPost(id, words(node["authorText"]), channelIdIn(node["authorEndpoint"] ?: node["authorText"]), picture(node["authorThumbnail"]), words(node["contentText"]), words(node["publishedTimeText"]), words(node["voteCount"]),
         hung.every("backstageImageRenderer").mapNotNull { picture(it["image"]) }, hung["videoRenderer"]?.let(::renderedVideo) ?: hung["playlistRenderer"]?.let(::playlistCard) ?: hung["lockupViewModel"]?.let(::lockup),
-        poll["choices"].list.map { words(it["text"]) }.filter { it.isNotBlank() }, words(poll["totalVotes"]), links,
-        words(node["actionButtons"].first("replyButton").first("text")), node["actionButtons"].first("replyButton").first("browseEndpoint")["params"].string?.let { POST_TALK + POST_PAGE + it })
+        poll?.choices.orEmpty().map { it.text }.filter { it.isNotBlank() }, poll?.total.orEmpty(), links,
+        words(node["actionButtons"].first("replyButton").first("text")), node["actionButtons"].first("replyButton").first("browseEndpoint")["params"].string?.let { POST_TALK + POST_PAGE + it }, poll)
 }
 
 internal fun readAbout(root: JsonElement?): WatchAbout? = root.first("aboutChannelViewModel")?.let { all ->
@@ -217,11 +241,12 @@ internal fun readChannel(root: JsonElement?, id: String): WatchChannelPage? {
     val head = root.at("header").first("pageHeaderViewModel"); val old = root.at("header").first("c4TabbedHeaderRenderer")
     if (head == null && old == null) return null
     val rows = head.at("metadata", "contentMetadataViewModel", "metadataRows").list.flatMap { row -> row["metadataParts"].list.map { words(it["text"]) } }.filter { it.isNotBlank() }
-    val facts = root.at("metadata", "channelMetadataRenderer")
+    // While it is live, its face says so and leads there.
+    val facts = root.at("metadata", "channelMetadataRenderer"); val face = head["image"]["decoratedAvatarViewModel"].takeIf { it["liveData"] != null }
     val name = words(head.at("title", "dynamicTextViewModel", "text")).ifBlank { words(old["title"]) }.ifBlank { words(facts["title"]) }.ifBlank { return null }
     val channel = WatchChannel(id, name, picture(head["image"]) ?: picture(old["avatar"]) ?: picture(facts["avatar"]), rows.firstOrNull { it.startsWith("@") }.orEmpty(),
         rows.firstOrNull { !it.startsWith("@") } ?: words(old["subscriberCountText"]), root.first("subscribeButtonRenderer")["subscribed"].string?.toBooleanStrictOrNull() ?: root.subscribedEntity(), words(facts["description"]),
-        rows.filter { !it.startsWith("@") }.getOrNull(1).orEmpty())
+        rows.filter { !it.startsWith("@") }.getOrNull(1).orEmpty(), knows(head.at("title", "dynamicTextViewModel", "text")) || knows(old["badges"]), face["liveData"] != null, face.first("watchEndpoint")["videoId"].string?.takeIf(::isVideoId))
     val tabs = root.at("contents").every("tabRenderer").mapNotNull { tab ->
         val title = words(tab["title"]); val params = tab.at("endpoint", "browseEndpoint", "params").string
         // A shop has nothing Watch can show.
@@ -247,12 +272,12 @@ internal fun readDetails(root: JsonElement?, id: String): WatchDetails? {
     val owner = second.at("owner", "videoOwnerRenderer"); val count = first.at("viewCount", "videoViewCountRenderer")
     // A video of several channels names them together, and each in a list that a tap opens.
     val makers = owner["navigationEndpoint"].first("listViewModel")["listItems"].list.mapNotNull { it["listItemViewModel"] }.mapNotNull { one -> val id = channelIdIn(one["title"]) ?: channelIdIn(one["rendererContext"]) ?: return@mapNotNull null; val facts = words(one["subtitle"]).filterNot { it in MARKS_OF_DIRECTION }.split(" • ", " · ").map { it.trim() }
-        WatchChannel(id, words(one["title"]), picture(one["leadingAccessory"]), facts.firstOrNull { it.startsWith("@") }.orEmpty(), facts.firstOrNull { !it.startsWith("@") }.orEmpty(), one["trailingButtons"].first("subscribeState")["subscribed"].string?.toBooleanStrictOrNull()) }
+        WatchChannel(id, words(one["title"]), picture(one["leadingAccessory"]), facts.firstOrNull { it.startsWith("@") }.orEmpty(), facts.firstOrNull { !it.startsWith("@") }.orEmpty(), one["trailingButtons"].first("subscribeState")["subscribed"].string?.toBooleanStrictOrNull(), verified = knows(one["title"])) }
     val channel = (makers.firstOrNull()?.id ?: channelIdIn(owner))?.let { WatchChannel(it, words(owner["title"] ?: owner["attributedTitle"]).filterNot { mark -> mark in MARKS_OF_DIRECTION }, picture(owner["thumbnail"]) ?: picture(owner["avatarStack"]) ?: makers.firstOrNull()?.avatar, subscribers = words(owner["subscriberCountText"]),
-        subscribed = second.at("subscribeButton").first("subscribed").string?.toBooleanStrictOrNull() ?: root.subscribedEntity()) }
+        subscribed = second.at("subscribeButton").first("subscribed").string?.toBooleanStrictOrNull() ?: root.subscribedEntity(), verified = knows(owner["badges"]) || makers.isEmpty() && knows(owner["attributedTitle"])) }
     val live = count["isLive"].string == "true"
     val video = WatchVideo(id, words(first["title"]).ifBlank { return null }, channel?.name.orEmpty(), channel?.id, channel?.avatar,
-        words(count["shortViewCount"] ?: count["viewCount"]), words(first["relativeDateText"]), live = live)
+        words(count["shortViewCount"] ?: count["viewCount"]), words(first["relativeDateText"]), live = live, verified = channel?.verified == true, makers = makers.map { it.id }.takeIf { it.size > 1 }.orEmpty())
     val panels = root["engagementPanels"].every("engagementPanelSectionListRenderer")
     val talk = panels.firstOrNull { it["panelIdentifier"].string == "engagement-panel-comments-section" }
     val comments = talk?.let { it.first("continuationItemRenderer")?.let(::continuationIn) }
@@ -359,8 +384,18 @@ internal fun readFirstShort(root: JsonElement?): WatchPage {
     return WatchPage(listOfNotNull(id?.let { WatchShelf("", listOf(WatchShort(it, ""))) }), root["sequenceContinuation"].string?.takeIf { it.isNotBlank() })
 }
 /** The answer is a script: a call with one list in it, whose second part holds the lines. */
-internal fun readSuggestions(json: kotlinx.serialization.json.Json, script: String): List<String> {
+internal fun readSuggestions(json: kotlinx.serialization.json.Json, script: String): List<String> = suggested(json, script).mapNotNull { it.firstOrNull().string?.takeIf(String::isNotBlank) }.distinct()
+private fun suggested(json: kotlinx.serialization.json.Json, script: String): List<List<JsonElement>> {
     val from = script.indexOf('('); val to = script.lastIndexOf(')'); if (from < 0 || to <= from) return emptyList()
-    val root = runCatching { json.parseToJsonElement(script.substring(from + 1, to)) }.getOrNull()
-    return root.list.getOrNull(1).list.mapNotNull { it.list.firstOrNull().string?.takeIf(String::isNotBlank) }.distinct()
+    return runCatching { json.parseToJsonElement(script.substring(from + 1, to)) }.getOrNull().list.getOrNull(1).list.map { it.list }
 }
+/** Words that were searched for before, and the address that makes YouTube forget them, when it says one. */
+internal data class AskedBefore(val words: String, val forget: String? = null)
+/** Of the lines only those that are the account's own: each says so by its kind, or by the address it is deleted with. The others are what is asked for everywhere. */
+internal fun readSearched(json: kotlinx.serialization.json.Json, script: String): List<AskedBefore> = suggested(json, script).mapNotNull { line ->
+    val words = line.firstOrNull().string?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null; val forget = line.firstNotNullOfOrNull { it["du"].string }?.takeIf { it.isNotBlank() }
+    if (forget == null && (line.getOrNull(2).list + listOfNotNull(line.getOrNull(1))).none { it.string == OWN_LINE }) null else AskedBefore(words, forget) }.distinctBy { it.words.lowercase() }
+private const val OWN_LINE = "35"
+
+/** Who of those that are followed is live now, from the list at the side of YouTube's site. */
+internal fun readLiveNow(root: JsonElement?): Map<String, Boolean> = root.every("guideEntryRenderer").mapNotNull { one -> channelIdIn(one["navigationEndpoint"])?.let { it to (one["badges"]["liveBroadcasting"].string == "true") } }.toMap()

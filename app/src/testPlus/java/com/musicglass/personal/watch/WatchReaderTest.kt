@@ -199,4 +199,49 @@ class WatchReaderTest {
         val head = readPage(json("""{"metadata":{"playlistMetadataRenderer":{"title":"Talks","description":"Good ones"}},"header":{"pageHeaderViewModel":{"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"avatarStack":{"avatarStackViewModel":{"text":{"content":"by Maker","commandRuns":[{"onTap":{"browseEndpoint":{"browseId":"UCmaker"}}}]}}}}]},{"metadataParts":[{"text":{"content":"Playlist"}},{"text":{"content":"2 videos"}},{"text":{"content":"863,676 views"}}]}]}}}}}""")).head!!
         assertEquals("by Maker", head.by); assertEquals("UCmaker", head.channelId); assertEquals(listOf("2 videos", "863,676 views"), head.facts); assertEquals("Good ones", head.about)
     }
+    private fun said(json: String): JsonElement = Json.parseToJsonElement(json)
+    @Test fun aPollKeepsWhatEachChoiceGotAndHowToVote() {
+        val poll = checkNotNull(readPage(said(POLL)).items.filterIsInstance<WatchPost>().single().poll); assertEquals(listOf("Tea", "Coffee"), poll.choices.map { it.text }); assertEquals("1.2K votes", poll.total)
+        assertEquals("take-tea", poll.choices[0].vote); assertEquals("leave-tea", poll.choices[0].unvote); assertEquals("https://i.ytimg.com/tea.jpg", poll.choices[0].picture); assertFalse(poll.voted)
+        val voted = poll.chose(0); assertTrue(voted.voted); assertEquals(0, voted.chosen); assertEquals("61%", voted.share(0)!!.words); assertEquals("39%", voted.share(1)!!.words)
+        val moved = voted.chose(1); assertEquals(1, moved.chosen); assertEquals("59%", moved.share(0)!!.words); assertEquals("41%", moved.share(1)!!.words); assertEquals(-1, moved.chose(-1).chosen)
+    }
+    @Test fun aQuizSaysWhatIsRightAndSignedOutThereIsNothingToVoteWith() {
+        val quiz = checkNotNull(readPoll(said("""{"quizRenderer":{"choices":[{"text":{"runs":[{"text":"Helium"}]},"isCorrect":true,"explanation":{"simpleText":"It stays liquid"}},{"text":{"runs":[{"text":"Neon"}]}}],"totalVotes":{"simpleText":"107K answered"}}}""")))
+        assertTrue(quiz.quiz); assertEquals(listOf(true, false), quiz.choices.map { it.right }); assertEquals("It stays liquid", quiz.choices[0].why); assertNull(quiz.choices[0].vote); assertNull(quiz.share(0))
+        assertNull(readPoll(said("{}"))); assertNull(readPoll(said("""{"pollRenderer":{"choices":[]}}""")))
+    }
+    @Test fun aTickIsReadWhereYouTubePutsIt() {
+        fun card(badge: String) = readPage(said("""{"contents":[{"videoRenderer":{"videoId":"dQw4w9WgXcQ","title":{"simpleText":"Boats"},"ownerText":{"runs":[{"text":"A maker"}]},"ownerBadges":[$badge]}}]}""")).videos.single()
+        assertTrue(card("""{"metadataBadgeRenderer":{"style":"BADGE_STYLE_TYPE_VERIFIED"}}""").verified); assertTrue(card("""{"metadataBadgeRenderer":{"style":"BADGE_STYLE_TYPE_VERIFIED_ARTIST"}}""").verified)
+        assertTrue(card("""{"metadataBadgeRenderer":{"icon":{"iconType":"CHECK_CIRCLE_THICK"}}}""").verified); assertFalse(card("""{"metadataBadgeRenderer":{"style":"BADGE_STYLE_TYPE_SIMPLE","label":"4K"}}""").verified)
+    }
+    @Test fun anUpcomingVideoSaysWhenItStarts() {
+        val video = readPage(said("""{"contents":[{"videoRenderer":{"videoId":"dQw4w9WgXcQ","title":{"simpleText":"Boats"},"upcomingEventData":{"startTime":"1798196400"}}}]}""")).videos.single()
+        assertTrue(video.upcoming); assertEquals(1_798_196_400_000L, video.startsAt)
+        // Lists say it only in words, in the zone of someone YouTube does not know and as their language writes it.
+        for ((words, tag) in listOf("Scheduled for 12/25/26, 3:00\u202fAM" to "en-US", "Scheduled for 25/12/2026, 03:00" to "en-GB", "25/12/26, 3:00" to "en-IN", "25/12/2026 03:00" to "fr-FR", "25.12.26, 03:00" to "de-DE")) assertEquals(tag, 1_798_196_400_000L, startIn(words, java.util.Locale.forLanguageTag(tag)))
+        for (words in listOf("1.2M views", "5 days ago", "4:05", "")) assertEquals(words, 0L, startIn(words, java.util.Locale.US))
+    }
+    @Test fun aListedVideoOnItsMakersPageKeepsItsAgeAndItsStart() {
+        fun row(vararg parts: String) = """{"metadataParts":[${parts.joinToString { """{"text":{"content":"$it"}}""" }}]}"""
+        fun card(rows: String) = readPage(said("""{"contents":[{"lockupViewModel":{"contentId":"dQw4w9WgXcQ","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","metadata":{"lockupMetadataViewModel":{"title":{"content":"Boats"},"image":{"decoratedAvatarViewModel":{}},"metadata":{"contentMetadataViewModel":{"metadataRows":[$rows]}}}}}}]}""")).videos.single()
+        val members = card(row("10 hours ago")); assertEquals("", members.channel); assertEquals("10 hours ago", members.age)
+        val named = card(row("A maker") + "," + row("1.2M views", "3 days ago")); assertEquals("A maker", named.channel); assertEquals("1.2M views", named.views); assertEquals("3 days ago", named.age)
+    }
+    @Test fun theChapterThatMatchesASearchComesWithItsTime() {
+        val card = """{"contents":[{"videoRenderer":{"videoId":"dQw4w9WgXcQ","title":{"simpleText":"Oil"},"expandableMetadata":{"expandableMetadataRenderer":{"header":{"collapsedTitle":{"simpleText":"Matching chapter"}},"expandedContent":{"horizontalCardListRenderer":{"cards":[
+            {"macroMarkersListItemRenderer":{"title":{"simpleText":"Start"},"timeDescription":{"simpleText":"0:00"},"onTap":{"watchEndpoint":{"startTimeSeconds":0}}}},{"macroMarkersListItemRenderer":{"title":{"simpleText":"Drain plug"},"timeDescription":{"simpleText":"7:08"},"onTap":{"watchEndpoint":{"startTimeSeconds":428}},"isHighlighted":true}}]}}}}}}]}"""
+        val moment = checkNotNull(readPage(said(card)).videos.single().moment); assertEquals("Drain plug", moment.title); assertEquals(428, moment.startSeconds)
+        assertNull(readPage(said(card.replace("\"isHighlighted\":true", "\"isHighlighted\":false"))).videos.single().moment)
+    }
+    @Test fun theAccountsOwnSearchesAreToldFromWhatEveryoneIsOffered() {
+        val script = """window.google.ac.h(["",[["boats",0,[512,433]],["Sails",35,[39],{"du":"/complete/deleteitems?delq=sails"}],["knots",0,[35]],["sails",35,[]]],{"k":1}])"""
+        assertEquals(listOf(AskedBefore("Sails", "/complete/deleteitems?delq=sails"), AskedBefore("knots")), readSearched(Json, script)); assertEquals(emptyList<AskedBefore>(), readSearched(Json, """window.google.ac.h(["",[],{"k":1}])"""))
+    }
+    private companion object {
+        const val POLL = """{"contents":[{"backstagePostThreadRenderer":{"post":{"backstagePostRenderer":{"postId":"p1","authorText":{"runs":[{"text":"A maker"}]},"contentText":{"runs":[{"text":"Which?"}]},"backstageAttachment":{"pollRenderer":{"totalVotes":{"simpleText":"1.2K votes"},"choices":[
+            {"text":{"runs":[{"text":"Tea"}]},"image":{"thumbnails":[{"url":"https://i.ytimg.com/tea.jpg","width":400,"height":400}]},"selected":false,"voteRatioIfSelected":0.61,"votePercentageIfSelected":{"simpleText":"61%"},"voteRatioIfNotSelected":0.59,"votePercentageIfNotSelected":{"simpleText":"59%"},"selectServiceEndpoint":{"performCommentActionEndpoint":{"action":"take-tea"}},"deselectServiceEndpoint":{"performCommentActionEndpoint":{"action":"leave-tea"}}},
+            {"text":{"runs":[{"text":"Coffee"}]},"selected":false,"voteRatioIfSelected":0.41,"votePercentageIfSelected":{"simpleText":"41%"},"voteRatioIfNotSelected":0.39,"votePercentageIfNotSelected":{"simpleText":"39%"},"selectServiceEndpoint":{"performCommentActionEndpoint":{"action":"take-coffee"}},"deselectServiceEndpoint":{"performCommentActionEndpoint":{"action":"leave-coffee"}}}]}}}}}}]}"""
+    }
 }

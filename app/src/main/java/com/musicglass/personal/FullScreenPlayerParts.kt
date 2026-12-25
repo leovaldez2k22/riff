@@ -60,7 +60,7 @@ import kotlin.math.roundToInt
     modifier: Modifier = Modifier,
     marks: List<BarMark> = emptyList(),
 ) {
-    val tint = LocalFullScreenTint.current; val own = tint == RiffFullPlayer.pink
+    val heat = LocalWatchedMost.current; val tint = LocalFullScreenTint.current; val own = tint == RiffFullPlayer.pink
     val motion = LocalMotionPolicy.current
     val density = LocalDensity.current
     val now by rememberUpdatedState(at)
@@ -140,6 +140,7 @@ import kotlin.math.roundToInt
             .drawBehind {
                 val h = barHeight.toPx()
                 val top = (size.height - h) / 2f
+                if (scrubbing) watchedMost(heat, top, RiffFullPlayer.barTouch.toPx())
                 val r = CornerRadius(h / 2f)
                 val playedFrac = if (maxMs > 0L) (now().toFloat() / maxMs).coerceIn(0f, 1f) else if (isLive) 1f else 0f
                 val loadedFrac = if (maxMs > 0L) (loaded().toFloat() / maxMs).coerceIn(playedFrac, 1f) else playedFrac

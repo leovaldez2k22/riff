@@ -76,7 +76,7 @@ internal fun singFailureText(failure: SingFailure): Int = when (failure) {
                     Text(string(R.string.sing_vocals_off), color = White, style = RiffText.body)
                 }
                 Spacer(Modifier.width(RiffSpace.item))
-                GlassSwitch(on)
+                GlassSwitch(on, onCheckedChange = { on = it; SingSwitch.set(context, it) })
             }
             if (state.remote) Text(string(R.string.sing_not_on_cast), color = Muted, fontSize = RiffType.detail)
             val running = job?.takeIf { it.running }

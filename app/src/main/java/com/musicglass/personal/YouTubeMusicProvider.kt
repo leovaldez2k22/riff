@@ -199,6 +199,8 @@ internal class YouTubeMusicProvider(context: Context,
     var appOnScreen=false
         private set
     fun warmStreams() {streams.warmUp();appOnScreen=true;onAppReturn?.invoke()}
+    /** Watch is on the screen: its pictures need more made ready than a song does. */
+    fun warmPictures() = streams.warmUpPictures()
     fun appLeft() {appOnScreen=false}
 
     override fun close() {

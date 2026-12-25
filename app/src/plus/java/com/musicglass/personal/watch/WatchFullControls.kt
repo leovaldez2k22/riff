@@ -103,7 +103,7 @@ internal fun Modifier.overPicture(): Modifier = clip(CircleShape).background(Wat
         PaneButton(WatchSigns.Gear, string(R.string.fs_settings), "fs_settings", plain = true) { uiHaptic(); model.options = WatchOption.All }
         PaneButton(WatchSigns.Close, string(R.string.watch_hide_controls), "watch_full_hide", plain = true, onClick = on.hide)
     }
-    PlayRow(model, Modifier.align(Alignment.Center).then(away), WatchLook.bigPlay, if (LocalConfiguration.current.screenWidthDp < WatchLook.wideFrom) WatchLook.badgeRise else WatchLook.under, on.touched, if (on.isLive) null else on.skip) { size ->
+    PlayRow(model, Modifier.align(Alignment.Center).then(away), WatchLook.bigPlay, if (LocalConfiguration.current.screenWidthDp < WatchLook.wideFrom) WatchLook.playGapNarrow else WatchLook.playGapWide, on.touched, if (on.isLive) null else on.skip) { size ->
         Box(size.overPicture().clickable(role = Role.Button, onClick = on.toggle).testTag("fs_play"), contentAlignment = Alignment.Center) { Icon(if (on.playing) WatchSigns.Pause else WatchSigns.Play, string(if (on.playing) R.string.pause else R.string.play), tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) } }
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.headingTop)) {
         Row(Modifier.fillMaxWidth().then(away), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {

@@ -46,7 +46,7 @@
     <string name="jf_loading">Loading from your server</string>
     <string name="jf_nothing">Nothing here yet.</string>
     <string name="jf_signed_out">You are not signed in to a server. Add one in Settings, Library and privacy, Jellyfin.</string>
-    <string name="jf_queued">%1$s plays next</string>
+    <string name="jf_queued">Added to queue</string>
     <string name="jf_continue">Continue watching</string>
     <string name="jf_next_up">Next episodes</string>
     <string name="jf_films">Films</string>
@@ -59,7 +59,7 @@
     <string name="jf_from">From your Jellyfin</string>
     <string name="jf_no_match">Nothing on your server matches that.</string>
     <string name="jf_search">Search your Jellyfin</string>
-    <string name="jf_next">Play next</string>
+    <string name="jf_next">Add to queue</string>
     <string name="jf_options">Options for %1$s</string>
     <string name="keep_add">Download</string>
     <string name="keep_again">Try again</string>

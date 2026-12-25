@@ -217,8 +217,6 @@ internal fun speedWords(hundredths: Int): String = (hundredths / 100f).toString(
     /** How many videos were begun today. A new day starts from nothing. */
     fun opened(day: Long = LocalDate.now().toEpochDay()): Int { changed; return if (prefs.getLong("opened_day", 0) == day) prefs.getInt("opened", 0) else 0 }
     fun open(day: Long = LocalDate.now().toEpochDay()) { prefs.edit().putInt("opened", opened(day) + 1).putLong("opened_day", day).apply(); changed++ }
-    fun changed(which: WatchSetting): Boolean = when (which) { is WatchSwitch -> on(which) != which.first; is WatchPick -> pick(which) != which.first }
-    fun changed(group: WatchGroup): Boolean = group.parts.any { part -> part.rows.any(::changed) } || group == WatchGroup.Skipping && PartKind.entries.any { way(it) != it.first } || group == WatchGroup.Hide && hiddenWords.isNotEmpty()
     private fun keysOf(group: WatchGroup) = group.parts.flatMap { part -> part.rows.map { it.key } } + when (group) { WatchGroup.Skipping -> PartKind.entries.map { "part_${it.key}" } + "skip_alone"; WatchGroup.Hide -> listOf("hidden_words"); else -> emptyList() }
     /** What was answered on a page, to go back to with [restore]. */
     fun kept(group: WatchGroup): Map<String, Any?> { changed; val all = prefs.all; return keysOf(group).associateWith { all[it] } }

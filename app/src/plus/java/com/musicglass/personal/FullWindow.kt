@@ -23,7 +23,7 @@ private const val STATUS_BAR_STAYS_MS = 900L
 private const val LEAST_TOP_DP = 10f
 
 /**
- * 1.0 (owner, 22 December): once the app is open, the status bar slides up out of view and the app has the whole screen.
+ * 1.0 (owner, 22 December): once Watch is open, the status bar slides up out of view and it has the whole screen.
  * A swipe from the top edge brings it back for a moment. Pages keep clear of a camera in the screen.
  */
 @Composable internal fun FullWindow() {
@@ -34,8 +34,10 @@ private const val LEAST_TOP_DP = 10f
         content?.let(::spareTheCamera)
         onDispose { content?.let { ViewCompat.setOnApplyWindowInsetsListener(it, null); ViewCompat.setWindowInsetsAnimationCallback(it, null) } }
     }
-    LaunchedEffect(activity) { if (!gone) delay(STATUS_BAR_STAYS_MS); gone = true; hideStatusBar(activity) }
+    LaunchedEffect(activity, ListenShows.now) { if (ListenShows.now) { gone = true; WindowCompat.getInsetsController(activity.window, activity.window.decorView).show(WindowInsetsCompat.Type.statusBars()) } else { if (!gone) delay(STATUS_BAR_STAYS_MS); gone = true; hideStatusBar(activity) } }
 }
+/** Listen keeps its clear status bar (owner, 25 December); only Watch has the whole screen. */
+internal object ListenShows { var now by mutableStateOf(false) }
 
 private fun hideStatusBar(activity: Activity) = WindowCompat.getInsetsController(activity.window, activity.window.decorView).run {
     systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

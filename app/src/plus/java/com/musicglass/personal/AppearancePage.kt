@@ -325,7 +325,7 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
                 .testTag("appearance_tint"), lit = usable && choice.tint) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     BentoTitle(spoken, Modifier.weight(1f))
-                    GlassSwitch(choice.tint)
+                    GlassSwitch(choice.tint, onCheckedChange = if (usable) ({ pick(choice.copy(tint = it)) }) else null)
                 }
                 if (!usable) BentoHelp(string(R.string.appearance_tint_rose))
             }
@@ -336,7 +336,7 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
                 .testTag("appearance_visualizer"), lit = shown) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     BentoTitle(string(R.string.appearance_visualizer), Modifier.weight(1f))
-                    GlassSwitch(shown)
+                    GlassSwitch(shown, onCheckedChange = { VisualizerSettings.setShown(context, it) })
                 }
             }
         }

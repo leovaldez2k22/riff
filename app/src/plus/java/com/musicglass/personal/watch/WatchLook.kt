@@ -36,6 +36,8 @@ internal object WatchLook {
     val badge = Color.Black.copy(alpha = .78f)
     val chatOwner = Color(0xFFFFD54A)
     val chatMember = Color(0xFF5FE08F)
+    /** Behind who became a member of a channel, or gave memberships away, in its chat. */
+    val chatJoins = Color(0xFF0B6B3A)
     val chooseListen = Color(0xFF7A0B45)
     val chooseWatch = Color(0xFF06225F)
     val slot = Color.White.copy(alpha = .08f)
@@ -73,6 +75,8 @@ internal object WatchLook {
     val headingTop = 6.dp
     val badgeEdge = 12.dp
     val badgeRise = 10.dp
+    /** Between the big buttons in the middle of full screen, held upright and lying. */
+    val playGapNarrow = 16.dp; val playGapWide = 38.dp
     val badgeCorner = 12.dp
     val badgePadH = 6.dp
     val badgePadV = 2.dp
@@ -166,6 +170,8 @@ internal object WatchLook {
     val jumpIcon = 27.dp
     /** From this many dp across, the row over a video that fills the screen has room to spread. */
     const val wideFrom = 480
+    /** A screen whose shorter side has this many dp is a tablet's: it does not turn for full screen. */
+    const val tabletFrom = 600
     val switchWide = 34.dp
     val switchHigh = 14.dp
     val switchDot = 20.dp
@@ -181,6 +187,9 @@ internal object WatchLook {
     val replyGap = 8.dp
     val talkBend = 14.dp
     val thinLine = 1.dp
+    /** The maker's face at a comment they liked, and the heart at its corner. */
+    val heartFace = 18.dp
+    val heartMark = 10.dp
 
     /** Watch is set in the phone's own font; the chooser and the intro stay in Riff's (owner, 24 December). */
     val font: FontFamily = FontFamily.Default

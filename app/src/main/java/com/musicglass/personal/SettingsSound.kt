@@ -191,7 +191,7 @@ import kotlin.math.sin
             Column(Modifier.weight(1f)) {
                 BentoTitle(string(R.string.blend_between_songs))
             }
-            GlassSwitch(crossfade.enabled)
+            GlassSwitch(crossfade.enabled, onCheckedChange = crossfade::updateEnabled)
         }
         Canvas(Modifier.fillMaxWidth().height(RiffSettings.wave).padding(vertical = RiffSpace.item)) {
             val t = clock() / 1000f

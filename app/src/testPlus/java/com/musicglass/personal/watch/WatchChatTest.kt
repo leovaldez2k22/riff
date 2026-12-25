@@ -38,4 +38,24 @@ class WatchChatTest {
         feed.take(ChatPart(emptyList(), emptySet(), "n", 0, shut = "Members only")); assertEquals("Members only", feed.shut); feed.take(ChatPart(emptyList(), emptySet(), "n", 0, write = "THEIRS")); assertEquals("THEIRS", feed.write); assertEquals("", feed.shut)
         val no = checkNotNull(readChat(Json.parseToJsonElement("""{"continuationContents":{"liveChatContinuation":{"actionPanel":{"liveChatRestrictedParticipationRenderer":{"message":{"runs":[{"text":"Subscribers-only mode"}]}}}}}}"""))); assertEquals("Subscribers-only mode", no.shut); assertNull(no.write)
     }
+    private fun chat(vararg actions: String) = checkNotNull(readChat(Json.parseToJsonElement("""{"continuationContents":{"liveChatContinuation":{"actions":[${actions.joinToString(",")}]}}}""")))
+    private fun added(kind: String, inside: String) = """{"addChatItemAction":{"item":{"$kind":{"id":"$kind","authorName":{"simpleText":"@ann"},"authorExternalChannelId":"UCann"$inside}}}}"""
+    @Test fun membershipsGiftsAndStickersAreCardsOfTheirOwn() {
+        val part = chat(added("liveChatMembershipItemRenderer", ""","headerSubtext":{"simpleText":"Welcome to the club"}"""),
+            """{"addChatItemAction":{"item":{"liveChatSponsorshipsGiftPurchaseAnnouncementRenderer":{"id":"gifts","authorExternalChannelId":"UCbo","header":{"liveChatSponsorshipsHeaderRenderer":{"authorName":{"simpleText":"@bo"},"primaryText":{"runs":[{"text":"Sent 5 gift memberships"}]}}}}}}}""",
+            added("liveChatSponsorshipsGiftRedemptionAnnouncementRenderer", ""","message":{"runs":[{"text":"received a gift membership by "},{"text":"@bo"}]}"""),
+            added("liveChatPaidStickerRenderer", ""","purchaseAmountText":{"simpleText":"A${'$'}1.99"},"sticker":{"thumbnails":[{"url":"https://lh3.googleusercontent.com/hi","width":72,"height":72}]},"moneyChipBackgroundColor":4278237396"""))
+        assertEquals(listOf(ChatKind.Member, ChatKind.Gives, ChatKind.Given, ChatKind.Paid), part.lines.map { it.kind }); assertEquals("Welcome to the club", part.lines[0].said); assertEquals("@bo", part.lines[1].author); assertEquals("Sent 5 gift memberships", part.lines[1].said)
+        assertEquals("received a gift membership by @bo", part.lines[2].words); assertEquals("A${'$'}1.99", part.lines[3].paid); assertEquals("https://lh3.googleusercontent.com/hi", part.lines[3].sticker); assertEquals(4278237396L.toInt(), part.lines[3].tint)
+    }
+    @Test fun whatIsPinnedGoesWhenItIsUnpinnedAndSoDoesEveryoneWhoWasSentAway() {
+        val pin = """{"addBannerToLiveChatCommand":{"bannerRenderer":{"liveChatBannerRenderer":{"header":{"liveChatBannerHeaderRenderer":{"text":{"simpleText":"Pinned by @ann"}}},"contents":{"liveChatTextMessageRenderer":{"id":"pin","authorName":{"simpleText":"@ann"},"message":{"runs":[{"text":"Hello"}]}}}}}}}"""
+        val feed = ChatFeed("t") { error("not asked") }; feed.take(chat(pin, added("liveChatTextMessageRenderer", ""","message":{"runs":[{"text":"Hi"}]}"""))); assertEquals("Hello", feed.pinned?.words); assertEquals("Pinned by @ann", feed.pinned?.said); assertEquals(1, feed.lines.size)
+        feed.take(chat("""{"removeChatItemByAuthorAction":{"externalChannelId":"UCann"}}""")); assertTrue(feed.lines.isEmpty()); assertEquals("Hello", feed.pinned?.words); feed.take(chat("""{"removeBannerForLiveChatCommand":{"targetActionId":"x"}}""")); assertNull(feed.pinned)
+    }
+    @Test fun theNumberOfViewersMovesAndAFailureKeepsTheLastOne() = runTest {
+        val asked = ArrayList<String?>(); val feed = ChatFeed("t") { error("not asked") }
+        val job = launch { feed.counts { asked += it; if (asked.size == 2) Result.failure(IllegalStateException("gone")) else Result.success(Viewers("${asked.size} watching now", "N${asked.size}", 5_000)) } }
+        advanceTimeBy(1_000); assertEquals("1 watching now", feed.watching); advanceTimeBy(5_000); assertEquals("1 watching now", feed.watching); assertEquals("N1", asked[1]); advanceTimeBy(60_000); assertTrue(asked.size > 2); assertTrue(feed.watching != "1 watching now"); job.cancel()
+    }
 }

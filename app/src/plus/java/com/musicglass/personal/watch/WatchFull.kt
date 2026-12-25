@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.LocalWatchedMost
+import kotlin.math.abs
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
@@ -87,7 +89,7 @@ internal class WatchFullSlides(private val context: Context, private val window:
     private val audio = context.getSystemService(AudioManager::class.java)
     private val loudest = audio?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 1
     private val volume = SlidVolume()
-    private var kind: Slide? = null; private var refused = false; private var from = 0f; private var fromMs = 0L; private var up = 0f
+    private var kind: Slide? = null; private var refused = false; private var idle = false; private var from = 0f; private var fromMs = 0L; private var up = 0f
 
     /** Null while it is the phone's own. */
     var brightness by mutableStateOf(prefs.getFloat(BRIGHTNESS, -1f).takeIf { it >= 0f && choices.on(WatchSwitch.KeepLight) }); private set
@@ -113,9 +115,13 @@ internal class WatchFullSlides(private val context: Context, private val window:
 
     override fun move(from: Offset, by: Offset, area: Size): Boolean {
         if (refused) return false
+        if (idle) return true
         if (!sliding) {
+            // Along the upper and the lower edge a finger wants the phone's own bars, or to leave Riff.
+            val edge = WatchLook.touch.value * context.resources.displayMetrics.density
+            if (abs(by.y) > abs(by.x) && (from.y < edge || from.y > area.height - edge)) { idle = true; return true }
             kind = slideOf(from.x, by.x, by.y, area.width, live() || playback.state.durationMs <= 0, SIDES[choices.pick(WatchPick.SlideLeft)], SIDES[choices.pick(WatchPick.SlideRight)]).also { if (it == null || it == Slide.Speed && live() || it == Slide.Leave && choices.on(WatchSwitch.DownLeaves) || it == Slide.Place && !choices.on(WatchSwitch.Across)) { refused = true; return false } }
-            sliding = true; shown = kind; up = 0f; onLeft = from.x < area.width / 2; way = listOf(1.5f, 1f, .68f)[choices.pick(WatchPick.SlideFar)]
+            sliding = true; shown = kind; up = 0f; onLeft = from.x < area.width / 2; way = SLIDES_FAR[choices.pick(WatchPick.SlideFar)]
             when (kind) { Slide.Brightness -> this.from = brightness ?: phoneLight(); Slide.Volume -> { volume.begin(loudness()); level = volume.level }; Slide.Place -> { fromMs = playback.positionMs; placeMs = fromMs; snap = SeekSnap(fromMs, (minOf(ACROSS_MS, playback.state.durationMs) * SNAP_PART).toLong()) }; Slide.Speed -> { this.from = playback.state.speed; speed = this.from }; else -> Unit }
         }
         up = -by.y / area.height.coerceAtLeast(1f) * if (kind == Slide.More) 1f else way
@@ -142,7 +148,7 @@ internal class WatchFullSlides(private val context: Context, private val window:
             Slide.More -> if (!cancelled && up > MORE_AT) { uiHaptic(); onMore() }
             else -> Unit
         }
-        kind = null; refused = false; sliding = false
+        kind = null; refused = false; idle = false; sliding = false
     }
     override fun hold(on: Boolean) { if (on && !live() && playback.state.playing) { hold.press(); feel(HapticCue.Threshold) } else if (!on) hold.lift() }
     override fun held(by: Offset) = hold.moved(by.y)
@@ -153,7 +159,8 @@ internal class WatchFullSlides(private val context: Context, private val window:
         LaunchedEffect(sliding, shown) { if (!sliding && shown != null) { delay(MARK_STAYS_MS); shown = null } }
         LaunchedEffect(hint) { if (hint > 0) { delay(HINT_STAYS_MS); hint = 0 } }
         val fade = fadeIn(GlassMotion.timed(GlassMotion.pressMs, motion)); val away = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
-        val side = Modifier.align(if (onLeft) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = WatchLook.levelIn)
+        // Across from the finger, whose hand would lie over it.
+        val side = Modifier.align(if (onLeft) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = WatchLook.levelIn)
         AnimatedVisibility(shown == Slide.Brightness, side, enter = fade, exit = away) {
             val at = brightness; Level(WatchSigns.Sun, at ?: 1f, if (at == null) string(R.string.watch_auto) else percent(at), WatchLook.sun, WatchLook.sunLow, if (at == null) .28f else 1f, "watch_brightness") }
         AnimatedVisibility(shown == Slide.Volume, side, enter = fade, exit = away) {
@@ -167,6 +174,8 @@ internal class WatchFullSlides(private val context: Context, private val window:
     }
     private fun percent(part: Float) = "${(part * 100).roundToInt()}%"
 }
+/** How much a slide over the whole height changes, for a short, a middle and a long way. */
+private val SLIDES_FAR = listOf(2.4f, 1.7f, 1.1f)
 /** Part of the height a slide up in the middle has to go. */
 private const val MORE_AT = .1f
 
@@ -205,9 +214,9 @@ internal fun talks(details: WatchDetails, video: WatchVideo) = video.live && det
         // The light of the picture, in what a picture of another shape leaves free of the screen.
         var room by remember { mutableStateOf(IntSize.Zero) }; val glow = rememberGlow(model, PlaybackModes.picture, freeBeside(room.width.toFloat(), room.height.toFloat(), playback.state.videoAspectRatio))
         Box(Modifier.fillMaxWidth().fillMaxHeight(1f - below).padding(end = aside).onSizeChanged { room = it }) {
-        CompositionLocalProvider(LocalFullScreenTint provides WatchLook.accent) { FullScreenPlayer(title = shownTitle(video.id, video.title), subtitle = video.channel, isLive = video.live, playback = remember(playback, model) { object : PlaybackGateway by playback { override fun setPlaybackSpeed(speed: Float) = model.pickSpeed(speed) } }, film = rememberFrames(model, video, if (playback.state.mediaId == mediaIdOf(video.id)) playback.state.durationMs else 0L, true), chapters = remember(details) { details?.chapters.orEmpty().map { Chapter(it.startSeconds * 1000L, it.title) } },
+        CompositionLocalProvider(LocalFullScreenTint provides WatchLook.accent, LocalWatchedMost provides remember(details) { details?.heat.orEmpty().map { it.part } }) { FullScreenPlayer(title = shownTitle(video.id, video.title), subtitle = video.channel, isLive = video.live, playback = remember(playback, model) { object : PlaybackGateway by playback { override fun setPlaybackSpeed(speed: Float) = model.pickSpeed(speed) } }, film = rememberFrames(model, video, if (playback.state.mediaId == mediaIdOf(video.id)) playback.state.durationMs else 0L, true), chapters = remember(details) { details?.chapters.orEmpty().map { Chapter(it.startSeconds * 1000L, it.title) } },
             onSoundOnly = { PlaybackModes.watch = false; model.full = false }, onNotice = model.notice, onClose = { model.full = false }, backSeconds = model.choices.pick(WatchPick.DoubleTap), forwardSeconds = model.choices.pick(WatchPick.DoubleTap), slides = slides, marks = model.skipper?.marks.orEmpty(), upright = upright, skipMark = { total -> if (total > 0) SideEffect { if (jumped[0] != total) { jumped[0] = total; jumps++ } } else jumped[0] = 0; JumpShade(total) },
-            controls = { on -> WatchFullControls(on, video, details, model, talk, next.firstOrNull(), { more = true }) { talk = !talk } }) { zoom -> Box(Modifier.fillMaxSize().glows(glow, aside = true)); if (!LocalFloats.current) NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom, ground = if (glow == null) Color.Black else Color.Transparent) } }
+            controls = { on -> WatchFullControls(on, video, details, model, talk, next.firstOrNull(), { more = true }) { talk = !talk } }) { zoom -> Box(Modifier.fillMaxSize().glows(glow, aside = true)); if (!LocalFloats.current && model.full) NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom, ground = if (glow == null) Color.Black else Color.Transparent) } }
         if (model.choices.on(WatchSwitch.Facts)) WatchFacts(playback, video.id, Modifier.align(Alignment.TopStart).padding(top = WatchLook.nav, start = WatchLook.levelIn))
         SkipButton(model.skipper, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.levelIn, bottom = WatchLook.levelHigh))
         JumpAhead(model, jumps, playback, Modifier.align(Alignment.BottomCenter).padding(bottom = WatchLook.levelHigh))

@@ -105,9 +105,13 @@ internal fun qualitySwitchAction(wanted: Boolean, able: Boolean, has: Boolean, q
 internal class PictureSwitch(scope: CoroutineScope, private val player: ExoPlayer, private val context: Context, private val reload: suspend (String, Boolean, Boolean) -> Boolean) {
     private var moved by mutableIntStateOf(0)
     private var appliedQuality: VideoQuality = PlaybackModes.quality
+    /** The player's own level is touched only when this changes: otherwise it belongs to the crossfade. */
+    private var silent = false
+    private fun hush() { val now = screenMute.value && PlaybackModes.watches(player.currentMediaItem); if (now != silent) { silent = now; player.volume = if (now) 0f else 1f } }
     init {
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                hush()
                 if (PlaybackModes.picture && mediaItem != null && takesPicture(mediaItem) && mediaItem.mediaMetadata.extras?.getBoolean("video") == true) {
                     player.showPicture(true, context)
                 }
@@ -124,6 +128,7 @@ internal class PictureSwitch(scope: CoroutineScope, private val player: ExoPlaye
         } }
         scope.launch { snapshotFlow { PlaybackModes.captions }.collectLatest { PlaybackModes.keepCaptions(context) } }
         scope.launch { snapshotFlow { VideoWords.picked to VideoWords.language }.collectLatest { player.chooseWords() } }
+        scope.launch { screenMute.collect { hush() } }
     }
     private suspend fun follow(wanted: Boolean) {
         val item = player.currentMediaItem ?: return; val extras = item.mediaMetadata.extras

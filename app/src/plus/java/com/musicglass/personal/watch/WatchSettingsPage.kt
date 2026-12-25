@@ -159,14 +159,11 @@ internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetti
         if (sought.isNotBlank()) item("found") { if (found.isEmpty()) Text(string(R.string.watch_no_settings), color = WatchLook.dim, style = SetLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap))
             else Card { found.forEach { row -> Line(string(row.label), string(row.group.label), true, "watch_found:${row.key}") { nav.open(WatchRoute.Settings(row.group, row.key)) } } } }
         else WatchGroup.entries.chunked(2).forEach { pair -> item(pair.first().name) { Box(Modifier.padding(horizontal = SetLook.edge).padding(bottom = WatchLook.badgeRise)) {
-            if (pair.size == 2) BentoPair({ Tile(pair[0], choices, it, nav) }, { Tile(pair[1], choices, it, nav) }) else Tile(pair[0], choices, Modifier.fillMaxWidth(), nav) } } }
+            if (pair.size == 2) BentoPair({ Tile(pair[0], it, nav) }, { Tile(pair[1], it, nav) }) else Tile(pair[0], Modifier.fillMaxWidth(), nav) } } }
     } }
 }
-@Composable private fun Tile(group: WatchGroup, choices: WatchChoices, modifier: Modifier, nav: WatchNav) = BentoTile(modifier, tint = group.color, onClick = { nav.open(WatchRoute.Settings(group)) }, tag = "watch_group:${group.name}") {
-    Row(Modifier.fillMaxWidth()) { SettingIcon(group.icon, true, tint = group.color); Spacer(Modifier.weight(1f)); if (choices.changed(group)) Dot(group.color) }
-    Spacer(Modifier.weight(1f).heightIn(min = WatchLook.gap)); BentoTitle(string(group.label)) }
-/** Something here is not as it was at first. */
-@Composable private fun Dot(color: Color) { val said = string(R.string.watch_set_changed); Box(Modifier.size(WatchLook.gap).clip(CircleShape).background(color).semantics { contentDescription = said }) }
+@Composable private fun Tile(group: WatchGroup, modifier: Modifier, nav: WatchNav) = BentoTile(modifier, tint = group.color, onClick = { nav.open(WatchRoute.Settings(group)) }, tag = "watch_group:${group.name}") {
+    SettingIcon(group.icon, true, tint = group.color); Spacer(Modifier.weight(1f).heightIn(min = WatchLook.gap)); BentoTitle(string(group.label)) }
 
 /** One of the pages. [found] is the setting a search came for. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -188,8 +185,8 @@ internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetti
         group.parts.forEachIndexed { at, part -> item("part$at") { if (part.label != null) SetHeading(string(part.label), "watch_set:${group.name}:$at")
             Card { if (at == 0 && group == WatchGroup.Words) Turn(string(R.string.watch_set_words), null, PlaybackModes.captions, true, "watch_set:words") { PlaybackModes.captions = it }
                 part.rows.forEach { which -> val usable = which.needs?.let(choices::on) != false; when (which) {
-                    is WatchSwitch -> Turn(string(which.label), which.help?.let { string(it) }, choices.on(which), usable, "watch_set:${which.key}", lit(which.key), group.color.takeIf { choices.changed(which) }) { set(which, it) }
-                    is WatchPick -> Line(string(which.label), which.words(choices.pick(which)), usable, "watch_pick:${which.key}", lit(which.key), WatchLook.accent, group.color.takeIf { choices.changed(which) }) { picking = which } } } } } }
+                    is WatchSwitch -> Turn(string(which.label), which.help?.let { string(it) }, choices.on(which), usable, "watch_set:${which.key}", lit(which.key)) { set(which, it) }
+                    is WatchPick -> Line(string(which.label), which.words(choices.pick(which)), usable, "watch_pick:${which.key}", lit(which.key), WatchLook.accent) { picking = which } } } } } }
         when (group) {
             WatchGroup.Skipping -> { item("parts") { SetHeading(string(R.string.watch_set_each_part), "watch_set_each_part")
                 Card { PartKind.entries.forEach { kind -> Row(Modifier.fillMaxWidth().alpha(if (choices.on(WatchSwitch.Parts)) 1f else .38f).heightIn(min = WatchLook.setRow).clickable(choices.on(WatchSwitch.Parts), role = Role.Button) { uiHaptic(); asked = kind }.padding(horizontal = SetLook.edge, vertical = WatchLook.badgeRise).testTag("watch_part:${kind.key}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
@@ -251,15 +248,15 @@ private const val MOST_BYTES = 1 shl 20
         Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(typed.isNotBlank(), role = Role.Button) { add() }.testTag("watch_hide_word_add"), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, name, tint = if (typed.isBlank()) WatchLook.dim else WatchLook.accent) } } }
 
 @Composable private fun Card(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = SetLook.edge).padding(bottom = WatchLook.badgeEdge).settingsPane(WatchLook.cardCorner), content = content)
-@Composable private fun Name(label: String, dot: Color?) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Text(label, color = White, style = SetLook.name, modifier = Modifier.weight(1f, fill = false)); if (dot != null) Dot(dot) }
-@Composable private fun Turn(label: String, help: String?, on: Boolean, usable: Boolean, tag: String, modifier: Modifier = Modifier, dot: Color? = null, onChange: (Boolean) -> Unit) = Row(modifier.fillMaxWidth().heightIn(min = WatchLook.setRow).alpha(if (usable) 1f else .38f)
+/** A tap anywhere turns it, and so does the finger that takes the knob across. */
+@Composable private fun Turn(label: String, help: String?, on: Boolean, usable: Boolean, tag: String, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) = Row(modifier.fillMaxWidth().heightIn(min = WatchLook.setRow).alpha(if (usable) 1f else .38f)
     .toggleable(on, enabled = usable, role = Role.Switch) { uiHaptic(if (it) HapticCue.ToggleOn else HapticCue.ToggleOff); onChange(it) }.semantics(mergeDescendants = true) {}.padding(horizontal = SetLook.edge, vertical = WatchLook.badgeRise).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
-    Column(Modifier.weight(1f)) { Name(label, dot); if (help != null) Text(help, color = WatchLook.dim, style = SetLook.small) }
-    GlassSwitch(on, color = WatchLook.accent)
+    Column(Modifier.weight(1f)) { Text(label, color = White, style = SetLook.name); if (help != null) Text(help, color = WatchLook.dim, style = SetLook.small) }
+    GlassSwitch(on, color = WatchLook.accent, onCheckedChange = onChange.takeIf { usable })
 }
-@Composable private fun Line(label: String, value: String, usable: Boolean, tag: String, modifier: Modifier = Modifier, ink: Color = WatchLook.dim, dot: Color? = null, onOpen: () -> Unit) = Row(modifier.fillMaxWidth().heightIn(min = WatchLook.setRow).alpha(if (usable) 1f else .38f).clickable(usable, role = Role.Button) { uiHaptic(); onOpen() }
+@Composable private fun Line(label: String, value: String, usable: Boolean, tag: String, modifier: Modifier = Modifier, ink: Color = WatchLook.dim, onOpen: () -> Unit) = Row(modifier.fillMaxWidth().heightIn(min = WatchLook.setRow).alpha(if (usable) 1f else .38f).clickable(usable, role = Role.Button) { uiHaptic(); onOpen() }
     .padding(horizontal = SetLook.edge, vertical = WatchLook.badgeRise).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
-    Column(Modifier.weight(1f)) { Name(label, dot); if (value.isNotEmpty()) Text(value, color = ink, style = SetLook.small) }; Icon(Icons.Rounded.ChevronRight, null, tint = WatchLook.dim)
+    Column(Modifier.weight(1f)) { Text(label, color = White, style = SetLook.name); if (value.isNotEmpty()) Text(value, color = ink, style = SetLook.small) }; Icon(Icons.Rounded.ChevronRight, null, tint = WatchLook.dim)
 }
 
 @Composable private fun SetTop(title: String, tag: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) = Row(Modifier.fillMaxWidth().padding(start = WatchLook.gap, end = WatchLook.badgeEdge, top = WatchLook.barTop, bottom = WatchLook.gap), verticalAlignment = Alignment.CenterVertically) {

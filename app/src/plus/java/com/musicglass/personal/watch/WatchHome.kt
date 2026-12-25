@@ -117,8 +117,8 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
         if (!model.shortPlays) model.readyShorts(null, (first + soon.take(1)).distinctBy { it.id }) }
     val topics = if (model.signedIn) home.page?.topics.orEmpty().filter { it.token != null || it.selected }.map { it.title } else model.topicsChosen.map { string(it.label) }
     val limit = model.choices.pick(WatchPick.Break); var anyway by rememberSaveable { mutableStateOf(false) }; val rests = limit > 0 && model.choices.opened() >= limit && !anyway
-    val beside = cardsBeside(); val movable = remember(videos) { videos.filter { !it.live && !it.upcoming }.associate { it.key to it.id } }
-    val preview = rememberPreview(model, list, model.open || rests || choosing || model.playback.state.wantsPlayback) { movable[it] }
+    val beside = cardsBeside(); val movable = remember(videos) { videos.filter { !it.upcoming }.associate { it.key to it.id } }
+    val preview = rememberPreview(model, list, model.open || rests || choosing || model.playback.state.wantsPlayback, live = { id -> videos.any { it.id == id && it.live } }) { movable[it] }
     val withChips = topics.isNotEmpty() && !choosing && !rests
     CompositionLocalProvider(LocalPreview provides preview) { UnderBars(list, padding, WatchLook.bar + if (withChips) WatchLook.touch else RiffShell.none, bars = {
         WatchMainBar(model, nav, "watch_home_title", onListen)

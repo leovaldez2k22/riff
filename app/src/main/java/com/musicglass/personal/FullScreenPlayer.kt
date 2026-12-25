@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.input.pointer.PointerEventPass
 import android.content.pm.ActivityInfo
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityManager
@@ -143,9 +144,9 @@ internal class FullScreenControls(
     val doubleTap = remember(backSeconds, forwardSeconds) { DoubleTapAccumulator(backSeconds, forwardSeconds) }
     var skipFeedback by remember { mutableIntStateOf(0) }
     var skipJob by remember { mutableStateOf<Job?>(null) }
-    var pendingTapJob by remember { mutableStateOf<Job?>(null) }
-    var lastTapMs by remember { mutableLongStateOf(0L) }
-    var lastTapSide by remember { mutableIntStateOf(0) }
+    // A tap at a side shows or hides the controls at once; a second one takes that back and skips.
+    val taps = remember { TapCount(FS_DOUBLE_TAP_MS) }; var before by remember { mutableStateOf(true) }
+    fun sideOf(x: Float, wide: Int) = when { x < wide / 3f -> -1; x > wide * 2 / 3f -> 1; else -> 0 }
 
     // Commit overlay state inside a mutable snapshot so multi-field transitions apply atomically and wake Compose immediately.
     fun commitOverlay(update: () -> Unit) {
@@ -217,17 +218,25 @@ internal class FullScreenControls(
     val dragClosePx = with(density) { RiffFullPlayer.dragClose.toPx() }
     // Never let popups over full-screen video record the root SurfaceView into an offscreen frosted GraphicsLayer.
     CompositionLocalProvider(LocalFrostedBackdrop provides null) {
-    Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { zoom.screen = it.toSize() }.testTag("fs_player")) {
+    Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { zoom.screen = it.toSize() }.testTag("fs_player")
+        // The second tap is taken here, before a button that came up with the first could have it.
+        .pointerInput(locked, talkBack) { awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial); val side = sideOf(down.position.x, size.width)
+            if (locked || talkBack || side == 0) return@awaitEachGesture
+            val goesOn = taps.goesOn(down.position, down.uptimeMillis, size.width / 3f); if (!goesOn && (skipFeedback == 0 || (skipFeedback > 0) != (side > 0))) return@awaitEachGesture
+            down.consume(); takenTap(down.id, down.position) ?: return@awaitEachGesture
+            taps.forget(); if (goesOn) commitOverlay { controlsVisible = before }; triggerDoubleTap(forward = side > 0)
+        } }) {
         videoContent(zoom)
 
-        // Gesture capture layer: single tap (0.25 s), double tap left/right thirds, drag down to leave (at fit size), pinch to
+        // Gesture capture layer: single tap, double tap left/right thirds, drag down to leave (at fit size), pinch to
         // zoom, one finger to move a zoomed picture.
         Box(Modifier.fillMaxSize().testTag("fs_gesture_surface")
             .pointerInput(locked, talkBack, isLive, durationMs, slides) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    val downPos = down.position
-                    val downTime = SystemClock.uptimeMillis()
+                    if (down.isConsumed) return@awaitEachGesture
+                    val downPos = down.position; var upMs = down.uptimeMillis
                     var draggedDown = 0f
                     var pinched = false
                     var moved = false
@@ -263,7 +272,7 @@ internal class FullScreenControls(
                             else if (moved && slides?.move(downPos, delta, size.toSize()) == true) { slid = true; c.consume() }
                             else if (!slid && delta.y > 0f && abs(delta.y) > abs(delta.x) * 1.3f) draggedDown = delta.y
                         }
-                        if (pressed == 0) break
+                        if (pressed == 0) { upMs = event.changes.first().uptimeMillis; break }
                     }
                     if (held) slides?.hold(false)
                     if (moved) slides?.end(cancelled = pinched || !slid)
@@ -278,22 +287,8 @@ internal class FullScreenControls(
                     if (locked) { commitOverlay { unlockPrompt = true }; return@awaitEachGesture }
                     if (talkBack) { commitOverlay { controlsVisible = !controlsVisible; interactionTick++ }; return@awaitEachGesture }
 
-                    val third = size.width / 3f
-                    val side = when { downPos.x < third -> -1; downPos.x > third * 2f -> 1; else -> 0 }
-                    if (side == 0) {
-                        commitOverlay { controlsVisible = !controlsVisible; interactionTick++ }
-                    } else if (downTime - lastTapMs <= FS_SINGLE_TAP_DELAY_MS && lastTapSide == side) {
-                        pendingTapJob?.cancel()
-                        lastTapMs = 0L
-                        triggerDoubleTap(forward = side > 0)
-                    } else {
-                        lastTapMs = downTime; lastTapSide = side
-                        pendingTapJob?.cancel()
-                        pendingTapJob = scope.launch {
-                            delay(FS_SINGLE_TAP_DELAY_MS)
-                            commitOverlay { controlsVisible = !controlsVisible; interactionTick++ }
-                        }
-                    }
+                    if (sideOf(downPos.x, size.width) == 0) taps.forget() else { before = controlsVisible; taps.tap(downPos, upMs, false) }
+                    commitOverlay { controlsVisible = !controlsVisible; interactionTick++ }
                 }
             })
 

@@ -35,7 +35,7 @@ import kotlinx.coroutines.flow.first
 ) {
     val context = LocalContext.current
     val frosted = LocalFrostedBackdrop.current
-    val texture = remember(context, blends) { if (blends) android.view.TextureView(context).apply { isOpaque = false } else null }
+    val texture = remember(context, blends) { if (blends) android.view.TextureView(context).apply { isOpaque = false; tag = SONG_PICTURE } else null }
     val surface = remember(context) {
         SurfaceView(context).apply {
             layoutParams = android.view.ViewGroup.LayoutParams(
@@ -80,6 +80,9 @@ import kotlinx.coroutines.flow.first
         if (words) WordsLine()
     }
 }
+
+/** Marks the view that shows the playing picture, among others of its kind. */
+internal const val SONG_PICTURE = "song_picture"
 
 /** Whether the moving picture of [id] is there to be seen. Until then its still lies over the black of an empty surface. */
 @Composable internal fun pictureCame(playback: PlaybackGateway, id: String, moves: Boolean): Boolean {

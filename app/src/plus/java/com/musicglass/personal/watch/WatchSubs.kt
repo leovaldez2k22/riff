@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.RiffBackHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -79,35 +81,57 @@ import kotlinx.coroutines.coroutineScope
 
 private enum class SubsOnly(val label: Int) { All(R.string.all), Today(R.string.watch_day_today), Videos(R.string.watch_only_videos), Shorts(R.string.watch_shorts), Live(R.string.watch_live), Posts(R.string.watch_subs_posts), Going(R.string.watch_only_going), Unseen(R.string.watch_only_unseen) }
 
+@Composable private fun theirChannels(model: WatchModel) = remember(model) { model.feed("channels") { token -> if (token == null) model.catalog.list(WatchList.Channels) else model.catalog.more(token) } }
 /** Everyone who is followed: at YouTube, or signed out on this phone. Null while it is not known. */
 @Composable private fun followedChannels(model: WatchModel): List<WatchChannel>? {
     val local = model.kept(null as List<WatchChannel>?) { followed(model.owner) }; if (!model.signedIn) return local
-    val theirs = remember(model) { model.feed("channels") { token -> if (token == null) model.catalog.list(WatchList.Channels) else model.catalog.more(token) } }; LaunchedEffect(theirs) { theirs.start() }
-    return theirs.page?.items?.filterIsInstance<WatchChannel>()?.filter { model.mine.follows[it.id] != false }
+    val theirs = theirChannels(model); LaunchedEffect(theirs) { theirs.start(); model.catalog.learnLive() }
+    // The list comes in parts, and only the whole of it says who is not among them.
+    LaunchedEffect(theirs.page, theirs.loading) { theirs.more() }
+    return theirs.page?.items?.filterIsInstance<WatchChannel>()?.let { trulyFollowed(it, model.mine.follows) }
 }
+/** YouTube puts channels it recommends on the same page. It says of each whether it is followed: where it says so of anyone, only those stand here. [changed] is what the user did since. */
+internal fun trulyFollowed(all: List<WatchChannel>, changed: Map<String, Boolean>): List<WatchChannel> { val says = all.any { it.subscribed == true }
+    return all.distinctBy { it.id }.filter { changed[it.id] ?: if (says) it.subscribed == true else it.subscribed != false } }
+/**
+ * Among the newest videos too: a video of several makers belongs to the one that is followed, and not to the first that is named.
+ * In a part with a name of its own, which holds what YouTube suggests, only [followed] stand once they are [whole]. The plain list
+ * is left as it came: YouTube knows some channels under two ids.
+ */
+internal fun WatchPage.ofFollowed(followed: List<WatchChannel>, whole: Boolean): WatchPage { if (followed.isEmpty()) return this; val known = followed.associateBy { it.id }
+    return copy(shelves = shelves.map { shelf -> shelf.copy(items = shelf.items.mapNotNull { one -> if (one !is WatchVideo) return@mapNotNull one
+        val by = (listOfNotNull(one.channelId) + one.makers).firstNotNullOfOrNull { known[it] }
+        if (by == null) one.takeUnless { whole && shelf.title.isNotBlank() && one.channelId != null } else if (by.id == one.channelId) one else one.copy(channelId = by.id, avatar = by.avatar ?: one.avatar) }) }.filter { it.items.isNotEmpty() }) }
+/** Whose posts stand among [videos]: of a video of several makers nobody, unless one of them is [followed]. */
+internal fun writersOf(videos: List<WatchVideo>, followed: List<WatchChannel>): List<String> { val ids = followed.mapTo(HashSet()) { it.id }
+    return videos.mapNotNull { video -> video.channelId?.takeIf { it in ids || video.makers.isEmpty() } }.distinct() }
 
 /** The channels at the top; one tapped shows its videos here, and tapped again everyone's come back. */
 @Composable internal fun WatchSubsScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onListen: () -> Unit, onMenu: (WatchVideo) -> Unit) {
     val beside = cardsBeside(); var one by rememberSaveable { mutableStateOf<String?>(null) }; var only by rememberSaveable { mutableStateOf(SubsOnly.All) }; val seen = LocalWatchPlaces.current
     val known = followedChannels(model); val channels = known.orEmpty()
     val everyone = remember(model, if (model.signedIn) null else known?.map { it.id }) { model.feed("subs:" + if (model.signedIn) "" else channels.joinToString(",") { it.id }) { token -> if (model.signedIn) model.catalog.list(WatchList.Subscriptions, token) else newest(model, channels) } }
+    val everything = if (model.signedIn) theirChannels(model) else null; val whole = everything?.page?.let { it.next == null } == true; val renews = rememberCoroutineScope()
     val feed = one?.let { id -> remember(model, id) { model.feed("sub:$id") { token -> if (token != null) model.catalog.more(token) else ofChannel(model, id) } } } ?: everyone
+    val page = remember(feed.page, known, whole, one) { if (one == null && model.signedIn) feed.page?.ofFollowed(channels, whole) else feed.page }
     // YouTube's website leaves posts out of this list, so those who were active last, or the one that was chosen, are asked for theirs.
-    val writers = one?.let(::listOf) ?: feed.page?.videos.orEmpty().mapNotNull { it.channelId }.distinct().take(WRITERS); LaunchedEffect(writers) { model.learnPosts(writers) }
+    val writers = one?.let(::listOf) ?: writersOf(page?.videos.orEmpty(), channels).take(WRITERS); LaunchedEffect(writers, model.postsTurn) { model.learnPosts(writers) }
+    val onAir = remember(page) { page?.videos.orEmpty().filter { it.live }.flatMap { it.makers + listOfNotNull(it.channelId) }.toSet() }
+    fun renew() { feed.start(again = true); model.forgetPosts(); if (model.signedIn) { everything?.start(again = true); renews.launch { model.catalog.learnLive() } } }
     LaunchedEffect(feed, known == null) { if (model.signedIn || !known.isNullOrEmpty()) feed.start() }
-    val list = rememberLazyListState(); LoadsMore(list, feed); TapAgain(nav, list) { feed.start(again = true) }; RiffBackHandler(one != null && !model.open, LocalMotionPolicy.current.reduced) { one = null }
+    val list = rememberLazyListState(); LoadsMore(list, feed); TapAgain(nav, list) { renew() }; RiffBackHandler(one != null && !model.open, LocalMotionPolicy.current.reduced) { one = null }
     val hidden = model.kept(emptySet()) { hidden(model.owner) }; val chosen = channels.firstOrNull { it.id == one }
     // A channel's own Shorts stand apart from its videos.
     val theirShorts = chosen?.let { channel -> remember(model, channel.id) { model.feed("sub_shorts:${channel.id}") { token -> if (token != null) Result.success(WatchPage()) else model.catalog.channel(channel.id, SHORTS_TAB).map { page -> if (page.tabs.none { it.selected && it.params?.startsWith(SHORTS_MARK) == true }) WatchPage() else page.page } } } }
     LaunchedEffect(theirShorts) { theirShorts?.start() }
-    val preview = rememberPreview(model, list, model.open || model.playback.state.wantsPlayback) { key -> feed.page?.videos.orEmpty().firstOrNull { it.key == key && !it.live && !it.upcoming }?.id }
-    CompositionLocalProvider(LocalPreview provides preview) { UnderBars(list, padding, bars = { WatchMainBar(model, nav, "watch_subs_title", onListen) }) { under -> LazyColumn(Modifier.fillMaxSize().testTag("watch_subs"), list, under) {
+    val preview = rememberPreview(model, list, model.open || model.playback.state.wantsPlayback, live = { id -> feed.page?.videos.orEmpty().any { it.id == id && it.live } }) { key -> feed.page?.videos.orEmpty().firstOrNull { it.key == key && !it.upcoming }?.id }
+    CompositionLocalProvider(LocalPreview provides preview) { UnderBars(list, padding, bars = { WatchMainBar(model, nav, "watch_subs_title", onListen) }) { under -> WatchRefresh(feed.loading, ::renew, under) { LazyColumn(Modifier.fillMaxSize().testTag("watch_subs"), list, under) {
         if (!model.signedIn && known != null && known.isEmpty()) { item("empty") { Column(Modifier.padding(horizontal = WatchLook.edge), verticalArrangement = Arrangement.spacedBy(WatchLook.edge)) { ContentEmpty(string(R.string.watch_subs_empty)); PillAction(WatchSigns.Seek, string(R.string.watch_find_channels), "watch_subs_find", light = true) { uiHaptic(); nav.choose(WatchRoot.Search) } } }; return@LazyColumn }
         // Always there, or it would come in above what already shows, out of sight.
         item("faces") { if (channels.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { LazyRow(Modifier.weight(1f).testTag("watch_subs_faces"), contentPadding = PaddingValues(start = WatchLook.badgePadH)) { items(channels, { it.key }) { channel ->
             val on = one == channel.id
             Column(Modifier.width(WatchLook.faceSlot).clip(RoundedCornerShape(WatchLook.rowCorner)).clickable(role = Role.Button) { uiHaptic(); one = if (on) null else channel.id }.padding(vertical = WatchLook.headingTop).testTag("watch_sub:${channel.id}"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-                WatchFace(channel.avatar, channel.name, WatchLook.face, if (on) Modifier.border(WatchLook.badgePadV, White, CircleShape).padding(WatchLook.badgePadH) else Modifier)
+                WatchLiveFace(channel.avatar, channel.name, WatchLook.face, channel.id in onAir || model.catalog.live[channel.id] == true, if (on) Modifier.border(WatchLook.badgePadV, White, CircleShape).padding(WatchLook.badgePadH) else Modifier)
                 Text(channel.name, color = if (one == null || on) White else WatchLook.dim, style = if (on) WatchLook.small.copy(fontWeight = FontWeight.Bold) else WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = WatchLook.badgePadV), textAlign = TextAlign.Center) } } }
             Blue(string(R.string.all), "watch_subs_all") { nav.open(WatchRoute.Channels) } } }
         chosen?.let { channel ->
@@ -121,7 +145,7 @@ private enum class SubsOnly(val label: Int) { All(R.string.all), Today(R.string.
             items(SubsOnly.entries.filter { it != SubsOnly.Shorts || model.choices.shortsIn(WatchIn.Subs) }) { kind -> WatchChip(string(kind.label), only == kind, "watch_subs_only:${string(kind.label)}") { only = kind } }; item("settings") { Blue(string(R.string.settings), "watch_subs_settings") { nav.open(WatchRoute.Settings()) } } } }
         if (watchFirst(feed)) return@LazyColumn
         val which = if (chosen == null) only else SubsOnly.All
-        val shown = feed.page?.without(hidden)?.sifted(model.choices.sieve(WatchIn.Subs)); val shorts = shown?.items.orEmpty().filterIsInstance<WatchShort>()
+        val shown = page?.without(hidden)?.sifted(model.choices.sieve(WatchIn.Subs)); val shorts = shown?.items.orEmpty().filterIsInstance<WatchShort>()
         if (which == SubsOnly.Shorts) { if (shorts.isEmpty()) item("none") { ContentEmpty(string(R.string.watch_subs_none), Modifier.padding(horizontal = WatchLook.edge)) } else shortsWall("subs", shorts, onMenu, nav::openShort); watchTail(feed); return@LazyColumn }
         fun far(video: WatchVideo) = maxOf(seen[video.id] ?: 0, video.watched)
         val kept = shown?.videos.orEmpty().filter { when (which) { SubsOnly.All, SubsOnly.Shorts -> true; SubsOnly.Today -> dayOf(it) == WatchDay.Today; SubsOnly.Videos -> !it.live && !it.upcoming; SubsOnly.Unseen -> far(it) == 0; SubsOnly.Going -> far(it) in 1..ALMOST; SubsOnly.Live -> it.live; SubsOnly.Posts -> false } }
@@ -136,7 +160,7 @@ private enum class SubsOnly(val label: Int) { All(R.string.all), Today(R.string.
         if (before > 0) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_subs_shorts", WatchSigns.ShortsOn) { only = SubsOnly.Shorts }
             LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it, onMenu = onMenu, onOpen = nav::openShort) } } }
         part(all.drop(before)); watchTail(feed)
-    } } }
+    } } } }
 }
 private const val PAIR = 2; private const val SHORTS_AFTER = 2; private const val ALMOST = 90
 /** The names YouTube gives these tabs of a channel. */
@@ -152,17 +176,17 @@ private const val SHORTS_TAB = "EgZzaG9ydHPyBgUKA5oBAA%3D%3D"; private const val
 
 /** Everyone who is followed, one under another. */
 @Composable internal fun WatchChannelsScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues) {
-    val list = rememberLazyListState(); val known = followedChannels(model); var named by rememberSaveable { mutableStateOf(false) }; var ordering by remember { mutableStateOf(false) }; var asked by remember { mutableStateOf<WatchChannel?>(null) }
+    val list = rememberLazyListState(); val known = followedChannels(model); val everything = if (model.signedIn) theirChannels(model) else null; val renews = rememberCoroutineScope(); var named by rememberSaveable { mutableStateOf(false) }; var ordering by remember { mutableStateOf(false) }; var asked by remember { mutableStateOf<WatchChannel?>(null) }
     val all = remember(known, named) { known.orEmpty().let { if (named) it.sortedBy { one -> one.name.lowercase() } else it } }
-    UnderBars(list, padding, stays = true, bars = { WatchTop(string(R.string.watch_all_subs), "watch_channels_title", nav::back) { WatchRound(WatchSigns.Seek, string(R.string.search), "watch_channels_search") { nav.choose(WatchRoot.Search) } } }) { under -> LazyColumn(Modifier.fillMaxSize().testTag("watch_channels"), list, under) {
+    UnderBars(list, padding, stays = true, bars = { WatchTop(string(R.string.watch_all_subs), "watch_channels_title", nav::back) { WatchRound(WatchSigns.Seek, string(R.string.search), "watch_channels_search") { nav.choose(WatchRoot.Search) } } }) { under -> WatchRefresh(everything?.loading == true, { if (everything != null) { everything.start(again = true); renews.launch { model.catalog.learnLive() } } }, under) { LazyColumn(Modifier.fillMaxSize().testTag("watch_channels"), list, under) {
         item("order") { Box(Modifier.padding(horizontal = WatchLook.edge)) { WatchChip(string(if (named) R.string.watch_you_a_z else R.string.watch_subs_order_relevant), false, "watch_channels_order", arrow = true) { ordering = true } } }
         if (known == null) { item("waiting") { WatchRowsWaiting() }; return@LazyColumn }
         items(all, { it.key }) { one -> Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.menuRow).clickable(role = Role.Button) { uiHaptic(); nav.open(WatchRoute.Channel(one.id, one.name)) }.padding(start = WatchLook.edge).testTag("watch_channel:${one.id}"), Arrangement.spacedBy(WatchLook.badgeEdge), Alignment.CenterVertically) {
-            WatchFace(one.avatar, one.name, WatchLook.avatar)
-            Column(Modifier.weight(1f)) { Text(one.name, color = White, style = WatchLook.name, maxLines = 1, overflow = TextOverflow.Ellipsis); if (one.handle.isNotBlank()) Text(one.handle, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            WatchLiveFace(one.avatar, one.name, WatchLook.avatar, model.catalog.live[one.id] == true)
+            Column(Modifier.weight(1f)) { WatchChannelName(one, WatchLook.name); if (one.handle.isNotBlank()) Text(one.handle, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button, onClickLabel = string(R.string.watch_unsubscribe)) { uiHaptic(); asked = one }.padding(end = WatchLook.edge).testTag("watch_channel_more:${one.id}"), contentAlignment = Alignment.Center) { Row(Modifier.heightIn(min = WatchLook.chip).clip(CircleShape).background(WatchLook.pill).padding(horizontal = WatchLook.badgeRise), verticalAlignment = Alignment.CenterVertically) {
                 Icon(WatchSigns.Bell, string(R.string.watch_subscribed), tint = White, modifier = Modifier.size(WatchLook.card)); Icon(WatchSigns.Down, null, tint = White, modifier = Modifier.size(WatchLook.card)) } } } }
-    } }
+    } } }
     if (ordering) WatchPanel({ ordering = false }) { WatchChoiceRow(string(R.string.watch_subs_order_relevant), !named, "watch_channels_order:relevant") { ordering = false; named = false }; WatchChoiceRow(string(R.string.watch_you_a_z), named, "watch_channels_order:name") { ordering = false; named = true }; Spacer(Modifier.height(WatchLook.gap)) }
     asked?.let { one -> WatchPanel({ asked = null }) { Text(string(R.string.watch_unsubscribe_x, one.name), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.inset, vertical = WatchLook.gap))
         WatchMenuRow(null, string(R.string.watch_unsubscribe), "watch_unfollow") { asked = null; if (!model.signedIn) model.change { unfollow(model.owner, one.id) } else if (watchActs) model.mine.follow(one, false) }; WatchMenuRow(null, string(R.string.cancel), "watch_unfollow_not") { asked = null }; Spacer(Modifier.height(WatchLook.gap)) } }

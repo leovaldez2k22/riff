@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.blockTouchesBelow
+import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -116,7 +119,7 @@ import kotlinx.coroutines.launch
     DisposableEffect(view, owner, accessibility) { UiHaptics.bind(view, owner.lifecycle, accessibility, SystemHapticPlayer(context)); onDispose { UiHaptics.unbind(view) } }
     DisposableEffect(owner, playback) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) { playback.foregrounded(); provider.warmStreams() } else if (event == Lifecycle.Event.ON_STOP) { playback.backgrounded(); provider.appLeft() }
+            if (event == Lifecycle.Event.ON_START) { playback.foregrounded(); provider.warmStreams(); provider.warmPictures() } else if (event == Lifecycle.Event.ON_STOP) { playback.backgrounded(); provider.appLeft() }
         }
         owner.lifecycle.addObserver(observer); onDispose { owner.lifecycle.removeObserver(observer) }
     }
@@ -148,6 +151,7 @@ import kotlinx.coroutines.launch
     LaunchedEffect(model, model.video?.id, PlaybackModes.words, model.words.chosen, model.choices.revision) { model.video?.let { model.words.follow(it) } }
     val whenQuiet = model.choices.on(WatchSwitch.WordsQuiet); LaunchedEffect(whenQuiet) { if (whenQuiet) watchQuiet(context) }
     LaunchedEffect(model) { model.tellHistory() }
+    LaunchedEffect(model) { model.readiesNext() }
     // Who is signed in was only ever asked for by Listen's Home, so Watch, opened first, did not know.
     val online = provider.sessionState; LaunchedEffect(model, provider.signedIn, online) { if (provider.signedIn && provider.accountProfile == null) provider.profile() }
     LaunchedEffect(model) { drainInbox(WatchInbox) { link -> when (link) {
@@ -186,15 +190,16 @@ import kotlinx.coroutines.launch
                 GlassScene(backdrop) { Box(Modifier.fillMaxSize().nestedScroll(collapse.connection).pageBackPreview(pageBack)) { WatchPages(model, nav, bottom, onListen, onMenu = { menu = it }) }
                     // Every page but the settings has a bar of its own under the clock.
                     if (!shorts) EdgeFades(accessibility.solidControls, atTop = nav.route is WatchRoute.Settings) } }
-            if (!keyboard && !covered) CompositionLocalProvider(LocalGlassStyle provides glass, LocalFlatGlass provides false) { WatchChrome(model, nav, stage, collapse, bars + WatchLook.navRise, Modifier.align(Alignment.BottomCenter).padding(horizontal = WatchLook.navEdge).padding(bottom = bars + WatchLook.navRise).widthIn(max = WatchLook.barMost)) }
+            if (!keyboard && !covered && !(shorts && model.shortClear)) CompositionLocalProvider(LocalGlassStyle provides glass, LocalFlatGlass provides false) { WatchChrome(model, nav, stage, collapse, bars + WatchLook.navRise, Modifier.align(Alignment.BottomCenter).padding(horizontal = WatchLook.navEdge).padding(bottom = bars + WatchLook.navRise).widthIn(max = WatchLook.barMost)) }
             // A Short's comments come up over the bar, as far as leaves a good part of it to be seen.
             val talk = model.shortTalk; val lastTalk = remember { arrayOfNulls<String>(1) }; if (talk != null) lastTalk[0] = talk
             if (talk != null) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.close)) { model.shortTalk = null })
-            lastTalk[0]?.let { token -> Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(SHORT_TALK)) { WatchRise(talk != null, "watch_talk", { model.shortTalk = null }, Modifier.fillMaxSize(), { model.shortTalkHigh = it }) { pulls -> WatchTalk(token, model, nav, pulls, model.shortAbout, counts = true) { model.shortTalk = null } } } }
+            lastTalk[0]?.let { token -> Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(SHORT_TALK)) { WatchRise(talk != null, "watch_talk", { model.shortTalk = null }, Modifier.fillMaxSize(), { model.shortTalkHigh = it }) { pulls -> WatchTalk(token, model, nav, pulls, model.shortAbout, counts = true, maker = model.shortMaker) { model.shortTalk = null } } } }
             WatchPlayer(stage, model, nav, videoBack[0]!!, keyboard, onMenu = { menu = it })
             AnimatedVisibility(model.full && model.video != null, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.pressMs, motion))) {
                 val shown = remember { model.video }; val video = model.video ?: shown ?: return@AnimatedVisibility
                 WatchFull(video, model.known?.takeIf { it.video.id == video.id }, model, nav, if (ownServer(video.id)) model.line.let { line -> line.drop(line.indexOfFirst { it.id == video.id } + 1) } else model.suggested) }
+            TurnsBack(model)
             menu?.let { video -> WatchMenu(video, model, nav, context, { message, undo -> scope.launch { snackbar.currentSnackbarData?.dismiss()
                     if (snackbar.showSnackbar(message, string(R.string.undo), duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) undo() } }) { menu = null } }
             model.tuned?.let { OptionsSheet(model, it) { model.tuned = null } }
@@ -206,6 +211,12 @@ import kotlinx.coroutines.launch
         }
     } } }
 }
+/** Full screen was left and the phone's picture has not turned yet: nothing shows until it has, or the page would be seen lying down for a moment. */
+@Composable private fun TurnsBack(model: WatchModel) { val at = LocalConfiguration.current; val lies = at.screenWidthDp > at.screenHeightDp && at.smallestScreenWidthDp < WatchLook.tabletFrom; var was by remember { mutableStateOf(false) }
+    LaunchedEffect(model.full) { if (!model.full && was) delay(TURNS_MS); was = model.full }
+    if (was && !model.full && lies) Box(Modifier.fillMaxSize().background(Color.Black).blockTouchesBelow()) }
+private const val TURNS_MS = 700L
+
 /** How much of the screen a Short's comments take. */
 private const val SHORT_TALK = .64f
 /** Whether the bar is Listen's liquid one, which also folds; otherwise it is the plain row. */
@@ -296,9 +307,10 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, WatchSi
 @Composable private fun WatchMenu(video: WatchVideo, model: WatchModel, nav: WatchNav, context: Context, onUndoable: (String, () -> Unit) -> Unit, onGone: () -> Unit) = WatchFloatingMenu(string(R.string.watch_options), onGone) { onClose ->
     fun hide(id: String, said: Int) { onClose(); model.change { hide(model.owner, id, true) }; val told = if (id == video.id) model.refuse(video) else null; onUndoable(string(said)) { told?.cancel(); model.change { hide(model.owner, id, false) } } }
     if (nav.onShorts && !model.open) WatchMenuRow(WatchSigns.Gear, string(R.string.watch_options), "watch_menu_options") { onClose(); model.tuned = video }
+    if (nav.onShorts && !model.open) WatchMenuRow(WatchSigns.Clear, string(R.string.watch_clear_screen), "watch_short_clear") { onClose(); model.shortClear = true }
     // YouTube's Shorts have no button for it; here it is one step away.
     model.shortNow?.takeIf { nav.onShorts && !model.open && it.video.id == video.id && watchActs }?.let { known -> val down = model.mine.rating(known) == Rating.Down; val many by produceState<VideoVotes?>(null, video.id) { if (model.choices.on(WatchSwitch.Dislikes)) value = model.extras.votes(video.id) }
-        WatchMenuRow(if (down) WatchSigns.Disliked else WatchSigns.Dislike, string(R.string.watch_dislike), "watch_short_dislike", many?.dislikes?.takeIf { model.choices.on(WatchSwitch.ShortsNumbers) }?.let { "~" + shortNumber(it) }.orEmpty()) { onClose(); if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else model.mine.rate(known, if (down) Rating.None else Rating.Down) } }
+        WatchMenuRow(if (down) WatchSigns.Disliked else WatchSigns.Dislike, string(R.string.watch_dislike), "watch_short_dislike", many?.dislikes?.takeIf { model.choices.on(WatchSwitch.ShortsNumbers) }?.let { shortNumber(it) }.orEmpty()) { onClose(); if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else model.mine.rate(known, if (down) Rating.None else Rating.Down) } }
     if (!video.short && !video.upcoming && !nav.onShorts && video.id != model.video?.id) {
         WatchMenuRow(WatchSigns.QueueNext, string(R.string.watch_queue_next), "watch_menu_next") { onClose(); model.queue(video, next = true) }
         WatchMenuRow(WatchSigns.QueueLast, string(R.string.watch_queue_add), "watch_menu_queue") { onClose(); model.queue(video, next = false) } }
