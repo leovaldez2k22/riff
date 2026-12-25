@@ -16,6 +16,21 @@
 12. What else can be read from YouTube (below).
 13. Swipe between the tabs of a channel's page.
 
+## Decided by the owner (25 December)
+
+- **1:** the searches made in YouTube are the ones missing; Riff's own show.
+- **2:** the picture starts late; the page under it is not the trouble.
+- **3:** one tap plays a short animation. Holding the icon still opens the Listen/Watch screen.
+- **4:** all of Listen, the player, lyrics and settings with it, **and Riff Lite too**.
+- **6:** from dislike straight to like, both counts change: one dislike less, one like more. On the screen only.
+- **9:** it is full screen, beside the button that leaves it.
+- **10:** a tap on a mix shrinks the video and opens the mix's list; it plays when a video is tapped. Playlists and channels opened from under a video do the same.
+- **11:** one list of accounts for both sides: whoever signs in on one side finds the account on the other too. Each side uses the one it wants, so Listen and Watch can be on two accounts at the same time.
+
+### Point 11, how it can be done
+
+`ProviderSessionManager` knows one account at a time: `authUser` (its place among the accounts of one Google sign-in), `dataSyncId` and the cookies. `sessionAccounts()` already lists the accounts in the cookies. All accounts of one sign-in share the cookies and differ in place and channel alone, so Watch needs a session of its own (`authUser`, `dataSyncId`, the channel, `authRevision`) over the same cookies, and what it keeps on the phone must go by its own account. To mind: what is played in Watch is asked for and reported with Watch's account, also in the shared playback service; signing out on one side leaves the account in the list; taking an account off the phone ends it on both sides, and Google's web sign-in may only be able to end all of them together.
+
 ## What the phone's log of test build 12 says
 
 Counts only. The account's history loads (154 videos and 46 Shorts in the first part), and every report of what was watched was taken by YouTube (204). The inbox came back with 0 rows. The log began at 21:24 and holds no line about searches, so the cause of point 1 is open.
