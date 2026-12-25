@@ -7,13 +7,14 @@ internal interface EditionFeatures {
     val plus: Boolean
     /** The provider of the app's other side while it has an account of its own; both use one set of Google's cookies. */
     fun providerBeside(): YouTubeMusicProvider? = null
-    /** Who gives the streams of [videoId] when [asked] is asked for them: a side with its own account plays with that one. */
-    fun streamsOf(asked: YouTubeMusicProvider, videoId: String): YouTubeMusicProvider = asked
-    /** The app's other side and its account; null in an edition with one side. */
-    fun accountBeside(context: Context): AccountBeside? = null
-    /** Listen's account is about to change or go: the other side keeps the one it had. */
-    fun accountChanges(context: Context) = Unit
-    fun accountChanged(context: Context) = Unit
+    /** Whose account a video plays with: the other side's when it has one of its own, else [listen]'s. */
+    fun watchProvider(context: Context, listen: YouTubeMusicProvider): YouTubeMusicProvider = listen
+    /** The app's other side and its account, beside [listen]; null in an edition with one side. */
+    fun accountBeside(context: Context, listen: YouTubeMusicProvider): AccountBeside? = null
+    /** [listen]'s account is about to become [incoming]: the other side keeps the one it had. */
+    fun accountChanges(context: Context, listen: YouTubeMusicProvider, incoming: AccountScope) = Unit
+    /** That is done, or came to nothing. */
+    fun accountChanged(context: Context, listen: YouTubeMusicProvider) = Unit
     fun signOutBeside(context: Context) = Unit
     /** The other side uses Listen's account from now on, whoever that is. */
     fun followListen(context: Context) = Unit
@@ -235,3 +236,8 @@ internal fun interface BeatAnalysis {
     fun beats(mono: FloatArray, rate: Int, startMs: Long): BeatGrid?
 }
 
+/** Who [item] is asked for with: a video plays with Watch's account, all else with Listen's ([listen]). One service plays both. */
+internal fun providerOf(context: Context, listen: YouTubeMusicProvider, item: androidx.media3.common.MediaItem?): YouTubeMusicProvider =
+    if (isWatch(item)) Edition.watchProvider(context, listen) else listen
+/** Whose name what [who] streams is kept under in the disk cache; [current] is Listen's. */
+internal fun cacheScope(who: YouTubeMusicProvider, listen: YouTubeMusicProvider, current: String): String = if (who === listen) current else who.storageScopeKey()

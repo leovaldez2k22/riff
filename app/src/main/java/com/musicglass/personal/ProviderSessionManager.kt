@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 private const val COOKIE_IDENTITY = "cookie_identity"
+/** One for the process: two sessions on one cookie store must not write their fresher cookies over each other's. */
+private val COOKIE_WRITES = Any()
 
 /**
  * Who is signed in, and the one HTTP client that speaks for them. WebView owns the cookies; app-private
@@ -135,7 +137,6 @@ internal class ProviderSessionManager(context: Context, internal val dependencie
      */
     @Volatile internal var detached = false
         private set
-    private val cookieLock = Any()
     private fun detachFromChangedCookies() {
         detached = true
         innerTube.replaceSession(cookie = null, visitorData = visitorData, dataSyncId = dataSyncId, authUser = authUser, useLoginForBrowse = false)
@@ -143,7 +144,7 @@ internal class ProviderSessionManager(context: Context, internal val dependencie
         sessionState = SessionState.Expired
     }
     /** Writes rotated session cookies back to WebView's store and the live InnerTube session (W5). */
-    private fun persistRotatedCookies(host: String, cookies: List<Pair<String, String>>): Unit = synchronized(cookieLock) {
+    private fun persistRotatedCookies(host: String, cookies: List<Pair<String, String>>): Unit = synchronized(COOKIE_WRITES) {
         val manager = CookieManager.getInstance()
         val before = manager.getCookie("https://music.youtube.com").orEmpty().split(';')
             .associate { it.trim().substringBefore('=') to it.trim().substringAfter('=', "") }
@@ -185,7 +186,11 @@ internal class ProviderSessionManager(context: Context, internal val dependencie
                 identity == null -> { detachFromChangedCookies(); false }
                 found != null -> {
                     val moved = found.index != authUser || !same || detached
-                    if (moved) { sessionPrefs.edit().putString("account", found.index).putString(COOKIE_IDENTITY, identity).apply(); refreshAccount() }
+                    if (moved) {
+                        val profile = accountProfile
+                        sessionPrefs.edit().putString("account", found.index).putString(COOKIE_IDENTITY, identity).apply()
+                        if (refreshAccount()) accountProfile = profile
+                    }
                     true
                 }
                 // A channel beside the account is not on Google's list; with the cookies unchanged nothing speaks against it.
@@ -194,15 +199,28 @@ internal class ProviderSessionManager(context: Context, internal val dependencie
             }
         }
     }
-    /** Takes over who [from] is signed in as, so that this side stays with that account when the other one leaves it. */
+    /** Takes over who [from] is signed in as, so that this side goes on with that account. Whoever hands on a sign-in to be used asks [usable] first. */
     fun copyFrom(from: ProviderSessionManager): Boolean {
         val profile = from.accountProfile; val state = from.sessionState
         sessionPrefs.edit().clear().putString("visitor", from.visitorData).putString("sync", from.dataSyncId).putString("account", from.authUser)
             .putString(COOKIE_IDENTITY, from.sessionPrefs.getString(COOKIE_IDENTITY, null)).putBoolean("signed_out", !from.signedIn).apply()
-        return refreshAccount().also { if (it) { accountProfile = profile; if (state == SessionState.Valid) sessionState = state } }
+        val goesOn = refreshAccount()
+        // The same person, whether or not Google still takes the sign-in.
+        if (signedIn) accountProfile = profile
+        if (goesOn && state != SessionState.Checking) sessionState = state
+        return goesOn
     }
-    /** Signed out by the user, rather than never signed in. */
-    val leftOnPurpose get() = !signedIn && sessionPrefs.getBoolean("signed_out", false)
+    /** Signed in, and nothing speaks against the sign-in: the cookies are the ones it was made with and Google has not refused them. */
+    val usable get() = signedIn && !detached && sessionState != SessionState.Expired
+    /** Whether both are signed in with one account. Without a verified identity only the very same sign-in counts as one. */
+    fun sameAccount(other: ProviderSessionManager): Boolean {
+        if (!signedIn || !other.signedIn) return false
+        val mine = accountScope(); val theirs = other.accountScope()
+        return mine == theirs && (mine is AccountScope.Provider || sameSeat(other))
+    }
+    /** The same sign-in at Google, and the same place in it. */
+    fun sameSeat(other: ProviderSessionManager) = dataSyncId == other.dataSyncId && authUser == other.authUser &&
+        sessionPrefs.getString(COOKIE_IDENTITY, null) == other.sessionPrefs.getString(COOKIE_IDENTITY, null)
     /** What Watch adds to a question about a video, or for more of its comments, before it is sent; nobody else uses it. */
     @Volatile var watchNext:NextRequestEdit?=null
     init {
@@ -215,7 +233,10 @@ internal class ProviderSessionManager(context: Context, internal val dependencie
         authUser=sessionPrefs.getString("account","0").orEmpty()
         val cookies = CookieManager.getInstance().getCookie("https://music.youtube.com")
             ?: CookieManager.getInstance().getCookie("https://www.youtube.com")
-        val valid = !sessionPrefs.getBoolean("signed_out", false) && cookies?.split(';')?.any {
+        // The cookies are both sides': only what was put down for this side makes it signed in with them. The first session
+        // reads an older installation, which put down less, as it always did.
+        val mine = !second || sessionPrefs.contains(COOKIE_IDENTITY)
+        val valid = mine && !sessionPrefs.getBoolean("signed_out", false) && cookies?.split(';')?.any {
             val name = it.trim().substringBefore('=')
             name == "SAPISID" || name == "__Secure-3PAPISID" || name == "__Secure-1PAPISID"
         } == true

@@ -182,7 +182,7 @@ internal object WatchRemind {
         alarms?.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, now + wait, alarm(context)) }
 
     /** Asks about those whose time it is. One after another, and never two of these at once, or a start would be told twice. */
-    suspend fun look(context: Context) = turn.withLock { val container = AppContainer.get(context); container.stateReady.await(); val owner = container.provider.storageScopeKey(); val all = WatchReminders.get(context); var told = 0
+    suspend fun look(context: Context) = turn.withLock { val container = AppContainer.get(context); container.stateReady.await(); val owner = WatchAccounts.get(context).provider.storageScopeKey(); val all = WatchReminders.get(context); var told = 0
         for (one in all.all.filter { (it.looks() ?: Long.MAX_VALUE) <= System.currentTimeMillis() + SOONEST_MS }) {
             // What another account wanted to hear is not said to this one.
             if (one.owner != owner) { val now = System.currentTimeMillis(); all.looked(one, one.copy(seen = now, told = now >= one.startsAt - EARLY_MS)); continue }

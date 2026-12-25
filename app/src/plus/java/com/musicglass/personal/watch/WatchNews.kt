@@ -140,7 +140,7 @@ internal object WatchNews {
     suspend fun look(context: Context) { val choices = WatchChoices(context); val bells = WatchBells.get(context)
         if (!choices.on(WatchSwitch.News) || choices.on(WatchSwitch.Private) || !allowed(context)) return
         val container = AppContainer.get(context); container.stateReady.await(); val extras = WatchExtras.shared; var told = 0
-        NewsRound(bells, extras::uploads, extras::kindOf, choices.on(WatchSwitch.ShowShorts) && !choices.on(WatchSwitch.ShortsNotSubs)).run(container.provider.storageScopeKey()) { bell, new -> new.forEach { (one, kind) -> post(context, bell, one, kind) }; told += new.size }
+        NewsRound(bells, extras::uploads, extras::kindOf, choices.on(WatchSwitch.ShowShorts) && !choices.on(WatchSwitch.ShortsNotSubs)).run(WatchAccounts.get(context).provider.storageScopeKey()) { bell, new -> new.forEach { (one, kind) -> post(context, bell, one, kind) }; told += new.size }
         if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "news bells=${bells.all.size} told=$told rests=${bells.rests.first > System.currentTimeMillis()}") }
 
     internal suspend fun drawn(context: Context, address: String, size: Int): Bitmap? = try { SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(address).size(size).allowHardware(false).build()).image?.toBitmap() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }

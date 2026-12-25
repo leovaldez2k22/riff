@@ -34,40 +34,47 @@ internal interface AccountSide {
     fun start()
 }
 
-/** The app's other side, as the account screens name it. [scope] is its account's opaque scope, null while it is signed out. */
-internal data class AccountBeside(@StringRes val label: Int, @StringRes val here: Int, val scope: String?, val email: String?, val name: String) {
-    val signedIn get() = scope != null
-    fun uses(account: SavedAccount) = (scope != null && (account.scope == scope || account.key == scope)) || (email != null && account.email.equals(email, ignoreCase = true))
+/** The app's other side, as the account screens name it, and [who] it uses. Read anew each time, as everything about an account is. */
+internal class AccountBeside(@StringRes val label: Int, /** The side that shows it. */ @StringRes val here: Int, private val who: YouTubeMusicProvider) {
+    val signedIn get() = who.signedIn
+    /** Its account's opaque scope; null while it is signed out or its account is not verified. */
+    val scope get() = (who.accountScope() as? AccountScope.Provider)?.opaqueId
+    val email get() = who.accountProfile?.email
+    val name get() = who.accountProfile?.name.orEmpty()
+    fun uses(account: SavedAccount) = who.signedIn && usedBy(who, account)
+    fun sameAs(provider: YouTubeMusicProvider) = provider === who || provider.sessionManager.sameAccount(who.sessionManager)
 }
 
 /** Listen's sign-in: the app's first session, which its player, downloads and library follow. */
 internal class ListenAccount(private val context: Context, private val model: ShellModel, override val provider: YouTubeMusicProvider,
     private val sessions: SessionCoordinator, private val onNotice: (String) -> Unit) : AccountSide {
-    override suspend fun enter(target: YouTubeMusicProvider, verified: VerifiedSignIn) =
+    override suspend fun enter(target: YouTubeMusicProvider, verified: VerifiedSignIn): SessionTransition {
+        val incoming = provider.signInScope(verified)
         // The coordinator stops the outgoing account's playback and transfers before the commit.
-        sessions.transition("sign_in", provider.signInScope(verified)) { Edition.accountChanges(context); provider.commitSignIn(verified) }.also { Edition.accountChanged(context) }
+        return sessions.transition("sign_in", incoming) { Edition.accountChanges(context, provider, incoming); provider.commitSignIn(verified) }
+            .also { Edition.accountChanged(context, provider) }
+    }
     override suspend fun leave(everywhere: Boolean): Boolean {
         val leaving = provider.storageScopeKey()
         val result = sessions.transition("sign_out", AccountScope.Guest) {
-            if (!everywhere) Edition.accountChanges(context)
-            provider.signOut(keepsCookies = !everywhere && Edition.accountBeside(context)?.signedIn == true); true
+            if (!everywhere) Edition.accountChanges(context, provider, AccountScope.Guest)
+            provider.signOut(keepsCookies = !everywhere && beside?.signedIn == true); true
         }
-        if (result !is SessionTransition.Committed) return false
-        if (everywhere) Edition.signOutBeside(context)
-        Edition.accountChanged(context)
+        if (result !is SessionTransition.Committed) { Edition.accountChanged(context, provider); return false }
+        if (everywhere && beside != null) Edition.signOutBeside(context)
+        Edition.accountChanged(context, provider)
         // Cache reduction, rule 6: the account's cached songs go with it.
         if (leaving != UNVERIFIED_SCOPE_KEY && leaving != DEVICE_LOCAL_SCOPE_KEY) cleanCacheLater(context, "account") { CacheRules.ofScope(it, leaving) }
         return true
     }
     override suspend fun remove(account: SavedAccount, accounts: SavedAccounts): Boolean {
         // With one side only, an account is taken off the list and nothing else, as it always was.
-        if (Edition.accountBeside(context) == null) return super.remove(account, accounts)
-        val mine = provider.signedIn && usedBy(provider, account)
-        if (mine && !leave(everywhere = false)) return false
-        if (Edition.accountBeside(context)?.uses(account) == true) Edition.signOutBeside(context)
+        val other = beside ?: return super.remove(account, accounts)
+        val here = provider.signedIn && usedBy(provider, account); val there = other.uses(account)
+        if (here) { if (!leave(everywhere = there)) return false } else if (there) Edition.signOutBeside(context)
         accounts.remove(account.key); return true
     }
-    override val beside get() = Edition.accountBeside(context)
+    override val beside get() = Edition.accountBeside(context, provider)
     override suspend fun shareWithBeside(): Boolean { Edition.followListen(context); return true }
     override suspend fun count(first: (Int, Boolean) -> Unit, second: (Int, Boolean) -> Unit) { coroutineScope {
         launch { provider.likedSongsCount { so -> first(so, false) }.onSuccess { first(it.total, !it.complete) } }

@@ -189,11 +189,11 @@ internal class YouTubeMusicProvider(context: Context,
     // ---- streams
     internal val cipherIsolated get() = streams.cipherIsolated
     suspend fun resolve(videoId:String,live:Boolean=false,excludedProfiles:Set<String> = emptySet(),video:Boolean=false,download:Boolean=false,maxVideoHeight:Int=effectiveVideoSize(PlaybackModes.quality,false).second)=
-        Edition.streamsOf(this,videoId).streams.resolve(videoId,live,excludedProfiles,video,download,maxVideoHeight)
-    override suspend fun resolve(request:StreamRequest)=Edition.streamsOf(this,request.videoId).streams.resolve(request)
-    suspend fun invalidateAttestation() {streams.invalidateAttestation();Edition.providerBeside()?.takeIf {it!==this}?.streams?.invalidateAttestation()}
-    fun invalidateStream(videoId:String)=Edition.streamsOf(this,videoId).streams.invalidateStream(videoId)
-    fun refuseClient(profile:String) {streams.refuseClient(profile);Edition.providerBeside()?.takeIf {it!==this}?.streams?.refuseClient(profile)}
+        streams.resolve(videoId,live,excludedProfiles,video,download,maxVideoHeight)
+    override suspend fun resolve(request:StreamRequest)=streams.resolve(request)
+    suspend fun invalidateAttestation()=streams.invalidateAttestation()
+    fun invalidateStream(videoId:String)=streams.invalidateStream(videoId)
+    fun refuseClient(profile:String)=streams.refuseClient(profile)
     fun streamQualityName()=streams.streamQualityName()
     /** The app is on the screen again: get the next song ready to start quickly ([ProviderStreamResolver.warmUp]). */
     /** The playback service's part in coming back to the screen; null while there is no service. */
