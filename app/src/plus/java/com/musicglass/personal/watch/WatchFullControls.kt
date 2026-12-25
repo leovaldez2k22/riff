@@ -75,14 +75,17 @@ internal fun Modifier.overPicture(): Modifier = clip(CircleShape).background(Wat
     Box(modifier.size(size).alpha(if (enabled) 1f else .4f).then(if (plain) Modifier.clip(CircleShape) else Modifier.overPicture()).clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, label, tint = Color.White, modifier = Modifier.size(iconSize)) }
 
 /** The one before, back, play or pause, ahead, and the one after. [onJump] is null where nothing can be moved through. */
-@Composable internal fun PlayRow(model: WatchModel, modifier: Modifier, big: Dp, between: Dp?, onTouch: () -> Unit, onJump: ((Int) -> Unit)?, middle: @Composable (Modifier) -> Unit) {
-    val ways = model.hasPrevious || model.following != null; val step = model.choices.pick(WatchPick.DoubleTap)
+@Composable internal fun PlayRow(model: WatchModel, modifier: Modifier, big: Dp, between: Dp?, onTouch: () -> Unit, onJump: ((Int) -> Unit)?, middle: @Composable (Modifier) -> Unit) =
+    PlayRow(if (model.hasPrevious || model.following != null) PlayWays(if (model.hasPrevious) model::previous else null, if (model.following != null) model::next else null) else null, model.choices.pick(WatchPick.DoubleTap), modifier, big, between, onTouch, onJump, middle)
+/** The way to the one before and to the one after; null where there is none. */
+internal class PlayWays(val previous: (() -> Unit)?, val next: (() -> Unit)?)
+@Composable internal fun PlayRow(ways: PlayWays?, step: Int, modifier: Modifier, big: Dp, between: Dp?, onTouch: () -> Unit, onJump: ((Int) -> Unit)?, middle: @Composable (Modifier) -> Unit) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (between == null) Arrangement.SpaceEvenly else Arrangement.spacedBy(between)) {
-        if (ways) PaneButton(WatchSigns.Previous, string(R.string.watch_previous), "watch_previous", size = WatchLook.sidePlay, iconSize = WatchLook.jumpIcon, enabled = model.hasPrevious) { uiHaptic(HapticCue.SkipBack); onTouch(); model.previous() }
+        if (ways != null) PaneButton(WatchSigns.Previous, string(R.string.watch_previous), "watch_previous", size = WatchLook.sidePlay, iconSize = WatchLook.jumpIcon, enabled = ways.previous != null) { uiHaptic(HapticCue.SkipBack); onTouch(); ways.previous?.invoke() }
         if (onJump != null) JumpButton(-step, "watch_jump_back", WatchLook.sidePlay) { onTouch(); onJump(-step) }
         middle(Modifier.size(big))
         if (onJump != null) JumpButton(step, "watch_jump_on", WatchLook.sidePlay) { onTouch(); onJump(step) }
-        if (ways) PaneButton(WatchSigns.Next, string(R.string.watch_next), "watch_next", size = WatchLook.sidePlay, iconSize = WatchLook.jumpIcon, enabled = model.following != null) { uiHaptic(HapticCue.Skip); onTouch(); model.next() }
+        if (ways != null) PaneButton(WatchSigns.Next, string(R.string.watch_next), "watch_next", size = WatchLook.sidePlay, iconSize = WatchLook.jumpIcon, enabled = ways.next != null) { uiHaptic(HapticCue.Skip); onTouch(); ways.next?.invoke() }
     }
 }
 

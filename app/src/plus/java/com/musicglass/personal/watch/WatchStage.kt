@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
-import android.view.OrientationEventListener
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Row
 import androidx.compose.animation.AnimatedVisibility
@@ -259,16 +258,8 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
     val context = LocalContext.current; val shape = LocalConfiguration.current; val lying = shape.smallestScreenWidthDp < WIDE_SCREEN && shape.orientation == Configuration.ORIENTATION_LANDSCAPE
     val was = remember { booleanArrayOf(lying) }
     LaunchedEffect(lying) { if (lying && !was[0] && model.open && !model.full && model.video != null && model.playback.state.videoAspectRatio >= 1f) { model.full = true; model.turned = true }; was[0] = lying }
-    if (model.full) DisposableEffect(model) {
-        // Upright has to come after lying: the first readings may still be from before the turn.
-        var lay = false
-        val sense = object : OrientationEventListener(context) { override fun onOrientationChanged(degrees: Int) { if (!model.turned || degrees == ORIENTATION_UNKNOWN) return
-            if (degrees in 60..120 || degrees in 240..300) lay = true else if (lay && (degrees <= UPRIGHT_WITHIN || degrees >= 360 - UPRIGHT_WITHIN)) { model.turned = false; model.full = false } } }
-        if (model.turned && sense.canDetectOrientation()) sense.enable()
-        onDispose { sense.disable(); model.turned = false }
-    }
+    if (model.full) { if (model.turned) TurnedBack { model.turned = false; model.full = false }; DisposableEffect(model) { onDispose { model.turned = false } } }
 }
-private const val WIDE_SCREEN = 600; private const val UPRIGHT_WITHIN = 20
 
 /** What the video does while it moves in and out of its page. */
 @Composable internal fun StageMoves(stage: WatchStage, model: WatchModel) {

@@ -105,12 +105,9 @@ internal fun interpolateSharedRect(from: Rect, to: Rect, travel: Float): SharedR
     val hasSharedShow = miniElementBounds["artist"] != null && !motion.reduced
     if (rooms.full && watch) {
         Box(Modifier.fillMaxSize().testTag("episode_full")) {
-            FullScreenPlayer(
-                title = episode.title, subtitle = show?.title ?: episode.show, isLive = false,
-                playback = playback, film = film, chapters = parts,
+            Edition.FilmFull(FullFilm(episode.title, show?.title ?: episode.show, false, playback, film, parts,
                 onSoundOnly = { PlaybackModes.choose(context, station = false, watching = false); rooms.full = false },
-                onNotice = onNotice, onClose = { rooms.full = false },
-            ) { zoom -> EpisodeScreen(episode, film, length, held, at, playback, zoom = zoom) }
+                onNotice = onNotice, onClose = { rooms.full = false })) { zoom -> EpisodeScreen(episode, film, length, held, at, playback, zoom = zoom) }
         }
         return
     }
@@ -217,10 +214,12 @@ private val HEADINGS = listOf("chapters", "timestamps", "time stamps", "timecode
         }
         .clip(RoundedCornerShape(if (watch) RiffSpace.item else RiffPodcast.coverCorner)).background(Color.Black).testTag("episode_picture")) {
         if (watch) { EpisodeScreen(episode, film, length, held, at, playback)
-            Box(Modifier.align(Alignment.BottomEnd).padding(RiffSpace.rowGap)) { RoomButton(Icons.Rounded.Fullscreen, string(R.string.full_screen), "episode_full_open", ground = Color.Black.copy(alpha = .5f), size = RiffSpace.touch, onClick = onFull) } }
+            Edition.FilmOver(this, playback, onFull) }
         else CatalogArtwork(show?.cover ?: episode.picture, episode.id, modifier = Modifier.fillMaxSize())
     }
 }
+
+@Composable internal fun BoxScope.FullOpen(onFull: () -> Unit) = Box(Modifier.align(Alignment.BottomEnd).padding(RiffSpace.rowGap)) { RoomButton(Icons.Rounded.Fullscreen, string(R.string.full_screen), "episode_full_open", ground = Color.Black.copy(alpha = .5f), size = RiffSpace.touch, onClick = onFull) }
 
 /** Flying copies of the mini player's title and show that travel into [EpisodePlayerHost] on open/close (3.3). */
 @Composable private fun EpisodeSharedTextOverlay(title: String, showTitle: String, area: Rect, miniElements: Map<String, Rect>, fullTitle: Rect?, fullShow: Rect?, progress: () -> Float) {

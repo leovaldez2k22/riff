@@ -18,6 +18,12 @@ internal interface EditionFeatures {
     fun updateCards(lastSeen: Int): List<WhatsNewCard> = emptyList()
     /** 1.0: about every five seconds while a video of Watch's plays, also with the app closed. */
     fun watched(context: Context, scope: String, track: ProviderTrack, positionMs: Long, durationMs: Long) = Unit
+    /** 1.0: Listen's films and stations over the whole screen; the full Riff has Watch's player there. */
+    @androidx.compose.runtime.Composable
+    fun FilmFull(film: FullFilm, picture: @androidx.compose.runtime.Composable androidx.compose.foundation.layout.BoxScope.(VideoZoom) -> Unit) = film.Plain(picture)
+    /** What lies over a film in its page, with the way into full screen. */
+    @androidx.compose.runtime.Composable
+    fun FilmOver(scope: androidx.compose.foundation.layout.BoxScope, playback: PlaybackGateway, onFull: () -> Unit) = scope.FullOpen(onFull)
     val statsCommand: String?
     val statsUi: EditionStatsUi?
     fun createStats(): EditionPlaybackStats?

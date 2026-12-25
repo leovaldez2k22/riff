@@ -84,7 +84,7 @@ private const val HINT_STAYS_MS = 2_600L
  * The slides of full screen: brightness on the left, volume on the right, sideways through the video, and up in the
  * middle for more videos. The brightness chosen is kept for the next videos; loudness past 100 % ends with the video.
  */
-internal class WatchFullSlides(private val context: Context, private val window: Window?, private val playback: PlaybackGateway, private val choices: WatchChoices, val hold: FastHold, private val live: () -> Boolean, private val onMore: () -> Unit) : FullScreenSlides {
+internal class WatchFullSlides(private val context: Context, private val window: Window?, private val playback: PlaybackGateway, private val choices: WatchChoices, val hold: FastHold, private val live: () -> Boolean, private val onMore: (() -> Unit)?, private val listens: Boolean = false) : FullScreenSlides {
     private val prefs = context.getSharedPreferences("watch", Context.MODE_PRIVATE)
     private val audio = context.getSystemService(AudioManager::class.java)
     private val loudest = audio?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 1
@@ -100,6 +100,8 @@ internal class WatchFullSlides(private val context: Context, private val window:
     override val pinches get() = choices.on(WatchSwitch.Pinch)
     override val fills get() = pinches && choices.on(WatchSwitch.Fills)
     override val felt get() = choices.on(WatchSwitch.Felt)
+    /** Listen has its own setting for more than all of it. */
+    private val louder get() = !listens && choices.on(WatchSwitch.Louder)
     private fun feel(cue: HapticCue) { if (felt) uiHaptic(cue) }
     var shown by mutableStateOf<Slide?>(null); private set
     var sliding by mutableStateOf(false); private set
@@ -120,16 +122,16 @@ internal class WatchFullSlides(private val context: Context, private val window:
             // Along the upper and the lower edge a finger wants the phone's own bars, or to leave Riff.
             val edge = WatchLook.touch.value * context.resources.displayMetrics.density
             if (abs(by.y) > abs(by.x) && (from.y < edge || from.y > area.height - edge)) { idle = true; return true }
-            kind = slideOf(from.x, by.x, by.y, area.width, live() || playback.state.durationMs <= 0, SIDES[choices.pick(WatchPick.SlideLeft)], SIDES[choices.pick(WatchPick.SlideRight)]).also { if (it == null || it == Slide.Speed && live() || it == Slide.Leave && choices.on(WatchSwitch.DownLeaves) || it == Slide.Place && !choices.on(WatchSwitch.Across)) { refused = true; return false } }
+            kind = slideOf(from.x, by.x, by.y, area.width, live() || playback.state.durationMs <= 0, SIDES[choices.pick(WatchPick.SlideLeft)], SIDES[choices.pick(WatchPick.SlideRight)]).also { if (it == null || it == Slide.Speed && live() || it == Slide.More && onMore == null || it == Slide.Leave && choices.on(WatchSwitch.DownLeaves) || it == Slide.Place && !choices.on(WatchSwitch.Across)) { refused = true; return false } }
             sliding = true; shown = kind; up = 0f; onLeft = from.x < area.width / 2; way = SLIDES_FAR[choices.pick(WatchPick.SlideFar)]
             when (kind) { Slide.Brightness -> this.from = brightness ?: phoneLight(); Slide.Volume -> { volume.begin(loudness(), SystemClock.uptimeMillis()); level = volume.level }; Slide.Place -> { fromMs = playback.positionMs; placeMs = fromMs; snap = SeekSnap(fromMs, (minOf(ACROSS_MS, playback.state.durationMs) * SNAP_PART).toLong()) }; Slide.Speed -> { this.from = playback.state.speed; speed = this.from }; else -> Unit }
         }
         up = -by.y / area.height.coerceAtLeast(1f) * if (kind == Slide.More) 1f else way
         when (kind) {
             Slide.Brightness -> (slidBrightness(this.from, up) ?: if (choices.on(WatchSwitch.AutoLight)) null else DIMMEST).let { to -> if ((to == null) != (brightness == null)) feel(HapticCue.Selection); brightness = to; light(to) }
-            Slide.Volume -> { val before = level; level = volume.move(up).let { if (choices.on(WatchSwitch.Louder)) it else it.coerceAtMost(1f) }; if (level != before && (level > 1f || before > 1f || level == 1f)) feel(if (level == 1f && before < 1f) HapticCue.Threshold else HapticCue.Selection); sound(level) }
+            Slide.Volume -> { val before = level; level = volume.move(up).let { if (louder) it else it.coerceAtMost(1f) }; if (level != before && (level > 1f || before > 1f || level == 1f)) feel(if (level == 1f && before < 1f) HapticCue.Threshold else HapticCue.Selection); sound(level) }
             Slide.Place -> placeMs = slidPlace(fromMs, by.x / area.width.coerceAtLeast(1f), playback.state.durationMs).let { to -> snap?.place(to) { feel(HapticCue.Threshold) } ?: to }
-            Slide.Speed -> slidSpeed(this.from, up).let { to -> if (to != speed) { speed = to; feel(HapticCue.Selection); playback.setPlaybackSpeed(to) } }
+            Slide.Speed -> slidSpeed(this.from, up).let { if (listens) playbackSpeedStep(it) else it }.let { to -> if (to != speed) { speed = to; feel(HapticCue.Selection); playback.setPlaybackSpeed(to) } }
             else -> Unit
         }
         return true
@@ -142,10 +144,10 @@ internal class WatchFullSlides(private val context: Context, private val window:
     override fun end(cancelled: Boolean) {
         when (kind) {
             Slide.Brightness -> prefs.edit().putFloat(BRIGHTNESS, brightness ?: -1f).apply()
-            Slide.Volume -> if (volume.end(SystemClock.uptimeMillis()) && choices.on(WatchSwitch.Louder)) { val told = prefs.getInt(LOUDER_TOLD, 0); if (told < LOUDER_TELLS) { prefs.edit().putInt(LOUDER_TOLD, told + 1).apply(); hint++ } }
-            Slide.Speed -> choices.keptSpeed = speed
+            Slide.Volume -> if (volume.end(SystemClock.uptimeMillis()) && louder) { val told = prefs.getInt(LOUDER_TOLD, 0); if (told < LOUDER_TELLS) { prefs.edit().putInt(LOUDER_TOLD, told + 1).apply(); hint++ } }
+            Slide.Speed -> if (!listens) choices.keptSpeed = speed
             Slide.Place -> if (!cancelled && snap?.held != true) { feel(HapticCue.Skip); playback.seekTo(placeMs) }
-            Slide.More -> if (!cancelled && up > MORE_AT) { uiHaptic(); onMore() }
+            Slide.More -> if (!cancelled && up > MORE_AT) { uiHaptic(); onMore?.invoke() }
             else -> Unit
         }
         kind = null; refused = false; idle = false; sliding = false
@@ -169,7 +171,7 @@ internal class WatchFullSlides(private val context: Context, private val window:
             val by = ((placeMs - fromMs) / 1000).toInt()
             Pill(clock((placeMs / 1000).toInt()), (if (by < 0) "−" else "+") + clock(kotlin.math.abs(by)), "watch_place") }
         AnimatedVisibility(hint > 0, Modifier.align(Alignment.BottomCenter).padding(bottom = WatchLook.under * 3), enter = fade, exit = away) { Pill(string(R.string.watch_louder), "", "watch_louder") }
-        if (bare) FastPill(hold, choices.pick(WatchPick.Fast), "watch_fast", Modifier.align(Alignment.TopCenter))
+        if (bare) FastPill(hold, if (listens) listenFast(choices) else choices.pick(WatchPick.Fast), "watch_fast", Modifier.align(Alignment.TopCenter))
     }
     private fun percent(part: Float) = "${(part * 100).roundToInt()}%"
 }
@@ -179,7 +181,7 @@ private val SLIDES_FAR = listOf(2.4f, 1.7f, 1.1f)
 private const val MORE_AT = .1f
 
 @Composable private fun Pill(words: String, more: String, tag: String) = Row(Modifier.clip(CircleShape).background(WatchLook.badge).padding(horizontal = WatchLook.card, vertical = WatchLook.badgeRise).testTag(tag), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-    Text(words, color = Color.White, style = WatchLook.name); if (more.isNotEmpty()) Text(more, color = WatchLook.accent, style = WatchLook.name) }
+    Text(words, color = Color.White, style = WatchLook.name); if (more.isNotEmpty()) Text(more, color = LocalFullScreenTint.current, style = WatchLook.name) }
 
 /** A round-ended glass of light: it fills from below. */
 @Composable private fun Level(icon: ImageVector, part: Float, words: String, high: Color, low: Color, strength: Float, tag: String) = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {

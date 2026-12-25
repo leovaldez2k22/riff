@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import com.musicglass.personal.watch.ListenOver
 import android.content.Context
 import kotlinx.coroutines.launch
 
@@ -16,6 +17,10 @@ internal object Edition : EditionFeatures {
         val now = System.currentTimeMillis()
         EncoreWriter.post { runCatching { com.musicglass.personal.watch.WatchStore.get(context).watched(scope, track, positionMs, durationMs, now) } }
     }
+    @androidx.compose.runtime.Composable
+    override fun FilmFull(film: FullFilm, picture: @androidx.compose.runtime.Composable androidx.compose.foundation.layout.BoxScope.(VideoZoom) -> Unit) = com.musicglass.personal.watch.ListenFull(film, picture)
+    @androidx.compose.runtime.Composable
+    override fun FilmOver(scope: androidx.compose.foundation.layout.BoxScope, playback: PlaybackGateway, onFull: () -> Unit) = scope.ListenOver(playback, onFull)
     override val statsCommand = GET_NERD_STATS
     override val statsUi: EditionStatsUi = PlusStatsUi
     override fun createStats(): EditionPlaybackStats = NerdStatsCollector()

@@ -165,6 +165,11 @@ import kotlin.math.roundToInt
     }
 }
 
+/** A film or a station of Listen's over the whole screen: what it is and what its player may do. */
+internal class FullFilm(val title: String, val subtitle: String, val isLive: Boolean, val playback: PlaybackGateway, val film: EpisodeFilm?, val chapters: List<Chapter>, val onSoundOnly: () -> Unit, val onNotice: (String) -> Unit, val onClose: () -> Unit)
+/** Riff Lite's player for it. */
+@Composable internal fun FullFilm.Plain(picture: @Composable BoxScope.(VideoZoom) -> Unit) = FullScreenPlayer(title, subtitle, isLive, playback, film, chapters, onSoundOnly = onSoundOnly, onNotice = onNotice, onClose = onClose, videoContent = picture)
+
 /** Right-side settings panel: quality (capped at 480p on mobile data), speed, captions, sleep timer, sound only. */
 @Composable internal fun FullScreenSettingsPanel(
     metered: Boolean,

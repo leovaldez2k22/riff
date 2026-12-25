@@ -113,12 +113,9 @@ internal class OpeningShape(private val window: Rect, private val p: Float) : Sh
                 onEqualizer = { model.sheet = ""; model.push(Route.Settings(SettingsSection.Equalizer)) })
         }
         if (full) {
-            FullScreenPlayer(
-                title = shown.title, subtitle = shown.channel, isLive = true,
-                playback = playback, film = null, chapters = emptyList(),
+            Edition.FilmFull(FullFilm(shown.title, shown.channel, true, playback, null, emptyList(),
                 onSoundOnly = { PlaybackModes.choose(context, station = true, watching = false); rooms.full = false },
-                onNotice = onNotice, onClose = { rooms.full = false },
-            ) { zoom -> RoomPicture(shown, here = true, playback = playback, full = true, watch = true, dim = 0f, moving = false, settled = { true }, zoom = zoom) }
+                onNotice = onNotice, onClose = { rooms.full = false })) { zoom -> RoomPicture(shown, here = true, playback = playback, full = true, watch = true, dim = 0f, moving = false, settled = { true }, zoom = zoom) }
         }
     }
 }
