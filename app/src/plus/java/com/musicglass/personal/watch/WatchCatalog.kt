@@ -62,7 +62,9 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
 
     /** One of the account's lists, or what [token] continues. Topics over Home are tokens too. */
     suspend fun list(list: WatchList, token: String? = null): Result<WatchPage> =
-        ask({ session.innerTube.browse(client, browseId = list.browseId.takeIf { token == null }, continuation = token, setLogin = signedIn) }, ::readPage)
+        ask({ session.innerTube.browse(client, browseId = list.browseId.takeIf { token == null }, continuation = token, setLogin = signedIn) }, ::readPage).onSuccess { page ->
+            // A feed YouTube keeps for the account is a topic with a page in place of a token; one with neither is not shown.
+            if (list == WatchList.Home && token == null) placeLog { "home topics=${page.topics.size} pages=${page.topics.count { one -> one.token?.let { PlaceRef.ofToken(it) } != null }} lost=${page.topics.count { it.token == null && !it.selected }}" } }
 
     suspend fun search(query: String, filter: WatchFilter = WatchFilter.All, token: String? = null, sift: SearchSift = SearchSift()): Result<WatchSearch> =
         ask({ session.innerTube.search(client, query = query.trim().take(100).takeIf { token == null }, params = (sift.params ?: filter.params)?.takeIf { token == null }, continuation = token, setLogin = signedIn) }, ::readSearch)
@@ -123,6 +125,14 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
         val root = session.json.parseToJsonElement(response.bodyAsText()); providerEnvelopeError(root)?.let { throw it }
         check(revision == session.authRevision) { string(R.string.account_changed_while_loading) }; return root
     }
+
+    /** What YouTube's site answers to [what], read by [read]. With [none] an answer that there is no such page (400 or 404) counts as that, and not as a failure. */
+    internal suspend fun <T : Any> from(what: String, read: (JsonElement) -> T, none: T? = null, fill: JsonObjectBuilder.() -> Unit): Result<T> = session.providerResult {
+        val root = try { site(what, fill) } catch (e: ProviderHttpException) { if (none == null || e.status != 400 && e.status != 404) throw e; null }
+        if (root == null) none!! else read(root)
+    }.onWatch()
+    /** What was learnt of YouTube's own places while Watch is open. */
+    val places = PlacesKept()
 
     /**
      * Shorts one after another, as YouTube picks them for the account that is signed in; [token] asks for what follows.

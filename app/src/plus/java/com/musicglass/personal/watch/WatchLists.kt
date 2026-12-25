@@ -78,16 +78,16 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 
 /** A shelf of a channel or an account page: its name, then its things in the way that suits them. */
-internal fun LazyListScope.shelf(at: Int, shelf: WatchShelf, model: WatchModel, nav: WatchNav, onMenu: (WatchVideo) -> Unit, of: String? = null, opened: MutableMap<Int, Boolean> = HashMap()) {
+internal fun LazyListScope.shelf(at: Int, shelf: WatchShelf, model: WatchModel, nav: WatchNav, onMenu: (WatchVideo) -> Unit, of: String? = null, opened: MutableMap<Int, Boolean> = HashMap(), all: (() -> Unit)? = null) {
     val shorts = shelf.items.filterIsInstance<WatchShort>()
-    if (shorts.size == shelf.items.size && shelf.title.isNotEmpty()) { item("shelf:$at") { WatchHeading(shelf.title, "watch_shelf")
+    if (shorts.size == shelf.items.size && shelf.title.isNotEmpty()) { item("shelf:$at") { WatchHeading(shelf.title, "watch_shelf", onAll = all)
         LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it, onMenu = onMenu, onOpen = nav::openShort) } } }; return }
     if (shorts.size == shelf.items.size && shorts.isNotEmpty()) { shortsWall("shelf:$at", shorts, onMenu, nav::openShort); return }
-    if (shelf.title.isNotEmpty()) item("shelf:$at") { WatchHeading(shelf.title, "watch_shelf") }
+    if (shelf.title.isNotEmpty()) item("shelf:$at") { WatchHeading(shelf.title, "watch_shelf", onAll = all) }
     // Under a name four rows stand; the arrow below them brings the others.
-    val all = shelf.title.isEmpty() || opened[at] == true || shelf.items.size <= SHELF_ROWS + 1
-    items(if (all) shelf.items else shelf.items.take(SHELF_ROWS), { it.key }, { it::class }) { Box(arrives()) { WatchAny(it, model, nav, onMenu, small = of != null, kind = if (shelf.title.isEmpty()) RowKind.Plain else RowKind.Close) } }
-    if (!all) item("more:$at") { Box(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(onClickLabel = string(R.string.watch_more_videos), role = Role.Button) { uiHaptic(); opened[at] = true }.testTag("watch_shelf_more"), contentAlignment = Alignment.Center) { Icon(WatchSigns.Down, string(R.string.watch_more_videos), tint = White) } }
+    val whole = shelf.title.isEmpty() || opened[at] == true || shelf.items.size <= SHELF_ROWS + 1
+    items(if (whole) shelf.items else shelf.items.take(SHELF_ROWS), { it.key }, { it::class }) { Box(arrives()) { WatchAny(it, model, nav, onMenu, small = of != null, kind = if (shelf.title.isEmpty()) RowKind.Plain else RowKind.Close) } }
+    if (!whole) item("more:$at") { Box(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(onClickLabel = string(R.string.watch_more_videos), role = Role.Button) { uiHaptic(); opened[at] = true }.testTag("watch_shelf_more"), contentAlignment = Alignment.Center) { Icon(WatchSigns.Down, string(R.string.watch_more_videos), tint = White) } }
 }
 private const val SHELF_ROWS = 4
 

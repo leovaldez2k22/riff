@@ -176,7 +176,7 @@ internal fun readAbout(root: JsonElement?): WatchAbout? = root.first("aboutChann
 private val ITEMS: Map<String, (JsonElement) -> WatchItem?> = mapOf(
     "videoRenderer" to ::renderedVideo, "gridVideoRenderer" to ::renderedVideo, "compactVideoRenderer" to ::renderedVideo, "playlistVideoRenderer" to ::renderedVideo,
     "lockupViewModel" to ::lockup, "shortsLockupViewModel" to ::short, "reelItemRenderer" to ::short,
-    "channelRenderer" to ::channelCard, "gridChannelRenderer" to ::channelCard, "playlistRenderer" to ::playlistCard, "gridPlaylistRenderer" to ::playlistCard, "backstagePostRenderer" to ::post)
+    "channelRenderer" to ::channelCard, "gridChannelRenderer" to ::channelCard, "playlistRenderer" to ::playlistCard, "gridPlaylistRenderer" to ::playlistCard, "backstagePostRenderer" to ::post, "hashtagTileRenderer" to ::hashtagTile)
 private val SHELVES = setOf("shelfRenderer", "richShelfRenderer", "reelShelfRenderer", "gridShelfViewModel", "horizontalCardListRenderer")
 /** Never looked into: paid places, menus, and the parts of an answer that are not the page. */
 private val PASSED = setOf("adSlotRenderer", "promotedVideoRenderer", "promotedSparklesWebRenderer", "statementBannerRenderer", "brandVideoShelfRenderer", "brandVideoSingletonRenderer",
@@ -185,14 +185,16 @@ private val PASSED = setOf("adSlotRenderer", "promotedVideoRenderer", "promotedS
 // ---- pages
 
 /** The lists of an answer: a feed, a search, a channel's tab, a playlist, or more of any of them. */
-internal fun readPage(root: JsonElement?): WatchPage {
+internal fun readPage(root: JsonElement?): WatchPage = readPageWith(root, emptyMap())
+/** The same, with things of [also] that only some pages have, such as games. */
+internal fun readPageWith(root: JsonElement?, also: Map<String, (JsonElement) -> WatchItem?>): WatchPage {
     val shelves = mutableListOf<Pair<String, MutableList<WatchItem>>>(); var next: String? = null
     fun open(title: String) = mutableListOf<WatchItem>().also { shelves += title to it }
     fun visit(node: JsonElement?, into: MutableList<WatchItem>?) {
         when (node) {
             is JsonArray -> node.forEach { visit(it, into) }
             is JsonObject -> node.forEach { (name, value) ->
-                val item = ITEMS[name]
+                val item = also[name] ?: ITEMS[name]
                 when {
                     name in PASSED -> Unit
                     item != null -> item(value)?.let { read ->
@@ -224,16 +226,18 @@ private fun readListHead(root: JsonElement?): WatchListHead? {
 }
 private fun JsonElement.withoutTitle(): JsonElement = (this as? JsonObject)?.let { JsonObject(it - "title") } ?: this
 
-internal fun readTopics(root: JsonElement?): List<WatchTopic> = readOrders(root["contents"]).ifEmpty { readChips(root) }
+internal fun readTopics(root: JsonElement?): List<WatchTopic> = readOrders(root["contents"]).ifEmpty { readChips(root) }.ifEmpty { readOrders(root["header"]) }
 private fun readChips(root: JsonElement?): List<WatchTopic> = (root.first("feedFilterChipBarRenderer") ?: root.first("chipCloudRenderer")).let { bar ->
     bar["contents"].list.mapNotNull { it["chipCloudChipRenderer"] }.mapNotNull { chip ->
         val title = words(chip["text"]); if (title.isBlank()) null
-        else WatchTopic(title, chip["navigationEndpoint"].first("continuationCommand")["token"].string, chip["isSelected"].string == "true")
+        else WatchTopic(title, wayOf(chip["navigationEndpoint"]), chip["isSelected"].string == "true")
     }
 }
+/** Where a chip leads: mostly a token. A feed that YouTube keeps for an account may be a page of Home instead, which is asked for by its name ([PlaceRef.asToken]). */
+private fun wayOf(to: JsonElement?): String? = to.first("continuationCommand")["token"].string ?: to.first("browseEndpoint")?.takeIf { it["browseId"].string == WatchList.Home.browseId }?.let { home -> home["params"].string?.let { PlaceRef(WatchList.Home.browseId, it).asToken } }
 /** The orders a channel's tab can stand in: the latest, the most watched, the oldest. */
 private fun readOrders(tab: JsonElement?): List<WatchTopic> = tab.first("chipBarViewModel")["chips"].list.mapNotNull { it["chipViewModel"] }.mapNotNull { chip ->
-    val token = chip["tapCommand"].first("continuationCommand")["token"].string; val title = words(chip["text"]); if (token == null || title.isBlank()) null else WatchTopic(title, token, chip["selected"].string == "true") }
+    val token = wayOf(chip["tapCommand"]); val title = words(chip["text"]); if (token == null || title.isBlank()) null else WatchTopic(title, token, chip["selected"].string == "true") }
 
 internal fun readSearch(root: JsonElement?): WatchSearch {
     val shown = root.first("showingResultsForRenderer"); val meant = root.first("didYouMeanRenderer")

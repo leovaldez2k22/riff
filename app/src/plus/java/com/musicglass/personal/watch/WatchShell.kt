@@ -165,7 +165,8 @@ import kotlinx.coroutines.launch
         is WatchLink.Video -> model.play(WatchVideo(link.id, string(R.string.watch_video)), link.startMs)
         WatchLink.Home -> model.open = false
         is WatchLink.List -> { model.open = false; nav.open(WatchRoute.Playlist(link.id, string(R.string.watch_playlist))) }
-        is WatchLink.Channel -> { model.open = false; nav.open(WatchRoute.Channel(link.id, "")) } } } }
+        is WatchLink.Channel -> { model.open = false; nav.open(WatchRoute.Channel(link.id, "")) }
+        is WatchLink.Page -> { model.album.shown = null; model.full = false; model.open = false; model.shortTalk = null; nav.open(link.route) } } } }
     LaunchedEffect(model) { snapshotFlow { model.video?.id != null && playback.state.mediaId == mediaIdOf(model.video?.id.orEmpty()) && playback.state.playback.status == PlaybackStatus.Ended }.collect { if (it) model.goOn() } }
     // Listen's own quality comes back when Watch is left.
     DisposableEffect(model) { model.ready(model.video, short = false); onDispose { model.unwish(); PlaybackModes.watchDecides = false; PlaybackModes.quality = defaultVideoQuality(context) } }

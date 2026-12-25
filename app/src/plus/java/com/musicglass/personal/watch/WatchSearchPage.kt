@@ -176,6 +176,7 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
     }) { under -> @Composable fun Page() = LazyColumn(Modifier.fillMaxSize().comesIn(if (typing) "typing" else if (results) kind else "before", if (results) kind.ordinal else null) { with(density) { under.calculateTopPadding().toPx() } }.testTag("watch_search"), list, under) {
         if (typing) { items(offered, { "o:$it" }) { Box(arrives()) { WordsRow(WatchSigns.Seek, added(it, typed), it, null, onAsk = { ask(it) }) { field.setTextAndPlaceCursorAtEnd("$it ") } } }; return@LazyColumn }
         if (!results || feed == null) {
+            item("explore") { ExploreRow(nav) }
             if (before.isEmpty()) item("none") { ContentEmpty(string(R.string.watch_search_empty), Modifier.padding(horizontal = WatchLook.edge)) }
             else { val stills = pictures(context); itemsIndexed(before, { _, it -> "r:$it" }) { i, words -> Box(arrives().then(if (i == 0) Modifier.testTag("watch_recent") else Modifier)) { WordsRow(WatchSigns.Before, AnnotatedString(words), words, stills[words], onHold = { forgets = words }, onAsk = { ask(words) }) { field.setTextAndPlaceCursorAtEnd("$words ") } } } }
             return@LazyColumn

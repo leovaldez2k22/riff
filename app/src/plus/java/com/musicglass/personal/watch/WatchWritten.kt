@@ -16,7 +16,9 @@ import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -27,6 +29,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import com.musicglass.personal.R
 import com.musicglass.personal.string
+import com.musicglass.personal.uiHaptic
+import java.net.URLEncoder
 import java.util.Locale
 import kotlinx.serialization.json.JsonElement
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -36,6 +40,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 internal fun linksIn(node: JsonElement?): List<WatchTextLink> = node["commandRuns"].list.mapNotNull { run ->
     val from = run["startIndex"].string?.toIntOrNull() ?: return@mapNotNull null; val long = run["length"].string?.toIntOrNull() ?: return@mapNotNull null; val what = run.at("onTap", "innertubeCommand")
     val url = what["urlEndpoint"]["url"].string ?: what["browseEndpoint"]["browseId"].string?.takeIf { it.startsWith("UC") }?.let { "https://www.youtube.com/channel/$it" }
+        ?: what.at("commandMetadata", "webCommandMetadata", "url").string?.takeIf { it.startsWith("/hashtag/") }?.let { "https://www.youtube.com$it" }
         ?: what["watchEndpoint"]?.let { watch -> watch["videoId"].string?.let { "https://www.youtube.com/watch?v=$it" + (watch["startTimeSeconds"].string?.let { at -> "&t=$at" } ?: "") } }
     if (url == null || from < 0 || long <= 0) null else WatchTextLink(from, from + long, url) }
 /** Past YouTube's own page between a link and its website, which only counts who goes there. */
@@ -46,11 +51,21 @@ internal fun written(text: String, links: List<WatchTextLink>, onSeek: (Int) -> 
     val times = timesIn(text); val style = TextLinkStyles(SpanStyle(color = WatchLook.accent)); var at = 0
     // An address nobody made a link of is one all the same.
     val plain = ADDRESS.findAll(text).map { WatchTextLink(it.range.first, it.range.last + 1, it.value) }.filter { one -> links.none { it.from < one.to && one.from < it.to } }
-    val all = times.map { (range, seconds) -> Triple(range.first, range.last + 1) { onSeek(seconds) } } + (links + plain).filter { link -> link.to <= text.length && times.none { (range, _) -> range.first < link.to && link.from <= range.last } }.map { Triple(it.from, it.to) { onLink(it.url) } }
+    // A hashtag is found where it is written, whether YouTube made a link of it or not.
+    val tags = hashtagsIn(text).map { WatchTextLink(it.first, it.last + 1, hashtagUrl(text.substring(it.first + 1, it.last + 1))) }.filter { one -> (links + plain).none { it.from < one.to && one.from < it.to } }
+    val all = times.map { (range, seconds) -> Triple(range.first, range.last + 1) { onSeek(seconds) } } + (links + plain + tags).filter { link -> link.to <= text.length && times.none { (range, _) -> range.first < link.to && link.from <= range.last } }.map { Triple(it.from, it.to) { onLink(it.url) } }
     all.sortedBy { it.first }.forEach { (from, to, act) -> if (from < at) return@forEach
         append(text.substring(at, from)); withLink(LinkAnnotation.Clickable("$from", style) { act() }) { append(text.substring(from, to)) }; at = to }
     append(text.substring(at))
 }
+private val HASHTAG = Regex("(?<![\\p{L}\\p{M}\\p{N}_&/#])#[\\p{L}\\p{M}\\p{N}_]+")
+/** Where hashtags stand in [text], each with its sign. A number alone, as in "#1", is none. */
+internal fun hashtagsIn(text: String): List<IntRange> = HASHTAG.findAll(text).filter { it.value.any(Char::isLetter) }.map { it.range }.toList()
+internal fun hashtagUrl(word: String): String = "https://www.youtube.com/hashtag/${URLEncoder.encode(word, "UTF-8")}"
+/** [title] with its hashtags as ways to their pages, in [ink] or the blue of links. */
+internal fun tagged(title: String, ink: Color, onLink: (String) -> Unit): AnnotatedString = buildAnnotatedString { append(title)
+    hashtagsIn(title).forEach { addLink(LinkAnnotation.Clickable("tag:${it.first}", TextLinkStyles(SpanStyle(color = ink))) { _ -> onLink(hashtagUrl(title.substring(it.first + 1, it.last + 1))) }, it.first, it.last + 1) } }
+@Composable internal fun taggedTitle(title: String, ink: Color = WatchLook.accent): AnnotatedString { val context = LocalContext.current; return remember(title, ink) { tagged(title, ink) { uiHaptic(); openWritten(context, it, false) } } }
 private val ADDRESS = Regex("https?://[^\\s<>\"]+[^\\s<>\".,;:!?)\\]]")
 internal fun openWritten(context: Context, url: String, straight: Boolean) {
     watchLinkOf(url)?.let { WatchInbox.value = it; return }

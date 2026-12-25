@@ -133,6 +133,8 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     var tuned by mutableStateOf<WatchVideo?>(null)
     val owner: String = provider.storageScopeKey()
     val choices = WatchChoices(context)
+    /** The feeds the user described themself. */
+    val ownFeeds = OwnFeeds(context, owner)
     val words = WatchWords(context, catalog, choices) { playback.state.mediaId to playback.currentPositionMs() }
     private val feeds = HashMap<String, WatchFeed>()
     fun feed(key: String, load: suspend (String?) -> Result<WatchPage>): WatchFeed = feeds.getOrPut(key) { WatchFeed(scope, load) }
