@@ -169,6 +169,8 @@ internal data class WatchPage(
     /** What a playlist calls itself. */
     val name: String = "",
     val head: WatchListHead? = null,
+    /** Whose a playlist is and how it can be sorted; null for any other page. */
+    val own: ListFacts? = null,
 ) {
     val items get() = shelves.flatMap { it.items }
     val videos get() = items.filterIsInstance<WatchVideo>()

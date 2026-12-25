@@ -333,7 +333,7 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, WatchSi
         val list = (nav.route as? WatchRoute.Playlist)?.takeIf { !model.open }; val kept = model.kept(emptyList()) { savedIn(model.owner, video.id) }
         val later = if (model.signedIn) model.mine.saved["$LATER|${video.id}"] ?: (list?.id == LATER) else kept.any { it.id == LATER && it.holds }
         WatchMenuRow(WatchSigns.Clock, string(if (later) R.string.watch_not_later else R.string.watch_later), "watch_menu_later") { onClose(); model.save(LATER, video, !later); model.notice(string(if (later) R.string.watch_removed_later else R.string.watch_saved_later)) }
-        if (list != null && list.id.startsWith(ON_PHONE)) WatchMenuRow(WatchSigns.Close, string(R.string.watch_remove_from_x, list.title), "watch_menu_remove") { onClose(); model.save(list.id, video, false) }
+        if (list != null && list.id != LATER && list.id != LIKED_LIST && model.changes(list.id)) WatchMenuRow(WatchSigns.Close, string(R.string.watch_remove_from_x, list.title), "watch_menu_remove") { onClose(); model.save(list.id, video, false) }
         WatchMenuRow(WatchSigns.Save, string(R.string.watch_add_to_list), "watch_menu_lists") { onClose(); model.saving = video } }
     if (!video.live && !video.upcoming) WatchKeepAction(video, model, onClose) { icon, words, tag, onClick -> WatchMenuRow(icon, words, tag, onClick = onClick) }
     WatchMenuRow(WatchSigns.Share, string(R.string.share), "watch_menu_share") { onClose(); shareVideo(context, video.id, video.title) }

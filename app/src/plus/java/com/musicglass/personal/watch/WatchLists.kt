@@ -11,6 +11,7 @@ import com.musicglass.personal.DriftField
 import com.musicglass.personal.DriftLayout
 import com.musicglass.personal.ProviderHomeCard
 import com.musicglass.personal.RiffPosters
+import com.musicglass.personal.RiffShell
 import com.musicglass.personal.rememberDriftState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.unit.dp
@@ -91,22 +92,40 @@ internal fun LazyListScope.shelf(at: Int, shelf: WatchShelf, model: WatchModel, 
 private const val SHELF_ROWS = 4
 
 @Composable internal fun WatchPlaylistScreen(route: WatchRoute.Playlist, model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
-    val here = !model.signedIn && (route.id == LATER || route.id.startsWith(ON_PHONE)); var sure by remember { mutableStateOf(false) }; var part by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val here = model.onPhone(route.id); val context = LocalContext.current; var part by rememberSaveable { mutableStateOf<Boolean?>(null) }; var sought by rememberSaveable { mutableStateOf<String?>(null) }
+    var order by remember(route.id) { mutableStateOf(ListOrder.kept(context, route.id)) }; var ordering by remember { mutableStateOf(false) }; var asked by remember { mutableStateOf<String?>(null) }
     val feed = remember(model, route.id) { model.feed("playlist:${route.id}") { token -> if (here) Result.success(WatchPage()) else if (token == null) model.catalog.playlist(route.id) else model.catalog.more(token) } }
     LaunchedEffect(feed) { feed.start() }
-    val list = rememberLazyListState(); LoadsMore(list, feed); val own = if (here) model.kept(null as List<WatchVideo>?) { inList(model.owner, route.id) } else null
-    val videos = if (here) own.orEmpty() else feed.page?.videos.orEmpty().filter { model.mine.saved["${route.id}|${it.id}"] != false && (route.id != "LL" || model.mine.ratings[it.id].let { r -> r == null || r == Rating.Up }) }
-    val name = feed.page?.name.orEmpty().ifBlank { route.title }
-    if (sure) WatchPanel({ sure = false }) { Text(string(R.string.watch_delete_list_ask, route.title), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap)); WatchMenuRow(WatchSigns.Close, string(R.string.watch_delete_list), "watch_delete_list_sure") { sure = false; nav.back(); model.change { dropList(model.owner, route.id) } }; Box(Modifier.padding(WatchLook.gap)) }
-    val plain = route.id == "LL" || route.id == "WL" || route.id == LATER; val gone by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 0 } }; val shown = if (part == null) videos else videos.filter { (it.short || it.seconds in 1..SHORT_MS / 1000) == part }
-    UnderBars(list, padding, stays = true, bars = { WatchTop(if (gone) name else "", "watch_playlist_top", nav::back) { WatchRound(WatchSigns.Seek, string(R.string.search), "watch_playlist_search") { nav.choose(WatchRoot.Search) }; if (route.id.startsWith(ON_PHONE)) WatchRound(WatchSigns.Bin, string(R.string.watch_delete_list), "watch_delete_list") { sure = true } } }) { under -> WatchRefresh(feed.loading, { if (!here) feed.start(again = true) }, under) { LazyColumn(Modifier.fillMaxSize().testTag("watch_playlist_page"), list, under) {
-        item("head") { ListHead(name, feed.page?.head, videos, nav, feed.page?.next != null, plain, route.id) { all -> model.playLine(all, all.first(), name) } }
-        if (route.id == "LL" && videos.isNotEmpty()) item("kinds") { WatchChips(listOf(null, false, true), part, "watch_playlist_kind", { string(if (it == null) R.string.all else if (it) R.string.watch_shorts else R.string.watch_only_videos) }) { part = it } }
+    val list = rememberLazyListState(); LoadsMore(list, feed); val own = if (here) model.kept(null as List<ListRow>?) { rows(model.owner, route.id) } else null; val about = if (here) model.kept(null as Pair<String, String>?) { listAbout(model.owner, route.id) } else null
+    val rows = if (here) own.orEmpty() else feed.page?.videos.orEmpty().filter { model.mine.saved["${route.id}|${it.id}"] != false && (route.id != LIKED_LIST || model.mine.ratings[it.id].let { r -> r == null || r == Rating.Up }) }.map { ListRow(it) }
+    val videos = remember(rows, order) { order.of(rows).map { it.video } }
+    val name = (if (here) about?.first.orEmpty() else feed.page?.name.orEmpty()).ifBlank { route.title }; val facts = feed.page?.own; val sorts = facts?.sorts.orEmpty().takeIf { model.changes(route.id, facts) }.orEmpty()
+    // Searched, or sorted by Riff, a long list has to be there as a whole.
+    val whole = !sought.isNullOrBlank() || order != ListOrder.Own; LaunchedEffect(whole, feed.page, feed.loading) { if (whole && !feed.loading && feed.page?.next != null) feed.more() }
+    val plain = route.id == LIKED_LIST || route.id == LATER; val gone by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 0 } }; val shown = (if (part == null) videos else videos.filter { (it.short || it.seconds in 1..SHORT_MS / 1000) == part }).having(sought.orEmpty())
+    UnderBars(list, padding, WatchLook.bar + if (sought != null) WatchLook.touch + WatchLook.gap else RiffShell.none, stays = true, bars = { WatchTop(if (gone || sought != null) name else "", "watch_playlist_top", nav::back) {
+            WatchRound(if (sought == null) WatchSigns.Seek else WatchSigns.Close, string(if (sought == null) R.string.watch_find_in_list else R.string.watch_find_in_list_close), "watch_playlist_search") { sought = if (sought == null) "" else null }
+            if (model.changes(route.id, facts)) WatchRound(WatchSigns.Pencil, string(R.string.watch_edit_list), "watch_playlist_edit") { nav.open(WatchRoute.More(WatchPageKind.EditList, route.id, name)) } }
+        sought?.let { words -> FindField(words) { sought = it } } }) { under -> WatchRefresh(feed.loading, { if (!here) feed.start(again = true) }, under) { LazyColumn(Modifier.fillMaxSize().testTag("watch_playlist_page"), list, under) {
+        if (sought == null) item("head") { ListHead(name, about?.second?.takeIf { it.isNotBlank() }?.let { WatchListHead("", null, emptyList(), it) } ?: feed.page?.head, videos, nav, feed.page?.next != null, plain, route.id) { all -> model.playLine(all, all.first(), name) } }
+        if (sought == null && route.id == LIKED_LIST && videos.isNotEmpty()) item("kinds") { WatchChips(listOf(null, false, true), part, "watch_playlist_kind", { string(if (it == null) R.string.all else if (it) R.string.watch_shorts else R.string.watch_only_videos) }) { part = it } }
         if (if (here) own == null else watchFirst(feed, small = true)) return@LazyColumn
         if (videos.isEmpty()) { item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
+        if (sought == null && videos.size > 1) item("order") { Box(Modifier.padding(horizontal = WatchLook.edge)) { WatchChip(asked ?: sorts.firstOrNull { it.chosen }?.title?.takeIf { order == ListOrder.Own } ?: string(order.label), false, "watch_playlist_order", arrow = true) { ordering = true } } }
+        if (shown.isEmpty() && (feed.page?.next == null || !whole)) item("none") { ContentEmpty(string(if (sought.isNullOrBlank()) R.string.watch_nothing else R.string.watch_find_in_list_none), Modifier.padding(horizontal = WatchLook.edge)) }
         items(shown, { it.key }) { Box(arrives()) { WatchRow(it, { chosen -> model.playLine(shown, chosen, name) }, onMenu) } }; watchTail(feed)
     } } }
+    if (ordering) WatchPanel({ ordering = false }) { fun pick(to: ListOrder) { ordering = false; order = to; ListOrder.keep(context, route.id, to) }
+        Text(string(R.string.watch_sort_title), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgePadV))
+        Text(string(if (sorts.isEmpty()) R.string.watch_sort_here else R.string.watch_sort_kept), color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
+        if (sorts.isEmpty()) ListOrder.offered(here).forEach { one -> WatchChoiceRow(string(one.label), one == order, "watch_sort:${one.name}") { pick(one) } }
+        else sorts.forEachIndexed { at, one -> WatchChoiceRow(one.title, order == ListOrder.Own && one.title == (asked ?: sorts.firstOrNull { it.chosen }?.title), "watch_sort_site:$at") { pick(ListOrder.Own); if (!one.chosen) { asked = one.title; model.sortList(route.id, one) { took -> asked = null; if (took) feed.start(again = true) } } } }
+        Box(Modifier.size(WatchLook.gap)) }
 }
+/** What is looked for in the list below. */
+@Composable private fun FindField(words: String, onWords: (String) -> Unit) { val name = string(R.string.watch_find_in_list); val focus = remember { FocusRequester() }; LaunchedEffect(Unit) { if (words.isEmpty()) focus.requestFocus() }
+    Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.pill).height(WatchLook.touch).padding(horizontal = WatchLook.edge), Arrangement.spacedBy(WatchLook.edge), Alignment.CenterVertically) { Icon(WatchSigns.Seek, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.menuIcon))
+        BasicTextField(words, onWords, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = name }.testTag("watch_playlist_field"), textStyle = WatchLook.name.copy(color = White, fontWeight = FontWeight.Normal), cursorBrush = SolidColor(WatchLook.accent), singleLine = true) { field -> Box(Modifier.heightIn(min = WatchLook.touch), contentAlignment = Alignment.CenterStart) { if (words.isEmpty()) Text(name, color = WatchLook.dim, style = WatchLook.name, fontWeight = FontWeight.Normal, maxLines = 1); field() } } } }
 
 /** What a playlist is and who made it, and the ways to play it. [more] while the rest of it is still to come; [plain] for the two every account has, which show no picture. */
 @Composable private fun ListHead(name: String, head: WatchListHead?, videos: List<WatchVideo>, nav: WatchNav, more: Boolean, plain: Boolean, id: String, onPlay: (List<WatchVideo>) -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.inset).padding(bottom = WatchLook.badgeEdge), Arrangement.spacedBy(WatchLook.headingTop), Alignment.CenterHorizontally) {

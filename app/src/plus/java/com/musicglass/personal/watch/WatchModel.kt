@@ -402,6 +402,19 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     }
 
     fun save(list: String, video: WatchVideo, on: Boolean) { if (signedIn) mine.save(list, video.id, on) { feeds.remove("playlist:$list") } else change { save(owner, list, video, on, System.currentTimeMillis()) } }
+    /** What is known of a page that was opened before, and the way to have it read anew the next time. */
+    fun known(key: String): WatchPage? = feeds[key]?.page
+    fun forget(vararg keys: String) = keys.forEach { feeds.remove(it) }
+    /** Whether [id] is a list of this phone's own, for someone signed out. */
+    fun onPhone(id: String) = !signedIn && (id == LATER || id.startsWith(ON_PHONE))
+    /** Whether [id] can be changed: a list of this phone, one every account has, or one whose page said that it is the user's. */
+    fun changes(id: String, said: ListFacts? = known("playlist:$id")?.own) = onPhone(id) || signedIn && watchActs && (id == LATER || id == LIKED_LIST || said?.mine == true)
+    /** Has YouTube keep a list in another order. [then] is told whether it did. */
+    fun sortList(id: String, to: ListSort, then: (Boolean) -> Unit) { scope.launch { val answer = acts.obey(id, to.command); answer.onFailure { notice(it.message.orEmpty()) }; then(answer.isSuccess) } }
+    /** The videos that were watched to their end on this phone. */
+    fun finished(then: (Set<String>) -> Unit) { scope.launch { then(withContext(Dispatchers.IO) { runCatching { store.places(owner) }.getOrDefault(emptyList()) }.filter { it.finished }.mapTo(HashSet()) { it.video.id }) } }
+    /** A list to be changed. It belongs to Watch, not to a page: what was asked for is heard out when the page is left. */
+    fun edit(id: String, title: String) = ListEdit(if (onPhone(id)) PhoneList(id, store, owner, title) else SiteList(id, catalog, acts) { mine.ratings[it] = Rating.None }, scope, { forget("playlist:$id", "playlists") }, notice)
     fun newList(name: String, privacy: String, video: WatchVideo) {
         if (!signedIn) change { val id = ON_PHONE + UUID.randomUUID(); val now = System.currentTimeMillis(); makeList(owner, id, name, now); save(owner, id, video, true, now) }
         else scope.launch { acts.makeList(name, privacy, video.id).onSuccess { feeds.remove("playlists"); notice(string(R.string.watch_list_made_x, name)) }.onFailure { notice(it.message.orEmpty()) } }

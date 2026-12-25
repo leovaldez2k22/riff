@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Playlists: changing, sorting and searching them -->
+    <string name="watch_edit_list">Edit playlist</string>
+    <string name="watch_edit_name">Name</string>
+    <string name="watch_edit_about">Description</string>
+    <string name="watch_edit_no_about">None yet</string>
+    <string name="watch_edit_who">Who can see it</string>
+    <string name="watch_edit_who_unknown">Choose</string>
+    <string name="watch_edit_top">Move to the top</string>
+    <string name="watch_edit_bottom">Move to the bottom</string>
+    <string name="watch_edit_remove">Remove from this playlist</string>
+    <string name="watch_edit_remove_x">Remove %1$s</string>
+    <string name="watch_edit_change_x">Move or remove %1$s</string>
+    <string name="watch_edit_help">Drag a video by its lines to move it. Tap it for more.</string>
+    <string name="watch_edit_help_fixed">Tap a video to remove it.</string>
+    <string name="watch_edit_sorted">Videos can only be moved in your own order.</string>
+    <string name="watch_edit_use_own">Use my own order</string>
+    <string name="watch_edit_not_yours">This playlist is not yours, so it cannot be changed.</string>
+    <string name="watch_edit_watched">Remove watched videos</string>
+    <string name="watch_edit_watched_ask">Take the videos you have watched out of this list?</string>
+    <string name="watch_edit_watched_none">None of these videos has been watched to its end.</string>
+    <string name="watch_edit_deleted_x">%1$s is deleted</string>
+    <string name="watch_edit_taken_back">Your change was taken back.</string>
+    <string name="watch_sort_title">Sort by</string>
+    <string name="watch_sort_here">This only changes what you see in Riff.</string>
+    <string name="watch_sort_kept">YouTube keeps this order for the playlist.</string>
+    <string name="watch_sort_own">Own order</string>
+    <string name="watch_sort_added">Newest added</string>
+    <string name="watch_sort_added_old">Oldest added</string>
+    <string name="watch_sort_popular">Most popular</string>
+    <string name="watch_sort_new">Newest published</string>
+    <string name="watch_sort_old">Oldest published</string>
+    <string name="watch_sort_name">Name</string>
+    <string name="watch_find_in_list">Search this playlist</string>
+    <string name="watch_find_in_list_close">Close the search</string>
+    <string name="watch_find_in_list_none">Nothing in this playlist matches</string>
+
+    <!-- Downloads -->
+    <string name="keep_video">Video</string>
+    <string name="keep_audio">Audio only</string>
+    <string name="keep_video_help">Picture and sound</string>
+    <string name="keep_audio_help">Just the sound. Takes little room.</string>
+    <string name="keep_about_x">Up to %1$s</string>
+    <string name="keep_where">Save it</string>
+    <string name="keep_more">More options</string>
+    <string name="keep_how_sharp">How sharp the video is</string>
+    <string name="keep_audio_file">Audio</string>
+    <string name="keep_as_last">The one chosen last</string>
+    <string name="keep_other_goes">This takes the place of the download that is in Riff now.</string>
+</resources>

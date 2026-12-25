@@ -159,7 +159,6 @@
     <plurals name="jf_group_n"><item quantity="one">%1$d person</item><item quantity="other">%1$d people</item></plurals>
     <string name="keep_began">Downloading. You can go on watching.</string>
     <string name="keep_remove_video_help">The file is deleted from this phone.</string>
-    <string name="watch_ask_each">Ask each time</string>
     <string name="watch_downloads">Downloads</string>
     <string name="watch_downloads_size">%1$s on this phone</string>
     <string name="watch_no_downloads">Videos you download are here, also without internet.</string>
