@@ -170,7 +170,7 @@ private enum class Pull { Shrinks, Lifts }
     }
 }
 
-private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
+private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
 
 /**
  * The picture with its controls. One tap shows or hides them, also while it is paused; a double tap at the sides skips,
@@ -191,7 +191,7 @@ private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; priv
     // A video that is about to begin is still for a moment too: that is not stopping.
     LaunchedEffect(video.id, still) { if (still) { if (!mine || length == 0L) delay(BEGINS_MS); controls = true } }
     var picking by remember { mutableStateOf(false) }
-    LaunchedEffect(controls, touched, wants, scrub, picking, model.options) { if (controls && wants && scrub == null && !picking && model.options == null) { delay(CONTROLS_MS); controls = false } }
+    LaunchedEffect(controls, touched, wants, scrub, picking, model.options) { if (controls && wants && scrub == null && !picking && model.options == null) model.choices.controlsMs?.let { delay(it); controls = false } }
     val step = model.choices.pick(WatchPick.DoubleTap) * 1000L; var skipped by remember(video.id) { mutableStateOf(0L) }; var skips by remember(video.id) { mutableIntStateOf(0) }
     // Skips one after another are counted together, as long as the mark of the last one stands.
     LaunchedEffect(skips) { if (skips > 0) { delay(SKIP_SHOWS_MS); skipped = 0 } }

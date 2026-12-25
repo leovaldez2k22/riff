@@ -154,7 +154,7 @@ internal fun shareVideo(context: Context, id: String, title: String) =
     if (!live) { WatchFace(url, name, size, modifier); return }
     Box(contentAlignment = Alignment.BottomCenter) {
         WatchFace(url, name, size - WatchLook.dot * 2, modifier.border(WatchLook.badgePadV, WatchLook.live, CircleShape).padding(WatchLook.dot))
-        val edge = RoundedCornerShape(WatchLook.dot); Text(string(R.string.watch_live).uppercase(), color = Color.White, style = WatchLook.tab, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+        val edge = RoundedCornerShape(WatchLook.dot); Text(string(R.string.watch_live).uppercase(), color = WatchLook.onAccent, style = WatchLook.tab, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
             modifier = Modifier.offset(y = WatchLook.dot).background(WatchLook.ground, edge).padding(WatchLook.thinLine).background(WatchLook.live, edge).padding(horizontal = WatchLook.dot).testTag("watch_live_face")) }
 }
 /** The tick behind the name of a channel that YouTube knows. [said] where the row is not read out as one. */
@@ -184,7 +184,7 @@ private const val LABELS = 3; private const val LABEL_LONGEST = 5
 @Composable internal fun BoxScope.StillMarks(video: WatchVideo) {
     val text = when { video.live -> string(R.string.watch_live); video.upcoming -> string(R.string.watch_upcoming); video.seconds > 0 -> clock(video.seconds); else -> null }
     if (text != null) Box(Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.gap, bottom = WatchLook.gap).clip(RoundedCornerShape(WatchLook.badgeCorner)).background(if (video.live) WatchLook.live else WatchLook.badge)
-        .padding(horizontal = WatchLook.badgePadH, vertical = WatchLook.badgePadV)) { Text(text, color = Color.White, style = WatchLook.length) }
+        .padding(horizontal = WatchLook.badgePadH, vertical = WatchLook.badgePadV)) { Text(text, color = if (video.live) WatchLook.onAccent else Color.White, style = WatchLook.length) }
     val watched = watchedPart(video)
     if (watched > 0 && LocalWatchChoices.current?.on(WatchSwitch.Places) != false) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(WatchLook.line).background(Color.White.copy(alpha = .3f))) {
         Box(Modifier.fillMaxWidth(watched / 100f).height(WatchLook.line).background(WatchLook.accent)) }

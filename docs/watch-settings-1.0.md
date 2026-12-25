@@ -192,3 +192,41 @@ Approved by the owner on 22 December 2026 (page 10 of the Watch review). Generat
 | Your settings: Save a copy | Action |  |  | To move to another phone |
 | Your settings: Load a copy | Action |  |  |  |
 | Your settings: Reset all Watch settings | Action |  |  | Asks first |
+
+## Compared with Listen and YouTube (25 December 2026)
+
+What Listen's settings and YouTube's Android app have, beside what Watch had. The settings above keep their choices and defaults. Three pages came between them, Appearance, Sound, and Breaks and reminders, and these settings moved to them unchanged: Always the original language, Even out loud and quiet videos, Skip silent parts and Delay the picture for Bluetooth from Playback to Sound; Hide Home for the day after from Hide to Breaks and reminders.
+
+### Added
+
+| Setting | Choices | Default | Where from | What it does |
+|---|---|---|---|---|
+| Appearance: Same look in Listen and Watch | On, Off | Off | New | On takes the colour of the side it is turned on from. Off gives the other side its own back |
+| Appearance: Accent colour | Watch blue, Listen's 16, the video, any | Watch blue | Listen | Changes Watch at once |
+| Appearance: App icon | 16 designs; colour as Listen, as Watch, or its own | As Listen | Listen | One icon for the app, changed from either side |
+| Appearance: Haptics, less motion, calm transitions, visual effects, high contrast, folding bar | As in Listen | As in Listen | Listen | The same settings, shown on both sides |
+| Playback: Save mobile data | On, Off | Off | YouTube | On mobile data up to 480p, the smallest version, no moving previews |
+| Sound: Quality on Wi-Fi, on mobile data | High, Medium, Low | As in Listen | Listen | The same settings. Listen's Data saver goes first |
+| Sound: Equalizer | On, Off | As in Listen | Listen | Its bands are set in Listen |
+| Sound: Sound effects | Sheet | As in Listen | Listen | Night mode, clearer voices, spatial sound |
+| Gestures: Controls stay for | 2, 3, 5, 10 seconds, until tapped | 3 seconds | New | In the page and in full screen |
+| Breaks: Time watched | Shown only |  | YouTube | Today and the last seven days, counted on this phone only. Private mode is not counted |
+| Breaks: Remind me to take a break | Off, 15 minutes to 3 hours | Off | YouTube | Pauses and asks. Ten minutes without a video start it over |
+| Breaks: Bedtime reminder, from, until, finish the video first | On, Off; half hours | Off, 23:00 to 05:00, On | YouTube | Asks once a night, or again after 10 more minutes |
+| Privacy: Delete old history by itself | Never, after 1, 3, 12 months | Never | YouTube | On this phone. YouTube's own history is not touched |
+
+### There already
+
+Length of the double tap, holding for speed, previews in lists, captions' look, quality for each network, picture in picture, playing in the background, autoplay, loudness, clearing history and searches, private mode, saving and loading the settings. The sleep timer is in the video's options. Pausing when the sound is turned off and going on with Bluetooth are in Listen and count for both.
+
+### Left out
+
+| Setting | Why |
+|---|---|
+| Country of the content | YouTube goes by the address: asked for India and Japan, it answered nearly the same |
+| Language of the content | Follows the phone; Riff reads some of YouTube's answers by their words |
+| Restricted mode | Could be sent with only a part of Riff's requests, so it would promise more than it does |
+| Light theme | Watch is black everywhere |
+| Backgrounds of Listen in Watch | Watch stays black without washes |
+| Notifications from YouTube, purchases, connected apps, live chat history | Belong to the YouTube account, not to Riff |
+| Casting and TV codes | Riff has its own casting |

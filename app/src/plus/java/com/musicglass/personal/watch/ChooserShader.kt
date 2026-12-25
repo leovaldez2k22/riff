@@ -1,7 +1,7 @@
 package com.musicglass.personal.watch
 
-/** The two halves of the chooser as light trails, from the approved mockup (docs/implementation-plan-1.0-2026-12-23.md, phase 9). */
-internal const val CHOOSER_SHADER = """precision highp float;uniform vec2 R,N,H;uniform float T,O,sh,F;uniform vec3 A,B;
+/** [W] turns Watch's half into the colour Watch has ([com.musicglass.personal.tintFromBlue]). The two halves of the chooser as light trails, from the approved mockup (docs/implementation-plan-1.0-2026-12-23.md, phase 9). */
+internal const val CHOOSER_SHADER = """precision highp float;uniform vec2 R,N,H;uniform float T,O,sh,F;uniform vec3 A,B;uniform mat3 W;
 float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
@@ -58,7 +58,7 @@ void main(){
  vec2 p=(gl_FragCoord.xy-.5*R)/R.x*2.;float px=2./R.x,al=dot(p,vec2(-N.y,N.x)),s=dot(p,N)-sh+(.016*sin(al*8.+T*2.1)+.011*sin(al*17.-T*3.3))*smoothstep(3.,.3,abs(sh)+(1.-O)*3.);
  float g=(1.-O)*2.75,ea=s-g,eb=-s-g,a=smoothstep(-px,px,ea),b=smoothstep(-px,px,eb);vec3 c=vec3(0.);
  if(a>0.){vec2 q=(p-A.xy)/A.z;vec4 o=thing(q,0.,px/A.z);vec3 k=scA(p);k=blend(k,o,q);c+=k*(1.+H.x*.22)*a;}
- if(b>0.){vec2 q=(p-B.xy)/B.z;vec4 o=thing(q,1.,px/B.z);vec3 k=scB(p);k=blend(k,o,q);c+=k*(1.+H.y*.22)*b;}
+ if(b>0.){vec2 q=(p-B.xy)/B.z;vec4 o=thing(q,1.,px/B.z);vec3 k=max(W*scB(p),0.);k=blend(k,o,q);c+=k*(1.+H.y*.22)*b;}
  float e=min(abs(ea),abs(eb)),sp=.7+.5*ns(vec2(al*3.-T*1.4,T*.5));
  c+=(vec3(1.)*exp(-e*150.)*1.6+mix(vec3(1.,.35,.75),vec3(.35,.75,1.),.5+.5*sin(al*3.+T))*(exp(-e*26.)*.75+exp(-e*6.)*.22*(1.+F*4.)))*sp;
  c+=vec3(1.,.93,.98)*F*F*exp(-e*1.6)*1.2;

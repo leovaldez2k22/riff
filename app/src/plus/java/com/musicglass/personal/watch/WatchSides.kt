@@ -139,17 +139,19 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     }
     LaunchedEffect(Unit) { WatchInbox.collect { if (it != null && side == AppSide.Listen) go(AppSide.Watch) } }
     Box(Modifier.fillMaxSize().background(Ink).onSizeChanged { window = it }) {
-        Box(Modifier.fillMaxSize().graphicsLayer { val behind = asking?.motion?.takeIf { it.won == null }?.open ?: 0f; alpha = seen.value * (1 - .55f * behind); scaleX = 1 - .16f * behind; scaleY = scaleX }.drawWithContent { if (taking) { page.record { this@drawWithContent.drawContent() }; drawLayer(page) } else drawContent() }) {
+        Box(Modifier.fillMaxSize().graphicsLayer { val behind = asking?.motion?.takeIf { it.won == null }?.open ?: 0f; alpha = seen.value * (1 - .55f * behind); val far = if (policy.reduced) 0f else 1 - seen.value; val near = 1 - PLAIN_SHRINKS * far; scaleX = (1 - .16f * behind) * near; scaleY = scaleX; translationX = size.width * PLAIN_MOVES * far * (if (shown == AppSide.Watch) 1 else -1) }.drawWithContent { if (taking) { page.record { this@drawWithContent.drawContent() }; drawLayer(page) } else drawContent() }) {
             CompositionLocalProvider(LocalStartCovered provides (asking != null || crossing != null)) { kept.SaveableStateProvider(shown.name) {
                 if (shown == AppSide.Listen) CompositionLocalProvider(LocalOtherSide provides if (choices.onlySide == AppSide.Listen) null else OtherSide(ask) { go(AppSide.Watch) }) { listen() } else CompositionLocalProvider(LocalOtherSide provides OtherSide(ask) { go(AppSide.Listen) }, LocalIntro provides intro, LocalQuietly provides quiet) { watch { go(AppSide.Listen) } }
             } }
         }
-        veil?.let { left -> Image(remember(left) { left.asImageBitmap() }, null, Modifier.fillMaxSize().graphicsLayer { alpha = veiled.value }.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.clearAndSetSemantics {}, contentScale = ContentScale.FillBounds) }
+        veil?.let { left -> Image(remember(left) { left.asImageBitmap() }, null, Modifier.fillMaxSize().graphicsLayer { alpha = veiled.value; scaleX = 1 + VEIL_GROWS * (1 - veiled.value); scaleY = scaleX }.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.clearAndSetSemantics {}, contentScale = ContentScale.FillBounds) }
         crossing?.let { now -> key(now) { AndroidView({ MeteorView(it, now) }, Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.clearAndSetSemantics {}.testTag("meteors")) } }
         asking?.let { question -> key(question) { SideChooser(side.takeIf { question.cross != null }, policy.reduced, settings.lightEffects, question.motion, last = last.takeIf { question.first }, onLast = { last = it },
             onChosen = { to -> saveAsked(context, choices, last); covered = null; if (to == side) false else { question.cross?.invoke() ?: go(to); withTimeoutOrNull(CROSSES_MS) { snapshotFlow { covered }.filterNotNull().first() } == true } }) { asking = null } } }
     }
 }
+/** Without a shower a side goes, and the other comes, a little smaller and to its own side: Listen left, Watch right. */
+private const val PLAIN_SHRINKS = .05f; private const val PLAIN_MOVES = .07f; private const val VEIL_GROWS = .05f
 /** Leaving Watch brings Listen's queue back first. */
 private const val CROSSES_MS = 4_000L
 /** A phone that has not begun by then gets the plain fade. */

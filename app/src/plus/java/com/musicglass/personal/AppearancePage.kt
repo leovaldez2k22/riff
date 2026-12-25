@@ -1,5 +1,7 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.graphics.SolidColor
+import com.musicglass.personal.watch.AppSide
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -71,7 +73,7 @@ private const val RIBBONS = "$RIBBON_TOP $RIBBON_BOT"
 private val ICON_DARK = Color(0xFF09090B)
 private val ICON_LIGHT = Color(0xFFF5F4F8)
 
-private tailrec fun Context.activity(): Activity? = when (this) { is Activity -> this; is ContextWrapper -> baseContext.activity(); else -> null }
+internal tailrec fun Context.activity(): Activity? = when (this) { is Activity -> this; is ContextWrapper -> baseContext.activity(); else -> null }
 
 /** The launcher icon as Android draws it, for all 16 Phase 3 designs: rounded tile, 108-unit canvas. */
 @Composable internal fun LauncherIconPreview(style: IconStyle, accent: AccentPreset, modifier: Modifier = Modifier) {
@@ -147,7 +149,7 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
 }
 
 /** Compact hue-saturation colour wheel for Custom app accent (Phase 3). */
-@Composable private fun CustomColorWheel(
+@Composable internal fun CustomColorWheel(
     selected: Long,
     onPick: (Long) -> Unit,
     onPreview: (Long) -> Unit = onPick,
@@ -208,12 +210,13 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
 /** Feature 21 (Riff+) & Phase S/3: the tile on Look and feel that previews the current icon and colour and opens Appearance. */
 @Composable internal fun AppearanceTile(model: ShellModel) {
     val context = LocalContext.current
-    val choice = remember(RiffAccent.ui) { Appearance.choice(context) }
+    val choice = remember(RiffAccent.ui, Looks.revision) { Appearance.choice(context) }
     val swatch = Pink
     val colourLabel = when (choice.mode) {
         AccentMode.MatchArtwork -> string(R.string.accent_mode_artwork)
         AccentMode.Custom -> string(R.string.accent_mode_custom)
         AccentMode.Preset -> string(choice.accent.label)
+        AccentMode.Watch -> string(R.string.look_watch_blue)
     }
     BentoTile(Modifier.fillMaxWidth(), lit = true, tint = swatch, tag = "settings_appearance",
         onClick = { model.push(Route.Settings(SettingsSection.Appearance)) }) {
@@ -234,14 +237,13 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
 /** Feature 21 & Phase 3 (Riff+): live icon preview, 16 colours + Match artwork / Custom, unified 16-design grid. */
 @Composable internal fun AppearanceScreen(model: ShellModel, bottom: androidx.compose.ui.unit.Dp) {
     val context = LocalContext.current
-    var choice by remember { mutableStateOf(Appearance.choice(context)) }
-    fun pick(next: AppearanceChoice) {
-        if (next == choice) return
-        uiHaptic(HapticCue.Selection)
-        choice = next
-        Appearance.save(context, next)
-        context.activity()?.let { Appearance.applyLauncher(it, next) }
-    }
+    Looks.revision
+    val kept = Appearance.choice(context); val same = Looks.same(context)
+    // Under the finger on the wheel; kept once it is let go.
+    var tries by remember { mutableStateOf<Long?>(null) }
+    val choice = tries?.let { kept.copy(mode = AccentMode.Custom, customColor = it) } ?: kept
+    fun apply(change: () -> Unit) { uiHaptic(HapticCue.Selection); change(); context.activity()?.let(Appearance::applyIcon) }
+    fun pick(next: AppearanceChoice) { if (next != kept) apply { Appearance.save(context, next) } }
     SettingsPage(model, bottom, string(R.string.appearance)) {
         item {
             BentoTile(Modifier.fillMaxWidth(), lit = true, tint = Pink) {
@@ -253,6 +255,7 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
                             AccentMode.MatchArtwork -> string(R.string.accent_mode_artwork_detail, string(choice.iconAccent.label))
                             AccentMode.Custom -> string(R.string.accent_mode_custom_detail, string(choice.iconAccent.label))
                             AccentMode.Preset -> string(choice.accent.label)
+                            AccentMode.Watch -> string(R.string.look_watch_blue)
                         }
                         BentoHelp(detail)
                     }
@@ -260,39 +263,40 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
             }
         }
         item {
+            BentoTile(Modifier.fillMaxWidth().toggleable(same, role = Role.Switch) { on -> apply { Looks.same(context, on, AppSide.Listen) } }.testTag("appearance_same"), lit = same) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    BentoTitle(string(R.string.look_same), Modifier.weight(1f))
+                    GlassSwitch(same, onCheckedChange = { on -> apply { Looks.same(context, on, AppSide.Listen) } })
+                }
+                BentoHelp(string(if (same) R.string.look_same_help_on else R.string.look_same_help))
+            }
+        }
+        item {
             BentoTile(Modifier.fillMaxWidth()) {
                 BentoTitle(string(R.string.accent_colour))
+                val modes = listOf(AccentMode.Preset, AccentMode.MatchArtwork, AccentMode.Custom)
                 GlassSegmented(
                     labels = listOf(string(R.string.accent_mode_presets), string(R.string.accent_mode_artwork), string(R.string.accent_mode_custom)),
-                    selected = AccentMode.entries.indexOf(choice.mode),
-                    onSelect = { idx -> pick(choice.copy(mode = AccentMode.entries[idx])) },
+                    // Watch's blue stands among the presets.
+                    selected = modes.indexOf(choice.mode).coerceAtLeast(0),
+                    onSelect = { idx -> if (idx != 0 || choice.mode != AccentMode.Watch) pick(choice.copy(mode = modes[idx])) },
                     tag = "appearance_accent_mode",
                     tags = listOf("appearance_mode_preset", "appearance_mode_artwork", "appearance_mode_custom"),
                     modifier = Modifier.padding(top = RiffSpace.item),
                 )
-                if (choice.mode == AccentMode.Custom) {
-                    Column(Modifier.fillMaxWidth().padding(top = RiffSpace.item), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
+                Unfolds(choice.mode == AccentMode.Custom) {
+                    Box(Modifier.fillMaxWidth().padding(top = RiffSpace.item), contentAlignment = Alignment.Center) {
                         CustomColorWheel(
                             selected = choice.customColor,
-                            onPreview = { argb -> choice = choice.copy(mode = AccentMode.Custom, customColor = argb) },
-                            onPick = { argb -> pick(choice.copy(mode = AccentMode.Custom, customColor = argb)) },
+                            onPreview = { argb -> tries = argb },
+                            onPick = { argb -> tries = null; pick(kept.copy(mode = AccentMode.Custom, customColor = argb)) },
                         )
                     }
-                } else {
-                    AccentPreset.entries.chunked(4).forEach { row ->
-                        Row(Modifier.fillMaxWidth().padding(top = RiffSpace.item), horizontalArrangement = Arrangement.SpaceBetween) {
-                            row.forEach { accent ->
-                                val selected = accent == choice.accent
-                                Column(Modifier.weight(1f).clip(RoundedCornerShape(RiffRadius.card))
-                                    .selectable(selected, role = Role.RadioButton) { pick(choice.copy(accent = accent)) }
-                                    .padding(vertical = RiffSpace.tight).testTag("appearance_accent_${accent.key}"), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Box(Modifier.size(RiffAppearance.swatch).clip(CircleShape).background(Color(accent.ui))
-                                        .then(if (selected) Modifier.border(RiffAppearance.swatchRing, White, CircleShape) else Modifier))
-                                    Text(string(accent.label), color = if (selected) White else Muted, fontSize = RiffType.detail, modifier = Modifier.padding(top = RiffSpace.tight))
-                                }
-                            }
-                        }
+                }
+                Unfolds(choice.mode != AccentMode.Custom) {
+                    AccentGrid(choice.accent.takeIf { choice.mode != AccentMode.Watch }, "appearance_accent_", ListenSmall,
+                        last = listOf(SwatchExtra(R.string.look_watch_blue, SolidColor(Color(WATCH_BLUE)), choice.mode == AccentMode.Watch, "appearance_accent_watch") { pick(choice.copy(mode = AccentMode.Watch)) })) { accent ->
+                        pick(choice.copy(accent = accent, mode = if (choice.mode == AccentMode.Watch) AccentMode.Preset else choice.mode))
                     }
                 }
             }
@@ -300,23 +304,13 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
         item {
             BentoTile(Modifier.fillMaxWidth()) {
                 BentoTitle(string(R.string.icon_style))
-                IconStyle.entries.chunked(4).forEach { row ->
-                    Row(Modifier.fillMaxWidth().padding(top = RiffSpace.item), horizontalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
-                        row.forEach { style ->
-                            val selected = style == choice.style
-                            Column(Modifier.weight(1f).clip(RoundedCornerShape(RiffRadius.card))
-                                .selectable(selected, role = Role.RadioButton) { pick(choice.copy(style = style)) }
-                                .padding(RiffSpace.tight).testTag("appearance_style_${style.key}"), horizontalAlignment = Alignment.CenterHorizontally) {
-                                LauncherIconPreview(style, choice.iconAccent, Modifier.fillMaxWidth(.85f).aspectRatio(1f)
-                                    .then(if (selected) Modifier.border(RiffAppearance.iconRing, White, RoundedCornerShape(RiffAppearance.iconCorner)) else Modifier))
-                                Text(string(style.label), color = if (selected) White else Muted, fontSize = RiffType.detail, maxLines = 1, modifier = Modifier.padding(top = RiffSpace.tight))
-                            }
-                        }
-                    }
-                }
+                BentoHelp(string(R.string.look_app_icon_help))
+                IconGrid(choice.style, choice.iconAccent, ListenSmall) { pick(choice.copy(style = it)) }
+                IconColour(Looks.iconFrom(context), Looks.iconOwn(context), ListenSmall, onFrom = { apply { Looks.iconFrom(context, it) } }, onOwn = { apply { Looks.iconOwn(context, it) } })
             }
         }
-        item {
+        // One look for both sides is Listen's colour whether it is tinted or not, so there is nothing to ask then.
+        if (!same) item {
             val usable = choice.mode != AccentMode.Preset || choice.accent != AccentPreset.Rose
             val spoken = string(R.string.appearance_tint)
             BentoTile(Modifier.fillMaxWidth().alpha(if (usable) 1f else .45f)

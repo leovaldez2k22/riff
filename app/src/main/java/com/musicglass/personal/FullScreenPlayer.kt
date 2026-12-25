@@ -172,9 +172,10 @@ internal class FullScreenControls(
     }
 
     // Auto-hide controls after 3 s of playing unless paused, scrubbing, locked, TalkBack, or panel/output picker open.
-    LaunchedEffect(controlsVisible, playing, scrubbing, settingsOpen, chaptersOpen, outputOpen, locked, talkBack, interactionTick) {
-        if (controlsVisible && playing && !scrubbing && !settingsOpen && !chaptersOpen && !outputOpen && !locked && !talkBack) {
-            delay(FS_HIDE_DELAY_MS)
+    val stays = LocalControlsStay.current
+    LaunchedEffect(controlsVisible, playing, scrubbing, settingsOpen, chaptersOpen, outputOpen, locked, talkBack, interactionTick, stays) {
+        if (stays != null && controlsVisible && playing && !scrubbing && !settingsOpen && !chaptersOpen && !outputOpen && !locked && !talkBack) {
+            delay(stays)
             commitOverlay { controlsVisible = false }
         }
     }

@@ -284,6 +284,17 @@ class WatchScreenTest {
         waitFor("watch_set:shorts"); compose.onNodeWithTag("watch_set:shorts").performClick(); compose.waitUntil(5_000) { count("watch_tab:Shorts") == 0 }; assertEquals(1, count("watch_tab:Home"))
     }
 
+    @Test fun theLookIsChosenInTheSettingsAndEveryNewPageOpens() {
+        show(); waitFor("watch_card:*"); compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_you"); compose.onNodeWithTag("watch_open_settings").performClick(); waitFor("watch_group:Look"); compose.onNodeWithTag("watch_group:Look").performClick(); waitFor("watch_settings_page")
+        val list = compose.onNodeWithTag("watch_settings_page"); waitFor("watch_accent:gold"); compose.onNodeWithTag("watch_accent:gold").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(androidx.compose.ui.graphics.Color(com.musicglass.personal.AccentPreset.Gold.ui), WatchLook.accent); assertEquals(com.musicglass.personal.RiffPink, com.musicglass.personal.RiffAccent.ui) }
+        compose.onNodeWithTag("watch_set:look_same").performScrollTo().performClick(); compose.runOnIdle { assertEquals(WatchLook.accent, com.musicglass.personal.RiffAccent.ui); com.musicglass.personal.Looks.resetWatch(context); com.musicglass.personal.Looks.keep(context, AppSide.Listen, com.musicglass.personal.SideLook()) }
+        WatchMore.entries.filter { it.group == WatchGroup.Look }.forEach { list.performScrollToNode(hasTestTag("watch_set:${it.key}")) }
+        list.performScrollToNode(hasTestTag("watch_back")); compose.onNodeWithTag("watch_back").performClick()
+        for (group in listOf(WatchGroup.Sound, WatchGroup.Rest)) { waitFor("settings_search"); compose.onNodeWithTag("watch_settings").performScrollToNode(hasTestTag("watch_group:${group.name}")); compose.onNodeWithTag("watch_group:${group.name}").performClick(); waitFor("watch_settings_page")
+            group.parts.flatMap { it.rows.toList() }.forEach { compose.onNodeWithTag("watch_settings_page").performScrollToNode(hasTestTag((if (it is WatchPick) "watch_pick:" else "watch_set:") + it.key)) }
+            compose.onNodeWithTag("watch_settings_page").performScrollToNode(hasTestTag("watch_back")); compose.onNodeWithTag("watch_back").performClick() }
+    }
     @Test fun theWayBackToListenIsOnHome() { show(); waitFor("watch_listen"); compose.onNodeWithTag("watch_listen").performClick(); compose.runOnIdle { assertEquals(1, crossed) } }
 }
 

@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import com.musicglass.personal.watch.AppSide
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
@@ -47,11 +48,12 @@ internal enum class AccentPreset(val key: String, val ui: Long, val icon: Long, 
     companion object { fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Rose }
 }
 
-/** Special accent mode: fixed Preset, Match artwork (app-only), or Custom colour wheel (app-only; icon uses OKLab nearest). */
+/** Special accent mode: fixed Preset, Match artwork (app-only), Custom colour wheel (app-only; icon uses OKLab nearest), or Watch's own blue, which is none of the sixteen. */
 internal enum class AccentMode(val key: String) {
     Preset("preset"),
     MatchArtwork("artwork"),
-    Custom("custom");
+    Custom("custom"),
+    Watch("watch");
 
     companion object { fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Preset }
 }
@@ -87,19 +89,21 @@ internal data class AppearanceChoice(
     val tint: Boolean = true,
     val mode: AccentMode = AccentMode.Preset,
     val customColor: Long = AccentPreset.Rose.ui,
+    /** The icon's colour where it does not follow Listen's ([Looks.iconFrom]). */
+    val icon: AccentPreset? = null,
 ) {
-    /** Launcher icon preset: OKLab nearest preset when [mode] is [AccentMode.Custom], else [accent]. */
-    val iconAccent: AccentPreset get() = if (mode == AccentMode.Custom) nearestAccentPreset(customColor) else accent
+    val look get() = SideLook(mode, accent, customColor)
+    /** Launcher icon preset: the icon's own, or the one that goes with Listen's colour. */
+    val iconAccent: AccentPreset get() = icon ?: look.icon
     val iconKey get() = "${style.key}_${iconAccent.key}"
     /** The app's static accent when tinting (MatchArtwork overrides dynamically when a cover loads). */
     val appAccent: Long get() = when {
         !tint -> AccentPreset.Rose.ui
-        mode == AccentMode.Custom -> readableAppAccent(Color(customColor)).toArgb().toLong() and 0xFFFFFFFFL
-        else -> accent.ui
+        else -> look.color.toArgb().toLong() and 0xFFFFFFFFL
     }
     val tints get() = tint && (mode != AccentMode.Preset || accent != AccentPreset.Rose)
     fun startupLook(): StartupLook {
-        val base = if (mode == AccentMode.Custom) (customColor or 0xFF000000L) else iconAccent.icon
+        val base = if (mode == AccentMode.Custom && icon == null) (customColor or 0xFF000000L) else iconAccent.icon
         val partner = iconAccent.partner
         val dark = 0xFF09090BL
         val light = 0xFFF5F4F8L
@@ -205,31 +209,34 @@ internal object Appearance {
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
     @Volatile private var lastArtworkAccent: Color? = null
 
+    /** Listen's look and the app's icon. With one look for both sides Listen always takes it, tinted or not. */
     fun choice(context: Context): AppearanceChoice = prefs(context).let {
+        val look = Looks.of(context, AppSide.Listen)
         AppearanceChoice(
-            accent = AccentPreset.of(it.getString("accent", null)),
+            accent = look.accent,
             style = IconStyle.of(it.getString("style", null)),
-            tint = it.getBoolean("tint", true),
-            mode = AccentMode.of(it.getString("mode", null)),
-            customColor = it.getLong("custom_color", AccentPreset.Rose.ui),
+            tint = it.getBoolean("tint", true) || Looks.same(context),
+            mode = look.mode,
+            customColor = look.custom,
+            icon = Looks.iconAccent(context),
         )
     }
 
     /** Applies the accent at once; the launcher icon and launch screen are switched by [applyLauncher] from an Activity. */
     fun save(context: Context, choice: AppearanceChoice) {
-        prefs(context).edit()
-            .putString("accent", choice.accent.key)
-            .putString("style", choice.style.key)
-            .putBoolean("tint", choice.tint)
-            .putString("mode", choice.mode.key)
-            .putLong("custom_color", choice.customColor)
-            .apply()
-        RiffAccent.ui = if (choice.tint && choice.mode == AccentMode.MatchArtwork) {
-            lastArtworkAccent ?: Color(choice.accent.ui)
-        } else {
-            Color(choice.appAccent)
-        }
-        RiffWidgets.refresh(context); EncoreWidgets.refresh(context); SpeedDialWidgets.refresh(context)
+        prefs(context).edit().putString("style", choice.style.key).apply { if (!Looks.same(context)) putBoolean("tint", choice.tint) }.apply()
+        Looks.keep(context, AppSide.Listen, choice.look)
+    }
+
+    /** Listen and the widgets take the colour that is kept. */
+    fun show(context: Context) {
+        val before = RiffAccent.ui
+        paint(choice(context))
+        if (RiffAccent.ui != before) { RiffWidgets.refresh(context); EncoreWidgets.refresh(context); SpeedDialWidgets.refresh(context) }
+    }
+
+    private fun paint(choice: AppearanceChoice) {
+        RiffAccent.ui = if (choice.tint && choice.mode == AccentMode.MatchArtwork) lastArtworkAccent ?: Color(choice.accent.ui) else Color(choice.appAccent)
     }
 
     /** Phase 3: updates the app accent from the playing song's cover wash when Match artwork is active (app-only). */
@@ -280,12 +287,13 @@ internal object Appearance {
     }
 
     fun onActivityCreate(activity: Activity) {
+        paint(choice(activity)); Looks.load(activity)
+        applyIcon(activity)
+    }
+
+    /** The icon and the launch screen of what is chosen, when they are not there already. */
+    fun applyIcon(activity: Activity) {
         val choice = choice(activity)
-        RiffAccent.ui = if (choice.tint && choice.mode == AccentMode.MatchArtwork) {
-            lastArtworkAccent ?: Color(choice.accent.ui)
-        } else {
-            Color(choice.appAccent)
-        }
         // Skip the 256-alias PackageManager IPC scan on cold start once the current iconKey has already been applied.
         val p = prefs(activity)
         if (p.getString("launcher_applied_key", null) != choice.iconKey ||

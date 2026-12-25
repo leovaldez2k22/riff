@@ -63,6 +63,7 @@ internal object Edition : EditionFeatures {
     override fun widgetAccent(context: Context): Int? = Appearance.widgetAccent(context)
     override fun onArtworkColor(context: Context, color: androidx.compose.ui.graphics.Color) = Appearance.onArtworkColor(context, color)
     override val appearance = true
+    override val travels get() = Looks.travels + com.musicglass.personal.watch.watchTravels
     @androidx.compose.runtime.Composable
     override fun AppearanceEntry(model: ShellModel) = AppearanceTile(model)
     @androidx.compose.runtime.Composable

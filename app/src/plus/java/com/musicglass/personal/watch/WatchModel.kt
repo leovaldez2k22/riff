@@ -267,11 +267,11 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
 
     /** The quality for this network and the speed for [chosen], before it is asked for. */
     fun ready(chosen: WatchVideo?, short: Boolean) {
-        shortQuality = short; set = qualityOf(choices.pick(qualityPick(MeteredNetwork.metered(context), short))); PlaybackModes.watchDecides = true; PlaybackModes.quality = set
+        shortQuality = short; set = qualityOf(choices.lines(MeteredNetwork.metered(context), short)); PlaybackModes.watchDecides = true; PlaybackModes.quality = set
         wish(); PlaybackModes.watchSpeed = if (short) choices.shortSpeed else if (chosen == null || chosen.live) 1f else choices.speedFor(soundsLikeMusic(chosen)); PlaybackModes.watchSkipsSilence = !short && choices.on(WatchSwitch.NoSilence)
     }
     /** What the settings ask of the next stream and of the player. */
-    fun wish() { PlaybackModes.wishes = choices.wishes(SoftKinds.of, context.resources.configuration.isScreenHdr, Locale.getDefault().language); PlaybackModes.watchEvens = choices.on(WatchSwitch.Evens); PlaybackModes.watchAhead = choices.pick(WatchPick.Ahead) == 1
+    fun wish() { PlaybackModes.wishes = choices.wishes(SoftKinds.of, context.resources.configuration.isScreenHdr, Locale.getDefault().language, choices.saves(MeteredNetwork.metered(context))); PlaybackModes.watchEvens = choices.on(WatchSwitch.Evens); PlaybackModes.watchAhead = choices.pick(WatchPick.Ahead) == 1
         PlaybackModes.pictureLateUs = if (choices.pick(WatchPick.Late) > 0 && mediaOnBluetooth(context)) choices.pick(WatchPick.Late) * 1_000L else 0L }
     fun unwish() { PlaybackModes.wishes = null; PlaybackModes.watchAhead = false; PlaybackModes.pictureLateUs = 0L }
     private var set = PlaybackModes.quality; private var shortQuality = false
@@ -342,7 +342,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         if (now != null) { launch { shortPage(now.id) }; provider.resolve(now.id, false, video = true, maxVideoHeight = shortLines()) }; before?.cancel()
         next.forEach { one -> launch { shortPage(one.id) }; provider.resolve(one.id, false, video = true, maxVideoHeight = shortLines()) } } }
     private var ahead: Job? = null
-    private fun shortLines() = qualityOf(choices.pick(qualityPick(MeteredNetwork.metered(context), true))).maxHeight
+    private fun shortLines() = qualityOf(choices.lines(MeteredNetwork.metered(context), short = true)).maxHeight
     /** With the screen off the next Short plays instead of this one again. */
     fun circles(on: Boolean) { if (shortId == null || on == rounds || choices.on(WatchSwitch.ShortsGoOn)) return; rounds = on; if (on) shortId?.let { keepsRound(it, short = true) } else endsRound() }
     /** A Short's name comes with its page, often after it began. */

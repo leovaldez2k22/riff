@@ -20,7 +20,7 @@ import java.io.OutputStream
 
 // ---- settings that travel
 
-private class SettingSpec(val prefs: String, val key: String, val accept: (Any?) -> Any?) { val name = "$prefs.$key" }
+internal class SettingSpec(val prefs: String, val key: String, val accept: (Any?) -> Any?) { val name = "$prefs.$key" }
 private val acceptBool = { v: Any? -> v as? Boolean }
 private fun acceptInt(allowed: (Int) -> Boolean) = { v: Any? ->
     (v as? Number)?.takeIf { it !is Float && it !is Double || it.toDouble() == it.toInt().toDouble() }?.toInt()?.takeIf(allowed)
@@ -44,6 +44,7 @@ private val SETTINGS = listOf(
     SettingSpec(CROSSFADE_PREFS, "enabled", acceptBool), SettingSpec(CROSSFADE_PREFS, "seconds", acceptInt { it in 1..12 }), SettingSpec(CROSSFADE_PREFS, SMART_CROSSFADE_KEY, acceptBool), SettingSpec(CROSSFADE_PREFS, BLEND_MODE_KEY, acceptWord(BlendMode.entries.map { it.wire }.toSet())),
     SettingSpec(DATA_SAVER_PREFS, "enabled", acceptBool), SettingSpec(DATA_SAVER_PREFS, SONG_QUALITY_KEY, acceptWord(SongQuality.entries.map { it.key }.toSet())), *listOf(SONG_QUALITY_UNMETERED_KEY, SONG_QUALITY_METERED_KEY).map { SettingSpec(DATA_SAVER_PREFS, it, acceptWord(SongQuality.entries.map { q -> q.key }.toSet())) }.toTypedArray(), SettingSpec(DATA_SAVER_PREFS, VIDEO_QUALITY_KEY, acceptWord(VideoQuality.entries.map { it.key }.toSet())),
     SettingSpec("music_collections", "history_enabled", acceptBool), SettingSpec("music_collections", RETENTION_KEY, acceptInt { it in setOf(30, 90, 365) }),
+    *Edition.travels.toTypedArray(),
 ).associateBy { it.name }
 private const val RETENTION_KEY = "history_retention_days"
 private const val RETENTION_NAME = "music_collections.$RETENTION_KEY"
@@ -671,6 +672,7 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
                 when (value) {
                     is Boolean -> editor.putBoolean(key, value)
                     is Int -> editor.putInt(key, value)
+                    is Long -> editor.putLong(key, value)
                     is Float -> editor.putFloat(key, value)
                     is String -> editor.putString(key, value)
                     else -> continue

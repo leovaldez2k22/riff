@@ -76,6 +76,8 @@ internal interface EditionFeatures {
     val appearance: Boolean
     @androidx.compose.runtime.Composable
     fun AppearanceEntry(model: ShellModel)
+    /** What only this edition has of settings that a copy of Riff's data carries. */
+    val travels: List<SettingSpec> get() = emptyList()
     @androidx.compose.runtime.Composable
     fun AppearancePage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp)
     /** The user's own Jellyfin servers, opened from Library and privacy; Lite has none. */

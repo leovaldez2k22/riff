@@ -83,6 +83,8 @@ internal class WatchStore(context: Context, name: String? = "watch.db") : SQLite
     fun place(scope: String, id: String): Long = readableDatabase.rawQuery("SELECT place,length FROM watched WHERE scope=? AND id=?", arrayOf(scope, id)).use { c ->
         if (!c.moveToFirst()) 0L else c.getLong(0).takeUnless { WatchPlace(WatchVideo(id, ""), it, c.getLong(1), 0).finished } ?: 0L }
     fun forget(scope: String, id: String) { writableDatabase.delete("watched", "scope=? AND id=?", arrayOf(scope, id)); revision++ }
+    /** What was watched before [at] and not again since. */
+    fun forgetBefore(scope: String, at: Long) { if (writableDatabase.delete("watched", "scope=? AND at<?", arrayOf(scope, "$at")) > 0) revision++ }
     fun clear(scope: String) { writableDatabase.delete("watched", "scope=?", arrayOf(scope)); revision++ }
 
     fun follow(scope: String, channel: WatchChannel, now: Long) {

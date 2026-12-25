@@ -37,6 +37,8 @@ internal fun formatBehindLive(liveOffsetMs: Long): String = string(R.string.fs_b
 internal fun clampLiveSeekMs(targetMs: Long, windowMs: Long): Long = targetMs.coerceIn(0L, windowMs.coerceAtLeast(0L))
 
 internal const val FS_HIDE_DELAY_MS = 3_000L
+/** How long the controls stay by themselves; Watch has a setting for it, and null leaves them until they are tapped away. */
+internal val LocalControlsStay = androidx.compose.runtime.staticCompositionLocalOf<Long?> { FS_HIDE_DELAY_MS }
 /** How soon after a tap a second one at the same side makes the two a skip. */
 internal const val FS_DOUBLE_TAP_MS = 300L
 internal const val FS_DOUBLE_TAP_CHAIN_MS = 1_100L
