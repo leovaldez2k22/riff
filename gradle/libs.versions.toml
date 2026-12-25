@@ -46,7 +46,7 @@ media3-cast = { module = "androidx.media3:media3-cast", version.ref = "media3" }
 mediarouter = { module = "androidx.mediarouter:mediarouter", version.ref = "mediarouter" }
 # Plays the drawings that move on YouTube's like button (Riff 1.0, Watch only).
 lottie-compose = { module = "com.airbnb.android:lottie-compose", version = "6.7.1" }
-innertubex = { module = "com.github.MetrolistGroup.innertubex:innertubex", version = "0.13.2" }
+innertubex = { module = "com.github.MetrolistGroup.innertubex:innertubex", version = "0.14.0" }
 # Desktop's own provider version (desktop PLAN.md Task 1.7), so raising Android's above doesn't change desktop
 # unnoticed; :desktop:verifyProviderJvm fails if desktop resolves anything else. Changing it voids the desktop's
 # live provider evidence until that is re-run (docs/desktop/capability-matrix.md). Not "innertubex-desktop": that
