@@ -74,7 +74,7 @@ class WatchFacesScreenTest {
     @Test fun theBellOfAFollowedChannelIsChosenInItsSheet() {
         find(); doors("watch_card:dQw4w9WgXcQ")[0].performClick(); waitFor("watch_follow"); compose.onNodeWithTag("watch_follow").performClick(); val owner = world!!.provider.storageScopeKey(); compose.waitUntil(10_000) { store.followed(owner).size == 1 }
         // The button shows its bell alone and still says what it is to whoever hears it.
-        compose.waitForIdle(); compose.onNodeWithTag("watch_follow").assertContentDescriptionEquals(string(R.string.watch_subscribed_quiet)); compose.onAllNodesWithText("Subscribed", useUnmergedTree = true).assertCountEquals(0)
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Subscribe").fetchSemanticsNodes().isEmpty() }; compose.onNodeWithTag("watch_follow").assertContentDescriptionEquals(string(R.string.watch_subscribed_quiet)); compose.onAllNodesWithText("Subscribed", useUnmergedTree = true).assertCountEquals(0)
         compose.onNodeWithTag("watch_follow").performClick(); waitFor("watch_bell_sheet"); waitFor("watch_unfollow"); assertFalse(WatchBells.get(context).rings(owner, ONE))
         compose.onNodeWithTag("watch_unfollow").performClick(); compose.waitUntil(10_000) { store.followed(owner).isEmpty() }
     }

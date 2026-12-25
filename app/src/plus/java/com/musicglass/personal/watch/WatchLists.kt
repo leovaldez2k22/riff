@@ -106,17 +106,19 @@ private const val SHELF_ROWS = 4
     // Searched, or sorted by Riff, a long list has to be there as a whole.
     val whole = !mix && (!sought.isNullOrBlank() || order != ListOrder.Own); LaunchedEffect(whole, feed.page, feed.loading) { if (whole && !feed.loading && feed.page?.next != null) feed.more() }
     val plain = route.id == LIKED_LIST || route.id == LATER; val gone by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 0 } }; val shown = (if (part == null) videos else videos.filter { (it.short || it.seconds in 1..SHORT_MS / 1000) == part }).having(sought.orEmpty())
+    // What plays goes on past what is loaded here; a list in an order of Riff's own does not, its rest would come in another.
+    val rest = feed.page?.next?.takeIf { !here && order == ListOrder.Own && sought.isNullOrBlank() }
     UnderBars(list, padding, WatchLook.bar + if (sought != null) WatchLook.touch + WatchLook.gap else RiffShell.none, stays = true, bars = { WatchTop(if (gone || sought != null) name else "", "watch_playlist_top", nav::back) {
             if (!mix) WatchRound(if (sought == null) WatchSigns.Seek else WatchSigns.Close, string(if (sought == null) R.string.watch_find_in_list else R.string.watch_find_in_list_close), "watch_playlist_search") { sought = if (sought == null) "" else null }
             if (!mix && model.changes(route.id, facts)) WatchRound(WatchSigns.Pencil, string(R.string.watch_edit_list), "watch_playlist_edit") { nav.open(WatchRoute.More(WatchPageKind.EditList, route.id, name)) } }
         sought?.let { words -> FindField(words) { sought = it } } }) { under -> WatchRefresh(feed.loading, { if (!here) feed.start(again = true) }, under) { LazyColumn(Modifier.fillMaxSize().testTag("watch_playlist_page"), list, under) {
-        if (sought == null) item("head") { ListHead(name, about?.second?.takeIf { it.isNotBlank() }?.let { WatchListHead("", null, emptyList(), it) } ?: feed.page?.head, videos, nav, model, feed.page?.next != null, plain, route.id) { all -> model.playLine(all, all.first(), name) } }
+        if (sought == null) item("head") { ListHead(name, about?.second?.takeIf { it.isNotBlank() }?.let { WatchListHead("", null, emptyList(), it) } ?: feed.page?.head, videos, nav, model, feed.page?.next != null, plain, route.id) { all -> model.playLine(all, all.first(), name, rest) } }
         if (sought == null && route.id == LIKED_LIST && videos.isNotEmpty()) item("kinds") { WatchChips(listOf(null, false, true), part, "watch_playlist_kind", { string(if (it == null) R.string.all else if (it) R.string.watch_shorts else R.string.watch_only_videos) }) { part = it } }
         if (if (here) own == null else watchFirst(feed, small = true)) return@LazyColumn
         if (videos.isEmpty()) { item("empty") { ContentEmpty(string(if (mix) R.string.watch_mix_none else R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
         if (sought == null && videos.size > 1 && !mix) item("order") { Box(Modifier.padding(horizontal = WatchLook.edge)) { WatchChip(asked ?: sorts.firstOrNull { it.chosen }?.title?.takeIf { order == ListOrder.Own } ?: string(order.label), false, "watch_playlist_order", arrow = true) { ordering = true } } }
         if (shown.isEmpty() && (feed.page?.next == null || !whole)) item("none") { ContentEmpty(string(if (sought.isNullOrBlank()) R.string.watch_nothing else R.string.watch_find_in_list_none), Modifier.padding(horizontal = WatchLook.edge)) }
-        items(shown, { it.key }) { Box(arrives()) { WatchRow(it, { chosen -> model.playLine(shown, chosen, name) }, onMenu) } }; watchTail(feed)
+        items(shown, { it.key }) { Box(arrives()) { WatchRow(it, { chosen -> model.playLine(shown, chosen, name, rest.takeIf { part == null }) }, onMenu) } }; watchTail(feed)
     } } }
     if (ordering) WatchPanel({ ordering = false }) { fun pick(to: ListOrder) { ordering = false; order = to; ListOrder.keep(context, route.id, to) }
         Text(string(R.string.watch_sort_title), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgePadV))

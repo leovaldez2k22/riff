@@ -235,7 +235,13 @@ internal interface WatchOver {
     private val before = ArrayDeque<Pair<WatchVideo, Pair<List<WatchVideo>, String>>>(); var canGoBack by mutableStateOf(false); private set
     /** What comes after the video that plays, for one that began without. */
     fun follow(videos: List<WatchVideo>) { if (line.isEmpty()) line = videos }
-    fun playLine(videos: List<WatchVideo>, first: WatchVideo, name: String = "") { val same = videos === line; play(first); if (video?.id == first.id) { line = videos; lineName = name; if (!same) queued = emptySet() } }
+    /** [more] is what YouTube wants back for the rest of the list, where only its beginning is known. */
+    fun playLine(videos: List<WatchVideo>, first: WatchVideo, name: String = "", more: String? = null) { val same = videos === line; val on = if (same) lineOn else more; play(first); if (video?.id == first.id) { line = videos; lineName = name; lineOn = on; if (!same) queued = emptySet(); stretch() } }
+    private var lineOn: String? = null; private var stretching: Job? = null
+    /** A mix has no end and a long list comes in parts: the next part is asked for before the last video of this one plays. */
+    private fun stretch() { val token = lineOn ?: return; val at = line.indexOfFirst { it.id == video?.id }; if (at < line.size - LINE_AHEAD || stretching?.isActive == true) return
+        stretching = scope.launch { val page = catalog.more(token).getOrNull() ?: return@launch; if (lineOn != token) return@launch
+            val known = line.mapTo(HashSet()) { it.id }; val new = page.videos.filter { !it.upcoming && known.add(it.id) }; lineOn = page.next?.takeIf { it != token && new.isNotEmpty() }; if (new.isNotEmpty()) line = line + new } }
     /** What the user put in the line themself: it plays whatever the settings say about lists, and opening another video does not end it. */
     var queued by mutableStateOf<Set<String>>(emptySet()); private set
     /** Puts [added] right after the video that plays, or at the end. With nothing playing it begins, in the bar. */
@@ -282,7 +288,7 @@ internal interface WatchOver {
         val next = after ?: suggested.firstOrNull { !it.live && !it.upcoming && it.id != now.id }?.takeIf { choices.on(WatchSwitch.Autoplay) } ?: return false
         // Watched on the page itself, a suggestion says first what it is; in the bar, in a list or with the screen off it just begins.
         if (after == null && open && PlaybackModes.seen) { announce(next); return true }
-        val shown = open; val name = lineName; play(next); open = shown; if (after != null) { line = rest; lineName = name }
+        val shown = open; val name = lineName; val on = lineOn; play(next); open = shown; if (after != null) { line = rest; lineName = name; lineOn = on; stretch() }
         return true
     }
 
@@ -303,7 +309,7 @@ internal interface WatchOver {
         if (chosen.upcoming) { open = video != null; notice(if (chosen.startsAt > 0) ageOrStart(chosen) else string(R.string.watch_not_started)); return }
         val same = video?.id == chosen.id; shortPlays = false
         if (!going && !same) video?.let { before.addLast(it to (line to lineName)); if (before.size > BACK_KEPT) before.removeFirst(); canGoBack = true }
-        if (!same) { val old = video; line = if (queued.isEmpty()) emptyList() else line.filter { it.id != chosen.id }.let { rest -> val at = rest.indexOfFirst { it.id == old?.id }; rest.take(at + 1) + chosen + rest.drop(at + 1) }; if (queued.isEmpty()) lineName = ""; suggested = emptyList() }
+        if (!same) { val old = video; line = if (queued.isEmpty()) emptyList() else line.filter { it.id != chosen.id }.let { rest -> val at = rest.indexOfFirst { it.id == old?.id }; rest.take(at + 1) + chosen + rest.drop(at + 1) }; if (queued.isEmpty()) lineName = ""; lineOn = null; suggested = emptyList() }
         val waited = held?.takeIf { it.first == chosen.id }?.second; held = null; video = chosen; starting = true; failed = false; val clock = StartClock(); playback.pause(); job?.cancel()
         leaves(mediaIdOf(chosen.id)); PlaybackModes.watch = true; ready(chosen, short = false); if (!ownServer(chosen.id)) choices.open()
         job = scope.launch {
@@ -555,7 +561,7 @@ internal interface WatchOver {
         if (answers.isNotEmpty() && answers.all { it.isFailure }) Result.failure(answers.first().exceptionOrNull()!!)
         else Result.success(WatchPage(listOf(WatchShelf("", interleaved(answers.map { it.getOrDefault(emptyList()) }))), "more".takeIf { pages.values.any { it != null } }))
     }
-    private companion object { const val FOLLOWED_ASKED = 8; const val POSTS_AT_ONCE = 3; const val POSTS_EACH = 5; const val POSTS_TAB = "EgVwb3N0c_IGBAoCSgA%3D"; const val SIZES_COME_MS = 4_000L; const val SOUNDS_COME_MS = 8_000L; const val EACH_CHANNEL = 5; const val CHANNELS_MOST = 12; const val CHANNEL_MS = 600_000L; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val FORGETS_MS = 400L; const val CLIP_LOOKS_MS = 200L; const val CLIP_SLACK_MS = 1_500L; const val PAGES_KEPT = 24; const val COUNTED = 8; const val NEXT_READY_MS = 8_000L; const val SEARCHED_MS = 5_000L; const val REFUSED_MS = 10_000L }
+    private companion object { const val FOLLOWED_ASKED = 8; const val POSTS_AT_ONCE = 3; const val POSTS_EACH = 5; const val POSTS_TAB = "EgVwb3N0c_IGBAoCSgA%3D"; const val SIZES_COME_MS = 4_000L; const val SOUNDS_COME_MS = 8_000L; const val EACH_CHANNEL = 5; const val CHANNELS_MOST = 12; const val CHANNEL_MS = 600_000L; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val FORGETS_MS = 400L; const val CLIP_LOOKS_MS = 200L; const val CLIP_SLACK_MS = 1_500L; const val PAGES_KEPT = 24; const val COUNTED = 8; const val LINE_AHEAD = 3; const val NEXT_READY_MS = 8_000L; const val SEARCHED_MS = 5_000L; const val REFUSED_MS = 10_000L }
 }
 
 /**

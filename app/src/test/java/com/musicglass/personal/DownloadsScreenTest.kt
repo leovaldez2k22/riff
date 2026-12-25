@@ -42,7 +42,7 @@ class DownloadsScreenTest {
         try {
             compose.setContent { DownloadsScreen(ShellModel(), 0.dp, RecordingGateway().gateway) {} }
             val empty = string(R.string.download_a_song_from_its_menu_or)
-            compose.waitUntil(10_000) { compose.onAllNodesWithText(empty).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
+            compose.waitUntil(WAIT_MS) { compose.onAllNodesWithText(empty).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
             compose.waitForIdle()
         } finally { writes.dispose() }
         assertEquals(emptyList<String>(), elsewhere.distinct())
