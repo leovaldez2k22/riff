@@ -69,15 +69,15 @@ private enum class PastAsks { Which, There }
     val days = remember(all, answered?.days, words, part, withShorts) { if (answered != null) answered.days.fitting("", part, withShorts) else all.fitting(words, part, withShorts) }
     LoadsPast(list, turns, days.sumOf { it.entries.size }, signedIn && (words.isEmpty() || answered != null))
     LaunchedEffect(page, feed.failure, places == null) { if (BuildConfig.DEBUG && places != null) android.util.Log.i("RiffWatch", "history page owner=${ownerKind(model.owner)} signed=$signedIn phone=${places.size} youtube=${page?.days?.sumOf { it.entries.size }} failed=${feed.failure != null} shows=${if (theirs) "youtube" else "phone"}") }
-    val clear = page?.clear?.takeIf { signedIn && watchActs }; val pause = page?.pause?.takeIf { signedIn && watchActs }; val resume = page?.resume?.takeIf { signedIn && watchActs }
+    val wipes = page?.clear?.takeIf { signedIn && watchActs }; val stops = page?.pause?.takeIf { signedIn && watchActs }; val resumes = page?.resume?.takeIf { signedIn && watchActs }
     fun turn(token: String, said: Int) = feed.act { model.acts.past(token).onSuccess { model.notice(string(said)); feed.start(again = true) }.onFailure { model.notice(it.message.orEmpty()) } }
     val any = all.isNotEmpty()
     UnderBars(list, padding, stays = true, bars = { WatchTop(if (gone) string(R.string.history) else "", "watch_history_title", nav::back) {
-        if (!places.isNullOrEmpty() || clear != null) WatchRound(WatchSigns.Bin, string(R.string.watch_clear_history), "watch_history_clear") { asks = PastAsks.Which }
-        if (pause != null || resume != null) WatchRound(WatchSigns.DotsUp, string(R.string.watch_options), "watch_history_more") { more = true } } }) { under -> WatchRefresh(turns.loading, { if (signedIn) turns.start(again = true) }, under) { LazyColumn(Modifier.fillMaxSize().testTag("watch_history"), list, under) {
+        if (!places.isNullOrEmpty() || wipes != null) WatchRound(WatchSigns.Bin, string(R.string.watch_clear_history), "watch_history_clear") { asks = PastAsks.Which }
+        if (stops != null || resumes != null) WatchRound(WatchSigns.DotsUp, string(R.string.watch_options), "watch_history_more") { more = true } } }) { under -> WatchRefresh(turns.loading, { if (signedIn) turns.start(again = true) }, under) { LazyColumn(Modifier.fillMaxSize().testTag("watch_history"), list, under) {
         item("name") { Text(string(R.string.history), color = White, style = WatchLook.title, modifier = Modifier.padding(horizontal = WatchLook.inset, vertical = WatchLook.gap).semantics { heading() }) }
         if (places == null) return@LazyColumn
-        if (resume != null) item("paused") { PastNote(string(R.string.watch_past_paused), "watch_history_paused") { PillAction(WatchSigns.Play, string(R.string.watch_past_resume), "watch_history_resume", enabled = !feed.acting) { turn(resume, R.string.watch_past_goes_on) } } }
+        if (resumes != null) item("paused") { PastNote(string(R.string.watch_past_paused), "watch_history_paused") { PillAction(WatchSigns.Play, string(R.string.watch_past_resume), "watch_history_resume", enabled = !feed.acting) { turn(resumes, R.string.watch_past_goes_on) } } }
         if (signedIn && !theirs && !feed.loading) { if (feed.failure != null) item("problem") { PastNote(string(R.string.watch_past_only_here), "watch_history_only_here") { PillAction(WatchSigns.Again, string(R.string.try_again), "watch_history_retry") { feed.retry() } } }
             else if (page != null && any) item("problem") { PastNote(string(R.string.watch_past_none_there), "watch_history_none_there") } }
         if (!any) { if (signedIn && feed.loading) item("first") { WatchRowsWaiting() } else item("empty") { ContentEmpty(string(R.string.watch_history_empty), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
@@ -89,14 +89,14 @@ private enum class PastAsks { Which, There }
         else if (turns.loading && turns.page?.next != null) item("tail") { Box(Modifier.fillMaxWidth().padding(WatchLook.under), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(WatchLook.menuIcon), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV) } }
     } } }
     if (more) WatchFloatingMenu(string(R.string.watch_options), { more = false }) { close ->
-        if (pause != null) WatchMenuRow(WatchSigns.Pause, string(R.string.watch_past_pause), "watch_history_pause") { close(); turn(pause, R.string.watch_past_is_paused) }
-        if (resume != null) WatchMenuRow(WatchSigns.Play, string(R.string.watch_past_resume), "watch_history_go_on") { close(); turn(resume, R.string.watch_past_goes_on) } }
+        if (stops != null) WatchMenuRow(WatchSigns.Pause, string(R.string.watch_past_pause), "watch_history_pause") { close(); turn(stops, R.string.watch_past_is_paused) }
+        if (resumes != null) WatchMenuRow(WatchSigns.Play, string(R.string.watch_past_resume), "watch_history_go_on") { close(); turn(resumes, R.string.watch_past_goes_on) } }
     when (asks) {
-        PastAsks.Which -> WatchPanel({ asks = null }) { PastAsked(string(R.string.watch_past_clear_here_ask))
-            WatchMenuRow(WatchSigns.Bin, string(if (clear == null) R.string.watch_clear_history else R.string.watch_past_clear_here), "watch_history_clear_yes") { asks = null; model.change { clear(model.owner) } }
-            if (clear != null) WatchMenuRow(WatchSigns.Bin, string(R.string.watch_past_clear_all), "watch_history_clear_there") { asks = PastAsks.There }; Box(Modifier.padding(WatchLook.gap)) }
+        PastAsks.Which -> WatchPanel({ asks = null }) { PastAsked(string(if (wipes == null) R.string.watch_clear_history_ask else R.string.watch_past_clear_here_ask))
+            WatchMenuRow(WatchSigns.Bin, string(if (wipes == null) R.string.watch_clear_history else R.string.watch_past_clear_here), "watch_history_clear_yes") { asks = null; model.change { clear(model.owner) } }
+            if (wipes != null) WatchMenuRow(WatchSigns.Bin, string(R.string.watch_past_clear_all), "watch_history_clear_there") { asks = PastAsks.There }; Box(Modifier.padding(WatchLook.gap)) }
         PastAsks.There -> WatchPanel({ asks = null }) { PastAsked(string(R.string.watch_past_clear_all_ask))
-            WatchMenuRow(WatchSigns.Bin, string(R.string.watch_past_clear_all_yes), "watch_history_clear_sure") { asks = null; if (clear != null) feed.act { model.acts.past(clear).onSuccess { model.change { clear(model.owner) }; model.notice(string(R.string.watch_past_cleared)); feed.start(again = true) }.onFailure { model.notice(it.message.orEmpty()) } } }
+            WatchMenuRow(WatchSigns.Bin, string(R.string.watch_past_clear_all_yes), "watch_history_clear_sure") { asks = null; if (wipes != null) feed.act { model.acts.past(wipes).onSuccess { model.change { clear(model.owner) }; model.notice(string(R.string.watch_past_cleared)); feed.start(again = true) }.onFailure { model.notice(it.message.orEmpty()) } } }
             WatchMenuRow(WatchSigns.Close, string(R.string.cancel), "watch_history_clear_no") { asks = null }; Box(Modifier.padding(WatchLook.gap)) }
         null -> Unit
     }

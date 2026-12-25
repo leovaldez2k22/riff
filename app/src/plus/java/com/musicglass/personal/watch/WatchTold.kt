@@ -52,8 +52,8 @@ internal class SeenParts {
  * by Watch every second and by the player's own service every few, so that it goes on in the background, in the small window
  * and until the player ends. All of it is called on the main thread.
  */
-internal class WatchReport(private val acts: WatchActs, private val scope: CoroutineScope, private val stamp: () -> Int, private val silent: suspend (String) -> Boolean = { false }) {
-    private class Showing(val id: String) { val parts = SeenParts(); var ticket: SeenTicket? = null; var asking = false; var tries = 0; var again = 0L; var sent = 0L; var times = 0; var place = 0L; var length = 0L; var over = false; var mute = false; var short = false }
+internal class WatchTold(private val acts: WatchActs, private val scope: CoroutineScope, private val stamp: () -> Int, private val silent: suspend (String) -> Boolean = { false }, private val revision: () -> Int = { 0 }) {
+    private class Showing(val id: String, val revision: Int) { val parts = SeenParts(); var ticket: SeenTicket? = null; var asking = false; var tries = 0; var again = 0L; var sent = 0L; var times = 0; var place = 0L; var length = 0L; var over = false; var mute = false; var short = false }
     private var one: Showing? = null; private var left: Pair<String, Long>? = null; private var said: String? = null
     // One after the other, so that YouTube hears of the beginning first and of the end last.
     private val gate = Mutex()
@@ -63,9 +63,10 @@ internal class WatchReport(private val acts: WatchActs, private val scope: Corou
         if (why != said) { said = why; if (why != null) log("not told: $why") }
         // The two sides do not learn of another video in the same moment: the one that was just left does not begin again at once.
         if (id != null && one?.id != id && left?.let { it.first == id && now - it.second < FLAPS_MS } == true) return
-        one?.takeIf { it.id != id }?.let { gone -> leave(gone, now); left = gone.id to now; one = null }
+        // What was seen under another sign-in is told to nobody: not to the account that came after it.
+        val signIn = revision(); one?.takeIf { it.id != id || it.revision != signIn }?.let { gone -> if (gone.revision == signIn) leave(gone, now); left = gone.id to now; one = null }
         if (id == null || lengthMs <= 0) return
-        val it = one ?: Showing(id).also { new -> one = new }
+        val it = one ?: Showing(id, signIn).also { new -> one = new }
         if (why != null) { it.parts.drop(); return }
         it.place = placeMs; it.length = lengthMs; if (short) it.short = true
         it.parts.goes(placeMs, now, speed)
@@ -79,9 +80,11 @@ internal class WatchReport(private val acts: WatchActs, private val scope: Corou
     /** Where YouTube wants to hear of it is only read, so that may be asked again; what is told it is told once. */
     private fun ask(it: Showing, now: Long) { it.asking = true; it.tries++; it.again = now + AGAIN_MS * it.tries
         scope.launch { gate.withLock {
+            if (it.revision != revision()) { it.mute = true; it.asking = false; log("not told: another sign-in"); return@launch }
             if (silent(it.id)) { it.mute = true; it.asking = false; log("not told: a download, and those do not count"); return@launch }
             val got = acts.ticket(it.id, stamp()); log("history ticket try=${it.tries} got=${got.isSuccess} went=${got.getOrNull()?.went != null}")
-            val ticket = got.getOrNull(); if (ticket != null) { log("history began told=${acts.begun(ticket, it.place).isSuccess}"); it.ticket = ticket; it.sent = now }
+            // It may have become private, or been paused, while YouTube was asked.
+            val ticket = got.getOrNull()?.takeIf { _ -> said == null }; if (ticket != null) { log("history began told=${acts.begun(ticket, it.place).isSuccess}"); it.ticket = ticket; it.sent = now }
             it.asking = false }
             if (it.over && it.ticket != null) tell(it, now, last = true) } }
     private fun tell(it: Showing, now: Long, last: Boolean) { val ticket = it.ticket ?: return; val parts = it.parts.take(); it.sent = now; it.times++; if (parts.isEmpty()) return; val length = it.length
@@ -92,12 +95,12 @@ internal class WatchReport(private val acts: WatchActs, private val scope: Corou
     companion object {
         private const val FLAPS_MS = 3_000L; private const val SOON_TIMES = 3; private const val SOON_MS = 10_000L; private const val EVERY_MS = 40_000L; private const val PAUSED_MS = 5_000L
         private const val MOST_TRIES = 3; private const val AGAIN_MS = 15_000L; private const val MOST_PARTS = 6
-        private var shared: Pair<ProviderSessionManager, WatchReport>? = null
+        private var shared: Pair<ProviderSessionManager, WatchTold>? = null
         /** The one for [session], the account Watch and the player share. */
-        fun of(context: Context, session: ProviderSessionManager): WatchReport { val app = context.applicationContext
-            return shared?.takeIf { it.first === session }?.second ?: WatchReport(WatchActs(session), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        fun of(context: Context, session: ProviderSessionManager): WatchTold { val app = context.applicationContext
+            return shared?.takeIf { it.first === session }?.second ?: WatchTold(WatchActs(session), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
                 { playerStamp(app.getSharedPreferences(STREAM_QUALITY_PREFS, Context.MODE_PRIVATE).getString("player_bootstrap", null), System.currentTimeMillis()) },
-                { id -> !WatchChoices(app).on(WatchSwitch.KeepCounts) && withContext(Dispatchers.IO) { KeepStore.get(app).media(mediaIdOf(id)) != null } }).also { shared = session to it } }
+                { id -> !WatchChoices(app).on(WatchSwitch.KeepCounts) && withContext(Dispatchers.IO) { KeepStore.get(app).media(mediaIdOf(id)) != null } }, { session.authRevision }).also { shared = session to it } }
         /** From the player's service, every few seconds and once without an item when it ends. [lengthMs] is 0 for what is live. */
         fun ticked(context: Context, item: MediaItem?, placeMs: Long, lengthMs: Long, playing: Boolean, speed: Float) { val now = SystemClock.elapsedRealtime()
             val id = item?.takeIf { isWatch(it) }?.mediaId?.removePrefix("yt:")?.takeIf(::isVideoId)
@@ -111,5 +114,5 @@ internal class WatchReport(private val acts: WatchActs, private val scope: Corou
  * The number of YouTube's player, without which its site tells nobody where to report a video. The player that plays the music
  * keeps it ([kept]); it is the day that player was made, so a day of late stands in for it.
  */
-internal fun playerStamp(kept: String?, now: Long): Int = kept?.let(STAMP::find)?.groupValues?.get(1)?.toIntOrNull()?.let { if (it >= 1_000_000) it / 1_000 else it }?.takeIf { it > 10_000 } ?: (now / 86_400_000L - 2).toInt()
+internal fun playerStamp(kept: String?, now: Long): Int = kept?.let { STAMP.find(it) }?.groupValues?.get(1)?.toIntOrNull()?.let { if (it >= 1_000_000) it / 1_000 else it }?.takeIf { it > 10_000 } ?: (now / 86_400_000L - 2).toInt()
 private val STAMP = Regex("\"signatureTimestamp\"\\s*:\\s*\"?(\\d+)")

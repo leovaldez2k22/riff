@@ -87,7 +87,7 @@ internal fun PastPage.then(more: PastPage): PastPage {
 /** For the log of a test build: how many of what came, and never what it is. */
 internal fun pastShape(root: JsonElement?, page: PastPage): String { val all = page.days.flatMap { it.entries }
     val kinds = (SEEN_KINDS + listOf("itemSectionRenderer", "reelShelfRenderer", "messageRenderer")).map { it to root.every(it).size }.filter { it.second > 0 }.joinToString(",") { "${it.first}:${it.second}" }
-    val logged = root["responseContext"].every("params").flatMap { it.list }.firstOrNull { it["key"].string == "logged_in" }["value"].string?.take(1) ?: "?"
+    val logged = root["responseContext"].every("params").flatMap { it.list }.firstOrNull { it["key"].string == "logged_in" }.let { it["value"].string }?.take(1) ?: "?"
     return "days=${page.days.size} named=${page.days.count { it.title.isNotEmpty() }} videos=${all.count { !it.brief }} shorts=${all.count { it.brief }} forgets=${all.count { it.forget != null }} next=${page.next != null} clear=${page.clear != null} pause=${page.pause != null} paused=${page.resume != null} seek=${page.seek != null} logged=$logged signin=${root["contents"].first("signInEndpoint") != null} kinds=$kinds" }
 
 /** The date behind a day's name: "Today", "Monday", "Dec 20", "20 December 2024". Null for one that is not understood. */

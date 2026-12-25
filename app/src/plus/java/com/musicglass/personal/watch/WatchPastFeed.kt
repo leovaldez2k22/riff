@@ -54,15 +54,20 @@ import kotlinx.coroutines.launch
 
 /**
  * Takes a video out of the history: here at once, and at YouTube when it is in the account's list there. It is said to be
- * gone only once that is so; when YouTube says no, it is back in the list.
+ * gone only once that is so; when YouTube says no, it is back in the list. What was watched just now stands at YouTube before
+ * the list that shows knows of it, so then its newest is read once more.
  */
 internal fun WatchModel.forgetWatched(video: WatchVideo) {
-    val lists = listOfNotNull(past, sought); val known = if (signedIn && watchActs) lists.mapNotNull { it.forgets(video.id) } else emptyList(); val tokens = known.flatten().distinct().take(MOST_TOKENS)
+    val lists = listOfNotNull(past, sought); val known = if (signedIn) lists.mapNotNull { it.forgets(video.id) } else emptyList(); val here = known.flatten().distinct().take(MOST_TOKENS)
     change { forget(owner, video.id) }
-    if (known.isEmpty()) { notice(string(R.string.watch_forgotten)); return }
-    if (tokens.isEmpty()) { notice(string(R.string.watch_past_stays)); return }
+    if (!signedIn) { notice(string(R.string.watch_forgotten)); return }
+    if (!watchActs) { notice(string(R.string.watch_past_here_only)); return }
+    if (known.isNotEmpty() && here.isEmpty()) { notice(string(R.string.watch_past_stays)); return }
     lists.forEach { it.hide(video.id) }
-    past.tell { val no = tokens.firstNotNullOfOrNull { token -> acts.past(token).exceptionOrNull() }; lists.forEach { it.hidden(video.id, really = no == null) }; notice(no?.message ?: string(R.string.watch_forgotten)) }
+    past.tell { val tokens = here.ifEmpty { val newest = catalog.history().getOrNull(); val there = newest?.days.orEmpty().flatMap { it.entries }.filter { it.id == video.id }
+            if (newest == null || there.any { it.forget == null }) { lists.forEach { it.hidden(video.id, really = false) }; notice(string(R.string.watch_past_here_only)); return@tell }
+            there.mapNotNull { it.forget }.distinct().take(MOST_TOKENS) }
+        val no = tokens.firstNotNullOfOrNull { token -> acts.past(token).exceptionOrNull() }; lists.forEach { it.hidden(video.id, really = no == null) }; notice(no?.message ?: string(R.string.watch_forgotten)) }
 }
 /** The same video may stand on several days, each with a token of its own. */
 private const val MOST_TOKENS = 5

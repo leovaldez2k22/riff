@@ -9,6 +9,7 @@
     <string name="watch_past_only_here">Your YouTube history could not be loaded. This is what you watched in Riff on this phone.</string>
     <string name="watch_past_none_there">YouTube sent no history for this account. This is what you watched in Riff on this phone.</string>
     <string name="watch_past_stays">Removed on this phone. YouTube offers no way to remove it from your history there.</string>
+    <string name="watch_past_here_only">Removed on this phone. It may still be in your YouTube history.</string>
     <string name="watch_past_clear_here_ask">What should be cleared? Clearing the list on this phone does not change your YouTube history.</string>
     <string name="watch_past_clear_here">Clear only this phone\'s list</string>
     <string name="watch_past_clear_all">Clear my YouTube history too</string>

@@ -90,7 +90,7 @@ internal object Edition : EditionFeatures {
     override fun OwnServerFound(words: String, model: ShellModel, playback: PlaybackGateway, onNotice: (String) -> Unit) = com.musicglass.personal.jellyfin.JellyfinFoundRow(words, model, playback, onNotice)
     override fun ownTick(context: Context, item: androidx.media3.common.MediaItem?, placeMs: Long, playing: Boolean, lengthMs: Long, speed: Float) {
         com.musicglass.personal.jellyfin.JellyfinReport.tell(context, item?.takeUnless { isWatch(it) && !com.musicglass.personal.watch.keepsHistory(context) }?.mediaId, placeMs, playing, android.os.SystemClock.elapsedRealtime())
-        com.musicglass.personal.watch.WatchReport.ticked(context, item, placeMs, lengthMs, playing, speed)
+        com.musicglass.personal.watch.WatchTold.ticked(context, item, placeMs, lengthMs, playing, speed)
     }
     override suspend fun ownLyrics(context: Context, mediaId: String, durationMs: Long) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.musicglass.personal.jellyfin.jellyfinLyrics(context, mediaId, durationMs) }
     @androidx.compose.runtime.Composable

@@ -31,7 +31,7 @@ class WatchHistoryTest {
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private var world: ProviderWorld? = null
     @After fun close() { world?.close() }
-    private fun world(signedIn: Boolean = true, route: (ProviderWorld.Call) -> ProviderWorld.Reply): ProviderWorld = ProviderWorld(context, signedIn).also { it.route = route; world = it }
+    private fun world(signedIn: Boolean = true, sync: String = "fixture-sync-A", route: (ProviderWorld.Call) -> ProviderWorld.Reply): ProviderWorld = ProviderWorld(context, signedIn, sync).also { it.route = route; world = it }
     private fun wait(what: () -> Boolean) { val end = System.nanoTime() + 5_000_000_000; while (!what() && System.nanoTime() < end) Thread.sleep(10); assertTrue(what()) }
     private val today = LocalDate.of(2026, 12, 25)
 
@@ -41,7 +41,7 @@ class WatchHistoryTest {
     private fun more(token: String) = """{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"$token"}}}}"""
     private fun button(icon: String, token: String, target: String = "") = """{"buttonRenderer":{"icon":{"iconType":"$icon"},"targetId":"$target","navigationEndpoint":{"confirmDialogEndpoint":{"content":{"confirmDialogRenderer":{"confirmEndpoint":{"feedbackEndpoint":{"feedbackToken":"$token"}}}}}}}}"""
     private fun page(sections: String, beside: String = "") = Json.parseToJsonElement("""{"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[$sections]}}}}],"secondaryContents":{"browseFeedActionsRenderer":{"contents":[$beside]}}}}}""")
-    private val short = """{"reelShelfRenderer":{"title":{"runs":[{"text":"Shorts"}]},"items":[{"shortsLockupViewModel":{"onTap":{"innertubeCommand":{"reelWatchEndpoint":{"videoId":"ssssssssss1"}}},"overlayMetadata":{"primaryText":{"content":"A knot"}},"menuOnTap":{"innertubeCommand":{"showSheetCommand":{"x":{"listItemViewModel":{"leadingImage":{"sources":[{"clientResource":{"imageName":"DELETE"}}]},"rendererContext":{"commandContext":{"onTap":{"innertubeCommand":{"feedbackEndpoint":{"feedbackToken":"gone-s"}}}}}}}}}}}}}]}}"""
+    private val short = """{"reelShelfRenderer":{"title":{"runs":[{"text":"Shorts"}]},"items":[{"shortsLockupViewModel":{"onTap":{"innertubeCommand":{"reelWatchEndpoint":{"videoId":"ssssssssss1"}}},"overlayMetadata":{"primaryText":{"content":"A knot"}},"menuOnTap":{"innertubeCommand":{"showSheetCommand":{"x":{"listItemViewModel":{"leadingImage":{"sources":[{"clientResource":{"imageName":"DELETE"}}]},"rendererContext":{"commandContext":{"onTap":{"innertubeCommand":{"feedbackEndpoint":{"feedbackToken":"gone-s"}}}}}}}}}}}}]}}"""
     private val beside = listOf(button("DELETE", "clear-w"), button("PAUSE_OUTLINED", "pause-w", "history-watch-pause-resume-toggle"), button("DELETE", "clear-s"), button("PAUSE_OUTLINED", "pause-s", "history-search-pause-resume-toggle")).joinToString(",")
 
     // ---- Reading
@@ -104,13 +104,21 @@ class WatchHistoryTest {
     @Test fun thePlayersNumberIsTheKeptOneOrADay() { assertEquals(20_801, playerStamp("""{"a":1,"signatureTimestamp":20801}""", 0)); assertEquals(20_801, playerStamp("""{"signatureTimestamp":20801123}""", 0)); assertEquals(20_810, playerStamp(null, 20_812 * 86_400_000L)) }
 
     private val tracking = """{"playabilityStatus":{"status":"OK"},"playbackTracking":{"videostatsPlaybackUrl":{"baseUrl":"https://s.youtube.com/api/stats/playback?docid=a"},"videostatsWatchtimeUrl":{"baseUrl":"https://s.youtube.com/api/stats/watchtime?docid=a"}}}"""
-    private fun report(w: ProviderWorld) = WatchReport(WatchActs(w.provider.sessionManager), CoroutineScope(Dispatchers.Unconfined), { 20_801 })
+    private fun report(w: ProviderWorld) = WatchTold(WatchActs(w.provider.sessionManager), CoroutineScope(Dispatchers.Unconfined), { 20_801 })
     private fun ProviderWorld.stats(what: String) = calls.filter { it.endpoint == "/api/stats/$what" }
     @Test fun aVideoIsToldWhenItBeganAndWhatWasSeenOfItWhenItIsLeft() { val w = world { ProviderWorld.Reply(if (it.endpoint == "player") tracking else "") }; val report = report(w); fun tick(s: Int, id: String? = "aaaaaaaaaa1") = report.tick(id, s * 1_000L, 200_000, true, 1f, s * 1_000L)
         for (s in 0..9) tick(s); assertTrue("A wrong tap is not told", w.calls.isEmpty()); tick(10); wait { w.stats("playback").size == 1 }; val asked = w.calls.first(); assertEquals("20801", asked.body["playbackContext"]["contentPlaybackContext"]["signatureTimestamp"].string); assertEquals("www.youtube.com", w.stats("playback").single().host); Thread.sleep(100)
         for (s in 11..15) tick(s); tick(15, null); wait { w.stats("watchtime").size == 1 }; val told = w.stats("watchtime").single(); assertEquals("0.000", told.query["st"]); assertEquals("15.000", told.query["et"]); assertEquals("200.000", told.query["len"]); assertEquals("1", told.query["final"]); assertEquals(w.stats("playback").single().query["cpn"], told.query["cpn"])
     }
     @Test fun nothingIsToldInPrivate() { val w = world { ProviderWorld.Reply(tracking) }; val report = report(w); for (s in 0..30) report.tick("aaaaaaaaaa1", s * 1_000L, 200_000, true, 1f, s * 1_000L, why = "private"); report.tick(null, 0, 0, false, 1f, 31_000); Thread.sleep(100); assertTrue(w.calls.isEmpty()) }
+    @Test fun whatWasSeenUnderOneSignInIsNotToldToTheNext() { var signIn = 1; val w = world { ProviderWorld.Reply(if (it.endpoint == "player") tracking else "") }; val report = WatchTold(WatchActs(w.provider.sessionManager), CoroutineScope(Dispatchers.Unconfined), { 20_801 }, revision = { signIn }); fun tick(s: Int) = report.tick("aaaaaaaaaa1", s * 1_000L, 200_000, true, 1f, s * 1_000L)
+        for (s in 0..9) tick(s); signIn = 2; for (s in 10..18) tick(s); Thread.sleep(100); assertTrue(w.calls.isEmpty()); tick(19); tick(20); wait { w.stats("playback").size == 1 } }
+    @Test fun aReportNamesItsChannelAndNeverGoesToAnother() = runBlocking {
+        fun asked(who: String): Pair<ProviderWorld, WatchActs> = world(sync = "123") { ProviderWorld.Reply(if (it.endpoint == "player") """{"responseContext":{"mainAppWebResponseContext":{"datasyncId":"$who"}},""" + tracking.drop(1) else "") }.let { it to WatchActs(it.provider.sessionManager) }
+        val (w, acts) = asked("123||9"); assertTrue(acts.begun(acts.ticket("aaaaaaaaaa1", 20_801).getOrThrow(), 0).isSuccess); assertEquals("123", w.stats("playback").single().headers.first { it.first == "X-Goog-PageId" }.second); w.close()
+        val (first, own) = asked("123||"); assertNull(own.ticket("aaaaaaaaaa1", 20_801).getOrThrow().page); first.close()
+        val (other, theirs) = asked("9||"); assertTrue(theirs.ticket("aaaaaaaaaa1", 20_801).isFailure); assertEquals(1, other.calls.size)
+    }
     @Test fun aWatchedVideoIsForgottenOnlyWhenYouTubeSaysSo() = runBlocking { var answer = """{"feedbackResponses":[{"isProcessed":true}]}"""; val w = world { ProviderWorld.Reply(answer) }; val acts = WatchActs(w.provider.sessionManager)
         assertTrue(acts.past("gone").isSuccess); assertEquals("feedback", w.calls.last().endpoint); assertEquals("gone", w.calls.last().body["feedbackTokens"].list.single().string); answer = "{}"; assertTrue(acts.past("gone").isFailure); assertEquals("Never tried twice", 2, w.calls.size) }
 
@@ -122,6 +130,10 @@ class WatchHistoryTest {
         assertEquals(listOf("Sails"), past.read().map { it.words }); assertEquals(listOf("/account", "/complete/search"), w.calls.map { it.endpoint }); assertTrue(w.calls.all { it.host == "www.youtube.com" }); assertNull(w.calls.last().headers.firstOrNull { it.first == "Authorization" }); assertEquals("TOK", w.calls.last().query["tok"])
         val address = checkNotNull(past.forgetting(AskedBefore("Sails"))); assertTrue(WatchActs(w.provider.sessionManager).forgetSearch(address).isSuccess); assertEquals("/complete/deleteitems", w.calls.last().endpoint); assertEquals("Sails", w.calls.last().query["delq"]); assertEquals("TOK", w.calls.last().query["tok"]); past.forgot("sails"); assertTrue(past.last.isEmpty()) }
     @Test fun theTokenOfAnotherAccountIsNotUsed() = runBlocking { for (page in listOf(site("2"), site("0", "123"))) { val w = world { ProviderWorld.Reply(if (it.endpoint.endsWith("search")) own else page) }; val past = WatchPast(w.provider.sessionManager); past.read(); assertTrue(w.calls.all { it.query["tok"] == null }); assertNull(past.forgetting(AskedBefore("Sails"))); w.close() } }
+    @Test fun theSearchesOfAnotherChannelAreNotAskedFor() = runBlocking { val w = world(sync = "123") { ProviderWorld.Reply(if (it.endpoint.endsWith("search")) own else """"DATASYNC_ID":"9||",""" + site()) }; val past = WatchPast(w.provider.sessionManager)
+        assertTrue(past.read().isEmpty()); assertTrue(w.calls.none { it.endpoint.endsWith("search") }); val before = w.calls.size; past.read(); assertEquals("Nor is the page asked again at once", before, w.calls.size) }
+    @Test fun anAccountsOtherChannelIsAskedForByItsName() = runBlocking { val w = world(sync = "123") { ProviderWorld.Reply(if (it.endpoint.endsWith("search")) own else site(brand = "123")) }; val past = WatchPast(w.provider.sessionManager)
+        assertEquals(listOf("Sails"), past.read().map { it.words }); assertEquals("123", w.calls.last().headers.first { it.first == "X-Goog-PageId" }.second); assertEquals("123", past.page) }
     @Test fun thePageMayNotLeadElsewhereWithTheCookies() = runBlocking { val w = world { ProviderWorld.Reply("", if (it.endpoint.endsWith("search")) 200 else 302, headers = mapOf("Location" to "https://accounts.example.org/in")) }; WatchPast(w.provider.sessionManager).read(); assertTrue(w.calls.all { it.host.endsWith("youtube.com") }) }
 
     // ---- Time watched

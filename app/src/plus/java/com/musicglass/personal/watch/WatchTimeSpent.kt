@@ -63,10 +63,10 @@ internal fun timeOf(days: List<Long>, from: TimeFrom, partly: Boolean = false) =
 private val HOURS = Regex("(\\d+)\\s*(?:hours?|hrs?|h)\\b", RegexOption.IGNORE_CASE); private val MINUTES = Regex("(\\d+)\\s*(?:minutes?|mins?|m)\\b", RegexOption.IGNORE_CASE); private val SECONDS = Regex("\\d+\\s*(?:seconds?|secs?|s)\\b", RegexOption.IGNORE_CASE)
 /** "1 hr, 5 min" in milliseconds; null for words without a length of time. */
 internal fun spentIn(text: String): Long? { val hours = HOURS.find(text)?.groupValues?.get(1)?.toLongOrNull(); val minutes = MINUTES.find(text)?.groupValues?.get(1)?.toLongOrNull()
-    return if (hours == null && minutes == null) 0L.takeIf { SECONDS.containsMatchIn(text) } else ((hours ?: 0) * 60 + (minutes ?: 0)) * 60_000L }
+    return if (hours == null && minutes == null) 0L.takeIf { SECONDS.containsMatchIn(text) } else ((hours ?: 0L) * 60L + (minutes ?: 0L)) * 60_000L }
 /** Every label of an answer, in its order. */
 private fun textsOf(root: JsonElement?): List<String> = buildList { fun visit(node: JsonElement?) { when (node) {
-    is JsonArray -> node.forEach(::visit)
+    is JsonArray -> node.forEach { visit(it) }
     is JsonObject -> { val said = words(node).trim(); if (said.isNotEmpty()) add(said) else node.forEach { (name, value) -> if (name != "responseContext" && name != "topbar" && name != "frameworkUpdates" && name != "accessibility" && name != "accessibilityData") visit(value) } }
     else -> Unit } }; visit(root) }
 private val SPANS = listOf(Regex("\\btoday\\b", RegexOption.IGNORE_CASE), Regex("\\byesterday\\b", RegexOption.IGNORE_CASE), Regex("\\b(?:last|past) (?:7|seven) days\\b", RegexOption.IGNORE_CASE), Regex("\\bdaily average\\b", RegexOption.IGNORE_CASE))
@@ -75,13 +75,13 @@ internal fun readTimeWatched(root: JsonElement?): TimeSpent? { val texts = texts
     val found = SPANS.map { span -> texts.indexOfFirst { span.containsMatchIn(it) }.takeIf { it >= 0 }?.let { at -> spentIn(texts[at].replace(span, " ")) ?: texts.getOrNull(at + 1)?.takeIf { next -> SPANS.none { it.containsMatchIn(next) } }?.let(::spentIn) } }
     return if (found.count { it != null } < 2) null else TimeSpent(TimeFrom.YouTube, found[0], found[1], found[2], found[3]) }
 /** For the log: what kinds of parts an answer has, never its words. */
-internal fun timeShape(root: JsonElement?): String { val kinds = LinkedHashMap<String, Int>(); fun visit(node: JsonElement?) { when (node) { is JsonArray -> node.forEach(::visit); is JsonObject -> node.forEach { (name, value) -> if (name.endsWith("Renderer") || name.endsWith("ViewModel") || name == "elementRenderer") kinds[name] = (kinds[name] ?: 0) + 1; visit(value) }; else -> Unit } }
+internal fun timeShape(root: JsonElement?): String { val kinds = LinkedHashMap<String, Int>(); fun visit(node: JsonElement?) { when (node) { is JsonArray -> node.forEach { visit(it) }; is JsonObject -> node.forEach { (name, value) -> if (name.endsWith("Renderer") || name.endsWith("ViewModel") || name == "elementRenderer") kinds[name] = (kinds[name] ?: 0) + 1; visit(value) }; else -> Unit } }
     visit(root["contents"]); return "contents=${root["contents"] != null} texts=${textsOf(root["contents"]).size} times=${textsOf(root["contents"]).count { spentIn(it) != null }} kinds=${kinds.entries.take(12).joinToString(",") { "${it.key}:${it.value}" }}" }
 
 // ---- The history added up
 
 /** How long a Short is taken to be: YouTube's history does not say. */
-private const val SHORT_GUESS_MS = 30_000L; private const val WEEK = 7; private const val MOST_PAGES = 10
+private const val SHORT_GUESS_MS = 30_000L; private const val WEEK = 7; private const val MOST_PAGES = 10; private const val FRESH_MS = 60_000L
 /** How long the videos of each of the last seven days were watched, from how long they are and how far YouTube says they were seen. */
 internal fun estimated(days: List<PastDay>, today: LocalDate): List<Long> { val spent = LongArray(WEEK)
     days.forEach { day -> val ago = dayOf(day.title, today)?.let { today.toEpochDay() - it.toEpochDay() } ?: return@forEach; if (ago in 0 until WEEK) spent[WEEK - 1 - ago.toInt()] += day.entries.sumOf { it.spentMs() } }
@@ -90,7 +90,7 @@ private fun PastEntry.spentMs(): Long = (item as? WatchVideo)?.takeIf { it.secon
 /** Whether [days] reach back over the whole week. */
 internal fun coversWeek(days: List<PastDay>, today: LocalDate): Boolean = days.asReversed().firstNotNullOfOrNull { dayOf(it.title, today) }?.let { it <= today.minusDays(WEEK.toLong()) } == true
 
-private suspend fun WatchModel.estimate(today: LocalDate): TimeSpent? { var page = catalog.history().getOrNull()?.takeIf { it.days.any { day -> dayOf(day.title, today) != null } } ?: return null; var pages = 1; var broke = false
+private suspend fun WatchModel.estimate(today: LocalDate): TimeSpent? { var page = (past.page?.takeIf { System.currentTimeMillis() - past.since < FRESH_MS } ?: catalog.history().getOrNull())?.takeIf { it.days.any { day -> dayOf(day.title, today) != null } } ?: return null; var pages = 1; var broke = false
     while (!coversWeek(page.days, today) && pages < MOST_PAGES) { val next = page.next ?: break; val more = catalog.history(next).getOrNull(); if (more == null) { broke = true; break }; page = page.then(more); pages++ }
     val partly = broke || !coversWeek(page.days, today) && page.next != null; if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "time estimate pages=$pages days=${page.days.size} understood=${page.days.count { dayOf(it.title, today) != null }} partly=$partly")
     return timeOf(estimated(page.days, today), TimeFrom.Estimate, partly) }

@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -59,10 +60,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 
-/** Something the phone keeps for this account, read again whenever it changes. */
-@Composable internal fun <T> WatchModel.kept(empty: T, read: WatchStore.() -> T): T {
-    val value by produceState(empty, this, store.revision, owner) { value = withContext(Dispatchers.IO) { runCatching { store.read() }.getOrDefault(empty) } }
-    return value
+/** Something the phone keeps for this account, read again whenever it changes. For another account it begins empty, so that nothing of the one before shows even for a moment. */
+@Composable internal fun <T> WatchModel.kept(empty: T, read: WatchStore.() -> T): T = key(this, owner) {
+    val value by produceState(empty, store.revision) { value = withContext(Dispatchers.IO) { runCatching { store.read() }.getOrDefault(empty) } }
+    value
 }
 
 /** What lies behind is drawn already, and shows. */
