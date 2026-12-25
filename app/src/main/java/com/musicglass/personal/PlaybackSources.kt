@@ -93,7 +93,7 @@ internal class PlaybackSources(private val context: Context, private val scope: 
         ahead = scope.launch {
             if (!wantVideo && withContext(Dispatchers.IO) { offline.audio(offline.currentScope, videoId) } != null) return@launch
             val start = android.os.SystemClock.elapsedRealtime()
-            provider.resolve(videoId, video = wantVideo).fold(
+            providerOf(context, provider, next).resolve(videoId, video = wantVideo).fold(
                 onSuccess = { stream ->
                     events.append("stream_ahead_ready ms=${android.os.SystemClock.elapsedRealtime() - start}")
                     prewarmDirectStream(stream)
@@ -113,13 +113,14 @@ internal class PlaybackSources(private val context: Context, private val scope: 
         val videoId = item.mediaId.removePrefix("yt:")
         val entry = item.entryId()
         val scopeNow = offline.currentScope
-        val quality = provider.streamQualityName()
+        val who = providerOf(context, provider, item)
+        val quality = who.streamQualityName()
         scope.launch {
             val positionMs = player.currentPosition
             val durationMs = item.mediaMetadata.durationMs ?: 0L
             val (downloaded, cached, around) = withContext(Dispatchers.IO) {
                 val saved = offline.audio(scopeNow, videoId) != null
-                val found = if (saved) null else MusicDiskCache.playable(context, scopeNow, videoId, quality)
+                val found = if (saved) null else MusicDiskCache.playable(context, cacheScope(who, provider, scopeNow), videoId, quality)
                 Triple(saved, found?.second, found != null && MusicDiskCache.holdsAround(context, found.first, positionMs, durationMs))
             }
             if (downloaded || cached != null) {
@@ -133,7 +134,7 @@ internal class PlaybackSources(private val context: Context, private val scope: 
                 return@launch
             }
             val start = android.os.SystemClock.elapsedRealtime()
-            provider.resolve(videoId).onSuccess { stream ->
+            who.resolve(videoId).onSuccess { stream ->
                 events.append("stream_ready_on_return ms=${android.os.SystemClock.elapsedRealtime() - start}")
                 prewarmDirectStream(stream)
             }
@@ -171,13 +172,14 @@ internal class PlaybackSources(private val context: Context, private val scope: 
                 try {
                     val track = queue.trackFromItem(item)
                     val scopeKey = offline.currentScope
+                    val who = providerOf(context, provider, item); val cacheKey = cacheScope(who, provider, scopeKey)
                     val wantVideo = shouldResolveVideoOnLoad(item, PlaybackModes.picture)
                     val fromDisk = !track.isLive && !wantVideo
                     // Phase 1.3: combine local download check, quality lookup, and disk-cache check into a single I/O hop.
                     val (bundle, quality, cachedHit) = withContext(Dispatchers.IO) {
                         val b = if (wantVideo) null else localBundle(scopeKey, track)
-                        val q = provider.streamQualityName()
-                        val c = if (b == null && fromDisk) MusicDiskCache.playable(context, scopeKey, track.videoId, q) else null
+                        val q = who.streamQualityName()
+                        val c = if (b == null && fromDisk) MusicDiskCache.playable(context, cacheKey, track.videoId, q) else null
                         Triple(b, q, c)
                     }
                     // The account changed while the files were read: that owner's download/cache is not used.
@@ -191,7 +193,7 @@ internal class PlaybackSources(private val context: Context, private val scope: 
                         return@DeferredProviderSource createMediaSource(resolved)
                     }
                     queue.servedFromDownload(entry, false)
-                    val cached = cachedHit?.takeIf { scopeValid }
+                    val cached = cachedHit?.takeIf { scopeValid && cacheScope(who, provider, scopeKey) == cacheKey }
                     if (cached != null) {
                         events.append("stream_from_cache part=${cached.second.word}")
                         val standIn = cachedStreamStandIn(cached.first, track.videoId)
@@ -199,14 +201,14 @@ internal class PlaybackSources(private val context: Context, private val scope: 
                         return@DeferredProviderSource createMediaSource(queue.providerItem(track, standIn, queue.keepEntry(item)))
                     }
                     val start = android.os.SystemClock.elapsedRealtime()
-                    val stream = StartupDiagnostics.await(StartupDiagnostics.Stage.Resolve, if (entry == selectedForDiagnostics) StartupDiagnostics.Kind.Source else StartupDiagnostics.Kind.Preload) { withinLookupDeadline(if (track.isLive) 60_000L else 30_000L) { provider.resolve(track.videoId, track.isLive, video = wantVideo) }.getOrThrow() }
+                    val stream = StartupDiagnostics.await(StartupDiagnostics.Stage.Resolve, if (entry == selectedForDiagnostics) StartupDiagnostics.Kind.Source else StartupDiagnostics.Kind.Preload) { withinLookupDeadline(if (track.isLive) 60_000L else 30_000L) { who.resolve(track.videoId, track.isLive, video = wantVideo) }.getOrThrow() }
                     events.append("selected_stream_ready ms=${android.os.SystemClock.elapsedRealtime() - start}")
                     prewarmDirectStream(stream)
                     queue.remember(item, stream)
                     audio.learnLoudness(item, stream.loudnessDb)
                     val ready = queue.providerItem(track, stream, queue.keepEntry(item))
                     if (fromDisk) cachedStreamEntry(stream, ready.localConfiguration?.customCacheKey)?.let { kept ->
-                        val scopeNow = offline.currentScope
+                        val scopeNow = cacheScope(who, provider, offline.currentScope)
                         scope.launch(Dispatchers.IO) {
                             MusicDiskCache.index(context).put(scopeNow, track.videoId, quality, kept)
                             runCatching { MusicDiskCache.tag(context, kept.cacheKey, scopeNow, track.videoId, quality) }
@@ -246,13 +248,14 @@ internal class PlaybackSources(private val context: Context, private val scope: 
             item.localConfiguration?.uri?.scheme == "https" &&
             item.localConfiguration?.mimeType != androidx.media3.common.MimeTypes.APPLICATION_M3U8
         val upstream = if (directAudio) {
-            val owner = provider.session.value
+            val who = providerOf(context, provider, item)
+            val owner = who.session.value
             val pinned = checkNotNull(stream)
             val addressed = streamUrlFactory(MediaHttpTransport.factory(context, streamHttp, emptyMap(), events), pinned,
                 System::currentTimeMillis) {
-                if (provider.session.value != owner) throw java.io.IOException("Playback owner changed")
-                val fresh = provider.resolve(pinned.sourceVideoId ?: item.mediaId.removePrefix("yt:")).getOrThrow()
-                if (provider.session.value != owner) throw java.io.IOException("Playback owner changed")
+                if (who.session.value != owner) throw java.io.IOException("Playback owner changed")
+                val fresh = who.resolve(pinned.sourceVideoId ?: item.mediaId.removePrefix("yt:")).getOrThrow()
+                if (who.session.value != owner) throw java.io.IOException("Playback owner changed")
                 fresh
             }
             DataSource.Factory { ChunkedStreamDataSource(addressed.createDataSource(), pinned.contentLength) }
@@ -263,7 +266,7 @@ internal class PlaybackSources(private val context: Context, private val scope: 
         val default = DefaultDataSource.Factory(context, upstream)
         if (item.localConfiguration?.mimeType == androidx.media3.common.MimeTypes.APPLICATION_M3U8) {
             val head = LiveHead(System::currentTimeMillis); val sound = item.localConfiguration?.uri?.let(::isLiveSound) == true
-            return androidx.media3.exoplayer.hls.HlsMediaSource.Factory(if (sound) DataSource.Factory { LiveSoundDataSource(default.createDataSource(), head, provider::refuseLiveSound) } else default)
+            return androidx.media3.exoplayer.hls.HlsMediaSource.Factory(if (sound) DataSource.Factory { LiveSoundDataSource(default.createDataSource(), head, providerOf(context, provider, item)::refuseLiveSound) } else default)
                 .setPlaylistParserFactory(CheapestFirstPlaylists(MeteredNetwork.metered(context) || dataSaverOn(context)))
                 .createMediaSource(item.buildUpon().setLiveConfiguration(LIVE_DISTANCE).build())
         }

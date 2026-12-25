@@ -6,7 +6,6 @@ import androidx.media3.common.MediaItem
 import com.musicglass.personal.BuildConfig
 import com.musicglass.personal.ProviderSessionManager
 import com.musicglass.personal.STREAM_QUALITY_PREFS
-import com.musicglass.personal.YouTubeMusicProvider
 import com.musicglass.personal.historyEnabled
 import com.musicglass.personal.isWatch
 import com.musicglass.personal.keep.KeepStore
@@ -96,7 +95,7 @@ internal class WatchTold(private val acts: WatchActs, private val scope: Corouti
         private const val FLAPS_MS = 3_000L; private const val SOON_TIMES = 3; private const val SOON_MS = 10_000L; private const val EVERY_MS = 40_000L; private const val PAUSED_MS = 5_000L
         private const val MOST_TRIES = 3; private const val AGAIN_MS = 15_000L; private const val MOST_PARTS = 6
         private var shared: Pair<ProviderSessionManager, WatchTold>? = null
-        /** The one for [session], the account Watch and the player share. */
+        /** The one for [session], the account Watch uses, on its pages and in the player. */
         fun of(context: Context, session: ProviderSessionManager): WatchTold { val app = context.applicationContext
             return shared?.takeIf { it.first === session }?.second ?: WatchTold(WatchActs(session), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
                 { playerStamp(app.getSharedPreferences(STREAM_QUALITY_PREFS, Context.MODE_PRIVATE).getString("player_bootstrap", null), System.currentTimeMillis()) },
@@ -104,7 +103,7 @@ internal class WatchTold(private val acts: WatchActs, private val scope: Corouti
         /** From the player's service, every few seconds and once without an item when it ends. [lengthMs] is 0 for what is live. */
         fun ticked(context: Context, item: MediaItem?, placeMs: Long, lengthMs: Long, playing: Boolean, speed: Float) { val now = SystemClock.elapsedRealtime()
             val id = item?.takeIf { isWatch(it) }?.mediaId?.removePrefix("yt:")?.takeIf(::isVideoId)
-            if (id == null) shared?.second?.tick(null, 0, 0, false, 1f, now) else { val session = YouTubeMusicProvider.shared(context).sessionManager; of(context, session).tick(id, placeMs, lengthMs, playing, speed, now, why = untold(context, session)) } }
+            if (id == null) shared?.second?.tick(null, 0, 0, false, 1f, now) else { val session = WatchAccounts.get(context).provider.sessionManager; of(context, session).tick(id, placeMs, lengthMs, playing, speed, now, why = untold(context, session)) } }
         /** Why nothing is told to YouTube now, for the log; null when it is told. */
         fun untold(context: Context, session: ProviderSessionManager): String? = if (!watchActs) "off in this build" else if (!session.signedIn) "signed out" else if (!historyEnabled(context)) "listening history is off" else WatchChoices(context).let { if (it.on(WatchSwitch.Private)) "private" else if (it.on(WatchSwitch.PauseHistory)) "history is paused in Riff" else null }
     }

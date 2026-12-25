@@ -299,10 +299,11 @@ internal val LocalSignInBackdrop = staticCompositionLocalOf<RiffBackdrop?> { nul
 
 /** Pink, black text, a soft pink glow: the main action on every screen. */
 @Composable internal fun SignInPinkButton(text: String, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Button(hapticClick(onClick), colors = ButtonDefaults.buttonColors(containerColor = Pink, contentColor = Color.Black),
+    val accent = LocalSignInLook.current.accent
+    Button(hapticClick(onClick), colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black),
         shape = RoundedCornerShape(RiffSignIn.corner),
         modifier = modifier.fillMaxWidth().heightIn(min = RiffSignIn.button)
-            .shadow(RiffSignIn.buttonGlow, RoundedCornerShape(RiffSignIn.corner), ambientColor = Pink, spotColor = Pink)
+            .shadow(RiffSignIn.buttonGlow, RoundedCornerShape(RiffSignIn.corner), ambientColor = accent, spotColor = accent)
             .testTag(tag)) { Text(text, fontWeight = FontWeight.SemiBold, fontSize = RiffSignIn.buttonText) }
 }
 
@@ -319,7 +320,8 @@ internal val LocalSignInBackdrop = staticCompositionLocalOf<RiffBackdrop?> { nul
  * Q18-046: the name has the row's full width. Q18-088: the email has a line of its own, the time the line under it.
  */
 @Composable internal fun SavedAccountRow(account: SavedAccount, current: Boolean, nowMs: Long, onPick: () -> Unit,
-    onRemove: (() -> Unit)? = null) {
+    onRemove: (() -> Unit)? = null, beside: AccountBeside? = null) {
+    val look = LocalSignInLook.current; val there = beside?.uses(account) == true
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = RiffSpace.listRow).clip(RoundedCornerShape(RiffSignIn.corner))
         .clickable(role = Role.Button, onClick = hapticClick(onPick)).padding(horizontal = RiffSignIn.rowSide, vertical = RiffSpace.item)
@@ -329,13 +331,15 @@ internal val LocalSignInBackdrop = staticCompositionLocalOf<RiffBackdrop?> { nul
             Text(account.name.trim().take(1).uppercase().ifBlank { "?" }, color = Color.Black, fontWeight = FontWeight.Bold, fontSize = RiffSignIn.avatarText)
         }
         Column(Modifier.weight(1f)) {
-            Text(account.name.ifBlank { string(R.string.your_youtube_music_account) }, color = White, fontSize = RiffSignIn.rowTitle,
+            Text(account.name.ifBlank { string(look.words.account) }, color = White, fontSize = RiffSignIn.rowTitle,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("signin_account_name"))
             // Q18-088: the whole address, on its own line; shortened in the middle only when it cannot fit.
             if (account.email != null) Text(account.email, color = Muted, fontSize = RiffType.detail, maxLines = 1,
                 overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.testTag("signin_account_email"))
-            Text(if (current) string(R.string.signin_current) else lastUsedLabel(nowMs, account.lastUsedMs),
-                color = if (current) Pink else Muted, fontSize = RiffType.detail, maxLines = 1, softWrap = false)
+            Text(when { beside == null -> if (current) string(R.string.signin_current) else lastUsedLabel(nowMs, account.lastUsedMs)
+                    current && there -> string(R.string.signin_in_both, string(beside.here), string(beside.label)); current -> string(R.string.signin_in_one, string(beside.here))
+                    there -> string(R.string.signin_in_one, string(beside.label)); else -> lastUsedLabel(nowMs, account.lastUsedMs) },
+                color = if (current) look.accent else Muted, fontSize = RiffType.detail, maxLines = 1, softWrap = false)
         }
         if (onRemove != null) Box {
             IconButton({ uiHaptic(); menu = true }, Modifier.testTag("signin_account_menu")) {
@@ -353,8 +357,8 @@ internal val LocalSignInBackdrop = staticCompositionLocalOf<RiffBackdrop?> { nul
 @Composable internal fun SignInStepRow(text: String, done: Boolean, current: Boolean) {
     Row(Modifier.fillMaxWidth().padding(vertical = RiffSignIn.stepPad), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
-        Box(Modifier.size(RiffSignIn.stepRing).clip(CircleShape).background(if (done) Pink else Color.Transparent)
-            .border(RiffSignIn.stepRingLine, if (done || current) Pink else White.copy(alpha = .25f), CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(RiffSignIn.stepRing).clip(CircleShape).background(if (done) LocalSignInLook.current.accent else Color.Transparent)
+            .border(RiffSignIn.stepRingLine, if (done || current) LocalSignInLook.current.accent else White.copy(alpha = .25f), CircleShape), contentAlignment = Alignment.Center) {
             if (done) Icon(Icons.Rounded.Check, null, tint = Color.Black, modifier = Modifier.size(RiffSignIn.stepTick))
         }
         Text(text, color = if (done || current) White else Muted, fontSize = RiffSignIn.rowTitle)

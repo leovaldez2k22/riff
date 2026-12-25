@@ -129,7 +129,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
         // for a song straight away. The metered state starts following the system, and the disk cache loads its index
         // here instead of under the first play. Gated like the prewarm, so JVM tests (no solver) never open the shared
         // disk cache in the background of another test.
-        if (cipherIsolated && dependencies.startProviderBackgroundWork) runtimeScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        if (cipherIsolated && dependencies.startProviderBackgroundWork && !session.second) runtimeScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {MeteredNetwork.start(appContext)}
             val started=dependencies.clocks.monotonicMillis()
             runCatching {MusicDiskCache.get(appContext);MusicDiskCache.index(appContext)}

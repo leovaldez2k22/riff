@@ -8,7 +8,7 @@ import android.content.Context
 import com.metrolist.innertubex.sabr.ExperimentalSabrApi
 import com.metrolist.innertubex.sabr.SabrAudioStream
 import com.metrolist.innertubex.sabr.SabrVideoStream
-import com.musicglass.personal.AppContainer
+import com.musicglass.personal.YouTubeMusicProvider
 import com.musicglass.personal.keep.KeepFile
 import com.musicglass.personal.keep.KeepPlan
 import com.musicglass.personal.keep.KeepStore
@@ -23,12 +23,16 @@ import kotlinx.coroutines.flow.map
 
 /** Clients YouTube refused while a video was fetched, so that the next try goes another way. */
 private val refused = ConcurrentHashMap<String, Set<String>>()
+/** Whose account a download was begun with: tried again after another one signed in, it goes on with the one it had, as long as a side of the app still uses that. */
+private val began = ConcurrentHashMap<String, String>()
+private fun keepsWith(context: Context, id: String): YouTubeMusicProvider { val accounts = WatchAccounts.get(context); val now = accounts.provider; val key = now.storageScopeKey(); val first = began.putIfAbsent(id, key) ?: key
+    return if (first == key) now else accounts.base.takeIf { it.storageScopeKey() == first } ?: now.also { began[id] = key } }
 private val sabr by lazy { HttpClient(OkHttp) { engine { sharePlaybackConnections() } } }
 
 /** Where YouTube has the picture and the sound of [kept]: apart, as a rule, so they are kept as two files and played as one. */
 @OptIn(ExperimentalSabrApi::class)
 internal suspend fun videoKeepPlan(context: Context, kept: Kept): KeepPlan {
-    val id = kept.media.removePrefix("yt:"); val provider = AppContainer.get(context).provider; val pictured = kept.high > 0
+    val id = kept.media.removePrefix("yt:"); val provider = keepsWith(context, id); val pictured = kept.high > 0
     // For a file of its own YouTube is asked anew: what is known already may be of a kind only Riff plays.
     if (kept.phone) { PlainFiles.begin(id); provider.invalidateStream(id) }
     val stream = try { provider.resolve(id, excludedProfiles = refused[id].orEmpty(), video = pictured, download = true, maxVideoHeight = if (pictured) kept.high else 1080).getOrElse { throw KeepRefused(it) } } finally { if (kept.phone) PlainFiles.end(id) }

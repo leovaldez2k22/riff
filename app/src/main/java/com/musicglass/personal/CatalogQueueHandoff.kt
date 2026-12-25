@@ -95,9 +95,10 @@ internal suspend fun tapOverlapResolve(context: Context, track: ProviderTrack, p
     val wantVideo = tapOverlapWantVideo(track, PlaybackModes.picture)
     val offline = OfflineMusicStore.get(context)
     val scopeKey = offline.currentScope
+    val who = if (track.watch) Edition.watchProvider(context, provider) else provider
     tapOverlapResolve(
         hasDownload = { !wantVideo && offline.audio(scopeKey, track.videoId) != null },
-        hasDiskCache = { !wantVideo && MusicDiskCache.playable(context, scopeKey, track.videoId, provider.streamQualityName()) != null },
-        resolve = { provider.resolve(track.videoId, live = false, video = wantVideo) },
+        hasDiskCache = { !wantVideo && MusicDiskCache.playable(context, cacheScope(who, provider, scopeKey), track.videoId, who.streamQualityName()) != null },
+        resolve = { who.resolve(track.videoId, live = false, video = wantVideo) },
     )
 }

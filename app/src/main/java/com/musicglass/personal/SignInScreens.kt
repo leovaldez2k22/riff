@@ -51,7 +51,8 @@ import kotlinx.coroutines.delay
 /** Signed in: who it is, Change account, and the account's own controls (sign out, verify, older saved songs). */
 @Composable internal fun ManageAccount(provider: YouTubeMusicProvider, collections: LocalCollections, status: String?,
     onBack: () -> Unit, onChange: () -> Unit, onReconnect: () -> Unit, onVerify: () -> Unit, onImported: () -> Unit,
-    onSignOut: () -> Unit) {
+    onSignOut: () -> Unit, beside: AccountBeside? = null, onShare: () -> Unit = {}) {
+    val words = LocalSignInLook.current.words
     val title = string(R.string.your_account)
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }.verticalScroll(rememberScrollState()).padding(horizontal = RiffSpace.screenEdge)) {
         IconButton(hapticClick(onBack), Modifier.testTag("signin_back")) {
@@ -60,11 +61,11 @@ import kotlinx.coroutines.delay
         Spacer(Modifier.height(RiffSignIn.manageTop))
         Column(Modifier.fillMaxWidth().signInGlass().padding(RiffSignIn.cardPad), verticalArrangement = Arrangement.spacedBy(RiffSignIn.cardGap)) {
             val profile = provider.accountProfile
-            SignInTitle(profile?.name?.takeIf { it.isNotBlank() } ?: string(R.string.your_youtube_music_account))
+            SignInTitle(profile?.name?.takeIf { it.isNotBlank() } ?: string(words.account))
             (profile?.email ?: profile?.handle)?.let { Text(it, color = Muted, fontSize = RiffSignIn.note, textAlign = TextAlign.Center, maxLines = 1,
                 overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.fillMaxWidth().testTag("account_email")) }
             Text(status ?: when (provider.sessionState) {
-                SessionState.Valid -> string(R.string.connected_to_youtube_music)
+                SessionState.Valid -> string(words.connected)
                 SessionState.Expired -> string(R.string.your_session_has_expired_reconnect_to_contin)
                 else -> string(R.string.account_saved_on_this_phone_connection_has)
             }, color = Muted, fontSize = RiffType.body, textAlign = TextAlign.Center,
@@ -77,6 +78,8 @@ import kotlinx.coroutines.delay
                     color = Muted, fontSize = RiffType.detail, modifier = Modifier.testTag("account_unverified"))
                 SignInGlassButton(string(R.string.verify_account), "account_verify", onClick = onVerify)
             }
+            BesideLine(beside, provider)
+            if (beside != null && provider.sessionManager.usable && !beside.sameAs(provider)) SignInGlassButton(string(R.string.signin_use_beside, string(beside.label)), "account_share", onClick = onShare)
             Text(string(R.string.app_saved_online_tracks_stay_on_this), color = Muted, fontSize = RiffType.detail)
             val legacyCount = collections.legacyOnlineCount()
             if (legacyCount > 0 && provider.accountScopeKey() != null)
@@ -91,11 +94,18 @@ import kotlinx.coroutines.delay
     }
 }
 
+/** Which account the app's other side uses; nothing to say when it is this one. */
+@Composable internal fun BesideLine(beside: AccountBeside?, provider: YouTubeMusicProvider) {
+    if (beside == null) return
+    Text(if (beside.sameAs(provider)) string(R.string.signin_beside_same, string(beside.label)) else if (beside.signedIn) string(R.string.signin_beside_other, string(beside.label), beside.name.ifBlank { beside.email.orEmpty() }.ifBlank { string(R.string.signin_another_account) })
+        else string(R.string.signin_beside_none, string(beside.label)), color = Muted, fontSize = RiffType.detail, modifier = Modifier.testTag("account_beside"))
+}
+
 /** 1: Welcome. The three most recent accounts and See all, or a first run's "Bring your music". */
 @Composable internal fun WelcomeScreen(saved: List<SavedAccount>, currentKey: String?, nowMs: Long, status: String?,
-    onClose: () -> Unit, onPick: (SavedAccount) -> Unit, onSeeAll: () -> Unit, onAnother: () -> Unit) {
+    onClose: () -> Unit, onPick: (SavedAccount) -> Unit, onSeeAll: () -> Unit, onAnother: () -> Unit, beside: AccountBeside? = null) {
     val hasAccounts = saved.isNotEmpty()
-    val title = string(if (hasAccounts) R.string.signin_welcome_back else R.string.signin_bring_music)
+    val title = string(if (hasAccounts) R.string.signin_welcome_back else LocalSignInLook.current.words.bring)
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }.verticalScroll(rememberScrollState()).padding(horizontal = RiffSpace.screenEdge)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             IconButton(hapticClick(onClose), Modifier.testTag("account_close")) { Icon(Icons.Rounded.Close, string(R.string.close), tint = White) }
@@ -109,9 +119,9 @@ import kotlinx.coroutines.delay
                 modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.testTag("account_status")) }
             if (hasAccounts) {
                 Spacer(Modifier.height(RiffSpace.tight))
-                saved.take(3).forEach { account -> SavedAccountRow(account, account.key == currentKey, nowMs, onPick = { onPick(account) }) }
+                saved.take(3).forEach { account -> SavedAccountRow(account, account.key == currentKey, nowMs, onPick = { onPick(account) }, beside = beside) }
                 if (saved.size > 3) TextButton(hapticClick(onSeeAll), Modifier.fillMaxWidth().heightIn(min = RiffSpace.touch).testTag("signin_see_all")) {
-                    Text(string(R.string.signin_see_all, saved.size), color = Pink)
+                    Text(string(R.string.signin_see_all, saved.size), color = LocalSignInLook.current.accent)
                 }
             }
             Spacer(Modifier.height(RiffSignIn.barSide))
@@ -126,7 +136,7 @@ import kotlinx.coroutines.delay
 
 /** 1b: every account used on this phone, with a search and "Remove from this phone". */
 @Composable internal fun AllAccountsScreen(saved: List<SavedAccount>, currentKey: String?, nowMs: Long, onBack: () -> Unit,
-    onPick: (SavedAccount) -> Unit, onRemove: (SavedAccount) -> Unit, onAdd: () -> Unit) {
+    onPick: (SavedAccount) -> Unit, onRemove: (SavedAccount) -> Unit, onAdd: () -> Unit, beside: AccountBeside? = null) {
     var query by rememberSaveable { mutableStateOf("") }
     val shown = remember(saved, query) { saved.filter { query.isBlank() || it.name.contains(query, true) || it.email?.contains(query, true) == true } }
     val title = string(R.string.signin_accounts)
@@ -139,7 +149,7 @@ import kotlinx.coroutines.delay
             LazyColumn(Modifier.weight(1f).padding(top = RiffSpace.item)) {
                 items(shown, key = { it.key }) { account ->
                     SavedAccountRow(account, account.key == currentKey, nowMs, onPick = { onPick(account) },
-                        onRemove = { onRemove(account) })
+                        onRemove = { onRemove(account) }, beside = beside)
                 }
             }
             SignInPinkButton(string(R.string.signin_add_another), "signin_add_account", onClick = onAdd)
@@ -191,7 +201,7 @@ import kotlinx.coroutines.delay
             val title = string(R.string.signin_stop_title)
             Column(Modifier.fillMaxWidth().padding(RiffSignIn.cardMargin).signInGlass().padding(RiffSignIn.cardPad).semantics { paneTitle = title }.testTag("account_stop_sheet"),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(RiffSignIn.cardGap)) {
-                RiffRecord(Modifier.size(RiffSignIn.stopRecord))
+                LocalSignInLook.current.emblem(SignInMoment(), Modifier.size(RiffSignIn.stopRecord))
                 SignInTitle(title)
                 Text(string(R.string.signin_stop_body), color = Muted, fontSize = RiffType.body, textAlign = TextAlign.Center)
                 SignInPinkButton(string(R.string.signin_keep), "account_keep", onClick = onKeep)
@@ -209,8 +219,8 @@ import kotlinx.coroutines.delay
             verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
             SignInTitle(title, Modifier.padding(bottom = RiffSpace.item))
             SignInStepRow(string(R.string.signin_step_signed_in), done = ticks >= 1, current = ticks == 0)
-            SignInStepRow(string(R.string.signin_step_found), done = ticks >= 2, current = ticks == 1)
-            SignInStepRow(string(R.string.signin_step_library), done = ticks >= 3, current = ticks == 2)
+            SignInStepRow(string(LocalSignInLook.current.words.found), done = ticks >= 2, current = ticks == 1)
+            SignInStepRow(string(LocalSignInLook.current.words.loading), done = ticks >= 3, current = ticks == 2)
             if (failed != null) {
                 Text(failed, color = Muted, fontSize = RiffType.body, modifier = Modifier.padding(vertical = RiffSpace.item)
                     .semantics { liveRegion = LiveRegionMode.Polite }.testTag("account_status"))
@@ -226,7 +236,8 @@ import kotlinx.coroutines.delay
  * true only past the counting limit), fetched since the account was committed; "–" until they arrive.
  */
 @Composable internal fun ConnectedScreen(name: String, email: String?, liked: Pair<Int, Boolean>?, playlists: Pair<Int, Boolean>?,
-    reduced: Boolean, onStart: () -> Unit, onAnother: () -> Unit) {
+    reduced: Boolean, onStart: () -> Unit, onAnother: () -> Unit, beside: AccountBeside? = null, onShare: () -> Unit = {}) {
+    val words = LocalSignInLook.current.words
     var shown by remember { mutableIntStateOf(if (reduced) 9 else 0) }
     LaunchedEffect(reduced) { if (!reduced) { delay(2900); for (i in 1..6) { shown = i; delay(260) } } }
     val title = if (name.isNotBlank()) string(R.string.signin_youre_in, name) else string(R.string.signin_youre_in_plain)
@@ -244,11 +255,12 @@ import kotlinx.coroutines.delay
                     overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.fillMaxWidth()) }
                 Item(3) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        CountUp(liked, shown >= 3, string(R.string.signin_liked_songs), reduced)
-                        CountUp(playlists, shown >= 3, string(R.string.signin_playlists), reduced)
+                        CountUp(liked, shown >= 3, string(words.first), reduced)
+                        CountUp(playlists, shown >= 3, string(words.second), reduced)
                     }
                 }
-                Item(4) { SignInPinkButton(string(R.string.signin_start_listening), "account_start_listening", onClick = onStart) }
+                Item(4) { SignInPinkButton(string(words.start), "account_start_listening", onClick = onStart) }
+                if (beside != null) Item(5) { SignInGlassButton(string(R.string.signin_use_beside, string(beside.label)), "account_share", onClick = onShare) }
                 Item(5) {
                     TextButton(hapticClick(onAnother), Modifier.fillMaxWidth().heightIn(min = RiffSpace.touch).testTag("account_not_you")) {
                         Text(string(R.string.signin_not_you), color = Muted)

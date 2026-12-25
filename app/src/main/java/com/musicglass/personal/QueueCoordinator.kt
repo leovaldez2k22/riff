@@ -164,7 +164,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         val hls = stream.mimeType?.contains("mpegurl", true) == true
         // HLS forbids MediaItem custom cache keys; live/video also bypass the audio cache.
         val cacheKey = if (!hls && !track.isLive && !stream.includesVideo && videoUri == null)
-            stream.cachedKey ?: audioStreamCacheKey(offline.currentScope, stream.sourceVideoId ?: track.videoId, stream.itag,
+            stream.cachedKey ?: audioStreamCacheKey(if (track.watch) cacheScope(Edition.watchProvider(context, provider), provider, offline.currentScope) else offline.currentScope, stream.sourceVideoId ?: track.videoId, stream.itag,
                 stream.mimeType, stream.bitrate, stream.sabrBootstrap != null) else null
         return MediaItem.Builder().setMediaId("yt:${track.videoId}").setUri(uri).setCustomCacheKey(cacheKey)
             .apply { if (hls) setMimeType(MimeTypes.APPLICATION_M3U8) }
@@ -612,7 +612,8 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         val track = trackFromItem(item)
         val previous = resolvedStreams[streamKey(item)]
         val sourceId = if (track.isLive) track.videoId else extras?.getString("sourceVideoId") ?: previous?.sourceVideoId ?: track.videoId
-        if (item.mediaId.startsWith("yt:") && step.action != RecoveryAction.Prepare) provider.invalidateStream(sourceId)
+        val who = providerOf(context, provider, item)
+        if (item.mediaId.startsWith("yt:") && step.action != RecoveryAction.Prepare) who.invalidateStream(sourceId)
         if (item.mediaId.startsWith("yt:") && scheme == "file" && step.action != RecoveryAction.Prepare) {
             // A download that could not be read: look the entry up again, which uses the files only when they are complete.
             val fresh = catalogItem(track, keepEntry(item))
@@ -628,8 +629,8 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         val started = generation
         val video = previous?.includesVideo == true || extras?.getBoolean("video") == true
         return try {
-            if (step.action == RecoveryAction.RefreshAttestation) provider.invalidateAttestation()
-            val stream = provider.resolve(sourceId, track.isLive, step.excluded, video = video).getOrThrow()
+            if (step.action == RecoveryAction.RefreshAttestation) who.invalidateAttestation()
+            val stream = who.resolve(sourceId, track.isLive, step.excluded, video = video).getOrThrow()
             if (started != generation || player.currentMediaItem !== item) return AttemptOutcome.Obsolete
             val fresh = providerItem(track, stream, keepEntry(item))
             replacement = fresh
@@ -644,10 +645,10 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         if (ownServer(item.mediaId) || Edition.keptHere(item.mediaId)) return true
         val track = trackFromItem(item); val started = generation
         val sourceId = if (track.isLive) track.videoId else item.mediaMetadata.extras?.getString("sourceVideoId") ?: track.videoId
-        if (forceFresh) provider.invalidateStream(sourceId)
+        val who = providerOf(context, provider, item); if (forceFresh) who.invalidateStream(sourceId)
         // Without sound alone Listen and Watch are one playlist: nothing is asked again unless forcing a fresh resolution.
-        val same = if (forceFresh) null else streamFor(item)?.takeIf { track.isLive && it.mimeType?.contains("mpegurl", true) == true && !isLiveSound(android.net.Uri.parse(it.url)) && !provider.givesLiveSound() }?.copy(includesVideo = picture)
-        val stream = same ?: provider.resolve(sourceId, track.isLive, video = picture, maxVideoHeight = effectiveVideoSize(PlaybackModes.quality, false).second).getOrNull() ?: return false
+        val same = if (forceFresh) null else streamFor(item)?.takeIf { track.isLive && it.mimeType?.contains("mpegurl", true) == true && !isLiveSound(android.net.Uri.parse(it.url)) && !who.givesLiveSound() }?.copy(includesVideo = picture)
+        val stream = same ?: who.resolve(sourceId, track.isLive, video = picture, maxVideoHeight = effectiveVideoSize(PlaybackModes.quality, false).second).getOrNull() ?: return false
         if (started != generation || player.currentMediaItem !== item) return false
         return selfChange.run { replaceFailedStream(player, item, providerItem(track, stream, keepEntry(item)), if (track.isLive) androidx.media3.common.C.TIME_UNSET else null) }
     }

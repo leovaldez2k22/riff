@@ -146,7 +146,7 @@ class MusicPlaybackService : MediaLibraryService() {
         // this catch, and the process dies; built here on the main thread first, Media3 finds it ready. 12+ is unchanged.
         if (android.os.Build.VERSION.SDK_INT < 31) runCatching { com.google.android.gms.cast.framework.CastContext.getSharedInstance(this) }
         androidx.media3.cast.Cast.getSingletonInstance(this).initialize()
-        val sync = CastSync(serviceScope, {mainPlayer}, {item->provider.resolve(item.mediaId.removePrefix("yt:")).getOrNull()}, events::append) {item->
+        val sync = CastSync(serviceScope, {mainPlayer}, {item->providerOf(this,provider,item).resolve(item.mediaId.removePrefix("yt:")).getOrNull()}, events::append) {item->
             android.widget.Toast.makeText(this, getString(R.string.cast_song_refused, item.mediaMetadata.title ?: ""), android.widget.Toast.LENGTH_SHORT).show()
         }
         val remote = androidx.media3.cast.RemoteCastPlayer.Builder(this).setMediaItemConverter(RiffCastConverter).build()
@@ -315,12 +315,12 @@ class MusicPlaybackService : MediaLibraryService() {
                     val causes = generateSequence(error as Throwable?) { it.cause }
                         .take(5).joinToString(">") { it.javaClass.simpleName }
                     events.append("player_error=${error.errorCodeName} causes=$causes")
-                    this@apply.currentMediaItem?.mediaId?.takeIf {it.startsWith("yt:")}?.removePrefix("yt:")?.let(provider::invalidateStream)
+                    this@apply.currentMediaItem?.mediaId?.takeIf {it.startsWith("yt:")}?.removePrefix("yt:")?.let(providerOf(this@MusicPlaybackService,provider,this@apply.currentMediaItem)::invalidateStream)
                     generateSequence(error as Throwable?) {it.cause}.filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.let {failure ->
                         val uri=failure.dataSpec.uri
                         events.append("http_rejected code=${failure.responseCode} host=${hostClass(uri.host)} kind=${if(uri.path?.contains(".m3u8")==true) "manifest" else "segment"} at_kb=${failure.dataSpec.position/1024}")
                         // 20 Nov: a fresh address from a refused client is refused too, so the client is ([ProviderStreamResolver.refuseClient]).
-                        if(failure.responseCode==403) this@apply.currentMediaItem?.let(queue::streamFor)?.takeIf {it.sabrBootstrap==null}?.profileId?.let(provider::refuseClient)
+                        if(failure.responseCode==403) this@apply.currentMediaItem?.let(queue::streamFor)?.takeIf {it.sabrBootstrap==null}?.profileId?.let(providerOf(this@MusicPlaybackService,provider,this@apply.currentMediaItem)::refuseClient)
                     }
                     // Every retry is decided in one place (Q07).
                     this@apply.currentMediaItem?.let {item->recovery.failed(item.entryId(),faults.of(item,error.errorCodeName,error))}

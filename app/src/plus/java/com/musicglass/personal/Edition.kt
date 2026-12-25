@@ -10,12 +10,25 @@ internal object Edition : EditionFeatures {
     @androidx.compose.runtime.Composable
     override fun Sides(listen: @androidx.compose.runtime.Composable () -> Unit) { FullWindow(); com.musicglass.personal.watch.WatchSides(listen) }
     override val statusBar get() = ListenShows.now
-    override fun opened(intent: android.content.Intent?) = com.musicglass.personal.watch.openedByWatch(intent)
+    override fun opened(intent: android.content.Intent?) {
+        // The app's first session was just made, before the first page is drawn; Watch's own, if there is one, comes with it.
+        AppContainer.existing()?.existingProvider()?.let { com.musicglass.personal.watch.WatchAccounts.get(it.appContext).ready() }
+        com.musicglass.personal.watch.openedByWatch(intent)
+    }
+    override fun providerBeside() = com.musicglass.personal.watch.WatchAccounts.apartNow
+    override fun watchProvider(context: Context, listen: YouTubeMusicProvider) = com.musicglass.personal.watch.WatchAccounts.beside(context, listen)?.provider ?: listen
+    override fun accountBeside(context: Context, listen: YouTubeMusicProvider): AccountBeside? = com.musicglass.personal.watch.WatchAccounts.beside(context, listen)?.asWatch
+    override fun accountChanges(context: Context, listen: YouTubeMusicProvider, incoming: AccountScope) { com.musicglass.personal.watch.WatchAccounts.beside(context, listen)?.listenChanges(incoming) }
+    override fun accountChanged(context: Context, listen: YouTubeMusicProvider) { com.musicglass.personal.watch.WatchAccounts.beside(context, listen)?.listenChanged() }
+    override fun accountsLeft(context: Context, listen: YouTubeMusicProvider) { com.musicglass.personal.watch.WatchAccounts.beside(context, listen)?.mend() }
+    override fun signOutBeside(context: Context) = com.musicglass.personal.watch.WatchAccounts.get(context).leave()
+    override fun followListen(context: Context) = com.musicglass.personal.watch.WatchAccounts.get(context).join()
     override fun takesLink(context: Context, link: String) = com.musicglass.personal.watch.takeLink(context, link)
     override fun watched(context: Context, scope: String, track: ProviderTrack, positionMs: Long, durationMs: Long) {
         if (!historyEnabled(context) || !com.musicglass.personal.watch.keepsHistory(context)) return
-        val now = System.currentTimeMillis()
-        EncoreWriter.post { runCatching { com.musicglass.personal.watch.WatchStore.get(context).watched(scope, track, positionMs, durationMs, now) } }
+        // The service knows Listen's name for the owner; what is watched belongs to whom Watch is signed in as.
+        val now = System.currentTimeMillis(); val owner = com.musicglass.personal.watch.WatchAccounts.get(context).owner(scope)
+        EncoreWriter.post { runCatching { com.musicglass.personal.watch.WatchStore.get(context).watched(owner, track, positionMs, durationMs, now) } }
     }
     @androidx.compose.runtime.Composable
     override fun FilmFull(film: FullFilm, picture: @androidx.compose.runtime.Composable androidx.compose.foundation.layout.BoxScope.(VideoZoom) -> Unit) = com.musicglass.personal.watch.ListenFull(film, picture)
