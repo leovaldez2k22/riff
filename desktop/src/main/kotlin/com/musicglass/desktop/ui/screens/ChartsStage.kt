@@ -133,7 +133,7 @@ internal fun ChartsStage(
                     onToggleCountryMenu = { countryMenuOpen = !countryMenuOpen },
                     onCountryAnchor = { countryAnchor = it },
                     onSelectPill = ::jumpToSection,
-                    onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
+                    onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
                 )
             }
 

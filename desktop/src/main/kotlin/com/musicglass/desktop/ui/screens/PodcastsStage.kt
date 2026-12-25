@@ -379,7 +379,7 @@ internal fun PodcastsStage(
                 account = gallery?.account ?: account,
                 accountName = gallery?.accountName ?: accountName,
                 avatarKey = avatarKey,
-                onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
+                onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
             )
         }
 

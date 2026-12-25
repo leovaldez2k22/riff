@@ -297,7 +297,7 @@ internal fun HistoryStage(
                     accountState = accountState,
                     accountName = accountName,
                     avatarKey = avatarKey,
-                    onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
+                    onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
                 )
             }
 

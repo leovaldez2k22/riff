@@ -106,7 +106,7 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
     dispatch:HostCommandSink?=null,more:@Composable ()->List<MenuAction> = {emptyList()},content:@Composable ()->Unit) {
     val host=LocalDesktopHost.current
     if(host==null){
-        if(dispatch==null)content() else RiffLazyContextMenu(openRequests,requestAnchor,{songActions(song,ActionContext(dispatch))+more()+extraActions},content)
+        if(dispatch==null)content() else RiffLazyContextMenu(openRequests,requestAnchor,{withPageActions(songActions(song,ActionContext(dispatch)),more()+extraActions)},content)
         return
     }
     var choosing by remember {mutableStateOf(false)}
@@ -154,10 +154,14 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
     if(clipping)SaveClipDialog(song,{clipping=false},dispatch)
 }
 
-/** A page may know better: its own action takes the place of the general one, and a download it can remove is not offered again. */
+/**
+ * A page may know better: its own action stands where the general one of the same name stood, and a download it can remove is
+ * not offered again. Every menu goes through here (25 December 2026: only the ones without the app behind them did, so
+ * Downloads offered "Remove download" twice).
+ */
 internal fun withPageActions(general:List<MenuAction>,own:List<MenuAction>):List<MenuAction> {
-    val ids=own.mapTo(HashSet()){it.id};if("remove-download" in ids)ids+="download"
-    return general.filterNot{it.id in ids}+own
+    val better=own.associateBy{it.id};val known=general.mapTo(HashSet()){it.id}
+    return general.filterNot{it.id=="download"&&"remove-download" in better}.map{better[it.id]?:it}+own.filterNot{it.id in known}
 }
 
 private data class SongMenuSlice(
@@ -190,8 +194,8 @@ private data class SongMenuSlice(
     }
     val token=menuSlice.accountToken?:observedToken
     val copy=rememberSongLinkCopy(host::dispatch)
-    return songActions(song,ActionContext(host::dispatch,onChoosePlaylist=choose,onSaveClip=clip,neverPlay=menuSlice.neverPlay,accountToken=token,accountConnected=menuSlice.accountConnected,accountLiked=menuSlice.accountLiked,
-        downloaded=menuSlice.downloaded,copyText=copy,saved=menuSlice.saved,connectedPhones=menuSlice.connectedPhones,speedDialKeys=menuSlice.speedDialKeys))+selectionActions+extraActions
+    return withPageActions(songActions(song,ActionContext(host::dispatch,onChoosePlaylist=choose,onSaveClip=clip,neverPlay=menuSlice.neverPlay,accountToken=token,accountConnected=menuSlice.accountConnected,accountLiked=menuSlice.accountLiked,
+        downloaded=menuSlice.downloaded,copyText=copy,saved=menuSlice.saved,connectedPhones=menuSlice.connectedPhones,speedDialKeys=menuSlice.speedDialKeys))+selectionActions,extraActions)
 }
 
 /** An album, playlist, artist or show from its cover (features 8, 23 and 30); a song uses the song menu. */

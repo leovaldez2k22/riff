@@ -362,7 +362,7 @@ internal fun RadioStage(
             dispatch(DesktopCommand.SubmitSearch("live music"))
         },
         onWorldRadio = { worldOpen = true },
-        onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
+        onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
         modifier = modifier,
     )
 }

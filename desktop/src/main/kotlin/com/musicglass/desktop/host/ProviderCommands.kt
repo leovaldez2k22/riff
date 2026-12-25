@@ -96,7 +96,6 @@ internal class ProviderCommands(private val host: HostContext) {
                 is DesktopCommand.BeginMusicSignIn -> {navigate(WorkspaceRoute.SignIn);accountRuntime.begin(command.owner)}
                 DesktopCommand.FinishMusicSignIn -> accountRuntime.finish()
                 DesktopCommand.CancelMusicSignIn -> {accountRuntime.cancel();navigate(WorkspaceRoute.Account)}
-                DesktopCommand.OpenAccountMenu -> navigate(if(snapshot.accountState is AccountState.SignedIn)WorkspaceRoute.Settings else WorkspaceRoute.Account)
                 is DesktopCommand.SwitchSavedAccount -> {
                     if (!accounts.isCurrent(command.expected)) {
                         mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "The account changed. Review it before switching.")

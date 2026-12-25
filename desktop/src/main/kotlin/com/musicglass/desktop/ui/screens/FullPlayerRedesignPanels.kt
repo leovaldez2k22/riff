@@ -1973,6 +1973,8 @@ private fun RedesignQueueItemRow(
     Box(modifier.then(keys)) {
         if (song == null || isDragged) row()
         else RiffSongContextMenu(song, extraActions = buildList {
+            // The row's own place in the queue; the general Play starts the song anew and leaves the queue behind.
+            add(MenuAction("play", "Play", RiffIcons.Play, "Enter") { onPlay() })
             if (onMove != null) {
                 add(MenuAction("move-up", "Move up", RiffIcons.ArrowUp, "Alt+Up") { onMove(-1) })
                 add(MenuAction("move-down", "Move down", RiffIcons.ArrowDown, "Alt+Down") { onMove(1) })

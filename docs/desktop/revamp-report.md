@@ -121,7 +121,7 @@ These are the biggest pieces from the first six of the 14 steps in section 7.
 | 35 | Library, signed in | Play on an album, artist or playlist only opens the page. Add to queue does nothing and says nothing | High | M | `ui/screens/LibraryStage.kt:307,433` |
 | 36 | Library | Loading and failing both look like an empty library | High | S | `ui/screens/LibraryStage.kt:385` |
 | 37 | Library, signed in | "New playlist" makes one on this PC, but the Playlists page then shows only the account's, as you asked on 11 December. So the new one seems to vanish. **Decided:** new ones are made on YouTube Music, and those that exist only on this PC show too, marked "On this PC" | High | M | `ui/screens/LibraryStage.kt:122-125,476` |
-| 38 | Signing in | It is behind the round picture: Settings, "Your account / Manage account", then sign in. The first pop-up is a tip about pasting links. After signing in you usually land on the account page | Medium | S | `ui/shell/TitleBar.kt:97`, `ui/WhatsNew.kt:95` |
+| 38 | Signing in | It is behind the round picture: Settings, "Your account / Manage account", then sign in. The first pop-up is a tip about pasting links. After signing in you usually land on the account page. **Decided on 25 December:** it stays so. The picture always opens Settings, and signing in is one step further | Medium | S | `ui/shell/TitleBar.kt:97`, `ui/WhatsNew.kt:95` |
 | 39 | Library | "A to Z" keeps YouTube's order when nothing is typed | Medium | S | `ui/screens/LibraryStage.kt:821` |
 | 40 | This PC | The locked design has a card for each watched folder. The app draws them, but nothing ever fills the list, so they cannot appear. I also found no way to stop watching a folder. **Decided:** build the cards (feature 36) | Medium | S–M | `host/HostSnapshot.kt:459`, `DesktopWorkspace.kt:348` |
 | 41 | Library | The drifting covers are pretty but slow for finding one thing: no search, sort or letters. The list view is forgotten at each restart. **Decided:** the drifting covers stay first | Medium | S–M | `ui/screens/LibraryStage.kt:59,109` |
@@ -621,6 +621,18 @@ All 2,206 tests of the app and 147 of the library, without sound and internet, w
 - **Fixed in the app:** a command sent to the sound mixer just as it closes got no answer for 35 seconds. In the tests this hung Riff after the audio device went away. In the real app the window does not wait for it. 1,091 tries without a hang since.
 - **Fixed in the tests:** five checks expected the old words, the two old silence switches, or bars that move with every picture. Two more depended on luck in their timing. The one for saving 400 synced records now runs ten rounds instead of three, with the same limit of 150 ms: it settles at 86 to 112 ms.
 - **Not run:** the tests that play sound, those of the native audio part and file formats (their tools and sample files are not on this laptop), and announcing Riff on the Wi-Fi network.
+
+### What the revamp broke, put back on 25 December
+
+You found that Settings could not be reached from the round picture while signed out. After that, every changed page was compared, by reading, with how it was before the revamp. Three things were wrong:
+
+- **The round picture:** it always opens Settings again, signed in, signed out or with a session that ended.
+- **Play in the queue's right-click menu:** it started the song anew, which throws the rest of the queue away. It now jumps to that song and keeps the queue.
+- **Doubled lines in song menus:** Downloads offered "Remove download" twice, and song cards on some pages offered "Pin to speed dial" twice (that one was there before the revamp).
+
+Each has a test. All Windows tests were run again after this (2,218 of the app, 149 of the library), and three failed. Two were about sound timing and passed four times out of four when repeated. The third, saving 400 synced records within 150 ms, kept failing at 163 to 421 ms while other programs used 67 to 83% of the processor. The code from before these repairs failed it in the same way (162 to 277 ms), so the repairs did not cause it. It should be run once more on a quiet laptop.
+
+One change is on purpose and stays: a file opened with Ctrl+O now plays at once instead of joining the queue, as you chose for files and links.
 
 ### What needs you
 

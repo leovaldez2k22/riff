@@ -220,7 +220,7 @@ internal fun ThisPcStage(
                     onSelectView = { viewMode = it.name },
                     onShuffle = {},
                     onPlay = {},
-                    onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
+                    onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
                 )
                 ThisPcEmptyDropZone(
                     onAddFolder = ::pickFolder,
@@ -254,7 +254,7 @@ internal fun ThisPcStage(
                     onSelectView = { viewMode = it.name },
                     onShuffle = { if (allSongs.isNotEmpty()) dispatch(DesktopCommand.PlayCollection(allSongs.fairlyShuffled(), 0)) },
                     onPlay = { if (allSongs.isNotEmpty()) dispatch(DesktopCommand.PlayCollection(allSongs, 0)) },
-                    onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
+                    onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
                 )
                 ThisPcBar2(
                     selectedPill = selectedPill,
@@ -297,7 +297,7 @@ internal fun ThisPcStage(
                         onSelectView = { viewMode = it.name },
                         onShuffle = { if (allSongs.isNotEmpty()) dispatch(DesktopCommand.PlayCollection(allSongs.fairlyShuffled(), 0)) },
                         onPlay = { if (allSongs.isNotEmpty()) dispatch(DesktopCommand.PlayCollection(allSongs, 0)) },
-                        onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
+                        onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
                     )
                 }
 

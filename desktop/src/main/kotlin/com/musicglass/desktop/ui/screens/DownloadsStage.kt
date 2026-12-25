@@ -509,10 +509,12 @@ internal fun DownloadsStage(
             val held = remember { arrayOfNulls<DesktopDownloadItem>(1) }
             menuItem?.let { held[0] = it }
             held[0]?.let { item ->
-                listOf(MenuAction("remove-download", "Remove download", RiffIcons.Trash) { dispatch(DesktopCommand.RemoveDownload(item.job.scope, item.job.trackId)) },
+                listOf(
                     MenuAction("show-in-folder", "Show in folder", RiffIcons.Folder) {
-                    openFolderInExplorer(item.song.playbackSource.takeIf { File(it).exists() } ?: folder)
-                })
+                        openFolderInExplorer(item.song.playbackSource.takeIf { File(it).exists() } ?: folder)
+                    },
+                    MenuAction("remove-download", "Remove download", RiffIcons.Trash) { dispatch(DesktopCommand.RemoveDownload(item.job.scope, item.job.trackId)) },
+                )
             }.orEmpty()
         }) { menuItem = null }
 

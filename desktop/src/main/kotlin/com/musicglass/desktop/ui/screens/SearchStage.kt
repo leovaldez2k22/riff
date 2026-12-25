@@ -668,7 +668,7 @@ private fun SearchLanding(
                         account = state.account,
                         accountName = state.accountName,
                         avatarKey = state.avatarKey,
-                        onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
+                        onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
                     )
                     Spacer(Modifier.height(RiffRedesignSearch.fieldMarginTop))
                     Spacer(Modifier.height(RiffRedesignSearch.fieldHeight))
@@ -1582,7 +1582,7 @@ internal fun SearchStage(
                     account = state.account,
                     accountName = state.accountName,
                     avatarKey = state.avatarKey,
-                    onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
+                    onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
                 )
                 Spacer(Modifier.height(RiffRedesignSearch.fieldMarginTop))
                 if (embedField) {
@@ -2355,7 +2355,7 @@ private fun LyricsSearchStage(
                         account = state.account,
                         accountName = state.accountName,
                         avatarKey = state.avatarKey,
-                        onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
+                        onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
                     )
                     Spacer(Modifier.height(RiffRedesignSearch.fieldMarginTop))
                     SearchRedesignField(

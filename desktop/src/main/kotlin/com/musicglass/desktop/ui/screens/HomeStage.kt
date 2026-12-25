@@ -313,7 +313,7 @@ internal fun HomeStage(
                         if (state.mood == null) moodsOpen = true
                         else dispatch(DesktopCommand.SelectHomeMood(null))
                     },
-                    onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
+                    onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
                 )
             }
 

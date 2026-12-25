@@ -224,7 +224,6 @@ internal sealed interface DesktopCommand {
     data object FinishMusicSignIn:Provider
     data object CancelMusicSignIn:Provider
     /** The round picture on a page: Settings when signed in, else straight to signing in. */
-    data object OpenAccountMenu:Provider
     data class SwitchSavedAccount(val scope:String,val expected:AccountToken,val owner:Long=0L):Provider
     data class RemoveSavedAccount(val scope:String):Provider
     data class ConfirmSignOut(val expected:AccountToken):Provider

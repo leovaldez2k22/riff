@@ -408,7 +408,7 @@ internal fun LibraryStage(
             onSelectField = { listMode = false },
             onSelectList = { listMode = true },
             onHistory = { dispatch(DesktopCommand.OpenHistory()) },
-            onAccount = { dispatch(DesktopCommand.OpenAccountMenu) },
+            onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
             onDownloads = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads)) },
             onThisPc = { dispatch(DesktopCommand.OpenThisPc) },
             onEncore = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Encore)) },
