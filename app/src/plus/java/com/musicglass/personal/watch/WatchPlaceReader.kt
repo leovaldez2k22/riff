@@ -166,7 +166,7 @@ internal suspend fun WatchCatalog.learnGuide() { if (places.guide == null) from(
 
 private const val SOUGHT = "search:"
 /** A place, or what [token] continues. One that YouTube does not have here is searched for, once its kind has words for that. */
-internal suspend fun WatchCatalog.place(ref: PlaceRef, token: String? = null): Result<WatchPage> {
+internal suspend fun WatchCatalog.placePage(ref: PlaceRef, token: String? = null): Result<WatchPage> {
     val words = PlaceKind.named(ref.kind)?.words.orEmpty()
     if (token != null && token.startsWith(SOUGHT)) return sought(words, token.removePrefix(SOUGHT))
     val name = PlaceKind.named(ref.kind)?.name ?: if (ref.browseId == HASHTAG_PAGE) "Hashtag" else "other"

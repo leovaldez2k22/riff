@@ -89,9 +89,9 @@ class WatchHistoryTest {
 
     @Test fun whatWasWatchedBeforeTheAccountWasKnownMovesToItAlone() { val store = WatchStore(context, null); val prefs = context.getSharedPreferences("settle", Context.MODE_PRIVATE); prefs.edit().clear().commit()
         fun saw(scope: String, id: String, at: Long) = store.watched(scope, ProviderTrack(id, id, "", null), 60_000, 600_000, at); fun has(scope: String) = store.places(scope).map { it.video.id }.sorted()
-        saw(UNVERIFIED_SCOPE_KEY, "old00000001", 50); assertEquals(0, store.settle(prefs, UNVERIFIED_SCOPE_KEY, "one", 100)); saw(UNVERIFIED_SCOPE_KEY, "new00000001", 150)
-        assertEquals("Another sign-in gets nothing", 0, store.settle(prefs, "account-b", "two", 200)); assertEquals(emptyList<String>(), has("account-b")); assertEquals(0, store.settle(prefs, GUEST_SCOPE_KEY, "one", 200)); assertEquals(0, store.settle(prefs, "account-a", null, 200))
-        assertEquals(1, store.settle(prefs, "account-a", "one", 200)); assertEquals(listOf("new00000001"), has("account-a")); assertEquals(listOf("old00000001"), has(UNVERIFIED_SCOPE_KEY)); assertEquals("Only once", 0, store.settle(prefs, "account-a", "one", 300)); store.close()
+        saw(UNVERIFIED_SCOPE_KEY, "old00000001", 50); assertEquals(0, store.settleOwner(prefs, UNVERIFIED_SCOPE_KEY, "one", 100)); saw(UNVERIFIED_SCOPE_KEY, "new00000001", 150)
+        assertEquals("Another sign-in gets nothing", 0, store.settleOwner(prefs, "account-b", "two", 200)); assertEquals(emptyList<String>(), has("account-b")); assertEquals(0, store.settleOwner(prefs, GUEST_SCOPE_KEY, "one", 200)); assertEquals(0, store.settleOwner(prefs, "account-a", null, 200))
+        assertEquals(1, store.settleOwner(prefs, "account-a", "one", 200)); assertEquals(listOf("new00000001"), has("account-a")); assertEquals(listOf("old00000001"), has(UNVERIFIED_SCOPE_KEY)); assertEquals("Only once", 0, store.settleOwner(prefs, "account-a", "one", 300)); store.close()
     }
     @Test fun theLaterOfTwoEntriesIsKept() { val store = WatchStore(context, null); fun saw(scope: String, id: String, at: Long) = store.watched(scope, ProviderTrack(id, id, "", null), 60_000, 600_000, at)
         saw("a", "x0000000001", 10); saw("b", "x0000000001", 20); saw("a", "y0000000001", 40); saw("b", "y0000000001", 30); store.move("a", "b", 0); assertEquals(mapOf("x0000000001" to 20L, "y0000000001" to 40L), store.places("b").associate { it.video.id to it.at }); assertTrue(store.places("a").isEmpty()); store.close() }

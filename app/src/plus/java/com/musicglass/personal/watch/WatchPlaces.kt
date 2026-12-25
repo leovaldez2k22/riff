@@ -74,10 +74,10 @@ import com.musicglass.personal.string
     val known = model.catalog.places.facts; var tab by rememberSaveable(first.saved) { mutableStateOf<String?>(null) }; val ref = remember(first, tab) { tab?.let { PlaceRef.of(it) } ?: first }
     val words = tabs.ifEmpty { known[first.saved]?.tabs?.takeIf { it.size > 1 }.orEmpty() }; val facts = known[ref.saved]
     val chosen = words.firstOrNull { it.ref.saved == tab } ?: words.firstOrNull { it.selected }.takeIf { tab == null }
-    val whole = remember(model, ref) { model.feed("place:${ref.saved}") { token -> model.catalog.place(ref, token) } }
+    val whole = remember(model, ref) { model.feed("place:${ref.saved}") { token -> model.catalog.placePage(ref, token) } }
     var topic by rememberSaveable(ref.saved) { mutableStateOf<String?>(null) }
     val way = topic?.let { name -> whole.page?.topics?.firstOrNull { it.title == name }?.token }
-    val feed = if (way == null) whole else remember(model, ref, topic) { model.feed("place:${ref.saved}:$topic") { token -> model.catalog.place(ref, token ?: way) } }
+    val feed = if (way == null) whole else remember(model, ref, topic) { model.feed("place:${ref.saved}:$topic") { token -> model.catalog.placePage(ref, token ?: way) } }
     LaunchedEffect(whole) { whole.start() }; LaunchedEffect(feed) { feed.start() }
     val list = rememberLazyListState(); LoadsMore(list, feed)
     // Another word over the page begins at its top; coming back to the page does not.

@@ -18,6 +18,7 @@
     {"file": "StreamUrlDataSource.kt", "contains": "runBlocking(Dispatchers.IO) { withinLookupDeadline(30_000)", "reason": "ResolvingDataSource resolves inside DataSource.open, a blocking call made on the player's loader thread, never the main thread. Only when the address has expired; bounded to 30 s."}
   ],
   "direction": [
+    {"file": "WatchGames.kt", "contains": "setAcceptThirdPartyCookies(this, false)", "reason": "Turns other sites' cookies off for the game window. It reads no cookie."},
     {"file": "AccountScreen.kt", "contains": "CookieManager.getInstance().setAccept", "reason": "Turns cookies on for the sign-in WebView this screen hosts. It reads no cookie; the session is read by ProviderSessionManager."}
   ],
   "position": [

@@ -82,7 +82,7 @@ internal fun signInMark(session: ProviderSessionManager): String? = session.inne
  * to it, but only when the sign-in is the very same one ([who]) and only what was written under it; everything else stays where
  * it is, so that nothing of one account ever shows with another. How many were moved.
  */
-internal fun WatchStore.settle(prefs: SharedPreferences, owner: String, who: String?, now: Long): Int {
+internal fun WatchStore.settleOwner(prefs: SharedPreferences, owner: String, who: String?, now: Long): Int {
     if (who == null || owner == GUEST_SCOPE_KEY) return 0
     if (owner == UNVERIFIED_SCOPE_KEY) { if (prefs.getString(WHO, null) != who) prefs.edit().putString(WHO, who).putLong(SINCE, now).apply(); return 0 }
     if (prefs.getString(WHO, null) != who) return 0

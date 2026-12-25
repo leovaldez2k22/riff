@@ -468,7 +468,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
 
     /** Tells [WatchTold] every second where the video is while Watch is open; the player's service does it when it is not. What was watched before the account was known is given to it. */
     suspend fun tellHistory() { val report = if (signedIn && watchActs) WatchTold.of(context, provider.sessionManager) else null; var settled: String? = null
-        while (true) { val now = owner; if (now != settled && provider.authRevision == born) { settled = now; withContext(Dispatchers.IO) { runCatching { store.settle(prefs, now, signInMark(provider.sessionManager), System.currentTimeMillis()) } }.let { if (com.musicglass.personal.BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "history owner=${ownerKind(now)} moved=${it.getOrNull()}") } }
+        while (true) { val now = owner; if (now != settled && provider.authRevision == born) { settled = now; withContext(Dispatchers.IO) { runCatching { store.settleOwner(prefs, now, signInMark(provider.sessionManager), System.currentTimeMillis()) } }.let { if (com.musicglass.personal.BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "history owner=${ownerKind(now)} moved=${it.getOrNull()}") } }
             if (!playback.state.watch) snapshotFlow { playback.state.watch || owner != settled }.first { it }
             val state = playback.state; val id = state.mediaId.removePrefix("yt:")
             if (report != null && state.watch && !state.live && isVideoId(id)) report.tick(id, playback.currentPositionMs(), state.durationMs, state.playing, state.speed, android.os.SystemClock.elapsedRealtime(), short = id == shortId, why = WatchTold.untold(context, provider.sessionManager))

@@ -96,7 +96,8 @@ private suspend fun WatchModel.estimate(today: LocalDate): TimeSpent? { var page
     return timeOf(estimated(page.days, today), TimeFrom.Estimate, partly) }
 /** By hook or by crook: YouTube's own numbers, else its history added up, else what this phone counted. */
 private suspend fun WatchModel.timeSpent(phone: WatchTime, today: LocalDate): TimeSpent {
-    suspend fun here() = timeOf(withContext(Dispatchers.IO) { phone.week(today.toEpochDay()) }, TimeFrom.Phone); if (!signedIn) return here()
+    suspend fun here() = timeOf(withContext(Dispatchers.IO) { phone.week(today.toEpochDay()) }, TimeFrom.Phone)
+    if (!signedIn) return here()
     val told = catalog.timeWatched(); val added = estimate(today)
     // YouTube's page names no days that could be read, so the bars are taken from its history, and said to be.
     return (told?.copy(days = added?.days, guessed = added != null) ?: added ?: here()).also { if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "time shown=${it.from} days=${it.days != null}") } }

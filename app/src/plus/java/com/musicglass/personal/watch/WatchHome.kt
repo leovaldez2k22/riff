@@ -153,7 +153,7 @@ private const val SHORTS_SOON_MS = 2_500L
 internal fun WatchShort.asVideo() = WatchVideo(id, title, views = views, channelId = channelId)
 
 private fun topicFeed(model: WatchModel, home: WatchFeed, chosen: String): WatchFeed? =
-    if (model.signedIn) home.page?.topics?.firstOrNull { it.title == chosen }?.token?.let { first -> model.feed("home:$chosen") { token -> val place = if (token == null) PlaceRef.ofToken(first) else null; if (place != null) model.catalog.place(place) else model.catalog.list(WatchList.Home, token ?: first) } }
+    if (model.signedIn) home.page?.topics?.firstOrNull { it.title == chosen }?.token?.let { first -> model.feed("home:$chosen") { token -> val place = if (token == null) PlaceRef.ofToken(first) else null; if (place != null) model.catalog.placePage(place) else model.catalog.list(WatchList.Home, token ?: first) } }
     else model.topicsChosen.firstOrNull { string(it.label) == chosen }?.let { subject -> model.feed("home:$chosen") { token -> model.catalog.search(subject.words, WatchFilter.All, token).map { it.page } } }
 
 /** Signed out and new: at least three subjects make the first Home. */

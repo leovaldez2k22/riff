@@ -62,12 +62,12 @@ internal fun LazyListScope.posters(at: Int, title: String, all: List<WatchPlayli
     items(all.chunked(across), { "posters:${it.first().key}" }, { "posters" }) { row -> Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.inset), Arrangement.spacedBy(WatchLook.badgeEdge)) {
         row.forEach { UprightCard(it, model, nav, Modifier.weight(1f)) }; repeat(across - row.size) { Box(Modifier.weight(1f)) } } }
 }
-private const val UPRIGHT = .7f
+private const val POSTER_SHAPE = .7f
 
 /** The upright picture of a film or a game, its name and what is known of it. */
 @Composable private fun UprightCard(one: WatchPlaylist, model: WatchModel, nav: WatchNav, modifier: Modifier) { var asks by remember(one.id) { mutableStateOf(false) }
     Column(modifier.clickable(role = Role.Button, onClick = hapticClick { if (one.id.startsWith(GAME_ID)) nav.open(gameRoute(one)) else asks = true }).semantics(mergeDescendants = true) { contentDescription = listOf(one.title, one.channel, one.count).filter { it.isNotBlank() }.joinToString(", ") }.testTag("watch_upright:${one.id}")) {
-        Box(Modifier.fillMaxWidth().aspectRatio(UPRIGHT).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.slot)) { if (one.picture != null) AsyncImage(one.picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        Box(Modifier.fillMaxWidth().aspectRatio(POSTER_SHAPE).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.slot)) { if (one.picture != null) AsyncImage(one.picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         Text(one.title, color = White, style = WatchLook.button, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.gap))
         one.count.ifBlank { one.channel }.takeIf { it.isNotBlank() }?.let { Text(it, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
@@ -79,7 +79,7 @@ private fun gameRoute(one: WatchPlaylist) = WatchRoute.More(WatchPageKind.Game, 
 @Composable internal fun SpecialRow(one: WatchPlaylist, model: WatchModel, nav: WatchNav) { var asks by remember(one.id) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(role = Role.Button, onClick = hapticClick { when {
         one.id.startsWith(HASHTAG_ID) -> hashtagRoute(one.id.removePrefix(HASHTAG_ID))?.let(nav::open); one.id.startsWith(GAME_ID) -> nav.open(gameRoute(one)); else -> asks = true } }).padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeRise).testTag("watch_special:${one.id}"), Arrangement.spacedBy(WatchLook.chipEdge), Alignment.CenterVertically) {
-        Box(Modifier.width(WatchLook.face).then(if (one.upright) Modifier.aspectRatio(UPRIGHT) else Modifier.aspectRatio(1f)).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.pill), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(WatchLook.face).then(if (one.upright) Modifier.aspectRatio(POSTER_SHAPE) else Modifier.aspectRatio(1f)).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.pill), contentAlignment = Alignment.Center) {
             if (one.picture != null) AsyncImage(one.picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Text(one.title.take(1), color = White, style = WatchLook.title) }
         Column(Modifier.weight(1f)) { Text(one.title, color = White, style = WatchLook.name, maxLines = 2, overflow = TextOverflow.Ellipsis); listOf(one.channel, one.count).filter { it.isNotBlank() }.joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Text(it, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
     }
