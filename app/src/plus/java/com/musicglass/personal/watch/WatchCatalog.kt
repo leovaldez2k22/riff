@@ -120,6 +120,14 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
         check(revision == session.authRevision) { string(R.string.account_changed_while_loading) }; return root
     }
 
+    /** What YouTube's site answers to [what], read by [read]. With [none] an answer that there is no such page (400 or 404) counts as that, and not as a failure. */
+    internal suspend fun <T : Any> from(what: String, read: (JsonElement) -> T, none: T? = null, fill: JsonObjectBuilder.() -> Unit): Result<T> = session.providerResult {
+        val root = try { site(what, fill) } catch (e: ProviderHttpException) { if (none == null || e.status != 400 && e.status != 404) throw e; null }
+        if (root == null) none!! else read(root)
+    }.onWatch()
+    /** What was learnt of YouTube's own places while Watch is open. */
+    val places = PlacesKept()
+
     /**
      * Shorts one after another, as YouTube picks them for the account that is signed in; [token] asks for what follows.
      * The first is asked for without naming any, as its own site begins, and says where the row goes on.

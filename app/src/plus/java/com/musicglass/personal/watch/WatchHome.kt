@@ -119,10 +119,10 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
     val limit = model.choices.pick(WatchPick.Break); var anyway by rememberSaveable { mutableStateOf(false) }; val rests = limit > 0 && model.choices.opened() >= limit && !anyway
     val beside = cardsBeside(); val movable = remember(videos) { videos.filter { !it.upcoming }.associate { it.key to it.id } }
     val preview = rememberPreview(model, list, model.open || rests || choosing || model.playback.state.wantsPlayback, live = { id -> videos.any { it.id == id && it.live } }) { movable[it] }
-    val withChips = topics.isNotEmpty() && !choosing && !rests
+    val withChips = !choosing && !rests
     CompositionLocalProvider(LocalPreview provides preview) { UnderBars(list, padding, WatchLook.bar + if (withChips) WatchLook.touch else RiffShell.none, bars = {
         WatchMainBar(model, nav, "watch_home_title", onListen)
-        if (withChips) { val all = string(R.string.all); WatchChips(listOf(all) + topics.filter { it != all }, topic ?: all, "watch_topic", { it }) { topic = it.takeIf { it != all } } }
+        if (withChips) HomeChips(model, nav, topics, topic) { topic = it }
     }) { under ->
         val turning = rememberPullToRefreshState(); val fresh = feed.loading && feed.page != null && feed.page?.next == null
         PullToRefreshBox(fresh, { feed.start(again = true) }, Modifier.fillMaxSize(), turning, indicator = { PullToRefreshDefaults.Indicator(turning, fresh, Modifier.align(Alignment.TopCenter).padding(top = under.calculateTopPadding()), containerColor = WatchLook.raised, color = WatchLook.accent) }) {
@@ -152,7 +152,7 @@ private const val SHORTS_SOON_MS = 2_500L
 internal fun WatchShort.asVideo() = WatchVideo(id, title, views = views, channelId = channelId)
 
 private fun topicFeed(model: WatchModel, home: WatchFeed, chosen: String): WatchFeed? =
-    if (model.signedIn) home.page?.topics?.firstOrNull { it.title == chosen }?.token?.let { first -> model.feed("home:$chosen") { token -> model.catalog.list(WatchList.Home, token ?: first) } }
+    if (model.signedIn) home.page?.topics?.firstOrNull { it.title == chosen }?.token?.let { first -> model.feed("home:$chosen") { token -> val place = if (token == null) PlaceRef.ofToken(first) else null; if (place != null) model.catalog.place(place) else model.catalog.list(WatchList.Home, token ?: first) } }
     else model.topicsChosen.firstOrNull { string(it.label) == chosen }?.let { subject -> model.feed("home:$chosen") { token -> model.catalog.search(subject.words, WatchFilter.All, token).map { it.page } } }
 
 /** Signed out and new: at least three subjects make the first Home. */

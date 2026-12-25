@@ -230,12 +230,12 @@ private val HASH = Regex("(?<!\\S)#[\\p{L}\\p{N}_]+")
 /** The title, who made it and what is known of it; a tap brings up the description and the chapters. */
 @Composable private fun About(video: WatchVideo, details: WatchDetails?, model: WatchModel, onOpen: () -> Unit) =
     Column(Modifier.fillMaxWidth().clickable(enabled = details != null, onClickLabel = string(R.string.watch_description), role = Role.Button) { uiHaptic(); onOpen() }.padding(horizontal = WatchLook.edge).padding(top = WatchLook.badgeEdge, bottom = WatchLook.badgePadV).testTag("watch_about")) {
-        FadingLine(shownTitle(video.id, video.title), WatchLook.page, Modifier.fillMaxWidth().semantics { heading() }.testTag("watch_title"))
+        val context = LocalContext.current; FadingLine(taggedTitle(shownTitle(video.id, video.title)), WatchLook.page, Modifier.fillMaxWidth().semantics { heading() }.testTag("watch_title"))
         val maker = details?.channel?.handle?.ifBlank { null } ?: video.channel.ifBlank { details?.channel?.name.orEmpty() }; val hash = remember(details) { details?.description?.let { HASH.find(it)?.value }.orEmpty() }
         Row(Modifier.padding(top = WatchLook.badgePadH), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
             if (maker.isNotBlank()) Text(maker, color = White, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).then(makers(video, details).singleOrNull()?.let { Modifier.nameToChannel(it.id, it.name) } ?: Modifier).testTag("watch_maker")); if (details?.channel?.verified == true) WatchKnown()
             Text(listOf(viewsNow(video, model), if (video.startsAt > 0) whenOf(video) else shortAge(video.age)).filter { it.isNotBlank() }.joinToString("  "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1)
-            if (hash.isNotEmpty()) Text(hash, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(.4f, fill = false)); if (details != null) Text(string(R.string.watch_more_dots), color = White, style = WatchLook.small, maxLines = 1) }
+            if (hash.isNotEmpty()) Text(hash, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(.4f, fill = false).clickable(role = Role.Button) { uiHaptic(); openWritten(context, hashtagUrl(hash.drop(1)), false) }.testTag("watch_hashtag")); if (details != null) Text(string(R.string.watch_more_dots), color = White, style = WatchLook.small, maxLines = 1) }
     }
 
 /** What its maker wrote, with the numbers in front and the chapters after it. */
@@ -261,7 +261,7 @@ private val HASH = Regex("(?<!\\S)#[\\p{L}\\p{N}_]+")
 @Composable private fun Fact(much: String, what: String) = Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(much, color = White, style = WatchLook.page); if (what.isNotEmpty()) Text(what, color = WatchLook.dim, style = WatchLook.small) }
 /** What a sheet is, and the cross that closes it; a finger on it pulls the sheet. */
 @Composable internal fun SheetHeading(title: String, tag: String, pulls: Modifier, onClose: () -> Unit) = Row(Modifier.fillMaxWidth().then(pulls).padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) {
-    Text(title, color = White, style = WatchLook.heading, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = WatchLook.headingTop).semantics { heading() }); Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.close), tag, onClose), contentAlignment = Alignment.Center) { Icon(WatchSigns.Close, null, tint = White) } }
+    Text(taggedTitle(title), color = White, style = WatchLook.heading, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = WatchLook.headingTop).semantics { heading() }); Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.close), tag, onClose), contentAlignment = Alignment.Center) { Icon(WatchSigns.Close, null, tint = White) } }
 
 /** The channels of [video], as far as they are known: several when it was made together. */
 private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel> = details?.makers?.ifEmpty { null } ?: listOfNotNull(details?.channel ?: video.channelId?.let { WatchChannel(it, video.channel, video.avatar) })

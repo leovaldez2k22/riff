@@ -305,7 +305,7 @@ internal enum class RowKind { Plain, Close, Seen }
     is WatchShort -> WatchRow(WatchVideo(item.id, item.title, views = item.views, channelId = item.channelId), { nav.openShort(item) }, onMenu)
     is WatchChannel -> WatchChannelRow(item, { nav.open(WatchRoute.Channel(it.id, it.name)) })
     is WatchPost -> WatchPostCard(item, model, nav, onMenu)
-    is WatchPlaylist -> WatchPlaylistRow(item) { nav.open(WatchRoute.Playlist(it.id, it.title)) }
+    is WatchPlaylist -> if (item.special) SpecialRow(item, model, nav) else WatchPlaylistRow(item) { nav.open(WatchRoute.Playlist(it.id, it.title)) }
 }
 /** The part of a video that fits what was searched for, close under its card; it begins there. */
 @Composable private fun MomentRow(video: WatchVideo, moment: WatchMoment, onOpen: () -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.under).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.pill)

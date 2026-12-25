@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import com.musicglass.personal.SharedTarget
 import com.musicglass.personal.parseYouTubeLink
+import java.net.URLDecoder
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** What an ordinary YouTube link asks Watch to open. */
@@ -13,6 +14,8 @@ internal sealed interface WatchLink {
     data class Video(val id: String, val startMs: Long) : WatchLink
     data class List(val id: String) : WatchLink
     data class Channel(val id: String) : WatchLink
+    /** One of the smaller pages: a hashtag, a sound, a game. */
+    data class Page(val route: WatchRoute.More) : WatchLink
     /** Watch itself, from its own icon. */
     data object Home : WatchLink
 }
@@ -27,8 +30,21 @@ internal fun watchLinkOf(text: String?): WatchLink? {
     return when (val target = parseYouTubeLink(text)) {
         is SharedTarget.Song -> WatchLink.Video(target.videoId, target.startMs)
         is SharedTarget.Collection -> target.browseId.let { if (it.startsWith("UC")) WatchLink.Channel(it) else if (it.startsWith("VL")) WatchLink.List(it.removePrefix("VL")) else null }
-        null -> null
+        null -> pageLinkOf(text)
     }
+}
+private val PAGE = Regex("https?://(?:www\\.|m\\.)?youtube\\.com/([^\\s?#<>\"]+)", RegexOption.IGNORE_CASE)
+/** The addresses of YouTube's smaller pages. A word in one is written in percent signs where it is not plain. */
+private fun pageLinkOf(text: String): WatchLink.Page? {
+    val parts = PAGE.find(text)?.groupValues?.get(1)?.split('/')?.filter { it.isNotEmpty() }?.map { one -> runCatching { URLDecoder.decode(one, "UTF-8") }.getOrDefault(one) } ?: return null
+    val what = parts.getOrNull(1); val route = when (parts.firstOrNull()?.lowercase()) {
+        "hashtag" -> what?.let { hashtagRoute(it, shorts = parts.getOrNull(2) == "shorts") }
+        "source" -> what?.takeIf(::isVideoId)?.let { WatchRoute.More(WatchPageKind.Sound, it) }
+        "playables" -> if (what == null) WatchRoute.More(WatchPageKind.Games) else what.takeIf(::isGameId)?.let { WatchRoute.More(WatchPageKind.Game, it) }
+        "gaming" -> PlaceKind.Gaming.route(); "podcasts" -> PlaceKind.Podcasts.route()
+        "feed" -> when (what) { "storefront" -> PlaceKind.Movies.route(); "news_destination" -> PlaceKind.News.route(); "podcasts_destination" -> PlaceKind.Podcasts.route(); "courses_destination" -> PlaceKind.Learning.route(); "explore" -> WatchRoute.More(WatchPageKind.Explore); else -> null }
+        else -> null }
+    return route?.let { WatchLink.Page(it) }
 }
 private const val ICON = "com.musicglass.personal.LauncherWatch"
 /** Watch's own icon on the home screen, beside Riff's. */

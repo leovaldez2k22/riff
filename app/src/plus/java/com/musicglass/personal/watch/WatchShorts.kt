@@ -166,7 +166,8 @@ private const val UPRIGHT_HIGH = 16f / 9f
                 Column(Modifier.weight(1f).padding(bottom = WatchLook.gap), verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
                     details?.channel?.let { channel -> Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); nav.open(WatchRoute.Channel(channel.id, channel.name)) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
                         WatchFace(channel.avatar, channel.name, WatchLook.chip); Text(channel.handle.ifBlank { channel.name }, color = Color.White, style = WatchLook.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)); if (!choices.on(WatchSwitch.ShortsNoSubscribe)) FollowButton(channel, model) } }
-                    Text(shownTitle(short.id, details?.video?.title ?: short.title), color = Color.White, style = WatchLook.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(taggedTitle(shownTitle(short.id, details?.video?.title ?: short.title), Color.White), color = Color.White, style = WatchLook.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    rememberSound(short.id, here, model)?.let { sound -> SoundLine(sound) { nav.open(WatchRoute.More(WatchPageKind.Sound, short.id, sound.name)) } }
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Side(WatchSigns.Clear, string(R.string.watch_clear_short), string(R.string.watch_clear_screen), "watch_short_clears") { model.shortClear = true }
