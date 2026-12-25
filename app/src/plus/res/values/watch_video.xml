@@ -1,3 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The video page and the player since test build 13. -->
 <resources>
+    <string name="watch_show_original">Original</string>
+    <string name="watch_translating">Translating…</string>
 </resources>
