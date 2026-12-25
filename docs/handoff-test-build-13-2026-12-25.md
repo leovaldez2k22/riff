@@ -1,5 +1,7 @@
 # Handoff: Riff 1.0, test build 13 (25 December 2026, 23:30)
 
+**Done since (26 December 2026):** everything below was finished, joined and built as test build 13. This page is a record; the state is in [watch-fixes-test-13.md](watch-fixes-test-13.md), "State of test build 13".
+
 The owner said "stop work and write a handoff" for the second time that night. This replaces the handoff of 22:35. Go on only on the owner's word.
 
 **In one line:** six parts of test build 13 are partly written, each committed on a local branch of its own. None is finished, joined, compiled or tested. Video, find, talk and pages are known not to compile as they stand; listen and accounts were never tried. Test build 12 is on the owner's phone and is the last whole build.

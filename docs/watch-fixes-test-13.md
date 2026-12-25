@@ -1,6 +1,6 @@
 # Fixes and features after test build 12 (owner, 25 December 2026)
 
-**Begun on the night of 25 December and stopped by the owner twice the same night, last at 23:21; state in the [handoff](handoff-test-build-13-2026-12-25.md).** The owner chose everything: the 13 points and all of the list below ("Everything"). The owner's points, shortened:
+**Built on 26 December 2026 as test build 13** (`artifacts/test-builds/riff-1.0-test-13.apk` in the main checkout), not yet on the owner's phone; see "State of test build 13" at the end. The owner chose everything: the 13 points and all of the list below ("Everything"). The owner's points, shortened:
 
 1. Search history still does not show.
 2. Loading a video takes a little too long.
@@ -77,3 +77,17 @@ The rules are those of [test build 12](watch-fixes-test-12.md) ("Rules for every
 | accounts | 11, by the main session after the others are known | `watch_accounts.xml` |
 
 Everything that changes something at the account only on a tap, never tried while building.
+
+## State of test build 13 (26 December 2026)
+
+All 13 points and the extras of the table above are built, joined on `feature/riff-1.0`, and compile in both editions. The focused round ran 1,424 tests: 2 failed and both passed when run alone (a wait of 10 seconds that a busy computer overran, and a test that looked before the page had caught up); both tests were mended. Static checks: 0 findings. No full suites, lint, PR lane or emulator lanes: the owner wants those once all features are final.
+
+**Seen working on the emulator, signed out:** the chooser, one tap and holding the icon, the hint about one tap, Listen's larger words, the placeholders of Home and Search, equal distances of the buttons (upright and full screen), "Jump ahead" at the right, a mix opening its list over the shrunk video, swiping a channel's tabs both ways, the page of an original sound, comments, the sign-in page of Watch.
+
+**The start of a video, measured there:** 1.3 to 2.0 seconds from the tap to the picture for ordinary videos (about 0.55 s YouTube's answer, 0.1 s the player, 0.25 s the decoder, the rest the first piece of the picture); one music video took 2.6 to 5.8 s. **Why some stay slow:** innertubex hands on a piece of the picture only when it is whole, and one piece is about five seconds of video, 2 to 4 MB at 1080p. Showing it while it arrives needs an own copy of that library; not begun, the owner's choice.
+
+**Found and mended while looking:** a mix or a long list ended with the last video that was loaded; Home's speed dial jumped down when "Moods" came; links to a channel by its name (`@name`, `/c/`, `/user/`) did nothing; "Accounts" on You opened a menu with one line when no account is kept, now it is "Sign in" and opens the page at once.
+
+**Only the owner can try, signed in:** the searches made at YouTube; two accounts at once, signing out on one side, removing an account, and that the update stays signed in; whether Google keeps the first account signed in when a second is added; everything in live chat that sends; the bell's levels, keeping somebody's list, YouTube's notification settings, own clips and memberships; likes and dislikes moving the counts.
+
+**Known limits:** downloads stay filed under Listen's account. The feed described in words on YouTube's Home can only be opened at YouTube. Help panels, licence rows and the chat's leaderboard are read by their names alone, no real answer with one was ever seen. YouTube offered no mix under a video while signed out, so a mix was opened by its link.
