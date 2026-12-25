@@ -55,6 +55,8 @@ internal object PlaybackModes {
     @Volatile var pictureLateUs = 0L
     /** What Watch's settings ask of a video's stream; null in Listen, which takes what comes. */
     @Volatile var wishes: StreamWishes? = null
+    /** The media id of what is about to be replaced: neither its picture nor another quality of it is fetched any more. */
+    @Volatile var leaving: String? = null
     fun watches(item: MediaItem?) = item?.mediaMetadata?.extras?.getBoolean(WATCH_ITEM) == true
     val picture get() = watch && seen
 
@@ -111,6 +113,7 @@ internal class PictureSwitch(scope: CoroutineScope, private val player: ExoPlaye
     init {
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                PlaybackModes.leaving = null
                 hush()
                 if (PlaybackModes.picture && mediaItem != null && takesPicture(mediaItem) && mediaItem.mediaMetadata.extras?.getBoolean("video") == true) {
                     player.showPicture(true, context)
@@ -143,6 +146,8 @@ internal class PictureSwitch(scope: CoroutineScope, private val player: ExoPlaye
             if (!reload(item.entryId(), wanted && able, true) && SoundTracks.picked(id) != null) SoundTracks.giveUp(id)
             SoundTracks.taken(id); return
         }
+        // Another video was tapped: what is asked of it now must not bring this one, paused, in between.
+        if (PlaybackModes.leaving == item.mediaId) return
         val isHls = item.localConfiguration?.mimeType == androidx.media3.common.MimeTypes.APPLICATION_M3U8
         when (qualitySwitchAction(wanted, able, has, qualityChanged, isHls)) {
             QualitySwitchAction.FlushSeek -> {

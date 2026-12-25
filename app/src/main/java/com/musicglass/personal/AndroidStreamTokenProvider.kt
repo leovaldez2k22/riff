@@ -38,7 +38,24 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import android.content.Context
 
-/** Owns an isolated Android attestation runtime. The caller retains ownership of [httpClient]. */
+/** Who an attestation was made for, the page that holds its minter, and how long it lasts. */
+private class Attested(val visitor: String, val cookie: String?, val runtime: AndroidTokenRuntime) {
+    var playerToken = ""
+    var expiresAt = 0L
+}
+
+/**
+ * Whether an attestation made with [old] is worth keeping beside a new one with [new]. A song asks as the account and a video
+ * often as nobody, turn by turn; but of two accounts only the one in use now is kept.
+ */
+internal fun keptBeside(old: String?, new: String?): Boolean = old == null || new == null || old == new
+
+/**
+ * Owns the isolated Android attestation runtimes. The caller retains ownership of [httpClient].
+ *
+ * Two attestations are kept, the signed-in one and the signed-out one. With only one, each change between them made it anew,
+ * which took 1.3 to 1.6 seconds on the owner's phone and was most of the wait between a tap on a video and its picture.
+ */
 internal class AndroidStreamTokenProvider(
     private val context: Context,
     httpClient: HttpClient,
@@ -51,11 +68,12 @@ internal class AndroidStreamTokenProvider(
             followRedirects = false
         }
     private val mutex = Mutex()
-    private var browser: AndroidTokenRuntime? = null
-    private var visitor: String? = null
-    private var cookieValue: String? = null
-    private var playerToken: String? = null
-    private var expiresAt = 0L
+    /** Started ahead of time and not made anyone's yet. */
+    private var spare: AndroidTokenRuntime? = null
+    /** Finished attestations, the one used last at the end. */
+    private val made = ArrayList<Attested>()
+    /** The scripts' turns: what a given-up one still finds out is then not taken for the answer to the next. */
+    private var turn = 0
     @Volatile private var closed = false
 
     override suspend fun getPoToken(
@@ -73,17 +91,15 @@ internal class AndroidStreamTokenProvider(
                 require(cookie == null || (cookie.length <= 16_384 && '\r' !in cookie && '\n' !in cookie)) { "Invalid cookie" }
                 val started = System.nanoTime()
                 var stage = "bootstrap"
+                // The one this lookup uses, and the only one that goes when it fails.
+                var used: Attested? = null
                 try {
-                    StartupDiagnostics.point(StartupDiagnostics.Stage.TokenLifetime, StartupDiagnostics.Kind.Token, (expiresAt - System.currentTimeMillis()).coerceAtLeast(0))
-                    dropGoneRenderer()
-                    if ((visitor != null && (visitor != visitorData || cookieValue != cookie)) ||
-                        (expiresAt > 0 && System.currentTimeMillis() >= expiresAt)
-                    ) {
-                        reset()
-                    }
-                    val runtime = browser ?: AndroidTokenRuntime(context).also { browser = it }
-                    val cachedPlayer = playerToken != null
-                    if (!cachedPlayer) {
+                    dropUnusable()
+                    val cached = made.firstOrNull { it.visitor == visitorData && it.cookie == cookie }
+                    StartupDiagnostics.point(StartupDiagnostics.Stage.TokenLifetime, StartupDiagnostics.Kind.Token, ((cached?.expiresAt ?: 0L) - System.currentTimeMillis()).coerceAtLeast(0))
+                    val one = (cached ?: Attested(visitorData, cookie, freeRuntime(cookie))).also { used = it }
+                    val runtime = one.runtime
+                    if (cached == null) {
                         StartupDiagnostics.point(StartupDiagnostics.Stage.TokenWatch, StartupDiagnostics.Kind.Token)
                         stage = "watch"
                         val userAgent = runtime.userAgent()
@@ -144,30 +160,31 @@ internal class AndroidStreamTokenProvider(
                         )
                         await(runtime)
                         // Never extend a shorter server lifetime; leave a margin when one is available.
-                        expiresAt = tokenExpiry(System.currentTimeMillis(), integrity.lifetimeSeconds)
+                        one.expiresAt = tokenExpiry(System.currentTimeMillis(), integrity.lifetimeSeconds)
                         stage = "player"
-                        playerToken = mint(runtime, visitorData)
-                        visitor = visitorData
-                        cookieValue = cookie
+                        one.playerToken = mint(runtime, visitorData)
                     }
+                    made.remove(one)
+                    made.add(one)
                     StartupDiagnostics.point(StartupDiagnostics.Stage.TokenReady, StartupDiagnostics.Kind.Token)
                     stage = "video"
                     val gvs = mint(runtime, videoId)
-                    check(System.currentTimeMillis() < expiresAt) { "Token integrity expired" }
+                    check(System.currentTimeMillis() < one.expiresAt) { "Token integrity expired" }
                     onEvent(
-                        "token_minted stage=visitor+video elapsedMs=${(System.nanoTime() - started) / 1_000_000} count=${if (cachedPlayer) 1 else 2}",
+                        "token_minted stage=visitor+video elapsedMs=${(System.nanoTime() - started) / 1_000_000} count=${if (cached != null) 1 else 2}",
                     )
-                    PoTokenResult(checkNotNull(playerToken), gvs, visitorData)
+                    PoTokenResult(one.playerToken, gvs, visitorData)
                 } catch (error: CancellationException) {
                     if (error is kotlinx.coroutines.TimeoutCancellationException) {
-                        reset()
+                        drop(used)
                         onEvent("token_failed stage=$stage elapsedMs=${(System.nanoTime() - started) / 1_000_000} type=${error::class.simpleName}")
                         throw IllegalStateException("PO token minting timed out at $stage")
                     }
-                    withContext(NonCancellable) { reset() }
+                    // Another player answered first, or the user went on. A finished attestation is still good for the next video.
+                    if (used !in made) drop(used)
                     throw error
                 } catch (error: Exception) {
-                    reset()
+                    drop(used)
                     onEvent(
                         "token_failed stage=$stage elapsedMs=${(System.nanoTime() - started) / 1_000_000} type=${error::class.simpleName}",
                     )
@@ -182,10 +199,10 @@ internal class AndroidStreamTokenProvider(
         withContext(Dispatchers.IO) {
             StartupDiagnostics.locked(mutex, StartupDiagnostics.Stage.TokenLock, StartupDiagnostics.Kind.Token) {
                 check(!closed) { "Token provider is closed" }
-                dropGoneRenderer()
-                if (browser == null) {
+                dropUnusable()
+                if (spare == null && made.isEmpty()) {
                     try {
-                        AndroidTokenRuntime(context).also { browser = it }.evaluate("'ready'")
+                        AndroidTokenRuntime(context).also { spare = it }.evaluate("'ready'")
                         onEvent("token_browser_ready")
                     } catch (error: CancellationException) {
                         if (error is kotlinx.coroutines.TimeoutCancellationException) {
@@ -203,6 +220,9 @@ internal class AndroidStreamTokenProvider(
             }
         }
     }
+
+    /** Nobody is signed in as that account any more, or somebody else is. */
+    suspend fun forgetAccounts() = withContext(Dispatchers.IO) { StartupDiagnostics.locked(mutex, StartupDiagnostics.Stage.TokenLock, StartupDiagnostics.Kind.Token) { made.filter { it.cookie != null }.forEach(::drop) } }
 
     override suspend fun invalidateAttestation() = withContext(Dispatchers.IO) { StartupDiagnostics.locked(mutex, StartupDiagnostics.Stage.TokenLock, StartupDiagnostics.Kind.Token) { reset() } }
 
@@ -227,22 +247,36 @@ internal class AndroidStreamTokenProvider(
             }
         }
 
-    /** The minter lived in the renderer, so the attestation is made again here rather than failing the song's lookup. */
-    private fun dropGoneRenderer() {
-        if (browser?.alive != false) return
-        onEvent("token_renderer_gone")
-        reset()
+    /**
+     * The minter lived in the renderer, so once that has gone the attestation is made again here rather than failing the
+     * song's lookup; the same when its time is up.
+     */
+    private fun dropUnusable() {
+        if (spare?.alive == false || made.any { !it.runtime.alive }) onEvent("token_renderer_gone")
+        if (spare?.alive == false) { spare?.close(); spare = null }
+        val now = System.currentTimeMillis()
+        made.filter { !it.runtime.alive || now >= it.expiresAt }.forEach(::drop)
+    }
+
+    /** A page for a new attestation with [cookie], after making room for it. */
+    private fun freeRuntime(cookie: String?): AndroidTokenRuntime {
+        made.filter { !keptBeside(it.cookie, cookie) }.forEach(::drop)
+        while (made.size >= ATTESTATIONS_KEPT) drop(made.first())
+        return spare?.also { spare = null } ?: AndroidTokenRuntime(context)
+    }
+
+    private fun drop(one: Attested?) {
+        made.remove(one ?: return)
+        one.runtime.close()
     }
 
     private fun reset() {
         try {
-            browser?.close()
+            spare?.close()
+            made.forEach { it.runtime.close() }
         } finally {
-            browser = null
-            visitor = null
-            cookieValue = null
-            playerToken = null
-            expiresAt = 0
+            spare = null
+            made.clear()
         }
     }
 
@@ -250,12 +284,13 @@ internal class AndroidStreamTokenProvider(
         runtime: AndroidTokenRuntime,
         identifier: String,
     ): String {
+        val mine = ++turn
         runtime.evaluate(
             """
-            globalThis.__po = {state:'running'};
+            globalThis.__po = {state:'running', turn:$mine};
             obtainPoToken(${stringToU8(identifier)}).then(t => {
-                globalThis.__po = {state:'ready', value:Array.from(t).join(',')};
-            }).catch(() => {globalThis.__po = {state:'error'}});
+                if (globalThis.__po.turn === $mine) globalThis.__po = {state:'ready', value:Array.from(t).join(',')};
+            }).catch(() => {if (globalThis.__po.turn === $mine) globalThis.__po = {state:'error'}});
             'started';
             """.trimIndent(),
         )
@@ -284,6 +319,8 @@ internal class AndroidStreamTokenProvider(
         return bodyAsTextLimited(limit)
     }
 }
+
+private const val ATTESTATIONS_KEPT = 2
 
 internal fun tokenExpiry(
     nowMs: Long,

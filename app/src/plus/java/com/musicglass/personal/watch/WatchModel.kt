@@ -20,6 +20,7 @@ import com.musicglass.personal.MeteredNetwork
 import com.musicglass.personal.PlaybackGateway
 import com.musicglass.personal.PlaybackModes
 import com.musicglass.personal.PlaybackStatus
+import com.musicglass.personal.ProviderStream
 import com.musicglass.personal.ProviderTrack
 import com.musicglass.personal.R
 import com.musicglass.personal.VideoQuality
@@ -262,8 +263,8 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         val same = video?.id == chosen.id; shortPlays = false
         if (!going && !same) video?.let { before.addLast(it to (line to lineName)); if (before.size > BACK_KEPT) before.removeFirst(); canGoBack = true }
         if (!same) { val old = video; line = if (queued.isEmpty()) emptyList() else line.filter { it.id != chosen.id }.let { rest -> val at = rest.indexOfFirst { it.id == old?.id }; rest.take(at + 1) + chosen + rest.drop(at + 1) }; if (queued.isEmpty()) lineName = ""; suggested = emptyList() }
-        val waited = held?.takeIf { it.first == chosen.id }?.second; held = null; video = chosen; starting = true; failed = false; playback.pause(); job?.cancel()
-        PlaybackModes.watch = true; ready(chosen, short = false); if (!ownServer(chosen.id)) choices.open()
+        val waited = held?.takeIf { it.first == chosen.id }?.second; held = null; video = chosen; starting = true; failed = false; val clock = StartClock(); playback.pause(); job?.cancel()
+        leaves(mediaIdOf(chosen.id)); PlaybackModes.watch = true; ready(chosen, short = false); if (!ownServer(chosen.id)) choices.open()
         job = scope.launch {
             if (ownServer(chosen.id)) {
                 val place = if (chosen.live) 0L else if (startMs > 0) startMs else waited ?: left[chosen.id] ?: serverPlace(context, chosen.id)
@@ -273,11 +274,14 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
                 if (chosen.live || !together.share(JellyfinId.of(chosen.id)?.item.orEmpty(), place)) handOver(chosen, place)
                 return@launch
             }
+            // YouTube is asked at once, while the phone looks where the video was left. One that is kept here needs no asking.
+            var early: Deferred<Result<ProviderStream>>? = if (KeepStore.get(context).of(mediaIdOf(chosen.id)) != null) null else async { provider.resolve(chosen.id, chosen.live, video = true) }
             val from = if (chosen.live) 0L else if (startMs > 0) startMs else waited ?: withContext(Dispatchers.IO) { runCatching { store.place(owner, chosen.id) }.getOrDefault(0L) }
-            if (!chosen.live && withContext(Dispatchers.IO) { KeepStore.get(context).media(mediaIdOf(chosen.id)) != null }) { if (video?.id == chosen.id) { starting = false; handOver(chosen, from) }; return@launch }
-            val stream = found { provider.resolve(chosen.id, chosen.live, video = true) }
+            if (!chosen.live && withContext(Dispatchers.IO) { KeepStore.get(context).media(mediaIdOf(chosen.id)) != null }) { early?.cancel(); if (video?.id == chosen.id) { starting = false; handOver(chosen, from) }; return@launch }
+            clock.at("looked")
+            val stream = found { val first = early; early = null; first?.await() ?: provider.resolve(chosen.id, chosen.live, video = true) }
             if (video?.id != chosen.id) return@launch
-            starting = false
+            clock.at("resolved"); starting = false; if (stream.isFailure) PlaybackModes.leaving = null else scope.launch { clock.follow(playback, mediaIdOf(chosen.id)) }
             stream.fold({ playback.playProvider(watchTrack(chosen), it, from); if (choices.on(WatchSwitch.RepeatAll)) keepsRound(chosen.id) else rounding?.cancel() }, { failed = true })
         }
     }
@@ -296,6 +300,8 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     /** Plays the video that is there again and again, or no longer. */
     fun repeats(on: Boolean) { val id = playback.state.mediaId.removePrefix("yt:"); if (on) keepsRound(id) else endsRound() }
 
+    /** What plays, paused now, goes for [next]: a new quality or the wish for a picture would otherwise ask YouTube for it once more, beside the video that was tapped. */
+    private fun leaves(next: String) { PlaybackModes.leaving = playback.state.mediaId.takeIf { it.isNotEmpty() && it != next } }
     /** The quality for this network and the speed for [chosen], before it is asked for. */
     fun ready(chosen: WatchVideo?, short: Boolean) {
         shortQuality = short; set = qualityOf(choices.lines(MeteredNetwork.metered(context), short)); PlaybackModes.watchDecides = true; PlaybackModes.quality = set
@@ -304,7 +310,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     /** What the settings ask of the next stream and of the player. */
     fun wish() { PlaybackModes.wishes = choices.wishes(SoftKinds.of, context.resources.configuration.isScreenHdr, Locale.getDefault().language, choices.saves(MeteredNetwork.metered(context))); PlaybackModes.watchEvens = choices.on(WatchSwitch.Evens); PlaybackModes.watchAhead = choices.pick(WatchPick.Ahead) == 1
         PlaybackModes.pictureLateUs = if (choices.pick(WatchPick.Late) > 0 && mediaOnBluetooth(context)) choices.pick(WatchPick.Late) * 1_000L else 0L }
-    fun unwish() { PlaybackModes.wishes = null; PlaybackModes.watchAhead = false; PlaybackModes.pictureLateUs = 0L }
+    fun unwish() { PlaybackModes.leaving = null; PlaybackModes.wishes = null; PlaybackModes.watchAhead = false; PlaybackModes.pictureLateUs = 0L }
     private var set = PlaybackModes.quality; private var shortQuality = false
     /** Another quality was picked while something played. */
     fun picked(quality: VideoQuality) { if (quality == set) return; set = quality; if (choices.on(WatchSwitch.KeepsQuality) && quality.lines in WatchPick.QualityWifi.answers) choices.set(qualityPick(MeteredNetwork.metered(context), shortQuality), quality.lines) }
@@ -350,10 +356,11 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     fun playShort(short: WatchShort) {
         if (playback.state.mediaId == "yt:${short.id}" && shortId == short.id) { playback.resume(); return }
         callOff(); leftHere(); video?.let { if (playback.state.mediaId == mediaIdOf(it.id)) held = it.id to if (playback.state.playback.status == PlaybackStatus.Ended) 0L else playback.currentPositionMs() }
-        shortId = short.id; shortPlays = true; starting = false; open = false; failed = false; screenGain.value = 1f; job?.cancel(); playback.pause(); PlaybackModes.watch = true; ready(short.asVideo(), short = true)
+        shortId = short.id; shortPlays = true; starting = false; open = false; failed = false; screenGain.value = 1f; job?.cancel(); val clock = StartClock(); playback.pause(); leaves("yt:${short.id}"); PlaybackModes.watch = true; ready(short.asVideo(), short = true)
         job = scope.launch {
             val stream = found { provider.resolve(short.id, false, video = true, maxVideoHeight = shortLines()) }
             if (shortId != short.id) return@launch
+            clock.at("resolved"); if (stream.isFailure) PlaybackModes.leaving = null else scope.launch { clock.follow(playback, "yt:${short.id}") }
             stream.fold({ playback.playProvider(watchTrack(short.asVideo()), it, 0L)
                 if (!choices.on(WatchSwitch.ShortsGoOn)) { rounds = true; keepsRound(short.id, short = true) } else rounding?.cancel() }, { notice(it.message ?: string(R.string.watch_could_not_play)) })
         }
@@ -385,6 +392,8 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     fun leaveShorts() {
         if (shortId == null) return
         if (shortPlays) { shortPlays = false; job?.cancel(); playback.pause(); if (playback.state.watch) playback.clearProviderPlayback() }
+        // The quality of videos holds again: what Home makes ready for a tap has to be what the tap then asks for.
+        if (shortQuality) { shortQuality = false; set = qualityOf(choices.lines(MeteredNetwork.metered(context), short = false)); PlaybackModes.leaving = "yt:$shortId"; PlaybackModes.quality = set }
         shortId = null; if (rounds) { rounds = false; endsRound() }
     }
 
