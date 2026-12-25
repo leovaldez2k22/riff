@@ -100,7 +100,7 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
     val feed = topic?.let { chosen -> topicFeed(model, home, chosen) } ?: home
     val list = rememberLazyListState(); val all = kept()
     // Without internet Home has nothing of its own, but what is kept on the phone still plays.
-    val here = remember(all) { all.values.filter { it.film && it.state == KeepState.Done }.sortedByDescending { it.at }.map { it.asKeptVideo() } }
+    val here = remember(all) { all.values.filter { it.film && !it.phone && it.state == KeepState.Done }.sortedByDescending { it.at }.map { it.asKeptVideo() } }
     LaunchedEffect(feed, choosing) { if (!choosing) feed.start() }
     LoadsMore(list, feed); TapAgain(nav, list) { feed.start(again = true) }
     val hidden = model.kept(emptySet()) { hidden(model.owner) }

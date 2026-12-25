@@ -70,7 +70,6 @@
     <string name="keep_here_x">%1$s, %2$s on this phone</string>
     <plurals name="keep_n"><item quantity="one">%1$d item</item><item quantity="other">%1$d items</item></plurals>
     <string name="keep_no_room">There is not enough room on this phone.</string>
-    <string name="keep_now_x">Downloading %1$s</string>
     <string name="keep_percent">%1$d%%</string>
     <string name="keep_refused">Your server does not let you download this.</string>
     <string name="keep_remove">Remove download</string>

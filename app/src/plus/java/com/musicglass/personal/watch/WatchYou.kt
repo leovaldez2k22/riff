@@ -75,7 +75,7 @@ internal fun library(found: List<WatchPlaylist>, liked: WatchPlaylist, later: Wa
 @Composable internal fun WatchYouScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onListen: () -> Unit, onMenu: (WatchVideo) -> Unit) {
     val context = LocalContext.current; val scope = rememberCoroutineScope(); val signedIn = model.signedIn; val profile = model.provider.accountProfile.takeIf { signedIn }
     val places = model.kept(emptyList()) { places(model.owner, RECENT) }; val phone = model.kept(emptyList()) { if (signedIn) emptyList() else lists(model.owner) }; val store = remember(context) { KeepStore.get(context) }; val kept by store.all.collectAsStateWithLifecycle()
-    val server = remember(context) { JellyfinAccounts.get(context) }.active?.takeIf { it.token != null }; val here = remember(kept) { kept.filter { it.film && it.state == KeepState.Done }.sortedByDescending { it.at }.map { it.asKeptVideo() } }
+    val server = remember(context) { JellyfinAccounts.get(context) }.active?.takeIf { it.token != null }; val here = remember(kept) { kept.filter { it.film && !it.phone && it.state == KeepState.Done }.sortedByDescending { it.at }.map { it.asKeptVideo() } }
     var order by rememberSaveable { mutableStateOf(LibraryOrder.Recent) }; var only by rememberSaveable { mutableStateOf<String?>(null) }
     var ordering by remember { mutableStateOf(false) }; var topics by remember { mutableStateOf(false) }; var accounts by remember { mutableStateOf(false) }; var asked by remember { mutableStateOf<WatchPlaylist?>(null) }
     val own = ownPlaylists(model); if (signedIn) LaunchedEffect(own) { own.start() }
@@ -108,7 +108,7 @@ internal fun library(found: List<WatchPlaylist>, liked: WatchPlaylist, later: Wa
             item { WatchChip(string(order.label), false, "watch_you_order", arrow = true) { ordering = true } }
             @Composable fun chip(id: String, label: String) = WatchChip(label, only == id, "watch_you_only:$id") { only = if (only == id) null else id }
             item { chip(ONLY_KEPT, string(R.string.watch_you_downloaded)) }; item { chip(ONLY_LISTS, string(R.string.playlists)) }; items(kinds) { chip(it.title, it.title) } } }
-        if (only == ONLY_KEPT) { if (here.isEmpty()) item("no_kept") { com.musicglass.personal.ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }; items(here, { "kept:${it.id}" }) { WatchRow(it, model::play, onMenu) } }
+        if (only == ONLY_KEPT) { if (here.isEmpty()) item("no_kept") { com.musicglass.personal.ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }; items(here, { "kept:${it.id}" }) { Box(arrives()) { WatchRow(it, model::play, onMenu) } } }
         else { items(rows, { it.key }) { one -> Box(arrives()) { LibraryRow(one, model, { asked = one }) { nav.open(WatchRoute.Playlist(one.id, one.title)) } } }
             if (signedIn) watchTail(feed) }
         if (only == null || only == ONLY_KEPT) item("kept") { LibraryPlace(WatchSigns.Load, string(R.string.watch_downloads), here.firstOrNull()?.id, "watch_open_kept") { nav.open(WatchRoute.Server("kept")) } }

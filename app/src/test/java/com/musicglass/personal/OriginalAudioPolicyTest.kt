@@ -77,4 +77,13 @@ class OriginalAudioPolicyTest {
         assertEquals(listOf(1 to 1), counts)
         assertFalse(data.containsKey("hlsManifestUrl"))
     }
+    @Test fun aFileForOtherAppsTakesTheKindsTheyPlay() {
+        fun picture(high: Int, kind: String) = """{"itag":$high,"mimeType":"video/${if (kind == "vp9") "webm" else "mp4"}; codecs=\"$kind\"","width":${high * 16 / 9},"height":$high,"url":"$high $kind"}"""
+        fun sound(kind: String) = """{"itag":1,"mimeType":"audio/${if (kind == "opus") "webm" else "mp4"}; codecs=\"$kind\"","bitrate":128000,"url":"$kind"}"""
+        fun kinds(raw: String) = Json.parseToJsonElement(originalAudioPlayerResponse(raw)).jsonObject["streamingData"]!!.jsonObject["adaptiveFormats"]!!.jsonArray.map { it.jsonObject["url"]!!.jsonPrimitive.content }
+        val raw = """{"videoDetails":{"videoId":"plainAAAAAA"},"streamingData":{"adaptiveFormats":[${listOf(picture(2160, "vp9"), picture(2160, "av01.0"), picture(1080, "avc1.64"), picture(1080, "vp9"), picture(1080, "av01.0"), sound("opus"), sound("mp4a.40.2")).joinToString(",")}]}}"""
+        assertEquals("Nobody asked", 7, kinds(raw).size)
+        try { PlainFiles.begin("plainAAAAAA"); assertEquals(listOf("2160 vp9", "1080 avc1.64", "mp4a.40.2"), kinds(raw)); assertEquals("Another video is left alone", 7, kinds(raw.replace("plainAAAAAA", "otherAAAAAA")).size) } finally { PlainFiles.end("plainAAAAAA") }
+        assertTrue(PlainFiles.none)
+    }
 }
