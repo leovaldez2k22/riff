@@ -53,4 +53,6 @@ Found while looking:
 
 - YouTube refused the emulator's video pages for a while ("your computer or network may be sending automated queries"), after many quick test openings. Riff showed "Content-Length mismatch"; now it says that YouTube is not answering and to try again in a while, and a refusal is not asked again at once. An answer that broke off on its way is asked for once more. Test with few openings.
 - A live preview showed a countdown and a full line instead of "Live". It keeps the mark now, and a stream opened from its preview begins at what goes on now.
-- `adb` key events put Android in keyboard mode, where the search field takes the focus back and the keyboard stays. By touch it closes; not a fault of Riff.
+- An earlier search tapped while the keyboard was still coming up left the keyboard standing, even over the video page. It is sent back now, for up to 3 s after a search. (`adb` key events also keep it up, by putting Android in keyboard mode; that is no fault of Riff, so test by touch.)
+
+Test build 10 is `artifacts/test-builds/riff-1.0-test-10.apk`; ask before installing.

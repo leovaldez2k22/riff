@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import android.view.inputmethod.InputMethodManager
+import androidx.compose.ui.platform.LocalView
+import android.os.SystemClock
 import com.musicglass.personal.historyEnabled
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -139,8 +142,13 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
     val before = remember(recent, theirs, gone) { mergedWords(recent, theirs.map { it.words }.filter { it.lowercase() !in gone }) }
     fun forget(words: String) { keep(recent.filterNot { it.equals(words, ignoreCase = true) }); val known = theirs.firstOrNull { it.words.equals(words, ignoreCase = true) } ?: return
         gone = (listOf(words.lowercase()) + gone).distinct(); keepGone(context, gone); if (watchActs && known.forget != null) scope.launch { model.acts.forgetSearch(known.forget).onFailure { model.notice(it.message.orEmpty()) } } }
-    val board = LocalSoftwareKeyboardController.current; fun ask(words: String) { val clean = words.trim(); if (clean.isEmpty()) return
-        focusManager.clearFocus(); board?.hide(); val video = linkedVideo(clean); if (video != null) { model.play(WatchVideo(video, string(R.string.watch_video))); return }
+    val board = LocalSoftwareKeyboardController.current; val view = LocalView.current;
+    // Asked while the keyboard is still on its way: it comes up afterwards, for nobody. So it is watched for a moment.
+    fun noKeys() { focusManager.clearFocus(); board?.hide(); scope.launch { val ime = android.view.WindowInsets.Type.ime(); var came = false; val until = SystemClock.uptimeMillis() + KEYS_LATE_MS
+        while (!focused && SystemClock.uptimeMillis() < until) { val up = view.rootWindowInsets?.isVisible(ime) == true; if (came && !up) return@launch
+            if (up) { came = true; view.windowInsetsController?.hide(ime); context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(view.windowToken, 0) }; delay(TYPING_MS) } } }
+    fun ask(words: String) { val clean = words.trim(); if (clean.isEmpty()) return
+        noKeys(); val video = linkedVideo(clean); if (video != null) { model.play(WatchVideo(video, string(R.string.watch_video))); return }
         if (clean.lowercase() in gone) { gone = gone - clean.lowercase(); keepGone(context, gone) }
         if (clean != asked) sift = SearchSift(); field.setTextAndPlaceCursorAtEnd(clean); asked = clean; if (!model.choices.on(WatchSwitch.Private)) keep(listOf(clean) + recent) }
     val voice = remember(context) { VoiceSearchController(context) }; DisposableEffect(voice) { onDispose { voice.close() } }; fun listen() = voice.start { ask(it) }
@@ -200,6 +208,7 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
     forgets?.let { words -> WatchFloatingMenu(words, { forgets = null }) { close -> WatchMenuRow(WatchSigns.Close, string(R.string.watch_remove_x, words), "watch_forget:$words") { close(); forget(words) } } }
 }
 private const val TYPING_MS = 180L; private const val SHORTS_AFTER = 3
+private const val KEYS_LATE_MS = 3_000L
 /** Words that can be asked again; the arrow puts them into the field instead. */
 @Composable private fun WordsRow(icon: ImageVector, shown: AnnotatedString, words: String, picture: String?, onHold: (() -> Unit)? = null, onAsk: () -> Unit, onUse: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).combinedClickable(role = Role.Button, onLongClick = onHold?.let { hold -> { uiHaptic(HapticCue.Peek); hold() } }) { uiHaptic(); onAsk() }.padding(start = WatchLook.edge).testTag("watch_words:$words"), verticalAlignment = Alignment.CenterVertically) {
     Icon(icon, null, tint = White, modifier = Modifier.size(WatchLook.menuIcon)); Text(shown, color = White, style = WatchLook.name, fontWeight = FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = WatchLook.menuIcon, end = WatchLook.gap, top = WatchLook.headingTop, bottom = WatchLook.headingTop))
