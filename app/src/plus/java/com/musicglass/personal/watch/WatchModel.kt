@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import android.os.SystemClock
 
 internal enum class WatchRoot { Home, Shorts, Subs, You, Search }
 
@@ -487,6 +488,10 @@ internal interface WatchOver {
 
     fun save(list: String, video: WatchVideo, on: Boolean) { if (signedIn) mine.save(list, video.id, on) { feeds.remove("playlist:$list") } else change { save(owner, list, video, on, System.currentTimeMillis()) } }
     /** What is known of a page that was opened before, and the way to have it read anew the next time. */
+    /** Channels looked at a short while ago: coming back to one is not asking for it again. */
+    private val channels = LinkedHashMap<String, Pair<Long, WatchChannelPage>>()
+    fun channelKept(id: String): WatchChannelPage? = channels[id]?.takeIf { SystemClock.elapsedRealtime() - it.first < CHANNEL_MS }?.second
+    fun keepChannel(id: String, page: WatchChannelPage) { channels.remove(id); channels[id] = SystemClock.elapsedRealtime() to page; if (channels.size > CHANNELS_MOST) channels.remove(channels.keys.first()) }
     fun known(key: String): WatchPage? = feeds[key]?.page
     fun forget(vararg keys: String) = keys.forEach { feeds.remove(it) }
     /** Whether [id] is a list of this phone's own, for someone signed out. */
@@ -541,7 +546,7 @@ internal interface WatchOver {
         if (answers.isNotEmpty() && answers.all { it.isFailure }) Result.failure(answers.first().exceptionOrNull()!!)
         else Result.success(WatchPage(listOf(WatchShelf("", interleaved(answers.map { it.getOrDefault(emptyList()) }))), "more".takeIf { pages.values.any { it != null } }))
     }
-    private companion object { const val FOLLOWED_ASKED = 8; const val POSTS_AT_ONCE = 3; const val POSTS_EACH = 5; const val POSTS_TAB = "EgVwb3N0c_IGBAoCSgA%3D"; const val SIZES_COME_MS = 4_000L; const val SOUNDS_COME_MS = 8_000L; const val EACH_CHANNEL = 5; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val FORGETS_MS = 400L; const val PAGES_KEPT = 24; const val COUNTED = 8; const val NEXT_READY_MS = 8_000L; const val SEARCHED_MS = 5_000L; const val REFUSED_MS = 10_000L }
+    private companion object { const val FOLLOWED_ASKED = 8; const val POSTS_AT_ONCE = 3; const val POSTS_EACH = 5; const val POSTS_TAB = "EgVwb3N0c_IGBAoCSgA%3D"; const val SIZES_COME_MS = 4_000L; const val SOUNDS_COME_MS = 8_000L; const val EACH_CHANNEL = 5; const val CHANNELS_MOST = 12; const val CHANNEL_MS = 600_000L; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val FORGETS_MS = 400L; const val PAGES_KEPT = 24; const val COUNTED = 8; const val NEXT_READY_MS = 8_000L; const val SEARCHED_MS = 5_000L; const val REFUSED_MS = 10_000L }
 }
 
 /**

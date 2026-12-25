@@ -118,18 +118,22 @@ internal fun Modifier.fadesOut(over: Boolean = true): Modifier = if (!over) this
 @Composable internal fun FadingLine(text: androidx.compose.ui.text.AnnotatedString, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier, color: Color = White) { var over by remember(text) { mutableStateOf(false) }
     Text(text, modifier.fadesOut(over), color = color, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, onTextLayout = { over = it.hasVisualOverflow }) }
 
-/** Plain words side by side; a white line lies under the chosen one, a hairline under all. The chosen one comes to the middle. */
-@Composable internal fun <T> WordTabs(all: List<T>, chosen: T, tag: String, label: (T) -> String, modifier: Modifier = Modifier, onChoose: (T) -> Unit) {
+/** Plain words side by side; a white line lies under the chosen one, a hairline under all. The chosen one comes to the middle. [slide]: where between them the pages below stand, for the line to go along. */
+@Composable internal fun <T> WordTabs(all: List<T>, chosen: T, tag: String, label: (T) -> String, modifier: Modifier = Modifier, slide: (() -> Float)? = null, onChoose: (T) -> Unit) {
     val scroll = rememberScrollState(); val longs = remember(all) { mutableStateMapOf<Int, Int>() }; var wide by remember { mutableStateOf(0) }; val at = all.indexOf(chosen); val motion = LocalMotionPolicy.current
     val known = at >= 0 && (0..at).all { it in longs }; val from = if (known) (0 until at).sumOf { longs.getValue(it) } else 0; val long = if (known) longs.getValue(at) else 0
     LaunchedEffect(from, long, wide) { if (known) scroll.animateScrollTo((from + long / 2 - wide / 2).coerceAtLeast(0), GlassMotion.timed(GlassMotion.selectionMs, motion)) }
     // The line glides to the word that was chosen; where it first stands it is at once.
     val line = remember(all) { Animatable(Offset.Unspecified, Offset.VectorConverter) }; LaunchedEffect(from, long, known) { if (known) Offset(from.toFloat(), long.toFloat()).let { if (line.value.isSpecified) line.animateTo(it, GlassMotion.settle(motion)) else line.snapTo(it) } }
-    Row(modifier.fillMaxWidth().onSizeChanged { wide = it.width }.drawBehind { val high = WatchLook.thinLine.toPx(); drawRect(WatchLook.soft, Offset(0f, size.height - high), Size(size.width, high)) }.horizontalScroll(scroll).testTag(tag).drawBehind { val now = line.value; if (now.isSpecified) { val high = WatchLook.badgePadV.toPx(); val in_ = WatchLook.edge.toPx(); val wide_ = (now.y - in_ * 2).coerceAtLeast(0f); drawRect(White, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - now.x - in_ - wide_ else now.x + in_, size.height - high), Size(wide_, high)) } }) {
+    Row(modifier.fillMaxWidth().onSizeChanged { wide = it.width }.drawBehind { val high = WatchLook.thinLine.toPx(); drawRect(WatchLook.soft, Offset(0f, size.height - high), Size(size.width, high)) }.horizontalScroll(scroll).testTag(tag).drawBehind { val now = slide?.takeIf { all.indices.all { one -> one in longs } }?.let { between(longs, it(), all.size) } ?: line.value; if (now.isSpecified) { val high = WatchLook.badgePadV.toPx(); val in_ = WatchLook.edge.toPx(); val wide_ = (now.y - in_ * 2).coerceAtLeast(0f); drawRect(White, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - now.x - in_ - wide_ else now.x + in_, size.height - high), Size(wide_, high)) } }) {
         all.forEachIndexed { i, one -> val on = one == chosen; Box(Modifier.height(WatchLook.touch).onSizeChanged { longs[i] = it.width }
             .selectable(on, role = Role.Tab, onClick = hapticClick { onChoose(one) }).testTag("$tag:${label(one)}").padding(horizontal = WatchLook.edge), contentAlignment = Alignment.Center) {
             Text(label(one), color = shade(if (on) White else WatchLook.dim), style = WatchLook.name, maxLines = 1) } } }
 }
+
+/** Where a word begins and how long it is, [at] some place between two of them. */
+private fun between(longs: Map<Int, Int>, at: Float, many: Int): Offset { val one = at.toInt().coerceIn(0, many - 1); val next = (one + 1).coerceAtMost(many - 1); val part = (at - one).coerceIn(0f, 1f); val from = (0 until one).sumOf { longs.getValue(it) }.toFloat(); val long = longs.getValue(one)
+    return Offset(from + if (next == one) 0f else long * part, long + (longs.getValue(next) - long) * part) }
 
 /** What there is to choose: a black panel that floats a little above the lower edge, over the darkened page. [full]: at its whole height at once. */
 @OptIn(ExperimentalMaterial3Api::class)

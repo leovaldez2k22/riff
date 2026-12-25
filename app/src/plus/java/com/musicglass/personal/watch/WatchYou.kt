@@ -58,6 +58,7 @@ import com.musicglass.personal.keep.KeepStore
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 import kotlinx.coroutines.launch
+import com.metrolist.innertubex.InnerTubeHttpException
 
 /** How the library below stands. */
 internal enum class LibraryOrder(val label: Int) { Recent(R.string.watch_you_recents), Up(R.string.watch_you_a_z), Down(R.string.watch_you_z_a) }
@@ -114,6 +115,7 @@ internal fun library(found: List<WatchPlaylist>, liked: WatchPlaylist, later: Wa
         else { items(rows, { it.key }) { one -> Box(arrives()) { LibraryRow(one, model, { asked = one }) { nav.open(one.route) } } }
             if (signedIn) watchTail(feed) }
         if (only == null || only == ONLY_KEPT) item("kept") { LibraryPlace(WatchSigns.Load, string(R.string.watch_downloads), here.firstOrNull()?.id, "watch_open_kept") { nav.open(WatchRoute.Server("kept")) } }
+        if (only == null) profile?.handle?.takeIf { it.isNotBlank() }?.let { handle -> item("own") { LibraryPlace(WatchSigns.Play, string(R.string.watch_own_videos), null, "watch_open_own") { scope.launch { model.ownVideos(handle)?.let { nav.open(WatchRoute.Playlist(it, string(R.string.watch_own_videos))) } } } } }
         if (only == null && server != null) item("server") { LibraryPlace(WatchSigns.Server, server.server.name, null, "watch_open_server") { nav.open(WatchRoute.Server()) } }
         if (only == null && !signedIn) item("topics") { LibraryPlace(WatchSigns.Sliders, string(R.string.watch_change_topics), null, "watch_open_topics") { topics = true } }
     } } }
@@ -130,6 +132,9 @@ internal fun library(found: List<WatchPlaylist>, liked: WatchPlaylist, later: Wa
         if (!own && (said != null || !model.signedIn) && model.keepable(one.id, said?.head) && kept(one.id, model, said?.head)) WatchMenuRow(WatchSigns.Saved, string(R.string.watch_list_kept), "watch_list_unkeep") { close(); model.keepList(one.id, one.title, null, false) }
         if (own) WatchMenuRow(WatchSigns.Pencil, string(R.string.watch_edit_list), "watch_list_edit") { close(); nav.open(WatchRoute.More(WatchPageKind.EditList, one.id, one.title)) } } }
 }
+/** The list YouTube keeps of everything a channel uploaded, for the user's own one; without any it says so, and there is nothing to open. */
+private suspend fun WatchModel.ownVideos(handle: String): String? { val channel = extras.channelOf(handle) ?: run { notice(string(R.string.watch_own_videos_no_channel)); return null }; val list = "UU" + channel.removePrefix("UC"); val found = catalog.playlist(list)
+    found.exceptionOrNull()?.let { if ((it as? InnerTubeHttpException)?.status?.value !in 400..404) { notice(it.message.orEmpty()); return null } }; if (found.getOrNull()?.videos.isNullOrEmpty()) { notice(string(R.string.watch_own_videos_none)); return null }; return list }
 /** What YouTube calls the lists that hold songs. */
 private const val MUSIC = "Music"
 

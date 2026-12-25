@@ -73,31 +73,33 @@ import com.musicglass.personal.R
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 import com.musicglass.personal.RiffShell
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.key
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 
 /** A channel: who it is, then its own tabs, each in the order the user picks. */
 @Composable internal fun WatchChannelScreen(route: WatchRoute.Channel, model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
-    var tab by rememberSaveable { mutableStateOf<String?>(route.tab.ifBlank { null }) }; var sought by rememberSaveable { mutableStateOf<String?>(null) }; val opened = remember(route.id) { mutableStateMapOf<Int, Boolean>() }; var about by remember { mutableStateOf(false) }
-    var front by remember(route.id) { mutableStateOf<WatchChannelPage?>(null) }; var failed by remember(route.id) { mutableStateOf<Throwable?>(null) }; var tries by remember { mutableIntStateOf(0) }
-    LaunchedEffect(route.id, tries) { failed = null; if (front == null) model.catalog.channel(route.id).onSuccess { front = it }.onFailure { failed = it } }
-    val page = front; val shorts = model.choices.shortsIn(WatchIn.Channel); val tabs = page?.tabs.orEmpty().filter { it.params != null && it.title.isNotBlank() && (shorts || it.title != SHORTS) }
-    val chosen = tabs.firstOrNull { it.title == tab } ?: tabs.firstOrNull { it.title == VIDEOS && model.choices.on(WatchSwitch.ChannelVideos) } ?: tabs.firstOrNull { it.selected } ?: tabs.firstOrNull()
-    // The tab it opens with came with the page; asked for again, it is asked for like the others.
-    val first = remember(page, chosen) { var given = chosen?.selected == false; if (page == null) null else model.feed("channel:${route.id}:${chosen?.params}") { token -> if (token != null) model.catalog.more(token).map { it.by(page.channel) } else if (!given) { given = true; Result.success(page.page) } else model.catalog.channel(route.id, chosen?.params).map { it.page } } }
-    // The orders come with the tab as it opens; what one of them brings no longer names them.
-    var order by rememberSaveable(chosen?.title) { mutableStateOf<String?>(null) }; val orders = first?.page?.topics.orEmpty(); val ordered = orders.firstOrNull { it.title == order } ?: orders.firstOrNull { it.selected }
-    val feed = if (page == null || ordered == null || ordered.selected) first else remember(page, chosen, ordered) { model.feed("channel:${route.id}:${chosen?.params}:${ordered.title}") { token -> model.catalog.more(token ?: ordered.token!!).map { it.by(page.channel) } } }
-    LaunchedEffect(first) { first?.start() }; LaunchedEffect(feed) { feed?.start() }
-    val list = rememberLazyListState(); feed?.let { LoadsMore(list, it) }; val scope = rememberCoroutineScope(); var renews by remember { mutableStateOf(false) }
-    fun renew() { if (page == null) { tries++; return }; feed?.start(again = true); renews = true; scope.launch { model.catalog.channel(route.id).onSuccess { front = it }; renews = false } }
+    var tab by rememberSaveable { mutableStateOf<String?>(route.tab.ifBlank { null }) }; var sought by rememberSaveable { mutableStateOf<String?>(null) }; var about by remember { mutableStateOf(false) }
+    var front by remember(route.id) { mutableStateOf(model.channelKept(route.id)) }; var failed by remember(route.id) { mutableStateOf<Throwable?>(null) }; var tries by remember { mutableIntStateOf(0) }
+    LaunchedEffect(route.id, tries) { failed = null; if (front == null) model.catalog.channel(route.id).onSuccess { model.keepChannel(route.id, it); front = it }.onFailure { failed = it } }
+    val page = front; val shorts = model.choices.shortsIn(WatchIn.Channel); val tabs = remember(page, shorts) { page?.tabs.orEmpty().filter { it.params != null && it.title.isNotBlank() && (shorts || it.title != SHORTS) } }
+    val list = rememberLazyListState(); val state = remember(route.id) { ChannelTabs(list) }; val scope = rememberCoroutineScope(); val motion = LocalMotionPolicy.current
+    val begins = tabs.indexOfFirst { it.title == tab }.takeIf { it >= 0 } ?: tabs.indexOfFirst { it.title == VIDEOS && model.choices.on(WatchSwitch.ChannelVideos) }.takeIf { it >= 0 } ?: tabs.indexOfFirst { it.selected }.coerceAtLeast(0)
+    val pager = key(tabs.joinToString { it.title }) { rememberPagerState(begins) { tabs.size } }
+    // Which one is open is kept by its name: a channel can have other tabs the next time.
+    LaunchedEffect(pager, tabs) { snapshotFlow { pager.settledPage to pager.targetPage }.collect { (rests, goes) -> tabs.getOrNull(goes)?.let { state.shown = it.title }; if (rests == goes) tabs.getOrNull(rests)?.let { tab = it.title } } }
+    var renews by remember { mutableStateOf(false) }
+    fun renew() { if (page == null) { tries++; return }; state.now?.feed?.start(again = true); renews = true; scope.launch { model.catalog.channel(route.id).onSuccess { model.keepChannel(route.id, it); front = it }; renews = false } }
     val gone by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 1 } }
-    // Another tab begins at its beginning, with the head as it was.
-    var before by remember(route.id) { mutableStateOf<String?>(null) }; LaunchedEffect(chosen?.title) { val now = chosen?.title ?: return@LaunchedEffect; if (before != null && before != now && list.firstVisibleItemIndex >= TABS_AT) list.scrollToItem(TABS_AT); before = now }
     CompositionLocalProvider(LocalOwnPage provides true) { WatchGround { Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).comesIn(sought != null)) {
         // The bar and the tabs below it stay; everything else goes under them.
         WatchTop(if (gone) page?.channel?.name ?: route.name else "", "watch_channel_top", nav::back) { if (page != null) { WatchRound(WatchSigns.SeekPerson, string(R.string.watch_find_in_channel), "watch_channel_find") { sought = if (sought == null) "" else null }
             WatchRound(WatchSigns.Seek, string(R.string.search), "watch_channel_search") { nav.choose(WatchRoot.Search) }; WatchRound(WatchSigns.DotsUp, string(R.string.watch_options), "watch_channel_dots") { about = true } } }
         sought?.let { words -> InChannel(words, { sought = it }, route.id, page?.channel, model, nav, PaddingValues(bottom = padding.calculateBottomPadding()), onMenu) { sought = null }; return@Column }
-        WatchRefresh(renews || feed?.loading == true, ::renew, PaddingValues(), Modifier.fillMaxWidth().weight(1f)) { LazyColumn(Modifier.fillMaxSize().comesIn(chosen?.title to ordered?.title, tabs.indexOf(chosen).takeIf { it >= 0 }) { list.under("tabs") }.testTag("watch_channel_page"), list, PaddingValues(bottom = padding.calculateBottomPadding())) {
+        WatchRefresh(renews || state.now?.feed?.loading == true, ::renew, PaddingValues(), Modifier.fillMaxWidth().weight(1f)) { BoxWithConstraints { val density = LocalDensity.current; val tall = with(density) { (constraints.maxHeight - if (tabs.size > 1) WatchLook.touch.roundToPx() else 0).coerceAtLeast(1).toDp() }
+        LazyColumn(Modifier.fillMaxSize().nestedScroll(state.outer).testTag("watch_channel_page"), list) {
         // Always there, or it would come in above what already shows, out of sight.
         item("banner") { page?.banner?.let { banner -> AsyncImage(banner, null, Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).aspectRatio(BANNER).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.slot), contentScale = ContentScale.Crop) } }
         item("who") { val channel = page?.channel ?: WatchChannel(route.id, route.name)
@@ -115,18 +117,15 @@ import com.musicglass.personal.RiffShell
                     if (page.joins != null) GreyPill(string(R.string.watch_join), "watch_channel_join", Modifier.weight(1f), WatchSigns.Person) { nav.open(WatchRoute.More(WatchPageKind.Join, route.id, channel.name)) }
                     if (page.shop) GreyPill(string(R.string.watch_store), "watch_channel_store", Modifier.weight(1f), WatchSigns.Bag) { nav.open(WatchRoute.More(WatchPageKind.Shop, route.id, channel.name)) } } } }
         if (failed != null) { item("failed") { ContentProblem(failed?.message, { tries++ }, Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
-        if (tabs.size > 1 && chosen != null) stickyHeader("tabs") { WordTabs(tabs, chosen, "watch_channel_tab", { it.title }, Modifier.background(WatchLook.ground)) { tab = it.title } }
-        if (orders.size > 1 && ordered != null) item("orders") { WatchChips(orders, ordered, "watch_channel_order", { it.title }) { order = it.title } }
-        if (feed == null) { item("waiting") { WatchWaiting(2) }; return@LazyColumn }
-        if (watchFirst(feed)) return@LazyColumn
-        val shelves = feed.page?.sifted(model.choices.sieve(WatchIn.Channel))?.shelves.orEmpty(); if (shelves.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
-        shelves.forEachIndexed { i, one -> shelf(i, one, model, nav, onMenu, of = route.id, opened) }; watchTail(feed)
-        } }
+        if (page == null) { item("waiting") { WatchWaiting(2) }; return@LazyColumn }
+        if (tabs.isEmpty()) { item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
+        // Below the tabs there is just as much as fits under them: they stop at the top by themselves.
+        if (tabs.size > 1) item("tabs") { WordTabs(tabs, tabs[pager.targetPage.coerceIn(tabs.indices)], "watch_channel_tab", { it.title }, slide = { pager.currentPage + pager.currentPageOffsetFraction }) { to -> scope.launch { pager.turnTo(tabs.indexOf(to), motion) } } }
+        item("pages") { ChannelPages(tabs, pager, state, tall, page, model, nav, padding.calculateBottomPadding(), onMenu) }
+        } } }
     } } }
     if (about && page != null) WatchPanel({ about = false }, full = true) { ChannelAbout(page, model) { about = false } }
 }
-/** Where the tabs stand in the list, after the banner and the head. */
-private const val TABS_AT = 2
 private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private const val SHORTS = "Shorts"
 
 /** A search among what one channel has: the field, and what it found as rows. */
