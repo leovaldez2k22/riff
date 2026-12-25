@@ -87,17 +87,17 @@ internal fun readWeights(root: JsonElement?): Map<Int, Long> {
 
 private const val DONE = "STATUS_SUCCEEDED"; internal const val LIST_NAME_LONGEST = 150; internal const val LIST_ABOUT_LONGEST = 5_000
 private fun action(what: String, fill: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit) = buildJsonObject { put("action", what); fill() }
-private suspend fun WatchActs.edit(list: String, actions: List<JsonElement>, params: String? = null): Result<Unit> = send("browse/edit_playlist", true, { put("playlistId", list.removePrefix("VL")); putJsonArray("actions") { actions.forEach { add(it) } }; if (params != null) put("params", params) }) { accepted(it["status"].string == DONE) }
+private suspend fun WatchActs.alter(list: String, actions: List<JsonElement>, params: String? = null): Result<Unit> = send("browse/edit_playlist", true, { put("playlistId", list.removePrefix("VL")); putJsonArray("actions") { actions.forEach { add(it) } }; if (params != null) put("params", params) }) { accepted(it["status"].string == DONE) }
 
-internal suspend fun WatchActs.renameList(list: String, name: String) = edit(list, listOf(action(NAME) { put("playlistName", name.trim().take(LIST_NAME_LONGEST)) }))
-internal suspend fun WatchActs.describeList(list: String, about: String) = edit(list, listOf(action(ABOUT) { put("playlistDescription", about.trim().take(LIST_ABOUT_LONGEST)) }))
-internal suspend fun WatchActs.showList(list: String, to: String) = edit(list, listOf(action(WHO) { put("playlistPrivacy", to) }))
+internal suspend fun WatchActs.renameList(list: String, name: String) = alter(list, listOf(action(NAME) { put("playlistName", name.trim().take(LIST_NAME_LONGEST)) }))
+internal suspend fun WatchActs.describeList(list: String, about: String) = alter(list, listOf(action(ABOUT) { put("playlistDescription", about.trim().take(LIST_ABOUT_LONGEST)) }))
+internal suspend fun WatchActs.showList(list: String, to: String) = alter(list, listOf(action(WHO) { put("playlistPrivacy", to) }))
 /** Without a name for its place a video goes by its own, and then every time it stands there. */
-internal suspend fun WatchActs.takeOut(list: String, rows: List<ListRow>) = edit(list, rows.map { row -> row.setId?.let { action(REMOVE) { put("setVideoId", it) } } ?: action("ACTION_REMOVE_VIDEO_BY_VIDEO_ID") { put("removedVideoId", row.video.id) } })
+internal suspend fun WatchActs.takeOut(list: String, rows: List<ListRow>) = alter(list, rows.map { row -> row.setId?.let { action(REMOVE) { put("setVideoId", it) } } ?: action("ACTION_REMOVE_VIDEO_BY_VIDEO_ID") { put("removedVideoId", row.video.id) } })
 /** Puts the place [setId] right behind [after], or before [before] when it is to be the first. */
-internal suspend fun WatchActs.moveInList(list: String, setId: String, after: String?, before: String?) = edit(list, listOf(if (after != null) action(AFTER) { put("setVideoId", setId); put("movedSetVideoIdPredecessor", after) } else action(BEFORE) { put("setVideoId", setId); if (before != null) put("movedSetVideoIdSuccessor", before) }))
+internal suspend fun WatchActs.moveInList(list: String, setId: String, after: String?, before: String?) = alter(list, listOf(if (after != null) action(AFTER) { put("setVideoId", setId); put("movedSetVideoIdPredecessor", after) } else action(BEFORE) { put("setVideoId", setId); if (before != null) put("movedSetVideoIdSuccessor", before) }))
 /** Sends a command as it came with the page: an order for the list, or taking out what was watched. */
-internal suspend fun WatchActs.obey(list: String, command: JsonObject) = edit(command["playlistId"].string ?: list, command["actions"].list, command["params"].string)
+internal suspend fun WatchActs.obey(list: String, command: JsonObject) = alter(command["playlistId"].string ?: list, command["actions"].list, command["params"].string)
 internal suspend fun WatchActs.deleteList(list: String): Result<Unit> = send("playlist/delete", true, { put("playlistId", list.removePrefix("VL")) }) { accepted(it["status"].string.let { said -> said == null || said == DONE }) }
 
 // ---- the orders of a list
@@ -133,9 +133,9 @@ internal interface ListPlace {
     suspend fun show(to: String): Result<Unit>
     suspend fun remove(rows: List<ListRow>): Result<Unit>
     /** [rows] is the whole list as it is to be, with [key] at its new place. */
-    suspend fun move(key: String, rows: List<ListRow>): Result<Unit>
+    suspend fun shift(key: String, rows: List<ListRow>): Result<Unit>
     suspend fun obey(command: JsonObject): Result<Unit>
-    suspend fun delete(): Result<Unit>
+    suspend fun throwAway(): Result<Unit>
 }
 
 internal class SiteList(private val id: String, private val catalog: WatchCatalog, private val acts: WatchActs, private val onUnliked: (String) -> Unit = {}) : ListPlace {
@@ -146,10 +146,10 @@ internal class SiteList(private val id: String, private val catalog: WatchCatalo
     /** What is taken out of the liked videos is not liked any more: that is all this list is. */
     override suspend fun remove(rows: List<ListRow>): Result<Unit> { if (id != LIKED_LIST) return acts.takeOut(id, rows)
         rows.forEach { row -> acts.rate(row.video.id, Rating.None).onSuccess { onUnliked(row.video.id) }.onFailure { return Result.failure(it) } }; return Result.success(Unit) }
-    override suspend fun move(key: String, rows: List<ListRow>): Result<Unit> { val at = rows.indexOfFirst { it.key == key }; val setId = rows.getOrNull(at)?.setId
+    override suspend fun shift(key: String, rows: List<ListRow>): Result<Unit> { val at = rows.indexOfFirst { it.key == key }; val setId = rows.getOrNull(at)?.setId
         return if (setId == null) Result.failure(IllegalStateException(string(R.string.watch_not_accepted))) else acts.moveInList(id, setId, rows.getOrNull(at - 1)?.setId, rows.getOrNull(at + 1)?.setId) }
     override suspend fun obey(command: JsonObject) = acts.obey(id, command)
-    override suspend fun delete() = acts.deleteList(id)
+    override suspend fun throwAway() = acts.deleteList(id)
 }
 
 internal class PhoneList(private val id: String, private val store: WatchStore, private val owner: String, private val title: String) : ListPlace {
@@ -159,9 +159,9 @@ internal class PhoneList(private val id: String, private val store: WatchStore, 
     override suspend fun describe(about: String) = kept { describeList(owner, id, about) }
     override suspend fun show(to: String) = Result.success(Unit)
     override suspend fun remove(rows: List<ListRow>) = kept { rows.forEach { save(owner, id, it.video, false, 0) } }
-    override suspend fun move(key: String, rows: List<ListRow>) = kept { orderList(owner, id, rows.map { it.video.id }) }
+    override suspend fun shift(key: String, rows: List<ListRow>) = kept { orderList(owner, id, rows.map { it.video.id }) }
     override suspend fun obey(command: JsonObject) = Result.success(Unit)
-    override suspend fun delete() = kept { dropList(owner, id) }
+    override suspend fun throwAway() = kept { dropList(owner, id) }
 }
 
 /** The account's liked videos, at YouTube. */
@@ -206,7 +206,7 @@ internal const val LIKED_LIST = "LL"
     fun remove(rows: List<ListRow>) { if (rows.isEmpty()) return; val gone = rows.mapTo(HashSet()) { it.key }; change({ it.copy(rows = it.rows.filter { row -> row.key !in gone }) }) { place.remove(rows) } }
     /** [key] right behind [after], or to the top without one. */
     fun move(key: String, after: String?) { val now = list ?: return; val rows = now.rows.moved(key, after); if (rows == now.rows) return
-        change({ it.copy(rows = it.rows.moved(key, after)) }) { place.move(key, rows) } }
+        change({ it.copy(rows = it.rows.moved(key, after)) }) { place.shift(key, rows) } }
     fun toBottom(key: String) { scope.launch { if (!whole()) { notice(failure?.message.orEmpty()); return@launch }; val rows = list?.rows.orEmpty().filter { it.key != key }; rows.lastOrNull()?.let { move(key, it.key) } } }
     /** YouTube puts the list in another order, and sends it anew. */
     fun sort(to: ListSort) = change({ it.copy(facts = it.facts.copy(sorts = it.facts.sorts.map { one -> one.copy(chosen = one.title == to.title) })) }, ::again) { place.obey(to.command) }
@@ -214,7 +214,7 @@ internal const val LIKED_LIST = "LL"
     fun removeWatched(seen: Set<String>, none: () -> Unit) { val clears = known?.facts?.clears; fun over(row: ListRow) = row.video.watched >= SEEN_WHOLE || row.video.id in seen
         if (clears != null) { change({ it.copy(rows = it.rows.filterNot(::over)) }, ::again) { place.obey(clears) }; return }
         scope.launch { if (!whole()) { notice(failure?.message.orEmpty()); return@launch }; val gone = list?.rows.orEmpty().filter(::over); if (gone.isEmpty()) none() else remove(gone) } }
-    fun delete(then: () -> Unit) { if (going) return; going = true; scope.launch { gate.withLock { place.delete() }.onSuccess { onChanged(); then() }.onFailure { notice(it.message.orEmpty()) }; going = false } }
+    fun delete(then: () -> Unit) { if (going) return; going = true; scope.launch { gate.withLock { place.throwAway() }.onSuccess { onChanged(); then() }.onFailure { notice(it.message.orEmpty()) }; going = false } }
 }
 /** Of a hundred: from here on a video counts as watched. */
 private const val SEEN_WHOLE = 90

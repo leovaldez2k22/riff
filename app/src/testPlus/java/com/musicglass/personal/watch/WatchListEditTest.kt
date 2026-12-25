@@ -91,8 +91,8 @@ class WatchListEditTest {
         override suspend fun load(token: String?): Result<OwnList> { loads++; val at = token?.toInt() ?: 0; return Result.success(OwnList("Boats", "", facts, if (at == 0) rows else pages[at - 1], "${at + 1}".takeIf { at < pages.size })) }
         override suspend fun rename(name: String) = answer("name $name"); override suspend fun describe(about: String) = answer("about $about"); override suspend fun show(to: String) = answer("who $to")
         override suspend fun remove(rows: List<ListRow>) = answer("remove ${rows.joinToString("") { it.key.removePrefix("set-") }}")
-        override suspend fun move(key: String, rows: List<ListRow>) = answer("move ${key.removePrefix("set-")} ${rows.joinToString("") { it.key.removePrefix("set-") }}")
-        override suspend fun obey(command: JsonObject) = answer("obey"); override suspend fun delete() = answer("delete")
+        override suspend fun shift(key: String, rows: List<ListRow>) = answer("move ${key.removePrefix("set-")} ${rows.joinToString("") { it.key.removePrefix("set-") }}")
+        override suspend fun obey(command: JsonObject) = answer("obey"); override suspend fun throwAway() = answer("delete")
     }
     private val notes = mutableListOf<String>()
     private suspend fun CoroutineScope.opened(place: Paper): ListEdit { val edit = ListEdit(place, this) { notes += it }; edit.start(); while (edit.list == null) yield(); return edit }
@@ -116,7 +116,9 @@ class WatchListEditTest {
     // ---- the orders Riff makes itself, and the search
 
     @Test fun riffSortsWhatYouTubeDoesNot() {
-        fun one(id: String, views: String, age: String, at: Long = 0) = ListRow(WatchVideo(id, id, "Harbour", views = views, age = age), at = at); val rows = listOf(one("B", "9K views", "2 years ago", 2), one("C", "1.2M views", "3 days ago", 3), one("A", "", "", 1)); fun ListOrder.said() = of(rows).joinToString("") { it.video.id }
+        fun one(id: String, views: String, age: String, at: Long = 0) = ListRow(WatchVideo(id, id, "Harbour", views = views, age = age), at = at)
+        val rows = listOf(one("B", "9K views", "2 years ago", 2), one("C", "1.2M views", "3 days ago", 3), one("A", "", "", 1))
+        fun ListOrder.said() = of(rows).joinToString("") { it.video.id }
         assertEquals("BCA", ListOrder.Own.said()); assertEquals("CBA", ListOrder.Popular.said()); assertEquals("CBA", ListOrder.New.said()); assertEquals("BCA", ListOrder.Old.said()); assertEquals("ABC", ListOrder.Name.said()); assertEquals("CBA", ListOrder.Added.said()); assertEquals("ABC", ListOrder.AddedOld.said())
         assertFalse(ListOrder.Popular in ListOrder.offered(phone = true)); assertFalse(ListOrder.Added in ListOrder.offered(phone = false)); ListOrder.keep(context, "PL1", ListOrder.New); assertEquals(ListOrder.New, ListOrder.kept(context, "PL1")); assertEquals(ListOrder.Own, ListOrder.kept(context, "PL2"))
     }
@@ -126,9 +128,9 @@ class WatchListEditTest {
 
     @Test fun aListOfThePhoneKeepsItsOrderAndNewVideosComeFirst() = runBlocking { val store = WatchStore(context, null); val (a, b, c) = abc.map { it.video }; store.makeList("me", "phone:1", "Boats", 1); listOf(a, b, c).forEachIndexed { at, one -> store.save("me", "phone:1", one, true, at + 2L) }
         val list = PhoneList("phone:1", store, "me", "Boats"); val now = list.load(null).getOrThrow(); assertEquals(listOf(c, b, a), now.rows.map { it.video }); assertEquals(4L, now.rows.first().at); assertTrue(now.facts.mine && now.facts.moves && now.facts.deletes)
-        list.move(a.id, now.rows.moved(a.id, null)); assertEquals(listOf(a, c, b), store.inList("me", "phone:1")); store.save("me", "phone:1", WatchVideo("ddddddddddd", "D"), true, 9); assertEquals("D", store.inList("me", "phone:1").first().title); assertTrue(store.lists("me").single().picture!!.contains("ddddddddddd"))
+        list.shift(a.id, now.rows.moved(a.id, null)); assertEquals(listOf(a, c, b), store.inList("me", "phone:1")); store.save("me", "phone:1", WatchVideo("ddddddddddd", "D"), true, 9); assertEquals("D", store.inList("me", "phone:1").first().title); assertTrue(store.lists("me").single().picture!!.contains("ddddddddddd"))
         list.rename(" Ships "); list.describe("Mine"); assertEquals("Ships" to "Mine", store.listAbout("me", "phone:1")); assertFalse(PhoneList(LATER, store, "me", "Watch later").load(null).getOrThrow().facts.deletes)
-        list.delete(); assertNull(store.listAbout("me", "phone:1")); store.close() }
+        list.throwAway(); assertNull(store.listAbout("me", "phone:1")); store.close() }
     @Test fun listsFromBeforeKeepEverythingWhenTheyLearnToBeOrdered() {
         context.deleteDatabase("before.db"); context.openOrCreateDatabase("before.db", Context.MODE_PRIVATE, null).use { db ->
             db.execSQL("CREATE TABLE watched(scope TEXT NOT NULL,id TEXT NOT NULL,title TEXT NOT NULL,channel TEXT NOT NULL,channel_id TEXT,place INTEGER NOT NULL,length INTEGER NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(scope,id))")

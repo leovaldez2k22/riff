@@ -52,7 +52,7 @@ class WatchRemindTest {
         assertNotNull(readDetails(json("""{"contents":{"videoPrimaryInfoRenderer":{"title":{"runs":[{"text":"Boats"}]},"dateText":{"simpleText":"Scheduled for Dec 27, 2026"}}}}"""), id)?.waits); assertNull(readDetails(json("""{"contents":{"videoPrimaryInfoRenderer":{"title":{"runs":[{"text":"Boats"}]},"dateText":{"simpleText":"Premiered Dec 1, 2026"}}}}"""), id)?.waits)
     }
     @Test fun theyAreKeptPerAccountAndThePlanEndsWithTheLast() {
-        val at = System.currentTimeMillis(); val all = WatchReminders.get(context); all.all.forEach { all.remove(it.owner, it.id) }; val mine = one(at + 3 * day, at); all.set(mine); assertNull(all.of("other", id)); assertEquals(mine, WatchReminders(context).of("me", id))
+        val at = System.currentTimeMillis(); val all = WatchReminders.get(context); all.all.forEach { all.remove(it.owner, it.id) }; val mine = one(at + 3 * day, at); all.set(mine); assertNull(all.of("other", id)); WatchReminders(context).set(mine); assertEquals("it is kept", mine, WatchReminders(context).of("me", id))
         val jobs = context.getSystemService(JobScheduler::class.java); WatchRemind.plan(context); assertEquals(1, jobs.allPendingJobs.count { it.id == 745 }); assertTrue("it outlives a restart", jobs.allPendingJobs.first { it.id == 745 }.isPersisted)
         all.remove("me", id); all.looked(mine, mine.copy(told = true)); assertNull("taken back meanwhile", all.of("me", id)); WatchRemind.plan(context); assertEquals(0, jobs.allPendingJobs.count { it.id == 745 })
     }

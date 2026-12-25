@@ -94,8 +94,8 @@ internal suspend fun WatchActs.unseen(): Result<Int> = send("notification/get_un
     private companion object { const val EVERY_MS = 5 * 60_000L } }
 
 /** The way in: a bell, with a dot while there is something new. */
-@Composable internal fun WatchInboxBell(model: WatchModel, nav: WatchNav, tag: String) { val new = model.told.unseen
-    if (model.signedIn && watchActs) LaunchedEffect(model) { model.told.look { model.acts.unseen() } }
+@Composable internal fun WatchInboxBell(model: WatchModel, nav: WatchNav, tag: String) { val new = model.inbox.unseen
+    if (model.signedIn && watchActs) LaunchedEffect(model) { model.inbox.look { model.acts.unseen() } }
     Box { WatchRound(WatchSigns.Bell, if (new > 0) string(R.string.watch_inbox_new_x, new) else string(R.string.watch_inbox), tag) { nav.open(WatchRoute.More(WatchPageKind.Inbox)) }
         if (new > 0) Box(Modifier.align(Alignment.TopEnd).padding(WatchLook.badgeRise).size(WatchLook.gap).background(WatchLook.accent, CircleShape)) } }
 
@@ -103,7 +103,7 @@ internal suspend fun WatchActs.unseen(): Result<Int> = send("notification/get_un
 @Composable internal fun WatchInboxScreen(route: WatchRoute.More, model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) { val context = LocalContext.current; val scope = rememberCoroutineScope()
     val signed = model.signedIn && watchActs; var page by remember(model) { mutableStateOf<ToldPage?>(null) }; var failed by remember(model) { mutableStateOf<Throwable?>(null) }; var tries by remember(model) { mutableIntStateOf(0) }; var more by remember(model) { mutableStateOf(false) }
     var gone by remember(model) { mutableStateOf(emptySet<String>()) }; var opened by remember(model) { mutableStateOf(emptySet<String>()) }; var menu by remember { mutableStateOf<Told?>(null) }
-    if (signed) LaunchedEffect(model, tries) { if (page != null) return@LaunchedEffect; failed = null; model.acts.told().onSuccess { page = it; model.told.unseen = 0 }.onFailure { failed = it } }
+    if (signed) LaunchedEffect(model, tries) { if (page != null) return@LaunchedEffect; failed = null; model.acts.told().onSuccess { page = it; model.inbox.unseen = 0 }.onFailure { failed = it } }
     fun open(one: Told) { opened = opened + one.id; when {
         one.videoId != null -> { val video = WatchVideo(one.videoId, string(R.string.watch_video), short = one.short); if (one.talk && !one.short) model.asksTalk = true; nav.show(video, model) }
         one.channelId != null -> nav.open(WatchRoute.Channel(one.channelId, "")); one.playlistId != null -> nav.open(WatchRoute.Playlist(one.playlistId, string(R.string.watch_playlist)))

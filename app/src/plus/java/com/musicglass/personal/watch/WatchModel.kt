@@ -112,7 +112,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     /** Reminders set or taken back just now, by video: the lists were read before that. */
     val reminded = mutableStateMapOf<String, Boolean>()
     /** What the account was told and has not seen, by YouTube's count. */
-    val told = ToldCount()
+    val inbox = ToldCount()
     /** The comments are wanted as soon as the video's page has them. */
     var asksTalk by mutableStateOf(false)
     /** Work that goes on when the page it was begun on is left. */
