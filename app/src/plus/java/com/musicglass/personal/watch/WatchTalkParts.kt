@@ -1,6 +1,5 @@
 package com.musicglass.personal.watch
 
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -36,6 +35,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import com.musicglass.personal.GlassMotion
 import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.R
 import com.musicglass.personal.TapCount
@@ -86,7 +86,6 @@ import kotlinx.coroutines.launch
 
 /** How bright what is still to come stands, now more and now less. */
 @Composable internal fun rememberTalkPulse(): State<Float> = if (LocalMotionPolicy.current.reduced) remember { mutableFloatStateOf(.8f) } else
-    rememberInfiniteTransition(label = "comments waiting").animateFloat(.5f, 1f, infiniteRepeatable(tween(PULSE_MS, easing = LinearEasing), RepeatMode.Reverse), label = "comments waiting")
-private const val PULSE_MS = 900
+    rememberInfiniteTransition(label = "comments waiting").animateFloat(.5f, 1f, infiniteRepeatable(tween(GlassMotion.breatheMs, easing = GlassMotion.breathEasing), RepeatMode.Reverse), label = "comments waiting")
 /** Words that are still to come: a flat bar over [share] of the width. */
 @Composable internal fun TalkBar(pulse: State<Float>, share: Float, high: Dp = WatchLook.barLow) = Box(Modifier.fillMaxWidth(share).height(high).graphicsLayer { alpha = pulse.value }.background(WatchLook.soft, RoundedCornerShape(WatchLook.barCorner)))

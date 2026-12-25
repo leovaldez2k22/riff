@@ -112,7 +112,7 @@ internal class ProviderSessionManager(context: Context, internal val dependencie
     override val session: StateFlow<SessionToken> get() = sessionFlow
     private fun publishSession() { sessionFlow.value = SessionToken(accountScope(), authRevision.toLong(), sessionNonce) }
     internal val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-    private val providerEngine = dependencies.providerTransport().also { (it as? OriginalAudioTransport)?.onEvent = playbackEvents::append }
+    private val providerEngine = dependencies.providerTransport().also { (it as? OriginalAudioTransport)?.run { onEvent = playbackEvents::append; onNext = { watchNext } } }
     internal val http: HttpClient = HttpClient(providerEngine) {
         install(ContentNegotiation) { json(json) }
         install(HttpTimeout) {
@@ -120,7 +120,6 @@ internal class ProviderSessionManager(context: Context, internal val dependencie
             requestTimeoutMillis = 30_000
         }
         install(cookieRotationPlugin(enabled = { signedIn && !simulatedExpiry && !detached }, persist = ::persistRotatedCookies))
-        install(nextRequestPlugin { watchNext })
     }
     internal val innerTube: InnerTube = InnerTube(http)
     @Volatile private var simulatedExpiry = false

@@ -51,7 +51,7 @@ class ListenFilmTest {
     @Test fun holdingAsksForTwiceTheSpeedAndLettingGoForTheOldOne() {
         page(); val over = compose.onNodeWithTag("listen_over"); compose.mainClock.autoAdvance = false
         over.performTouchInput { down(center) }; compose.mainClock.advanceTimeBy(900); assertTrue(ListenFilm.hold.on); assertTrue(player.asked.toString(), "setPlaybackSpeed(2.0)" in player.asked)
-        over.performTouchInput { up() }; compose.mainClock.advanceTimeBy(300); assertFalse(ListenFilm.hold.on); assertEquals("setPlaybackSpeed(1.0)", player.asked.last { it.startsWith("setPlaybackSpeed") })
+        over.performTouchInput { up() }; compose.waitForIdle(); compose.mainClock.advanceTimeBy(300); compose.waitForIdle(); assertFalse(ListenFilm.hold.on); assertEquals("setPlaybackSpeed(1.0)", player.asked.last { it.startsWith("setPlaybackSpeed") })
     }
     @Test fun theWholeScreenHasWatchsControlsAndNoneOfItsLikes() {
         compose.setContent { CompositionLocalProvider(LocalAccessibilitySettings provides AccessibilitySettings(LocalContext.current), LocalMotionPolicy provides MotionPolicy(true, 1f)) { RiffTheme {

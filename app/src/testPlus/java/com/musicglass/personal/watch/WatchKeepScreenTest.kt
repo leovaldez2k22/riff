@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
@@ -50,11 +51,11 @@ class WatchKeepScreenTest {
         val w = ProviderWorld(context, false).also { world = it }; w.route = { call -> if (call.endpoint == "search") ProviderWorld.Reply(javaClass.getResource("/watch/search.json")!!.readText()) else ProviderWorld.Reply("{}", 404) }
         compose.setContent { WatchScreen(w.provider, NotedPlayer(), AccessibilitySettings(context), store, outside) {} }
         menu(); compose.onNodeWithTag("keep_add", useUnmergedTree = true).performClick(); waitFor("keep_sheet"); compose.onNodeWithTag("keep_place:In Riff").assertIsSelected(); compose.onNodeWithTag("keep_place:On this phone").performClick()
-        compose.onNodeWithTag("keep_quality:720").performScrollTo().performClick(); compose.waitUntil(5_000) { KeepStore.get(context).all.value.size == 1 }
+        compose.onNodeWithTag("keep_quality:720").performScrollTo().assertIsDisplayed().performClick(); compose.waitUntil(5_000) { KeepStore.get(context).all.value.size == 1 }
         val one = KeepStore.get(context).all.value.single(); assertTrue(one.phone); assertEquals(720, one.high); assertTrue(one.moving); assertTrue(KeepCopy.outside(context)); assertTrue(one.title.isNotEmpty())
-        // The same button stops it, and the page of downloads lets it stand still.
-        KeepStore.get(context).pause(listOf(one.id)); menu(); waitFor("keep_go_on"); compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.waitUntil(5_000) { count("player_action_menu") == 0 }; compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_open_kept"); compose.onNodeWithTag("watch_open_kept").performScrollTo().performClick()
+        // The same button lets it go on, and the page of downloads shows that it stands still.
+        KeepStore.get(context).pause(listOf(one.id)); menu(); waitFor("keep_go_on"); compose.onNodeWithTag("keep_go_on", useUnmergedTree = true).performClick()
+        compose.waitUntil(5_000) { count("player_action_menu") == 0 }; compose.waitUntil(5_000) { KeepStore.get(context).of(one.id)!!.state == KeepState.Waiting }; KeepStore.get(context).pause(listOf(one.id)); compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_open_kept"); compose.onNodeWithTag("watch_open_kept").performScrollTo().performClick()
         waitFor("watch_kept_state"); assertEquals(1, count("watch_kept_outside")); assertEquals(KeepState.Paused, KeepStore.get(context).of(one.id)!!.state)
     }
 }

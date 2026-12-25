@@ -12,11 +12,11 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.musicglass.personal.GlassMotion
 import com.musicglass.personal.LocalOtherSide
 import androidx.compose.ui.draw.alpha
 import android.content.Context
 import android.content.Intent
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -328,7 +328,7 @@ internal fun WatchNav.show(video: WatchVideo, model: WatchModel, startMs: Long =
 // ---- while it loads
 
 @Composable private fun rememberPulse(): State<Float> = if (LocalMotionPolicy.current.reduced) remember { mutableFloatStateOf(.8f) } else
-    rememberInfiniteTransition(label = "watch waiting").animateFloat(.5f, 1f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "watch waiting")
+    rememberInfiniteTransition(label = "watch waiting").animateFloat(.5f, 1f, infiniteRepeatable(tween(GlassMotion.breatheMs, easing = GlassMotion.breathEasing), RepeatMode.Reverse), label = "watch waiting")
 @Composable private fun Bar(pulse: State<Float>, share: Float, height: Dp) = Box(Modifier.padding(bottom = WatchLook.gap).fillMaxWidth(share).height(height).graphicsLayer { alpha = pulse.value }.background(WatchLook.soft, RoundedCornerShape(WatchLook.barCorner)))
 
 /** The shape of big cards before they come. */

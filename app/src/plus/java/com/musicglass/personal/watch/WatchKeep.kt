@@ -72,12 +72,12 @@ import kotlinx.coroutines.launch
 internal fun WatchVideo.toKeep(high: Int) = Kept(mediaIdOf(id), film = true, title, channel, seconds = seconds, high = high, source = channelId)
 internal fun Kept.asKeptVideo() = if (ownServer(media)) copy(id = media).asFilm().asVideo() else WatchVideo(media.removePrefix("yt:"), title, by, source, seconds = seconds)
 
-/** The download button of a video: it asks where to and how sharp, and while something is on its way it stops that. */
-@Composable internal fun WatchKeepAction(video: WatchVideo, model: WatchModel, onAdd: () -> Unit = {}, draw: @Composable (ImageVector, String, String, () -> Unit) -> Unit) {
-    val context = LocalContext.current; val mine = keptOf(mediaIdOf(video.id)); val moving = mine.filter { it.moving }; val held = mine.filter { it.state == KeepState.Paused }; fun ask() { onAdd(); model.keeping = video }
+/** The download button of a video: it asks where to and how sharp, and while something is on its way it stops that. [onDone] closes the menu it stands in. */
+@Composable internal fun WatchKeepAction(video: WatchVideo, model: WatchModel, onDone: () -> Unit = {}, draw: @Composable (ImageVector, String, String, () -> Unit) -> Unit) {
+    val context = LocalContext.current; val mine = keptOf(mediaIdOf(video.id)); val moving = mine.filter { it.moving }; val held = mine.filter { it.state == KeepState.Paused }; fun ask() { onDone(); model.keeping = video }
     when {
-        moving.isNotEmpty() -> { val now = moving.firstOrNull { it.state == KeepState.Running }; draw(WatchSigns.Close, now?.far()?.let { string(R.string.keep_percent, it) } ?: string(R.string.keep_waiting), "keep_stop") { uiHaptic(HapticCue.Selection); Keeping.remove(context, moving.map { it.id }) } }
-        held.isNotEmpty() -> draw(WatchSigns.Load, string(R.string.keep_go_on), "keep_go_on") { uiHaptic(HapticCue.Confirm); Keeping.add(context, held) }
+        moving.isNotEmpty() -> { val now = moving.firstOrNull { it.state == KeepState.Running }; draw(WatchSigns.Close, now?.far()?.let { string(R.string.keep_percent, it) } ?: string(R.string.keep_waiting), "keep_stop") { uiHaptic(HapticCue.Selection); onDone(); Keeping.remove(context, moving.map { it.id }) } }
+        held.isNotEmpty() -> draw(WatchSigns.Load, string(R.string.keep_go_on), "keep_go_on") { uiHaptic(HapticCue.Confirm); onDone(); Keeping.add(context, held) }
         mine.any { it.state == KeepState.Failed } -> draw(WatchSigns.Again, string(R.string.keep_again), "keep_again", ::ask)
         mine.isNotEmpty() -> draw(WatchSigns.Tick, string(R.string.keep_done), "keep_done", ::ask)
         else -> draw(WatchSigns.Load, string(R.string.keep_add), "keep_add", ::ask)

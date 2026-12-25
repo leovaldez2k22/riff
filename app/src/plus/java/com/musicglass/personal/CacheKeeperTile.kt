@@ -46,16 +46,16 @@ import kotlinx.coroutines.withContext
     var looked by remember { mutableIntStateOf(0) }; var size by remember { mutableLongStateOf(CacheKeeper.chosen(context)) }; var busy by remember { mutableStateOf(false) }
     val state by produceState<CacheState?>(null, looked) { value = withContext(Dispatchers.IO) { CacheKeeper.state(context) } }
     val full by animateFloatAsState(state?.let { (it.held.toFloat() / it.limit).coerceIn(0f, 1f) } ?: 0f, GlassMotion.timed(GlassMotion.screenMs, motion), label = "cache")
-    fun change(work: suspend () -> Unit) { if (busy) return; busy = true; scope.launch { try { withContext(Dispatchers.IO) { work() }; looked++; onCleaned() }
+    fun change(work: suspend () -> String?) { if (busy) return; busy = true; scope.launch { try { val said = withContext(Dispatchers.IO) { work() }; looked++; onCleaned(); said?.let(onNotice) }
         catch (e: CancellationException) { throw e } catch (_: Exception) { onNotice(string(R.string.storage_could_not_clear)) } finally { busy = false } } }
     BentoTile(Modifier.fillMaxWidth(), tag = "cache_keeper") {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(RiffSpace.rowGap), Alignment.CenterVertically) { SettingIcon(Icons.Rounded.AutoAwesome, size == 0L); BentoTitle(string(R.string.cache_keeper), Modifier.weight(1f)) }
         Crossfade(if (busy) string(R.string.cache_cleaning) else state?.let { cacheWords(it) }.orEmpty(), Modifier.padding(top = RiffSpace.item), GlassMotion.timed(GlassMotion.selectionMs, motion), label = "cache words") { Box(Modifier.testTag("cache_keeper_state")) { BentoHelp(it) } }
         Box(Modifier.padding(vertical = RiffSpace.item).fillMaxWidth().height(RiffSpace.tight).clip(CircleShape).background(White.copy(alpha = .1f)).drawBehind { drawRect(Pink, size = Size(this.size.width * full, this.size.height)) })
         Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(RiffSpace.item)) { CACHE_SIZES.forEach { one ->
-            FilterChip(size == one, { uiHaptic(); size = one; change { CacheKeeper.choose(context, one) } }, { Text(if (one == 0L) string(R.string.cache_automatic) else storageLabel(one).replace(".0", "")) }, Modifier.testTag("cache_size_$one"), enabled = !busy) } }
+            FilterChip(size == one, { uiHaptic(); size = one; change { CacheKeeper.choose(context, one); null } }, { Text(if (one == 0L) string(R.string.cache_automatic) else storageLabel(one).replace(".0", "")) }, Modifier.testTag("cache_size_$one"), enabled = !busy) } }
         SettingsDivider()
-        SettingsLinkRow(string(R.string.cache_clean_now), null, Icons.Rounded.CleaningServices, "cache_clean_now") { change { val gone = CacheKeeper.clean(context); withContext(Dispatchers.Main) { onNotice(cleanedWords(gone)) } } }
+        SettingsLinkRow(string(R.string.cache_clean_now), null, Icons.Rounded.CleaningServices, "cache_clean_now") { change { cleanedWords(CacheKeeper.clean(context)) } }
     }
 }
 private fun cacheWords(now: CacheState): String { val used = string(R.string.cache_used_x_of_y, storageLabel(now.held), storageLabel(now.limit))

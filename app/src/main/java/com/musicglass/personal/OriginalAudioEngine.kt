@@ -19,12 +19,14 @@ internal object OriginalAudioEngine:HttpClientEngineFactory<OkHttpConfig> {
 internal class OriginalAudioTransport(private val delegate:HttpClientEngine):HttpClientEngineBase("riff-original-audio") {
     /** Q18-091: where the counts of compressed copies go; the playback log once the session wires it. */
     @Volatile var onEvent:((String)->Unit)?=null
+    /** What Watch changes in a question about a video before it is sent. */
+    @Volatile var onNext:(()->NextRequestEdit?)?=null
     override val config get()=delegate.config
     override val dispatcher get()=delegate.dispatcher
     override val supportedCapabilities get()=delegate.supportedCapabilities
     override fun close() {super.close();delegate.close()}
     override suspend fun execute(data:HttpRequestData):HttpResponseData {
-        val response=delegate.execute(data)
+        val response=delegate.execute(data.editedNext(onNext?.invoke()))
         val host=data.url.host
         if(!(host=="youtube.com" || host.endsWith(".youtube.com") || host=="youtubei.googleapis.com") ||
             !data.url.encodedPath.endsWith("/player") || response.statusCode.value !in 200..299) return response

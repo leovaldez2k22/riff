@@ -1,6 +1,7 @@
 package com.musicglass.personal
 
 import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -28,6 +29,6 @@ class CacheKeeperTileTest {
         compose.setContent { CacheKeeperTile({ notice = it }) { cleaned++ } }
         compose.onNodeWithTag("cache_size_0").assertIsSelected(); compose.onNodeWithTag("cache_size_${CACHE_SIZES[2]}").performScrollTo().performClick(); compose.waitUntil(10_000) { cleaned == 1 }
         compose.onNodeWithTag("cache_size_${CACHE_SIZES[2]}").assertIsSelected(); assertEquals(CACHE_SIZES[2], CacheKeeper.chosen(context)); assertTrue(old.exists())
-        compose.onNodeWithTag("cache_clean_now").performClick(); compose.waitUntil(20_000) { notice.isNotEmpty() }; assertTrue(notice, notice.startsWith("Freed")); assertFalse(old.exists()); assertTrue(new.exists()); assertTrue(CacheKeeper.state(context).cleanedAt > 0)
+        compose.waitForIdle(); compose.onNodeWithTag("cache_clean_now").assertIsDisplayed().performClick(); compose.waitUntil(20_000) { notice.isNotEmpty() }; assertTrue(notice, notice.startsWith("Freed")); assertFalse(old.exists()); assertTrue(new.exists()); assertTrue(CacheKeeper.state(context).cleanedAt > 0)
     }
 }

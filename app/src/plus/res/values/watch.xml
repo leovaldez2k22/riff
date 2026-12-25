@@ -50,7 +50,6 @@
     <string name="watch_shrink">Shrink the video</string>
     <string name="watch_full_screen">Full screen</string>
     <string name="watch_replay">Replay</string>
-    <string name="watch_fast_x">%1$s speed</string>
     <string name="watch_up_next">Up next</string>
     <string name="watch_description">Description</string>
     <string name="watch_more">…more</string>
@@ -479,7 +478,6 @@
     <string name="watch_ask_points">What are the main points?</string>
     <string name="watch_ask_who">Who is in this video?</string>
     <string name="watch_ask_more">Suggest related topics</string>
-    <string name="watch_fast_lock">Slide down to keep it</string>
     <string name="watch_fast_kept">Normal speed</string>
     <string name="watch_hide_controls">Hide the controls</string>
     <string name="watch_talk_topics">Topics</string>
