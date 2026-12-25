@@ -1,6 +1,6 @@
 # Fixes and features after test build 12 (owner, 25 December 2026)
 
-**Not started.** The owner first wants to know what else can be read from YouTube, and picks from the list below. The owner's points, shortened:
+**Being built since the night of 25 December.** The owner chose everything: the 13 points and all of the list below ("Everything"). The owner's points, shortened:
 
 1. Search history still does not show.
 2. Loading a video takes a little too long.
@@ -62,3 +62,18 @@ On the emulator, signed in by the owner, with a recorder that kept only the name
 - **11, accounts:** `account/accounts_list` answers with the channels of the one Google account, each with name, handle, picture and `selectActiveIdentityEndpoint`.
 - **They answer signed in:** memberships (`FEchannel_memberships`), clips (`FEclips`), films (`FEstorefront`), YouTube's notification settings (`SPaccount_notifications`). `FEmy_videos` does not (400).
 - **Seen now, not read by Watch:** chips over the suggestions (`relatedChipCloudRenderer`), the feed that is described in words on YouTube's own Home (`feedCustomizationFormViewModel`), reactions, emoji picker and the menu of a person in the live chat, products in a video, a playlist in the description.
+
+## Who writes what
+
+The rules are those of [test build 12](watch-fixes-test-12.md) ("Rules for every part"). Nobody asks YouTube anything this time: the shapes are in the recording and in the saved answers, and the owner's account is not used.
+
+| Part | What | Words |
+|---|---|---|
+| listen | 3 (one-tap switch), 4 (font), 5 (skeletons) | shared `strings.xml` or `edition.xml` |
+| video | 2 (picture sooner), 6 (dislike count), 8 (jump ahead), 9 (spacing in full screen), chips over the suggestions, products and merchandise, featured video and playlist in the description, course, licence line, help panels, translation of a description in place | `watch_video.xml` |
+| find | 1 (searches), 7 (sounds), 10 (mixes and shrinking the video), the channel's card and refinements in search, clips, memberships, bought films, the inbox's own notice, YouTube's notification settings, the feed described in words | `watch_find.xml` |
+| talk | comments: pictures, voice replies, mark of a Super Thanks, moments, translation in place; live chat: polls, pinned paid messages, reactions, emoji picker, notices, a person's menu, summary, leaderboard, the way to another stream | `watch_talk.xml` |
+| pages | 13 (swipe between tabs), the video on top of a channel, shared posts, the bell's levels at YouTube, keeping someone else's playlist, who works on a shared one, tickets, thanks to members, own videos | `watch_pages.xml` |
+| accounts | 11, by the main session after the others are known | `watch_accounts.xml` |
+
+Everything that changes something at the account only on a tap, never tried while building.
