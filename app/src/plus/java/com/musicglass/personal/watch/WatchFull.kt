@@ -84,7 +84,7 @@ private const val HINT_STAYS_MS = 2_600L
  * The slides of full screen: brightness on the left, volume on the right, sideways through the video, and up in the
  * middle for more videos. The brightness chosen is kept for the next videos; loudness past 100 % ends with the video.
  */
-internal class WatchFullSlides(private val context: Context, private val window: Window?, private val playback: PlaybackGateway, private val choices: WatchChoices, val hold: FastHold, private val live: () -> Boolean, private val onMore: (() -> Unit)?, private val listens: Boolean = false) : FullScreenSlides {
+internal class WatchFullSlides(private val context: Context, private val window: Window?, private val playback: PlaybackGateway, private val choices: WatchChoices, val hold: FastHold, private val live: () -> Boolean, private val listens: Boolean = false, private val onMore: (() -> Unit)?) : FullScreenSlides {
     private val prefs = context.getSharedPreferences("watch", Context.MODE_PRIVATE)
     private val audio = context.getSystemService(AudioManager::class.java)
     private val loudest = audio?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 1
