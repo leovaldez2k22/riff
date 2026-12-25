@@ -125,6 +125,11 @@ internal interface EditionFeatures {
     /** Settings, Downloads: Sing's storage and its Clear (Riff+). */
     @androidx.compose.runtime.Composable
     fun SingStorageRow(onNotice: (String) -> Unit)
+    /** The cache that keeps its own size (the full Riff): its part at the top of the Storage page. [onCleaned]: sizes changed. */
+    @androidx.compose.runtime.Composable
+    fun CacheKeeperPart(onNotice: (String) -> Unit, onCleaned: () -> Unit) = Unit
+    /** The music cache is open, its play counts are loaded and its daily rules have run. Called on I/O. */
+    fun cacheReady(context: Context) = Unit
     /** Feature 18: the queue's action for it, beside Reshuffle; Riff shows nothing. */
     @androidx.compose.runtime.Composable
     fun QueueOrderAction(playback: PlaybackGateway)
