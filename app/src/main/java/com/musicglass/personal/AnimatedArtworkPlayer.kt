@@ -160,7 +160,7 @@ internal fun HeroArtwork(
             onVideoAlphaChanged(0f)
             onAnimatedBackdropChanged(null)
         }
-        PlayerArtwork(artworkUrl, modifier, blend)
+        PlayerArtwork(artworkUrl, modifier, blend = blend)
         return
     }
 
@@ -192,11 +192,12 @@ internal fun HeroArtwork(
     LaunchedEffect(mediaId, activeCover.videoId, activeCover.primaryUrl, firstRendered, failedAll, videoFrame) {
         if (failedAll) { onAnimatedBackdropChanged(null); return@LaunchedEffect }
         val cacheKey = "anim:${activeCover.primaryUrl}"
-        cachedPlayerBackdrop(cacheKey)?.let { onAnimatedBackdropChanged(it); return@LaunchedEffect }
+        cachedPlayerBackdrop(cacheKey)?.let { rememberMovingBackdrop(mediaId, cacheKey); onAnimatedBackdropChanged(it); return@LaunchedEffect }
         if (!firstRendered) return@LaunchedEffect
         val view = videoFrame ?: return@LaunchedEffect
         sampleAnimatedFrame(view, ::backdropImagesFromBitmap)?.let {
             cachePlayerBackdrop(cacheKey, it)
+            rememberMovingBackdrop(mediaId, cacheKey)
             onAnimatedBackdropChanged(it)
         }
     }
@@ -219,6 +220,7 @@ internal fun HeroArtwork(
                     frameReady = false
                     firstRendered = false
                     failedAll = true
+                    forgetMovingBackdrop(mediaId)
                     onAnimatedBackdropChanged(null)
                 },
             )

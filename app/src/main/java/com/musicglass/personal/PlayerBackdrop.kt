@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.runtime.SideEffect
 import kotlin.math.pow
 import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
@@ -288,14 +289,18 @@ internal fun rememberPlayerBackdrop(url: String?): PlayerBackdropImages? {
  */
 @Composable
 internal fun PlayerBackdrop(url: String?, fallback: Color, modifier: Modifier = Modifier, glass: RiffBackdrop? = null, queueShown: () -> Float = { 0f }, living: LivingBackdropState? = null, overrideImages: PlayerBackdropImages? = null) =
-    PlayerBackdrop(url, { fallback }, modifier, glass, queueShown, living, overrideImages)
+    PlayerBackdrop(url, { fallback }, modifier, glass, queueShown, living, overrideImages) { false }
 
 @Composable
-internal fun PlayerBackdrop(url: String?, fallback: () -> Color, modifier: Modifier = Modifier, glass: RiffBackdrop? = null, queueShown: () -> Float = { 0f }, living: LivingBackdropState? = null, overrideImages: PlayerBackdropImages? = null) {
+internal fun PlayerBackdrop(url: String?, fallback: () -> Color, modifier: Modifier = Modifier, glass: RiffBackdrop? = null, queueShown: () -> Float = { 0f }, living: LivingBackdropState? = null, overrideImages: PlayerBackdropImages? = null,
+    /** Whether a whole cover stands over the top now, so what is behind it need not be drawn. */
+    covered: () -> Boolean) {
     val staticImages = rememberPlayerBackdrop(url)
     val images = overrideImages ?: staticImages
     // Give the wash the new cover's palette once the backdrop exists; LivingBackdropState eases it in from the last.
-    LaunchedEffect(images, living) { living?.setTargetAnchors(images?.anchors) }
+    // Before the first drawing, not in an effect after it: the wash came late, so a player drawn up from the bar kept a
+    // grey background until something else drew it again, and then jumped to its colours (owner, 25 December 2026).
+    SideEffect { living?.setTargetAnchors(images?.anchors) }
     val motion = LocalMotionPolicy.current
     var shown by remember { mutableStateOf(images) }
     var leaving by remember { mutableStateOf<PlayerBackdropImages?>(null) }
@@ -329,8 +334,9 @@ internal fun PlayerBackdrop(url: String?, fallback: () -> Color, modifier: Modif
             if (layerAlpha > .001f) {
                 // The living colour drift sits over the static blur and under every legibility scrim, so its pools
                 // stay visible while white text keeps its contrast. In portrait without an open queue, the top 20%
-                // of the panel is 100% covered by the opaque hero artwork, so skip rasterizing shader pixels there.
-                val hiddenTop = if (queue < 0.001f && size.height > size.width) size.height * 0.19f else 0f
+                // of the resting panel is covered by the opaque hero artwork, so skip rasterizing shader pixels there.
+                // Never while the player moves or the song changes: the cover is smaller then, and the edge would show.
+                val hiddenTop = if (covered() && progress >= 1f && queue < 0.001f && size.height > size.width) size.height * 0.19f else 0f
                 wash?.let { drawLivingBackdrop(it, layerAlpha, startY = hiddenTop) }
                 drawBackdropScrims(outgoing, incoming, progress, queue, layerAlpha)
             }

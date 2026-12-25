@@ -96,14 +96,16 @@ internal fun playerBackground(color:Color=DEFAULT_ARTWORK_COLOR) = Brush.vertica
 @Composable
 internal fun PlayerArtwork(url: String?, modifier: Modifier = Modifier, blend: Float = 1f) = PlayerArtwork(url, modifier) { blend }
 
-/** [blend] is read only while drawing (5.2), so a morph that moves it every frame does not recompose the artwork. */
+/**
+ * [blend] is read only while drawing (5.2), so a morph that moves it every frame does not recompose the artwork; so is
+ * [edge], how many pixels the other free edge melts over while the cover is smaller than the player around it.
+ */
 @Composable
-internal fun PlayerArtwork(url: String?, modifier: Modifier = Modifier, blend: () -> Float) {
-    val context=LocalContext.current
+internal fun PlayerArtwork(url: String?, modifier: Modifier = Modifier, edge: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Float = { 0f }, blend: () -> Float) {
     val sideways=LocalCoverFadeSideways.current
     // A morph changes layout constraints every frame; keep its bitmap request dimensions stable.
-    val image=remember(url,context) {ImageRequest.Builder(context).data(url).size(1024).build()}
-    AsyncImage(model = image, contentDescription = null, contentScale = ContentScale.Crop,
+    val image=rememberSteadyCover(url,1024)
+    AsyncImage(model = image.request, contentDescription = null, contentScale = ContentScale.Crop, onSuccess = image.onSuccess,
         modifier = modifier.clipToBounds().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithCache {
                 val stops = arrayOf(
@@ -115,6 +117,14 @@ internal fun PlayerArtwork(url: String?, modifier: Modifier = Modifier, blend: (
                 val fullFade = if (sideways) Brush.horizontalGradient(*stops) else Brush.verticalGradient(*stops)
                 onDrawWithContent {
                     drawContent()
+                    val soft = edge()
+                    if (soft >= .5f) {
+                        val end = if (sideways) size.height else size.width
+                        val stopsAcross = arrayOf(0f to Color.White, .25f to Color.White.copy(alpha = .84f), .5f to Color.White.copy(alpha = .5f),
+                            .75f to Color.White.copy(alpha = .16f), 1f to Color.Transparent)
+                        drawRect(if (sideways) Brush.verticalGradient(*stopsAcross, startY = end - soft, endY = end)
+                            else Brush.horizontalGradient(*stopsAcross, startX = end - soft, endX = end), blendMode = BlendMode.DstIn)
+                    }
                     val fade = blend().coerceIn(0f, 1f)
                     if (fade <= 0.001f) return@onDrawWithContent
                     val partial = arrayOf(

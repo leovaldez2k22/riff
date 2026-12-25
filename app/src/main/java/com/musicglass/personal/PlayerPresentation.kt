@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -188,9 +189,12 @@ internal fun MiniPlayerContents(playback: PlaybackGateway, onOpen: () -> Unit,
     val textStart = lerp(RiffChromeCollapse.miniExpandedTextStart, RiffChromeCollapse.miniCompactTextStart, p)
     Row(verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxSize().padding(start = startPad, end = endPad)) {
+        // The player's background is ready before the player is drawn up.
+        rememberPlayerBackdrop(state.artworkUrl.takeUnless { state.live || state.video })
         songTransition.SongContentFade(Modifier.size(artSize).clip(RoundedCornerShape(RiffChromeCollapse.miniArtCorner))
             .onGloballyPositioned { onElementBounds("art", it.unclippedBoundsInRoot()) }) {song->
-        AsyncImage(model = coverOf(song.mediaId, song.artworkUrl),
+        val cover = rememberSteadyCover(coverOf(song.mediaId, song.artworkUrl))
+        AsyncImage(model = cover.request, onSuccess = cover.onSuccess,
             contentDescription = null, contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
                 .graphicsLayer { alpha = artworkAlpha }
@@ -340,6 +344,9 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
     // Flying copies and the real elements swap over a short window once they coincide,
     // so the two are never visible side by side.
     val panelHandoff=remember(progress) {{motionRamp(progress(),morphHandoffStart,1f)}}
+    val heroHandoff=remember(pNow) {{morphHeroAlpha(pNow())}}
+    val surfaceAlpha=remember(pNow) {{morphSurfaceAlpha(pNow())}}
+    val controlsAlpha=remember(pNow) {{morphControlsAlpha(pNow())}}
     val solidControls = LocalAccessibilitySettings.current.solidControls
     val measure = LocalDensity.current
     val fullElementBounds = remember { mutableStateMapOf<String, Rect>() }
@@ -416,14 +423,12 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
                 Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)
                     .requiredWidth(fullWidth).requiredHeight(fullHeight - fullY)
                     .onPlaced { panelCoordinates[0] = it }
-                    .then(if (!settled) Modifier.clearAndSetSemantics { } else Modifier)
-                    .graphicsLayer {
-                    alpha = motionRamp(pNow(), .08f, .63f)
-                }) {
+                    .then(if (!settled) Modifier.clearAndSetSemantics { } else Modifier)) {
                     NowPlayingPanel(playback, collections, provider,
                         transportAlpha = panelTransport,
-                        artworkAlpha = panelHandoff,
+                        artworkAlpha = heroHandoff,
                         sharedContentAlpha = panelHandoff,
+                        surfaceAlpha = surfaceAlpha, controlsAlpha = controlsAlpha,
                         dragging = fullDragging,
                         onMorphElementBounds = reportFullBounds,
                         interactive = settled,
@@ -469,27 +474,29 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
                 // to were both visible a few dp apart: two titles, two play buttons (seen on a phone).
                 // Their travel t, size and alpha are read in layout and layer blocks (5.2).
                 val (miniArtX, miniArtY) = miniPosition("art", 12.dp, 11.dp)
-                val heroHeight = fullHeight / 2f
-                val artSize = { t: Float -> 40.dp + (fullWidth - 40.dp) * t }
+                // Turned sideways the cover stands on the left over the whole height and melts to its right instead.
+                val wide = fullWidth > fullHeight
+                val heroHeight = if (wide) fullHeight else fullHeight / 2f
+                val heroWidth = if (wide) fullWidth * WIDE_COVER_SHARE else fullWidth
+                val artSize = { t: Float -> 40.dp + (heroWidth - 40.dp) * t }
                 val artHeight = { t: Float -> 40.dp + (heroHeight - 40.dp) * t }
                 val state = playback.state
                 val artUrl = coverOf(state.mediaId, state.artworkUrl)
                 val artFrame = Modifier
-                    .absoluteOffset { val t = tNow(); IntOffset((miniArtX * (1f - t)).roundToPx(), (miniArtY * (1f - t)).roundToPx()) }
+                    .absoluteOffset { val left = morphInset(tNow()); IntOffset((miniArtX * left).roundToPx(), (miniArtY * left).roundToPx()) }
                     .morphSize { val t = tNow(); artSize(t) to artHeight(t) }
-                val artContext = androidx.compose.ui.platform.LocalContext.current
-                val morphArtImage = remember(artUrl, artContext) { coil3.request.ImageRequest.Builder(artContext).data(artUrl).size(1024).build() }
-                // Q18-055: the mini player's cover as it draws it, then the player's, as for the title below.
-                Box(artFrame.graphicsLayer { val t = tNow()
-                        shape = RoundedCornerShape((artCorner * (1f - t)).toPx()); clip = true
-                        alpha = morphCopyAlpha(pNow()) * (1f - morphRestyle(t)) }) {
-                    AsyncImage(model = morphArtImage, contentDescription = null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize())
-                }
-                Box(artFrame.graphicsLayer { val t = tNow()
-                        shape = RoundedCornerShape((artCorner * (1f - t)).toPx()); clip = true
-                        alpha = morphCopyAlpha(pNow()) * morphRestyle(t) }) {
-                    PlayerArtwork(artUrl, Modifier.fillMaxSize(), blend = tNow)
+                // One cover all the way: the mini player's sharp picture at first (Q18-055), melting into the background at
+                // the bottom, as at rest, and at the side where the player is wider than it.
+                Box(artFrame.graphicsLayer {
+                        shape = RoundedCornerShape((artCorner * morphInset(tNow())).toPx()); clip = true
+                        alpha = morphCoverAlpha(pNow()) }.testTag("morph_cover")) {
+                    CompositionLocalProvider(LocalCoverFadeSideways provides wide) {
+                        PlayerArtwork(artUrl, Modifier.fillMaxSize(), edge = {
+                            val p = pNow(); val t = morphTravel(p); val g = morphGeometry(p); val left = morphInset(t)
+                            if (wide) morphEdgePx((miniHeight + (fullHeight - miniHeight) * g - miniArtY * left - artHeight(t)).toPx(), size.height, morphMelt(t))
+                            else morphEdgePx((miniWidth + (fullWidth - miniWidth) * g - miniArtX * left - artSize(t)).toPx(), size.width, morphMelt(t))
+                        }) { morphMelt(tNow()) }
+                    }
                 }
 
                 val (miniTitleX, miniTitleY) = miniPosition("title", 64.dp, 10.dp)
@@ -497,7 +504,7 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
                 fun fullTitle() = fullPosition("title", 0.dp, 20.dp, heroHeight + 8.dp)
                 fun fullArtist() = fullPosition("artist", 0.dp, 20.dp, heroHeight + 38.dp)
                 fun clearance(t: Float, baseY: androidx.compose.ui.unit.Dp) =
-                    (artHeight(t) + 6.dp - baseY).coerceAtLeast(0.dp) * ((t - .05f) / .15f).coerceIn(0f, 1f)
+                    if (wide) RiffShell.none else (artHeight(t) + 6.dp - baseY).coerceAtLeast(0.dp) * ((t - .05f) / .15f).coerceIn(0f, 1f)
                 // Both title copies sit at the same spot; so do both artist copies.
                 val titleSpot = Modifier.absoluteOffset { val t = tNow(); val (fx, fy) = fullTitle()
                     val baseY = miniTitleY + (fy - miniTitleY) * t

@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.graphics.CompositingStrategy
 import android.content.Intent
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.slideInVertically
@@ -221,7 +222,7 @@ private fun SeekSlider(playback: PlaybackGateway, live: Boolean, dragging: Boole
 internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollections, provider: YouTubeMusicProvider,
     transportAlpha: () -> Float = {1f}, interactive: Boolean = true, queueOpen:Boolean=false, onQueueClose:()->Unit={},
     artworkAlpha: () -> Float = {1f},
-    sharedContentAlpha: () -> Float = {1f}, dragging: Boolean = false,
+    sharedContentAlpha: () -> Float = {1f}, surfaceAlpha: () -> Float = {1f}, controlsAlpha: () -> Float = {1f}, dragging: Boolean = false,
     onMorphElementBounds: (String, androidx.compose.ui.layout.LayoutCoordinates) -> Unit = { _, _ -> },
     onClose: () -> Unit,
     onSwipeDrag: (Float, Long) -> Unit, onSwipeRelease: (Float) -> Unit,
@@ -332,7 +333,13 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     val living = rememberLivingBackdropState(panelPlaying && interactive, remotePlayer, dragging, queueOpen) { videoCoverAlpha }
     Box(Modifier.fillMaxWidth().fillMaxHeight()) {
         val queueShown = androidx.compose.animation.core.animateFloatAsState(if(queueOpen) 1f else 0f, GlassMotion.timed(GlassMotion.playerMs,motion), label="queue scrim")
-        if(!state.video && !state.live) PlayerBackdrop(state.artworkUrl, { artworkColor.value }, Modifier.matchParentSize(), glass = playerGlass, queueShown = { queueShown.value }, living = living, overrideImages = animatedBackdrop?.takeIf { it.first == state.mediaId }?.second)
+        // The background is a surface of its own under the rows: while the player moves it is drawn once into a layer and
+        // only fades, at its own size and place; nothing in it is drawn again per frame.
+        val surface = Modifier.matchParentSize().graphicsLayer { alpha = surfaceAlpha(); compositingStrategy = if (interactive) CompositingStrategy.Auto else CompositingStrategy.Offscreen }
+        val moved = remember(state.mediaId, preferences.animatedCovers, motion.reduced) { if (preferences.animatedCovers && !motion.reduced) movingBackdrop(state.mediaId) else null }
+        val covered by rememberUpdatedState(interactive && songTransition.blend == null)
+        if(state.video || state.live) Box(surface.background(Color.Black))
+        else PlayerBackdrop(state.artworkUrl, { artworkColor.value }, surface, glass = playerGlass, queueShown = { queueShown.value }, living = living, overrideImages = animatedBackdrop?.takeIf { it.first == state.mediaId }?.second ?: moved) { covered }
         CompositionLocalProvider(LocalRiffBackdrop provides playerGlassActive, LocalPageBackdrop provides playerGlassActive) {
         val hero: @Composable (Modifier) -> Unit = { heroModifier -> Box(heroModifier
             .then(if ((interactive || dragging) && !allowScroll && !queueOpen) Modifier.pointerInput(state.mediaId,queueOpen) {
@@ -404,8 +411,8 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                     SeekNudgeOverlay(seekNudge)
                 }
             }
-            Edition.statsUi?.Line(playback, preferences.playerStats && interactive && !queueOpen,
-                Modifier.align(Alignment.BottomCenter).padding(bottom = RiffSpace.item))
+            Edition.statsUi?.Line(playback, preferences.playerStats && !queueOpen,
+                Modifier.align(Alignment.BottomCenter).padding(bottom = RiffSpace.item).graphicsLayer { alpha = artworkAlpha() })
             // No fade over the artwork (Q18-002, the owner's choice): the close button and the heading carry their own shadows.
             CompositionLocalProvider(LocalLightPicture provides lightPicture) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
@@ -540,7 +547,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
             }
         }
         if(preferences.playerLyricLine && !state.live && !state.video && fontScale < 1.5f)
-            PlayerLyricLine(playback, provider, visible = interactive && !queueOpen, onLyrics = onLyrics)
+            PlayerLyricLine(playback, provider, visible = !queueOpen, resting = interactive, onLyrics = onLyrics)
         SeekControl(playback, state.mediaId, state.durationMs, rememberSeekLyrics(state, provider))
         PlayerTransport(playback, hasQueue, transportAlpha, sharedContentAlpha, onMorphElementBounds)
         AudioOutputControls(onLyrics = onLyrics, onQueue = onQueue, onNotice = onNotice,
@@ -550,12 +557,11 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
         if (wide) {
             // Sideways, as on the desktop: the cover fills the left side from edge to edge and dissolves into the
             // controls on the right, which always fit without scrolling (owner, 10 December 2026).
-            Box(Modifier.fillMaxSize().preferredFrameRate(LocalUiRefreshRate.current)
-                .drawBehind {if(state.video || state.live) drawRect(Color.Black)}) {
+            Box(Modifier.fillMaxSize().preferredFrameRate(LocalUiRefreshRate.current).graphicsLayer { alpha = controlsAlpha() }) {
                 if (queueOpen) hero(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing))
                 else {
                     CompositionLocalProvider(LocalCoverFadeSideways provides true) {
-                        hero(Modifier.fillMaxHeight().fillMaxWidth(.56f).testTag("player_wide_artwork"))
+                        hero(Modifier.fillMaxHeight().fillMaxWidth(WIDE_COVER_SHARE).testTag("player_wide_artwork"))
                     }
                     WideControls(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.5f)
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))
@@ -564,8 +570,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                 }
             }
         } else {
-        Column(Modifier.fillMaxWidth().fillMaxHeight().preferredFrameRate(LocalUiRefreshRate.current)
-            .drawBehind {if(state.video || state.live) drawRect(Color.Black)}
+        Column(Modifier.fillMaxWidth().fillMaxHeight().preferredFrameRate(LocalUiRefreshRate.current).graphicsLayer { alpha = controlsAlpha() }
             .then(if(queueOpen) Modifier else Modifier.nestedScroll(swipeConnection))
             .verticalScroll(scrollState, enabled = (interactive || dragging) && allowScroll && !queueOpen)
             .padding(bottom = bottomSpace),
