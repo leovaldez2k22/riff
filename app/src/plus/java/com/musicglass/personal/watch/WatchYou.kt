@@ -111,7 +111,7 @@ internal fun library(found: List<WatchPlaylist>, liked: WatchPlaylist, later: Wa
             @Composable fun chip(id: String, label: String) = WatchChip(label, only == id, "watch_you_only:$id") { only = if (only == id) null else id }
             item { chip(ONLY_KEPT, string(R.string.watch_you_downloaded)) }; item { chip(ONLY_LISTS, string(R.string.playlists)) }; items(kinds) { chip(it.title, it.title) } } }
         if (only == ONLY_KEPT) { if (here.isEmpty()) item("no_kept") { com.musicglass.personal.ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }; items(here, { "kept:${it.id}" }) { Box(arrives()) { WatchRow(it, model::play, onMenu) } } }
-        else { items(rows, { it.key }) { one -> Box(arrives()) { LibraryRow(one, model, { asked = one }) { nav.open(WatchRoute.Playlist(one.id, one.title)) } } }
+        else { items(rows, { it.key }) { one -> Box(arrives()) { LibraryRow(one, model, { asked = one }) { nav.open(one.route) } } }
             if (signedIn) watchTail(feed) }
         if (only == null || only == ONLY_KEPT) item("kept") { LibraryPlace(WatchSigns.Load, string(R.string.watch_downloads), here.firstOrNull()?.id, "watch_open_kept") { nav.open(WatchRoute.Server("kept")) } }
         if (only == null && server != null) item("server") { LibraryPlace(WatchSigns.Server, server.server.name, null, "watch_open_server") { nav.open(WatchRoute.Server()) } }
@@ -122,13 +122,13 @@ internal fun library(found: List<WatchPlaylist>, liked: WatchPlaylist, later: Wa
     if (accounts) { val quiet = LocalQuietly.current; WatchFloatingMenu(string(R.string.watch_you_accounts), { accounts = false }) { close ->
         if (profile != null) Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.card, vertical = WatchLook.badgeEdge), Arrangement.spacedBy(WatchLook.badgeEdge), Alignment.CenterVertically) { WatchFace(profile.artworkUrl, profile.name, WatchLook.avatar); Column(Modifier.weight(1f)) { Text(profile.name, color = White, style = WatchLook.button); if (!profile.handle.isNullOrBlank()) Text(profile.handle, color = WatchLook.dim, style = WatchLook.small) }; Text("✓", color = White, style = WatchLook.name) }
         WatchMenuRow(WatchSigns.Swap, string(if (signedIn) R.string.watch_you_switch else R.string.watch_you_sign_in), "watch_you_switch") { close(); quiet?.invoke(); onListen() } } }
-    asked?.let { one -> WatchFloatingMenu(one.title, { asked = null }) { close -> fun with(then: (List<WatchVideo>) -> Unit) { close(); scope.launch { val all = if (one.id == LATER || one.id.startsWith(ON_PHONE)) model.stored(one.id) else model.catalog.playlist(one.id).getOrNull()?.videos.orEmpty(); all.filter { !it.upcoming }.let { if (it.isEmpty()) model.notice(string(R.string.watch_nothing)) else then(it) } } }
+    asked?.let { one -> WatchFloatingMenu(one.title, { asked = null }) { close -> fun with(then: (List<WatchVideo>) -> Unit) { close(); scope.launch { val all = if (one.id == LATER || one.id.startsWith(ON_PHONE)) model.stored(one.id) else model.catalog.playlist(one.id, one.start).getOrNull()?.videos.orEmpty(); all.filter { !it.upcoming }.let { if (it.isEmpty()) model.notice(string(R.string.watch_nothing)) else then(it) } } }
         WatchMenuRow(WatchSigns.Play, string(R.string.play_all), "watch_list_play") { uiHaptic(HapticCue.Play); with { model.playLine(it, it.first(), one.title) } }
         WatchMenuRow(WatchSigns.Shuffle, string(R.string.shuffle), "watch_list_shuffle") { uiHaptic(HapticCue.Play); with { all -> all.shuffled().let { model.playLine(it, it.first(), one.title) } } }
         WatchMenuRow(WatchSigns.QueueNext, string(R.string.watch_you_next), "watch_list_next") { with { model.queue(it, true) } }
         WatchMenuRow(WatchSigns.QueueLast, string(R.string.watch_you_last), "watch_list_last") { with { model.queue(it, false) } }
         // Among the lists stand other people's too, and only the page of a list says whose it is.
-        val sure = model.changes(one.id); val own by produceState(sure, one.id) { if (!sure && model.signedIn) model.catalog.playlist(one.id).onSuccess { value = model.changes(one.id, it.own) } }
+        val sure = model.changes(one.id); val own by produceState(sure, one.id) { if (!sure && model.signedIn && !isMix(one.id)) model.catalog.playlist(one.id).onSuccess { value = model.changes(one.id, it.own) } }
         if (own) WatchMenuRow(WatchSigns.Pencil, string(R.string.watch_edit_list), "watch_list_edit") { close(); nav.open(WatchRoute.More(WatchPageKind.EditList, one.id, one.title)) } } }
 }
 /** What YouTube calls the lists that hold songs. */

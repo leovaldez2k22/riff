@@ -148,10 +148,13 @@ internal data class WatchPlaylist(
     val picture: String? = null,
     /** The colour of the card that looks out behind its picture. */
     val stack: Int? = null,
+    /** Of a mix the video it begins with, as its own card names it ([MixStart.saved]). */
+    val start: String = "",
 ) : WatchItem {
     override val key get() = "p:$id"
     /** YouTube's endless mixes, which belong to nobody. */
     val mix get() = id.startsWith("RD")
+    val route get() = WatchRoute.Playlist(id, title, start)
 }
 
 /** A run of items; [title] is empty for the main list. */
@@ -303,12 +306,12 @@ internal data class WatchComments(
     val write: String? = null,
 )
 
-/** What YouTube thinks was meant; [shown] when these are already its results. */
+/** What YouTube thinks was meant; [shown] when these are already its results, [also] when they stand among those for what was [typed]. [exact] asks for the typed words alone. */
 @Immutable
-internal data class WatchCorrection(val query: String, val shown: Boolean)
+internal data class WatchCorrection(val query: String, val shown: Boolean, val also: Boolean = false, val typed: String = "", val exact: String? = null)
 
 @Immutable
-internal data class WatchSearch(val page: WatchPage, val correction: WatchCorrection? = null)
+internal data class WatchSearch(val page: WatchPage, val around: SearchAround = SearchAround()) { val correction get() = around.correction }
 
 private val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
 internal fun isVideoId(text: String?): Boolean = text != null && VIDEO_ID.matches(text)

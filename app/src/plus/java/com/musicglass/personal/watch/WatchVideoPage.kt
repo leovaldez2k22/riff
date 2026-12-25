@@ -144,7 +144,7 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
                 item("about") { About(video, details, model) { laid = Laid.About } }
                 item("actions") { Actions(video, details, model, nav, place, ask, { laid = Laid.Ask }, onOptions) }
                 val at = model.line.indexOfFirst { it.id == video.id }; if (at >= 0 && model.line.size > 1) item("line") { LineCard(model, at) { laid = Laid.Line } }
-                details?.products?.takeIf { it.isNotEmpty() }?.let { all -> item("products") { Box(arrives()) { ProductShelf(all, model) { model.open = false; nav.open(WatchRoute.More(WatchPageKind.Shop, video.id)) } } } }
+                details?.products?.takeIf { it.isNotEmpty() }?.let { all -> item("products") { Box(arrives()) { ProductShelf(all, model) { nav.open(WatchRoute.More(WatchPageKind.Shop, video.id)) } } } }
                 if (chat != null) item("chat") { Box(arrives()) { ChatPreview(chat) { laid = Laid.Chat } } }
                 details?.comments?.takeIf { model.choices.on(WatchSwitch.Comments) }?.let { token -> item("comments") { Box(arrives()) { details?.let { known -> TalkPreview(token, known, model, model.choices.on(WatchSwitch.CommentsBrief)) { talkPart = it; laid = Laid.Talk } } } } }
                 val rows = next.filter { it !is WatchShort }
@@ -259,7 +259,7 @@ private val HASH = Regex("(?<!\\S)#[\\p{L}\\p{N}_]+")
         if (!video.live) item("transcript") { SheetPart(string(R.string.watch_transcript)); WideOutlined(string(R.string.watch_transcript_show), "watch_transcript_open", onTranscript) }
         details.named.forEach { part -> item("named:${part.title}") { Column(Modifier.padding(top = WatchLook.edge)) { if (part.title.isNotBlank()) Text(part.title, color = White, style = WatchLook.heading, modifier = Modifier.semantics { heading() }); part.all.forEach { NamedRow(it) } } } }
         // The channel comes last, with how many follow it.
-        items(makers(video, details), { "maker:${it.id}" }) { one -> Box(Modifier.padding(top = WatchLook.gap)) { WatchChannelRow(one, { model.open = false; nav.open(WatchRoute.Channel(it.id, it.name)) }) { FollowButton(one, model) } } }
+        items(makers(video, details), { "maker:${it.id}" }) { one -> Box(Modifier.padding(top = WatchLook.gap)) { WatchChannelRow(one, { nav.open(WatchRoute.Channel(it.id, it.name)) }) { FollowButton(one, model) } } }
     }
 }
 @Composable private fun Fact(much: String, what: String) = Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(much, color = White, style = WatchLook.page); if (what.isNotEmpty()) Text(what, color = WatchLook.dim, style = WatchLook.small) }
@@ -290,13 +290,13 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
     val context = LocalContext.current; var timer by remember { mutableStateOf(false) }; var together by remember { mutableStateOf(false) }; var thanks by remember { mutableStateOf(false) }
     if (thanks) WatchThanksSheet(video, model) { thanks = false }
     if (timer) SleepTimerDialog(model.playback) { timer = false }
-    val makers = makers(video, details); fun open(one: WatchChannel) { model.open = false; nav.open(WatchRoute.Channel(one.id, one.name)) }
+    val makers = makers(video, details); fun open(one: WatchChannel) { nav.open(WatchRoute.Channel(one.id, one.name)) }
     if (together) MakersSheet(makers, model, { together = false; open(it) }) { together = false }
     // A plain row, for a lazy one would leave the likes, which come later, out of sight to the left.
     Row(Modifier.fillMaxWidth().horizontalScroll(place).padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
         makers.firstOrNull()?.let { one -> Box(Modifier.size(WatchLook.makerWide, WatchLook.touch).clip(CircleShape).clickable(onClickLabel = one.name, role = Role.Button) { uiHaptic(); if (makers.size > 1) together = true else open(one) }.semantics { contentDescription = makers.joinToString { it.name } }.testTag("watch_channel:${one.id}"), contentAlignment = Alignment.CenterStart) {
                 if (makers.size > 1) WatchFace(makers[1].avatar, makers[1].name, WatchLook.menuIcon, Modifier.align(Alignment.BottomEnd)); WatchFace(one.avatar, one.name, if (makers.size > 1) WatchLook.menuIcon + WatchLook.headingTop else WatchLook.chip) }
-            FollowButton(one, model); if (details?.joins != null) Action(WatchSigns.Person, string(R.string.watch_join), "watch_join") { model.open = false; nav.open(WatchRoute.More(WatchPageKind.Join, one.id, one.name)) } }
+            FollowButton(one, model); if (details?.joins != null) Action(WatchSigns.Person, string(R.string.watch_join), "watch_join") { nav.open(WatchRoute.More(WatchPageKind.Join, one.id, one.name)) } }
         details?.waits?.let { waits -> WatchRemindAction(waits, model) { icon, words, tag, onClick -> Action(icon, words, tag, onClick = onClick) } }
         val votes = model.votes; val rates = watchActs; val rating = model.mine.rating(details); val cheer = rememberCheer(video.id, address = details?.cheer)
         fun rate(to: Rating) { if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else if (details != null) { if (to == Rating.Up && rating != to) cheer.go(); model.mine.rate(details, if (rating == to) Rating.None else to) } }

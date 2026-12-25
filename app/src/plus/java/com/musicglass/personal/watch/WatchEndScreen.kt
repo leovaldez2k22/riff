@@ -87,10 +87,9 @@ internal fun endsWithMore(video: WatchVideo) = !video.live && !video.upcoming &&
     val ending = WatchEndings.of(video.id) ?: return
     val over by remember(playback, ending) { derivedStateOf { if (mine) ending.over(playback.positionMs) else emptyList() } }; val teased by remember(playback, ending) { derivedStateOf { if (mine) ending.teased(playback.positionMs) else null } }
     var maker by remember(video.id) { mutableStateOf<WatchChannel?>(null) }; var list by remember(video.id) { mutableStateOf(false) }
-    fun leave() { model.full = false; model.open = false }
     fun go(goal: EndGoal, title: String, face: String?, subscribed: Boolean?) { uiHaptic(); when (goal) {
         is EndGoal.Video -> model.play(WatchVideo(goal.id, title))
-        is EndGoal.Playlist -> { leave(); WatchInbox.value = WatchLink.List(goal.id) }
+        is EndGoal.Playlist -> WatchInbox.value = WatchLink.List(goal.id, goal.start)
         is EndGoal.Channel -> maker = WatchChannel(goal.id, title, face, subscribed = subscribed)
         is EndGoal.Link -> { if (watchLinkOf(goal.url) != null) model.full = false; openWritten(context, goal.url, model.choices.on(WatchSwitch.Straight)) } } }
     val comes = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)); val goes = fadeOut(GlassMotion.exit(GlassMotion.pressMs, motion))

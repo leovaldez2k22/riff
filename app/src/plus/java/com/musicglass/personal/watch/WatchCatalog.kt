@@ -90,8 +90,8 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
             // A feed YouTube keeps for the account is a topic with a page in place of a token; one with neither is not shown.
             if (list == WatchList.Home && token == null) placeLog { "home topics=${page.topics.size} pages=${page.topics.count { one -> one.token?.let { PlaceRef.ofToken(it) } != null }} lost=${page.topics.count { it.token == null && !it.selected }}" } }
 
-    suspend fun search(query: String, filter: WatchFilter = WatchFilter.All, token: String? = null, sift: SearchSift = SearchSift()): Result<WatchSearch> =
-        ask({ session.innerTube.search(client, query = query.trim().take(100).takeIf { token == null }, params = (sift.params ?: filter.params)?.takeIf { token == null }, continuation = token, setLogin = signedIn) }, ::readSearch)
+    suspend fun search(query: String, filter: WatchFilter = WatchFilter.All, token: String? = null, sift: SearchSift = SearchSift(), exact: String? = null): Result<WatchSearch> =
+        ask({ session.innerTube.search(client, query = query.trim().take(100).takeIf { token == null }, params = (sift.params ?: filter.params ?: exact)?.takeIf { token == null }, continuation = token, setLogin = signedIn) }, ::readSearch)
 
     /** A channel, opened on the tab that [params] names, or on its home. */
     suspend fun channel(id: String, params: String? = null): Result<WatchChannelPage> =
@@ -108,9 +108,10 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
     suspend fun about(token: String): Result<WatchAbout> = ask({ session.innerTube.browse(client, continuation = token, setLogin = signedIn) }) { root -> checkNotNull(readAbout(root)) { string(R.string.youtube_music_could_not_load_this_content) } }
 
     /** More of a channel's tab, a playlist or an account list. */
-    suspend fun more(token: String): Result<WatchPage> = ask({ session.innerTube.browse(client, continuation = token, setLogin = signedIn) }, ::readPage)
+    suspend fun more(token: String): Result<WatchPage> = mixOn(token)?.let { (id, from) -> mix(id, from, more = true) } ?: ask({ session.innerTube.browse(client, continuation = token, setLogin = signedIn) }, ::readPage)
 
-    suspend fun playlist(id: String): Result<WatchPage> =
+    /** A list, with its first videos. A mix has no such page; [start] is where the way to it began ([MixStart.saved]). */
+    suspend fun playlist(id: String, start: String = ""): Result<WatchPage> = if (isMix(id)) mix(id, MixStart.of(start)) else
         ask({ session.innerTube.browse(client, browseId = if (id.startsWith("VL")) id else "VL$id", setLogin = signedIn) }, ::readPage)
 
     /** The same page, or what [token] continues, for whoever wants more of it than its videos. */

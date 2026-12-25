@@ -59,7 +59,8 @@ internal enum class WatchRoot { Home, Shorts, Subs, You, Search }
 internal sealed interface WatchRoute {
     /** [tab]: the one it opens on, by YouTube's name for it; empty for the first. */
     data class Channel(val id: String, val name: String, val tab: String = "") : WatchRoute
-    data class Playlist(val id: String, val title: String) : WatchRoute
+    /** [start]: the video a mix begins with ([MixStart.saved]). */
+    data class Playlist(val id: String, val title: String, val start: String = "") : WatchRoute
     data object History : WatchRoute
     /** The settings, or one page of them; [found] is the setting a search came for. */
     data class Settings(val group: WatchGroup? = null, val found: String = "") : WatchRoute
@@ -74,9 +75,16 @@ internal sealed interface WatchRoute {
     data class More(val page: WatchPageKind, val id: String = "", val title: String = "") : WatchRoute
 }
 private const val PART = "\u0001"
-private fun WatchRoute.saved() = when (this) { is WatchRoute.Channel -> "c$PART$id$PART$name$PART$tab"; WatchRoute.Channels -> "a"; is WatchRoute.Playlist -> "p$PART$id$PART$title"; WatchRoute.History -> "h"; is WatchRoute.Settings -> "s$PART${group?.name.orEmpty()}"; WatchRoute.Playlists -> "l"; is WatchRoute.Short -> "v$PART$id$PART$title"; is WatchRoute.Server -> "o$PART$kind$PART$id$PART$title"; is WatchRoute.More -> "m$PART${page.name}$PART$id$PART$title" }
-private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> when { p[0] == "h" -> WatchRoute.History; p[0] == "s" -> WatchRoute.Settings(WatchGroup.entries.firstOrNull { it.name == p.getOrNull(1) }); p[0] == "l" -> WatchRoute.Playlists; p[0] == "a" -> WatchRoute.Channels; p[0] == "v" && p.size > 2 -> WatchRoute.Short(p[1], p[2]); p.size < 3 -> null; p[0] == "c" -> WatchRoute.Channel(p[1], p[2], p.getOrNull(3).orEmpty()); p[0] == "p" -> WatchRoute.Playlist(p[1], p[2]); p[0] == "o" && p.size > 3 -> WatchRoute.Server(p[1], p[2], p[3]); p[0] == "m" && p.size > 3 -> WatchPageKind.entries.firstOrNull { it.name == p[1] }?.let { WatchRoute.More(it, p[2], p[3]) }; else -> null } }
+private fun WatchRoute.saved() = when (this) { is WatchRoute.Channel -> "c$PART$id$PART$name$PART$tab"; WatchRoute.Channels -> "a"; is WatchRoute.Playlist -> "p$PART$id$PART$title$PART$start"; WatchRoute.History -> "h"; is WatchRoute.Settings -> "s$PART${group?.name.orEmpty()}"; WatchRoute.Playlists -> "l"; is WatchRoute.Short -> "v$PART$id$PART$title"; is WatchRoute.Server -> "o$PART$kind$PART$id$PART$title"; is WatchRoute.More -> "m$PART${page.name}$PART$id$PART$title" }
+private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> when { p[0] == "h" -> WatchRoute.History; p[0] == "s" -> WatchRoute.Settings(WatchGroup.entries.firstOrNull { it.name == p.getOrNull(1) }); p[0] == "l" -> WatchRoute.Playlists; p[0] == "a" -> WatchRoute.Channels; p[0] == "v" && p.size > 2 -> WatchRoute.Short(p[1], p[2]); p.size < 3 -> null; p[0] == "c" -> WatchRoute.Channel(p[1], p[2], p.getOrNull(3).orEmpty()); p[0] == "p" -> WatchRoute.Playlist(p[1], p[2], p.getOrNull(3).orEmpty()); p[0] == "o" && p.size > 3 -> WatchRoute.Server(p[1], p[2], p[3]); p[0] == "m" && p.size > 3 -> WatchPageKind.entries.firstOrNull { it.name == p[1] }?.let { WatchRoute.More(it, p[2], p[3]) }; else -> null } }
 
+/** What lies over the pages of Watch. */
+internal interface WatchOver {
+    /** A page is opened: all of it goes. The video that was open, which goes on in the bar; null when none was. */
+    fun leaves(): String?
+    /** The page is left again that was opened from the video [id]. */
+    fun returns(id: String)
+}
 /** Where the user is in Watch: the tab, and the pages opened over each tab. */
 @Stable internal class WatchNav(root: WatchRoot = WatchRoot.Home, stacks: Map<WatchRoot, List<WatchRoute>> = emptyMap()) {
     var root by mutableStateOf(root); private set
@@ -87,10 +95,18 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     fun openShort(short: WatchShort) = open(WatchRoute.Short(short.id, short.title))
     /** Rises when the tab that is open is tapped again at its root: its list goes to the top, and from there it loads anew. */
     var again by mutableStateOf(0); private set
-    fun choose(to: WatchRoot) { if (to != root) root = to else if (stack.isNotEmpty()) stacks = stacks - to else again++ }
-    fun open(route: WatchRoute) { if (this.route != route) stacks = stacks + (root to (stack + route).takeLast(DEEPEST)) }
+    /** What lies over the pages: a video that is open, pictures, comments. It goes out of the way of every page that is opened, whatever led there. */
+    var over: WatchOver? = null
+    /** The pages that were opened from an open video, by the tab and how deep they lie, with that video. */
+    private val left = HashMap<Pair<WatchRoot, Int>, String>()
+    fun choose(to: WatchRoot) { if (to != root) root = to else if (stack.isNotEmpty()) { stacks = stacks - to; left.keys.removeAll { it.first == to } } else again++ }
+    fun open(route: WatchRoute) { val video = over?.leaves(); if (this.route == route) return
+        stacks = stacks + (root to (stack + route).takeLast(DEEPEST)); val here = root to stack.size
+        // Shorts take the player, so there is no video to come back to.
+        if (video != null && route !is WatchRoute.Short) left[here] = video else left.remove(here) }
     val canGoBack get() = stack.isNotEmpty() || root != WatchRoot.Home
-    fun back() { if (stack.isNotEmpty()) stacks = stacks + (root to stack.dropLast(1)) else root = WatchRoot.Home }
+    /** Back from a page that was opened from an open video is back to that video. */
+    fun back() { if (stack.isNotEmpty()) { val video = left.remove(root to stack.size); stacks = stacks + (root to stack.dropLast(1)); if (video != null) over?.returns(video) } else root = WatchRoot.Home }
 
     companion object {
         private const val DEEPEST = 20
@@ -158,6 +174,11 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     private val feeds = HashMap<String, WatchFeed>()
     fun feed(key: String, load: suspend (String?) -> Result<WatchPage>): WatchFeed = feeds.getOrPut(key) { WatchFeed(scope, load) }
 
+    /** The video, and what else covers the pages, makes room for a page and comes back after it. With nothing playing there is nothing to do. */
+    val over = object : WatchOver {
+        override fun leaves(): String? { val was = video?.id?.takeIf { open }; album.shown = null; full = false; open = false; shortTalk = null; listening = false; return was }
+        override fun returns(id: String) { if (video?.id == id && !shortPlays) open = true }
+    }
     /** The video opened last; it stays while it is shrunk to the bar. */
     var video by mutableStateOf<WatchVideo?>(null); private set
     var open by mutableStateOf(false)

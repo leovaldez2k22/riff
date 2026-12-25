@@ -130,6 +130,7 @@ import kotlinx.coroutines.launch
     val nav = rememberSaveable(saver = WatchNav.Saver) { WatchNav() }
     // Another account means other lists; the video stays with whoever opened it.
     val model = remember(provider, playback, provider.authRevision) { WatchModel(context, provider, playback, store, scope, extras) { scope.launch { snackbar.showSnackbar(it) } } }
+    remember(nav, model) { nav.over = model.over; model }
     val motion = rememberMotionPolicy(accessibility.reduceMotion, accessibility.motionPace)
     // Glass is for the bar and the shrunk video alone, over the pages; everything else in Watch is flat (owner, 24 December).
     val backdrop = rememberRiffBackdrop(); val glass = rememberGlassStyle(accessibility); val flat = remember(glass) { glass.copy(quality = GlassQuality.Solid) }
@@ -150,9 +151,9 @@ import kotlinx.coroutines.launch
     LaunchedEffect(model) { drainInbox(WatchInbox) { link -> when (link) {
         is WatchLink.Video -> model.play(WatchVideo(link.id, string(R.string.watch_video)), link.startMs)
         WatchLink.Home -> model.open = false
-        is WatchLink.List -> { model.open = false; nav.open(WatchRoute.Playlist(link.id, string(R.string.watch_playlist))) }
-        is WatchLink.Channel -> { model.open = false; nav.open(WatchRoute.Channel(link.id, "")) }
-        is WatchLink.Page -> { model.album.shown = null; model.full = false; model.open = false; model.shortTalk = null; nav.open(link.route) } } } }
+        is WatchLink.List -> nav.open(WatchRoute.Playlist(link.id, string(R.string.watch_playlist), link.start))
+        is WatchLink.Channel -> nav.open(WatchRoute.Channel(link.id, ""))
+        is WatchLink.Page -> nav.open(link.route) } } }
     LaunchedEffect(model) { snapshotFlow { model.video?.id != null && playback.state.mediaId == mediaIdOf(model.video?.id.orEmpty()) && playback.state.playback.status == PlaybackStatus.Ended }.collect { if (it) model.goOn() } }
     // Listen's own quality comes back when Watch is left.
     DisposableEffect(model) { model.ready(model.video, short = false); onDispose { model.unwish(); PlaybackModes.watchDecides = false; PlaybackModes.quality = defaultVideoQuality(context) } }
@@ -323,7 +324,7 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, WatchSi
     if (video.upcoming && !ownServer(video.id)) WatchRemindAction(video, model, onClose) { icon, words, tag, onClick -> WatchMenuRow(icon, words, tag, onClick = onClick) }
     WatchMenuRow(WatchSigns.Share, string(R.string.share), "watch_menu_share") { onClose(); model.share(context, video) }
     video.channelId?.let { id ->
-        WatchMenuRow(WatchSigns.Account, string(R.string.watch_open_channel), "watch_menu_channel") { onClose(); model.open = false; nav.open(WatchRoute.Channel(id, video.channel)) } }
+        WatchMenuRow(WatchSigns.Account, string(R.string.watch_open_channel), "watch_menu_channel") { onClose(); nav.open(WatchRoute.Channel(id, video.channel)) } }
     if (model.choices.on(WatchSwitch.Parts) && !ownServer(video.id)) video.channelId?.let { id -> val alone = id in model.choices.alone
         WatchMenuRow(WatchSigns.Next, string(if (alone) R.string.watch_menu_skip_again else R.string.watch_menu_skip_never), "watch_menu_alone") { model.choices.leaveAlone(id, if (alone) null else video.channel); onClose() } }
     if (nav.route == WatchRoute.History && !model.open) WatchMenuRow(WatchSigns.Close, string(R.string.watch_forget), "watch_menu_forget") { onClose(); model.forgetWatched(video) }

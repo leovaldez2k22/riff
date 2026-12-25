@@ -128,7 +128,9 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
     // The field that keeps its own text: the older kind crashed when it got the focus in the same frame as other words.
     val field = rememberTextFieldState(); val typed by remember(field) { derivedStateOf { field.text.toString() } }
     var asked by rememberSaveable { mutableStateOf("") }; var kind by rememberSaveable { mutableStateOf(Found.All) }; var focused by remember { mutableStateOf(false) }; var sift by remember { mutableStateOf(SearchSift()) }
-    var recent by remember { mutableStateOf(recentWords(context)) }; var offered by remember { mutableStateOf(emptyList<String>()) }; var correction by remember(asked) { mutableStateOf<WatchCorrection?>(null) }
+    var recent by remember { mutableStateOf(recentWords(context)) }; var offered by remember { mutableStateOf(emptyList<String>()) }
+    // Set when the words are wanted as they were typed, and not as YouTube would have them.
+    var exact by rememberSaveable(asked) { mutableStateOf<String?>(null) }
     var sifting by remember { mutableStateOf(false) }; var more by remember { mutableStateOf(false) }; var forgets by remember { mutableStateOf<String?>(null) }
     fun keep(words: List<String>) { recent = tidyWords(words); keepWords(context, recent) }
     // The account's own history of searches is only shown, never written to Riff's list. Riff keeping none itself does not hide it: YouTube has it anyway.
@@ -152,7 +154,9 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
     LaunchedEffect(voice.message, voice.listening) { voice.message?.takeIf { !voice.listening }?.let(model.notice) }
     val suggests = model.choices.on(WatchSwitch.Suggestions)
     LaunchedEffect(typed, focused, suggests) { if (!suggests || !focused || typed.isBlank() || typed == asked) offered = emptyList() else { delay(TYPING_MS); offered = model.catalog.suggestions(typed) } }
-    val feed = if (asked.isEmpty()) null else remember(model, asked, kind.filter, sift) { model.feed("search:${kind.filter.name}:${sift.params.orEmpty()}:$asked") { token -> model.catalog.search(asked, kind.filter, token, sift).map { answer -> answer.correction?.let { correction = it }; answer.page } } }
+    val named = "search:${kind.filter.name}:${sift.params.orEmpty()}:${exact.orEmpty()}:$asked"; val around = model.catalog.places.around[named]
+    val feed = if (asked.isEmpty()) null else remember(model, named) { val words = asked; val filter = kind.filter; val with = sift; val only = exact
+        model.feed(named) { token -> model.catalog.search(words, filter, token, with, only).map { answer -> if (token == null) model.catalog.places.around[named] = answer.around; answer.page } } }
     LaunchedEffect(feed) { feed?.start() }
     // The keyboard put away with the back gesture leaves the cursor in the field: that is the end of typing as well.
     val ime = WindowInsets.ime; val keys = ime.getBottom(LocalDensity.current) > 0; var hadKeys by remember { mutableStateOf(false) }
@@ -184,17 +188,20 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
             else { val stills = pictures(context); itemsIndexed(before, { _, it -> "r:$it" }) { i, words -> Box(arrives().then(if (i == 0) Modifier.testTag("watch_recent") else Modifier)) { WordsRow(WatchSigns.Before, AnnotatedString(words), words, stills[words], onHold = { forgets = words }, onAsk = { ask(words) }) { field.setTextAndPlaceCursorAtEnd("$words ") } } } }
             return@LazyColumn
         }
-        correction?.let { fix -> item("correction") { Text(string(if (fix.shown) R.string.showing_results_for_x else R.string.watch_did_you_mean_x, fix.query), color = WatchLook.accent, style = WatchLook.button, modifier = Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(role = Role.Button) { ask(fix.query) }.padding(WatchLook.edge).testTag("watch_correction")) } }
+        around?.correction?.let { fix -> item("correction") { CorrectionPart(fix, ::ask) { exact = it } } }
+        if (kind == Found.All && !sift.any) around?.card?.let { card -> item("card") { Box(arrives()) { SearchCardPart(card, model, nav, onMenu, ::ask) } } }
         if (kind == Found.All && !sift.any) item("server") { WatchServerFound(asked, nav) }
         if (watchFirst(feed)) return@LazyColumn
         val found = feed.page?.without(hidden)?.sifted(model.choices.sieve(WatchIn.Search))?.items.orEmpty().filter { kind != Found.Unseen || it is WatchVideo && maxOf(seen[it.id] ?: 0, it.watched) == 0 }; val shorts = found.filterIsInstance<WatchShort>()
-        if (found.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_search_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
+        if (found.isEmpty() && (around?.card == null || kind != Found.All || sift.any)) item("empty") { ContentEmpty(string(R.string.watch_search_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
         if (kind == Found.Shorts) { shortsWall("found", found.mapNotNull { when (it) { is WatchShort -> it; is WatchVideo -> WatchShort(it.id, it.title, it.views, it.channelId); else -> null } }.distinctBy { it.id }, onMenu, nav::openShort); watchTail(feed); return@LazyColumn }
-        val rest = found.filter { it !is WatchShort }; val first = if (shorts.isEmpty()) rest.size else minOf(SHORTS_AFTER, rest.size)
+        // Who stands on the card stands not below it as well.
+        val rest = found.filter { it !is WatchShort && !(it is WatchChannel && kind == Found.All && !sift.any && it.id == around?.card?.channel?.id) }; val first = if (shorts.isEmpty()) rest.size else minOf(SHORTS_AFTER, rest.size)
         fun part(some: List<WatchItem>) = items(some, { it.key }, { if (it is WatchVideo) "card" else it::class }) { Box(arrives()) { WatchAny(it, model, nav, onMenu) } }
         part(rest.take(first))
         if (shorts.isNotEmpty()) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_search_shorts", WatchSigns.ShortsOn) { kind = Found.Shorts }
             LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it, onMenu = onMenu, onOpen = nav::openShort) } } }
+        if (kind == Found.All && !sift.any && !around?.refine.isNullOrEmpty()) item("refine") { SearchRefined(around!!.refine, model, nav, ::ask) }
         part(rest.drop(first)); watchTail(feed)
     }
         // Only what was found can be asked for again; over the field's words there is nothing to pull.

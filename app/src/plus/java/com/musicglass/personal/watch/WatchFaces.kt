@@ -18,11 +18,10 @@ import com.musicglass.personal.R
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 
-/** The way to a channel from wherever its face or its name stands. What would lie over the channel goes: the video shrinks, full screen ends, the comments of a post or a Short close. */
+/** The way to a channel from wherever its face or its name stands. What would lie over the channel goes ([WatchNav.over]): the video shrinks, full screen ends, the comments of a post or a Short close. */
 internal class ChannelDoor(private val model: WatchModel, private val nav: WatchNav) {
-    fun open(id: String, name: String) { model.album.shown = null; model.full = false; model.open = false; model.shortTalk = null
-        // On its own page there is nowhere to go.
-        if ((nav.route as? WatchRoute.Channel)?.id != id) nav.open(WatchRoute.Channel(id, name)) }
+    // On its own page there is nowhere to go, but the page has to be seen.
+    fun open(id: String, name: String) { if ((nav.route as? WatchRoute.Channel)?.id != id) nav.open(WatchRoute.Channel(id, name)) else model.over.leaves() }
 }
 internal val LocalChannelDoor = staticCompositionLocalOf<ChannelDoor?> { null }
 
