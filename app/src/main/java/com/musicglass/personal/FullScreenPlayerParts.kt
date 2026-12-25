@@ -101,7 +101,7 @@ import kotlin.math.roundToInt
                         FilmPicture(film, maxMs, "fs_scrub_frame", at)
                     }
                 }
-                Text(episodeClock(now()), color = White, style = RiffFullPlayer.clock, modifier = Modifier.padding(top = RiffSpace.tight))
+                Text(episodeClock(now()), color = White, style = RiffFullPlayer.clock.here(), modifier = Modifier.padding(top = RiffSpace.tight))
             }
         }
         Box(Modifier.fillMaxWidth().height(RiffFullPlayer.barTouch).onSizeChanged { widthPx = it.width.coerceAtLeast(1) }

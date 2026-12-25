@@ -153,7 +153,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.menuRim(cornerRadiu
                         }
                     }
                     CompositionLocalProvider(LocalContentColor provides White.copy(alpha=.85f)) {
-                        ProvideTextStyle(RiffDialog.bodyText.here()) {
+                        ProvideTextStyle(RiffDialog.bodyText.here(RiffDialog.bodyKept)) {
                             Box(Modifier.weight(1f,fill=false).padding(bottom=RiffDialog.textBottom)) {text()}
                         }
                     }

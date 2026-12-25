@@ -139,8 +139,8 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                     Icon(Icons.Rounded.Close,string(R.string.stop_sharing_lyrics),tint = White)
                 }
                 Column(Modifier.weight(1f).padding(start = RiffSpace.item)) {
-                    Text(string(R.string.share_lyrics),color = Pink,fontSize = 11.sp,letterSpacing = 2.sp,fontWeight = FontWeight.SemiBold)
-                    Text(string(R.string.x_of_y_lines,shareRange?.count() ?: 0,LYRIC_SHARE_MAX_LINES),color = White,fontSize = 20.sp,
+                    Text(string(R.string.share_lyrics),color = Pink,fontSize = 11.sp.larger(),letterSpacing = 2.sp,fontWeight = FontWeight.SemiBold)
+                    Text(string(R.string.x_of_y_lines,shareRange?.count() ?: 0,LYRIC_SHARE_MAX_LINES),color = White,fontSize = 20.sp.larger(),
                         fontWeight = FontWeight.Bold,modifier = Modifier.testTag("lyrics_share_count"))
                 }
             } else Row(Modifier.arrives(opened()).fillMaxWidth().padding(start = RiffSpace.rowGap,end = 20.dp,top = RiffSpace.item,bottom = 10.dp),
@@ -149,11 +149,11 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                     Icon(Icons.AutoMirrored.Filled.ArrowBack,string(R.string.back_to_player),tint = White)
                 }
                 Column(Modifier.weight(1f).padding(start = RiffSpace.item)) {
-                    Text(string(R.string.lyrics),color = Pink,fontSize = 11.sp,letterSpacing = 2.sp,fontWeight = FontWeight.SemiBold)
-                    Text(state.title.ifBlank { string(R.string.nothing_playing) },color = White,fontSize = 20.sp,
+                    Text(string(R.string.lyrics),color = Pink,fontSize = 11.sp.larger(),letterSpacing = 2.sp,fontWeight = FontWeight.SemiBold)
+                    Text(state.title.ifBlank { string(R.string.nothing_playing) },color = White,fontSize = 20.sp.larger(),
                         fontWeight = FontWeight.Bold,maxLines = 1,overflow = TextOverflow.Ellipsis,
                         modifier=Modifier.lyricsSharedBounds("song-title:${state.mediaId}"))
-                    Text(playerArtistLabel(state.artist),color = Muted,fontSize = 13.sp,maxLines = 1,
+                    Text(playerArtistLabel(state.artist),color = Muted,fontSize = 13.sp.larger(),maxLines = 1,
                         overflow = TextOverflow.Ellipsis,modifier=Modifier.lyricsSharedBounds("song-artist:${state.mediaId}"))
                 }
                 IconButton(onClick = { uiHaptic();  timingDialog = true },enabled = timed,modifier = Modifier.riffGlass(GlassRole.Button,backdrop = lyricsGlass,kyant = true).testTag("lyrics_timing")) {
@@ -228,13 +228,13 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                     verticalArrangement = Arrangement.Center) {
                     LinesSkeleton()
                     Spacer(Modifier.height(20.dp))
-                    Text(string(R.string.finding_the_best_lyrics),color = White,fontSize = 20.sp)
+                    Text(string(R.string.finding_the_best_lyrics),color = White,fontSize = 20.sp.larger())
                     Text(string(R.string.looking_for_word_and_line_timing),color = Muted,fontSize = RiffType.body)
                 }
                 else -> Column(Modifier.weight(1f).fillMaxWidth().arrives(opened()).padding(28.dp),verticalArrangement = Arrangement.Center) {
                     Text(if (failed) string(R.string.couldn_t_load_lyrics) else string(R.string.no_lyrics_found),color = White,style = RiffText.headline)
                     Text(if (failed) string(R.string.check_your_connection_and_try_again) else string(R.string.lyrics_aren_t_available_for_this_recording),
-                        color = Muted,fontSize = 15.sp,modifier = Modifier.padding(top = 10.dp,bottom = RiffSpace.block))
+                        color = Muted,fontSize = 15.sp.larger(),modifier = Modifier.padding(top = 10.dp,bottom = RiffSpace.block))
                     TextButton(onClick = { uiHaptic();  refresh++ },modifier = Modifier.testTag("lyrics_retry")) { Text(string(R.string.try_again),color = Pink) }
                 }
             }
@@ -345,7 +345,7 @@ internal fun LyricsSourceDialog(sources: List<String>, choice: String?, missed: 
                     RadioButton(selected = source == choice,onClick = null,enabled = enabled)
                     Spacer(Modifier.width(RiffSpace.item))
                     Text(source ?: string(R.string.lyrics_source_automatic),color = if (enabled) White else Muted)
-                    if (!enabled) Text(string(R.string.lyrics_source_no_match),color = Muted,fontSize = 12.sp,modifier = Modifier.padding(start = RiffSpace.item))
+                    if (!enabled) Text(string(R.string.lyrics_source_no_match),color = Muted,fontSize = 12.sp.larger(),modifier = Modifier.padding(start = RiffSpace.item))
                 }
             }
         }

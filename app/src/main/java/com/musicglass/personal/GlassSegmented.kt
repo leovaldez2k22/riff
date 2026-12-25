@@ -148,7 +148,7 @@ import kotlin.math.abs
                     onClick { if (!on) { uiHaptic(HapticCue.Selection); pick(index) }; true }
                     press?.let { long -> onLongClick { long(index); true } }
                 }, contentAlignment = Alignment.Center) {
-                    Text(label, color = if (on) White else Muted, fontSize = RiffType.body, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(label, color = if (on) White else Muted, fontSize = RiffType.body.here(), fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
         }

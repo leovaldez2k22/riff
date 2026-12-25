@@ -422,7 +422,7 @@ internal fun NavItem(tab: LiquidTab, selected: Boolean, showLabel: Boolean,
 @Composable internal fun NavFace(tab: LiquidTab, tint: Color?, showLabel: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(if (tint == null) tab.icon else tab.chosen, contentDescription = null, tint = tint ?: White, modifier = Modifier.size(23.dp))
-        if (showLabel) Text(tab.label(), color = tint ?: if(LocalAccessibilitySettings.current.solidControls) White else Muted, fontSize = 10.sp, fontFamily = LocalPageFont.current, maxLines = 1)
+        if (showLabel) Text(tab.label(), color = tint ?: if(LocalAccessibilitySettings.current.solidControls) White else Muted, fontSize = if (LocalPageFont.current == null) RiffShell.tabName else RiffShell.tabNameKept, fontFamily = LocalPageFont.current, maxLines = 1)
     }
 }
 

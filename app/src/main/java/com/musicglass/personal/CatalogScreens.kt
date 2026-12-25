@@ -61,7 +61,7 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
         CatalogArtwork(card.artworkUrl,card.key(),
             modifier=Modifier.size(48.dp).clip(if(card.kind==CatalogKind.Artist) CircleShape else RoundedCornerShape(12.dp)).background(Raised))
         Column(Modifier.weight(1f).padding(start=12.dp)) {
-            Text(card.title,color=White,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text(card.title,color=White,fontSize=14.sp.larger(),maxLines=1,overflow=TextOverflow.Ellipsis)
             Text(catalogRowLabel(card.kind,card.subtitle),color=Muted,fontSize=RiffType.detail,maxLines=2,overflow=TextOverflow.Ellipsis)
         }
         if(onEnqueue!=null && card.track()!=null) Box {

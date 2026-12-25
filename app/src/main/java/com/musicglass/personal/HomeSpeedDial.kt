@@ -79,7 +79,7 @@ internal fun HomeSpeedDial(cards: List<ProviderHomeCard>, pinned: Set<String>, o
                                     if (card.key() in pinned) Icon(Icons.Rounded.PushPin, string(R.string.pinned), tint = White,
                                         modifier = Modifier.align(Alignment.TopEnd).padding(RiffSpace.tight).size(RiffSpace.icon).clip(CircleShape)
                                             .background(Color.Black.copy(alpha = .55f)).padding(RiffSpace.tight))
-                                    Text(card.title, color = White, fontSize = 11.sp,
+                                    Text(card.title, color = White, fontSize = 11.sp.larger(),
                                         fontWeight = FontWeight.SemiBold, maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.align(Alignment.BottomStart)

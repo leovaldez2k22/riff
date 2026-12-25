@@ -144,7 +144,7 @@ internal fun OnDeviceScreen(model: ShellModel, bottom: androidx.compose.ui.unit.
                         Text(track.title, color = White, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                         Text("${track.artist} \u00B7 ${track.album}", color = Muted,
-                            fontSize = 12.sp, maxLines = 1,
+                            fontSize = 12.sp.larger(), maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                     }
                 }

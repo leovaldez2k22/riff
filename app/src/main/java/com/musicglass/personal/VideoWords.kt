@@ -71,7 +71,7 @@ internal fun ExoPlayer.chooseWords(tracks: Tracks = currentTracks) {
     val first = VideoWords.line; val second = VideoWords.second; if (!PlaybackModes.words || first.isEmpty() && second.isEmpty()) return
     val look = VideoWords.look; val motion = LocalMotionPolicy.current; val over by animateDpAsState(VideoWords.over, GlassMotion.timed(GlassMotion.selectionMs, motion), label = "words rise")
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        val style = (if (maxWidth > RiffWords.wideFrom) RiffWords.wide else RiffWords.small).here().let { val size = look.size * (maxWidth / RiffWords.tinyUnder).coerceIn(RiffWords.LEAST, 1f); it.copy(fontSize = it.fontSize * size, lineHeight = it.lineHeight * size, shadow = if (look.behind == WordsBehind.Shadow) RiffWords.shadow else null) }
+        val style = (if (maxWidth > RiffWords.wideFrom) RiffWords.wide.here(RiffWords.wideKept) else RiffWords.small.here(RiffWords.smallKept)).let { val size = look.size * (maxWidth / RiffWords.tinyUnder).coerceIn(RiffWords.LEAST, 1f); it.copy(fontSize = it.fontSize * size, lineHeight = it.lineHeight * size, shadow = if (look.behind == WordsBehind.Shadow) RiffWords.shadow else null) }
         Column(Modifier.padding(bottom = RiffWords.rise + over).widthIn(max = maxWidth * RiffWords.PART).clip(RoundedCornerShape(RiffWords.corner)).background(if (look.behind == WordsBehind.Box) RiffWords.box else Color.Transparent).padding(horizontal = RiffWords.side, vertical = RiffWords.above).testTag("video_words"),
             horizontalAlignment = Alignment.CenterHorizontally) {
             if (first.isNotEmpty()) Text(first, color = RiffWords.colours.getOrElse(look.colour) { White }, style = style, textAlign = TextAlign.Center)

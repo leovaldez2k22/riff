@@ -191,7 +191,7 @@ private sealed interface TransferStep {
         is TransferStep.ChooseExport -> FrostedAlertDialog(onDismissRequest = { step = null }, title = { Text(string(R.string.export_local_data_q)) },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
                 // Q18-102: the warning comes first, before whose data goes into the file.
-                Text(EXPORT_WARNING, color = White, fontSize = 13.sp, modifier = Modifier.padding(bottom = 12.dp).testTag("export_warning"))
+                Text(EXPORT_WARNING, color = White, fontSize = 13.sp.larger(), modifier = Modifier.padding(bottom = 12.dp).testTag("export_warning"))
                 var other = 0
                 now.owners.forEach { item ->
                     val name = ownerName(item.kind, item.key, if (item.kind == OwnerKind.Provider && item.key != ownerKey) ++other else 0)
@@ -210,7 +210,7 @@ private sealed interface TransferStep {
             val importable = plan.sections.any { it.counts.total > 0 && (it.destination != Destination.Other || it.index in adopt) }
             FrostedAlertDialog(onDismissRequest = { close(plan) }, title = { Text(string(R.string.import_local_data_2)) },
                 text = { Column(Modifier.verticalScroll(rememberScrollState()).testTag("import_preview")) {
-                    if (plan.sections.isEmpty()) Text(string(R.string.this_file_holds_nothing_that_can_be), color = White, fontSize = 14.sp)
+                    if (plan.sections.isEmpty()) Text(string(R.string.this_file_holds_nothing_that_can_be), color = White, fontSize = 14.sp.larger())
                     plan.sections.forEach { section ->
                         when (section.destination) {
                             Destination.Direct -> PlainRow(ownerName(section.kind, null, 0), describeCounts(section.counts))
@@ -220,12 +220,12 @@ private sealed interface TransferStep {
                             else PlainRow(string(R.string.from_an_account), describeCounts(section.counts) + ". Not imported: sign in to that account first, then import the file again.")
                         }
                     }
-                    if (plan.malformed > 0) Text(quantity(R.plurals.n_records_in_this_file_cannot_be, plan.malformed), color = Muted, fontSize = 13.sp,
+                    if (plan.malformed > 0) Text(quantity(R.plurals.n_records_in_this_file_cannot_be, plan.malformed), color = Muted, fontSize = 13.sp.larger(),
                         modifier = Modifier.padding(top = 8.dp).testTag("import_malformed"))
-                    if (plan.overLimit > 0) Text(quantity(R.plurals.n_records_are_beyond_what_one_list, plan.overLimit), color = Muted, fontSize = 13.sp,
+                    if (plan.overLimit > 0) Text(quantity(R.plurals.n_records_are_beyond_what_one_list, plan.overLimit), color = Muted, fontSize = 13.sp.larger(),
                         modifier = Modifier.padding(top = 8.dp))
                     Text(string(R.string.importing_adds_to_what_is_on_this),
-                        color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+                        color = Muted, fontSize = 13.sp.larger(), modifier = Modifier.padding(top = 12.dp))
                 } },
                 confirmButton = { TextButton(enabled = importable, onClick = { uiHaptic(); if (adopt.isEmpty()) import(plan) else step = TransferStep.ConfirmAdopt(plan) },
                     modifier = Modifier.testTag("import_confirm")) { Text(string(R.string.import_label), color = Pink) } },
@@ -240,7 +240,7 @@ private sealed interface TransferStep {
             if (now.total > 0) now.done.toFloat() / now.total else null) { stop.set(true) }
         is TransferStep.Result -> FrostedAlertDialog(onDismissRequest = { step = null }, title = { Text(now.title) },
             text = { Column(Modifier.verticalScroll(rememberScrollState()).testTag("transfer_result")) {
-                now.lines.forEach { Text(it, color = White, fontSize = 14.sp, modifier = Modifier.padding(bottom = 6.dp)) } } },
+                now.lines.forEach { Text(it, color = White, fontSize = 14.sp.larger(), modifier = Modifier.padding(bottom = 6.dp)) } } },
             confirmButton = { TextButton({ step = null }, modifier = Modifier.testTag("transfer_close")) { Text(string(R.string.close), color = Pink) } })
     }
 }
@@ -250,16 +250,16 @@ private sealed interface TransferStep {
         verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked, null)
         Column(Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp)) {
-            Text(title, color = White, fontSize = 15.sp)
-            Text(detail, color = Muted, fontSize = 13.sp)
+            Text(title, color = White, fontSize = 15.sp.larger())
+            Text(detail, color = Muted, fontSize = 13.sp.larger())
         }
     }
 }
 
 @Composable private fun PlainRow(title: String, detail: String) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Text(title, color = White, fontSize = 15.sp)
-        Text(detail, color = Muted, fontSize = 13.sp)
+        Text(title, color = White, fontSize = 15.sp.larger())
+        Text(detail, color = Muted, fontSize = 13.sp.larger())
     }
 }
 
@@ -268,7 +268,7 @@ private sealed interface TransferStep {
     var asked by remember { mutableStateOf(false) }
     FrostedAlertDialog(onDismissRequest = {}, title = { Text(title) },
         text = { Column(Modifier.testTag("transfer_progress")) {
-            Text(if (asked) string(R.string.stopping) else detail, color = White, fontSize = 14.sp, modifier = Modifier.padding(bottom = 10.dp))
+            Text(if (asked) string(R.string.stopping) else detail, color = White, fontSize = 14.sp.larger(), modifier = Modifier.padding(bottom = 10.dp))
             if (fraction == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             else { val got = rememberSteady(fraction); LinearProgressIndicator(progress = { got.value }, modifier = Modifier.fillMaxWidth()) }
         } },

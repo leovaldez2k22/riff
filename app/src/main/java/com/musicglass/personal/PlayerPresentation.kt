@@ -212,7 +212,7 @@ internal fun MiniPlayerContents(playback: PlaybackGateway, onOpen: () -> Unit,
                 // The mini player fits about 20 characters here (checked on a 1080 px phone); the
                 // full sentence goes to TalkBack.
                 Text(string(R.string.stopped_unexpectedly), color = Pink,
-                    fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontSize = 11.sp.larger(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("mini_crash_notice")
                         .semantics { liveRegion = LiveRegionMode.Polite
                             contentDescription = string(R.string.playback_stopped_unexpectedly_tap_play_to_co) })
