@@ -94,7 +94,7 @@ private fun refIn(to: JsonElement?): PlaceRef? = to["browseEndpoint"]?.let { one
 internal fun readPlace(root: JsonElement?): Pair<WatchPage, PlaceFacts> {
     val head = root["header"]; val rows = head.first("contentMetadataViewModel")["metadataRows"].list.flatMap { it["metadataParts"].list }.map { words(it["text"]) }.filter { it.isNotBlank() }
     val tabs = root["contents"].every("tabRenderer").mapNotNull { tab -> val title = words(tab["title"]); val ref = refIn(tab["endpoint"]); if (title.isBlank() || ref == null) null else PlaceTab(title, ref, tab["selected"].string == "true") }
-    val all = (root["contents"].every("shelfRenderer") + root["contents"].every("richShelfRenderer")).mapNotNull { shelf -> refIn(shelf["endpoint"])?.let { words(shelf["title"]).trim() to it } }.filter { it.first.isNotEmpty() }.toMap()
+    val all = (root["contents"].every("shelfRenderer") + root["contents"].every("richShelfRenderer")).mapNotNull { shelf -> refIn(shelf["endpoint"])?.let { words(shelf["title"]).trim() to it } }.plus(root["contents"].every("richListHeaderRenderer").mapNotNull { head -> refIn(head["endpoint"])?.let { words(head["title"]).trim() to it } }).filter { it.first.isNotEmpty() }.toMap()
     return readPageWith(root, PLACE_ITEMS) to PlaceFacts(head.first("pageTitle").string.orEmpty(), rows.joinToString(" · "), tabs, all)
 }
 
@@ -122,7 +122,17 @@ internal fun readGame(node: JsonElement): WatchPlaylist? {
     val id = node["onTap"].every("url").firstNotNullOfOrNull { it.string?.takeIf { url -> "/playables/" in url }?.substringAfter("/playables/")?.substringBefore('?')?.substringBefore('/') }?.takeIf { isGameId(it) } ?: return null
     return WatchPlaylist(GAME_ID + id, words(node["title"]).ifBlank { return null }, words(node["genre"]), count = words(node["metadataText"]), picture = picture(node["image"]))
 }
-private val PLACE_ITEMS: Map<String, (JsonElement) -> WatchItem?> = mapOf("gridMovieRenderer" to ::readFilm, "miniGameCardViewModel" to ::readGame)
+/** A video on YouTube's page for gaming: "623K views · 1 day ago" stands there in one piece. One that is live has no length. */
+internal fun readVideoCard(node: JsonElement): WatchVideo? {
+    val id = node["videoId"].string?.takeIf { isVideoId(it) } ?: return null; val facts = words(node["metadataText"]).split(" · "); val length = clockSeconds(words(node["lengthText"]))
+    return WatchVideo(id, words(node["title"]).ifBlank { return null }, words(node["bylineText"]).trim(), node["bylineText"].first("browseId").string?.takeIf { it.startsWith("UC") }, views = facts[0].trim(), age = facts.getOrElse(1) { "" }.trim(), seconds = length, live = length <= 0)
+}
+/** What is played much: YouTube keeps a channel for each such game, which gathers the videos of it. */
+internal fun readGameChannel(node: JsonElement): WatchChannel? {
+    val id = node["endpoint"].first("browseId").string?.takeIf { it.startsWith("UC") } ?: return null; val viewers = words(node["liveViewersText"])
+    return WatchChannel(id, words(node["title"]).ifBlank { return null }, picture(node["boxArt"]), subscribers = if (viewers.isBlank()) "" else string(R.string.watch_place_viewers_x, viewers))
+}
+private val PLACE_ITEMS: Map<String, (JsonElement) -> WatchItem?> = mapOf("gridMovieRenderer" to ::readFilm, "miniGameCardViewModel" to ::readGame, "videoCardRenderer" to ::readVideoCard, "gameDetailsRenderer" to ::readGameChannel)
 
 // ---- the small messages YouTube's site asks with
 

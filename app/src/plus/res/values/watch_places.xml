@@ -54,4 +54,5 @@
     <plurals name="watch_feed_minutes"><item quantity="one">%1$d minute</item><item quantity="other">%1$d minutes</item></plurals>
     <plurals name="watch_feed_hours"><item quantity="one">%1$d hour</item><item quantity="other">%1$d hours</item></plurals>
     <plurals name="watch_feed_days"><item quantity="one">From the last day</item><item quantity="other">From the last %1$d days</item></plurals>
+    <string name="watch_place_viewers_x">%1$s watching live</string>
 </resources>

@@ -17,6 +17,15 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class WatchPlacesTest {
     private fun json(text: String) = Json.parseToJsonElement(text)
+    @Test fun theGamingPageHasCardsOfItsOwn() {
+        fun head(title: String, params: String) = """"header":{"richListHeaderRenderer":{"title":{"runs":[{"text":"$title"}]},"endpoint":{"browseEndpoint":{"browseId":"UCgaming","params":"$params"}}}}"""
+        val (page, facts) = readPlace(json("""{"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[
+            {"itemSectionRenderer":{"contents":[{"horizontalCardListRenderer":{"cards":[{"gameCardRenderer":{"game":{"gameDetailsRenderer":{"title":{"simpleText":"Boat race"},"boxArt":{"thumbnails":[{"url":"//yt3.googleusercontent.com/a"}]},"endpoint":{"browseEndpoint":{"browseId":"UCbbbbbbbbbbbbbbbbbbbbbb","params":"EgRsaXZl"}},"liveViewersText":{"runs":[{"text":"266K"}]}}}}}],${head("Top live games", "games")}}}]}},
+            {"itemSectionRenderer":{"contents":[{"horizontalCardListRenderer":{"cards":[{"videoCardRenderer":{"videoId":"aaaaaaaaaaa","title":{"runs":[{"text":"Harbour"}]},"bylineText":{"runs":[{"text":"A maker ","navigationEndpoint":{"browseEndpoint":{"browseId":"UCaaaaaaaaaaaaaaaaaaaaaa"}}}]},"metadataText":{"simpleText":"623K views · 1 day ago"},"lengthText":{"simpleText":"10:00"}}}],${head("Trending videos", "trending")}}}]}}]}}}}]}}}"""))
+        assertEquals(listOf("Top live games", "Trending videos"), page.shelves.map { it.title }); val game = page.shelves[0].items.single() as WatchChannel; assertEquals("Boat race", game.name); assertTrue(game.subscribers.startsWith("266K"))
+        val video = page.shelves[1].items.single() as WatchVideo; assertEquals(listOf("Harbour", "A maker", "UCaaaaaaaaaaaaaaaaaaaaaa", "623K views", "1 day ago", 600, false), listOf(video.title, video.channel, video.channelId, video.views, video.age, video.seconds, video.live))
+        assertEquals(mapOf("Top live games" to PlaceRef("UCgaming", "games"), "Trending videos" to PlaceRef("UCgaming", "trending")), facts.all)
+    }
     private fun page(text: String?) = (watchLinkOf(text) as? WatchLink.Page)?.route
 
     @Test fun aHashtagAndASoundAreAskedForAsTheSiteDoes() {

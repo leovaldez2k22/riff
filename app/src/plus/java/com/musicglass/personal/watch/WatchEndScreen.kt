@@ -36,6 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -63,6 +65,10 @@ import kotlin.math.roundToInt
 /** Where a picture of this [ratio] lies in a room of [wide] by [high], as large as fits. */
 internal fun fitted(wide: Float, high: Float, ratio: Float): Rect { if (wide <= 0f || high <= 0f || ratio <= 0f) return Rect.Zero
     val across = minOf(wide, high * ratio); val tall = across / ratio; return Rect((wide - across) / 2, (high - tall) / 2, (wide + across) / 2, (high + tall) / 2) }
+
+/** The corner of a room of [wide] by [high] where something of [size] covers the least of what is [taken]; the first of them where several are free. */
+internal fun freeCorner(taken: List<Rect>, wide: Float, high: Float, size: Size): Alignment = listOf(Alignment.TopEnd to Offset(wide - size.width, 0f), Alignment.TopStart to Offset.Zero, Alignment.BottomEnd to Offset(wide - size.width, high - size.height), Alignment.BottomStart to Offset(0f, high - size.height))
+    .minBy { (_, at) -> val here = Rect(at, size); taken.sumOf { val both = here.intersect(it); (maxOf(both.width, 0f) * maxOf(both.height, 0f)).toDouble() } }.first
 
 /** Whether a video can have anything over its end: no live one, no Short, and nothing that is not YouTube's. */
 internal fun endsWithMore(video: WatchVideo) = !video.live && !video.upcoming && !video.short && isVideoId(video.id)
@@ -94,7 +100,10 @@ internal fun endsWithMore(video: WatchVideo) = !video.live && !video.upcoming &&
         val room = fitted(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), playback.state.videoAspectRatio); val density = LocalDensity.current
         last.over.forEach { one -> val wide = room.width * one.width; val high = wide / one.shape
             EndTile(one, Modifier.offset { IntOffset((room.left + room.width * one.left).roundToInt(), (room.top + room.height * one.top).roundToInt()) }.size(with(density) { wide.toDp() }, with(density) { high.toDp() })) { go(one.goal, one.title, one.picture, one.subscribed) } }
-        EndHide(Modifier.align(Alignment.TopEnd).padding(WatchLook.gap)) { model.endsHidden = video.id }
+        // It goes by all that is still to come, so that it does not change its place while things appear.
+        val hides = with(density) { Size((WatchLook.touch * 2).toPx(), (WatchLook.touch + WatchLook.gap).toPx()) }
+        val corner = remember(ending, room, hides) { freeCorner(ending.elements.map { val left = room.left + room.width * it.left; val top = room.top + room.height * it.top; val wide = room.width * it.width; Rect(left, top, left + wide, top + wide / it.shape) }, constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), hides) }
+        EndHide(Modifier.align(corner).padding(WatchLook.gap)) { model.endsHidden = video.id }
     } }
     AnimatedVisibility(clear && teased != null && over.isEmpty(), Modifier.align(Alignment.TopEnd).padding(WatchLook.gap), enter = comes, exit = goes) { last.card?.let { card ->
         Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); list = true }.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.testTag("watch_card_teaser"), verticalAlignment = Alignment.CenterVertically) {

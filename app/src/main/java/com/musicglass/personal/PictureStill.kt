@@ -49,6 +49,8 @@ internal object PictureStill {
         val view = shown; val mine = ++turn; var went = false
         fun on(picture: Bitmap?) { if (went) return; went = true; if (picture != null && turn == mine) now = Kept(of, picture.asImageBitmap(), view?.scaleX ?: 1f); go() }
         when {
+            // A surface that has had no picture gives a black one, which would then stand over everything.
+            bare -> on(null)
             view is TextureView && view.isAvailable && view.width > 0 -> on(try { view.bitmap } catch (_: RuntimeException) { null })
             view is SurfaceView && view.width > 0 && view.height > 0 && view.holder.surface?.isValid == true -> try {
                 val into = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888); main.postDelayed({ on(null) }, WAITS_MS)

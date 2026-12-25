@@ -1,5 +1,10 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.Alignment
+import android.view.TextureView
+import android.graphics.Bitmap
 import android.content.Context
 import android.os.Looper
 import android.view.View
@@ -49,6 +54,19 @@ class WatchPlayerPartTest {
         // The next surface is not taken for the one before it.
         PictureStill.shows(view); PictureStill.renewed(); PictureStill.shows(View(view.context)); waits(); assertTrue(PictureStill.bare); PictureStill.gone(view); assertTrue("Not the one that is shown", PictureStill.bare)
     } finally { PictureStill.forget() }; assertFalse(PictureStill.bare) }
+
+    @Test fun anEmptySurfaceIsNoStill() {
+        val view = object : TextureView(ApplicationProvider.getApplicationContext<Context>()) { override fun isAvailable() = true; override fun getBitmap(): Bitmap = Bitmap.createBitmap(4, 2, Bitmap.Config.ARGB_8888) }; view.layout(0, 0, 4, 2); var went = 0
+        fun waits() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+        try {
+            PictureStill.forget(); PictureStill.shows(view); PictureStill.keep("yt:aaaaaaaaaaa") { went++ }; assertEquals("It goes on all the same", 1, went); assertNull("It would be a black one", PictureStill.now)
+            PictureStill.renewed(); waits(); PictureStill.keep("yt:aaaaaaaaaaa") { went++ }; assertEquals(2, went); assertEquals("yt:aaaaaaaaaaa", PictureStill.now?.of)
+        } finally { PictureStill.gone(view); PictureStill.forget() }
+    }
+    @Test fun hideStandsWhereNothingElseIs() { val size = Size(200f, 100f); fun corner(vararg taken: Rect) = freeCorner(taken.toList(), 1600f, 900f, size)
+        val right = Rect(1100f, 60f, 1580f, 330f); val left = Rect(20f, 60f, 500f, 330f); val below = Rect(1100f, 600f, 1580f, 870f)
+        assertEquals(Alignment.TopEnd, corner()); assertEquals(Alignment.TopStart, corner(right)); assertEquals(Alignment.BottomEnd, corner(right, left)); assertEquals(Alignment.BottomStart, corner(right, left, below))
+    }
 
     // ---- sharing
 
