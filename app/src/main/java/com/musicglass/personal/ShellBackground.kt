@@ -52,8 +52,8 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
- * M2 (owner, 22 November 2026): the page background, Settings → Look & feel → Background. [Black] is the default (owner,
- * 24 December 2026) and the phone's own: the desktop has no such key. [Glow] is the time-of-day glow the phone had before. [Wash] stretches the playing song's 6×6 artwork mesh over the page,
+ * M2 (owner, 22 November 2026): the page background, Settings → Look & feel → Background. [Glow], the
+ * time-of-day glow, is the default (owner, 25 December 2026); whoever chose another keeps it. [Black] is the phone's own: the desktop has no such key. [Wash] stretches the playing song's 6×6 artwork mesh over the page,
  * as the desktop does. The nine gradients are the desktop's fixed meshes (`ShellBackground` in
  * `desktop/src/main/kotlin/com/musicglass/desktop/ui/theme/ShellBackdrop.kt` on `desktop/foundation`), with the same keys,
  * so a setting copied over Wi-Fi sync means the same thing on both.
@@ -76,8 +76,9 @@ internal enum class ShellBackground(val key: String, @StringRes val label: Int, 
     val gradient: Boolean get() = meshHex != null
 
     companion object {
-        /** An unknown or missing key is black (owner, 24 December 2026). */
-        fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Black
+        /** What a phone shows where nothing was chosen, or something this version does not know. */
+        val Default = Glow
+        fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Default
         val gradients get() = entries.filter { it.gradient }
     }
 }
