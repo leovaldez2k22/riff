@@ -195,7 +195,7 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
     val step = model.choices.pick(WatchPick.DoubleTap) * 1000L; var skipped by remember(video.id) { mutableStateOf(0L) }; var skips by remember(video.id) { mutableIntStateOf(0) }
     // Skips one after another are counted together, as long as the mark of the last one stands.
     LaunchedEffect(skips) { if (skips > 0) { delay(SKIP_SHOWS_MS); skipped = 0 } }
-    var aheads by remember(video.id) { mutableIntStateOf(0) }
+    var aheads by remember(video.id) { mutableIntStateOf(0) }; val ahead = rememberAhead(model, aheads, playback)
     fun skip(by: Long) { skipped = if (skipped > 0 == by > 0) skipped + by else by; skips++; if (by > 0) aheads++; uiHaptic(if (by > 0) HapticCue.Skip else HapticCue.SkipBack); playback.seekTo((playback.positionMs + by).coerceIn(0, (length - 500).coerceAtLeast(0))) }
     val wait = LocalViewConfiguration.current.doubleTapTimeoutMillis; val taps = remember(video.id) { TapCount(wait) }; val before = remember(video.id) { booleanArrayOf(false) }
     fun sideOf(at: Offset, area: IntSize) = if (at.x < area.width / 3f) -1 else if (at.x > area.width * 2 / 3f) 1 else 0
@@ -235,13 +235,15 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
                     touched++; uiHaptic(if (wants) HapticCue.Pause else HapticCue.Play); if (ended) { playback.seekTo(0); playback.resume() } else if (!mine) model.play(video) else playback.toggle() }.testTag("watch_play"), contentAlignment = Alignment.Center) {
                     Icon(if (ended) WatchSigns.Again else if (wants) WatchSigns.Pause else WatchSigns.Play, string(if (ended) R.string.watch_replay else if (wants) R.string.pause else R.string.play), tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) } }
                 scrub?.let { ScrubLook(film, it, length, chapters) }
-                if (scrub == null) Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.badgePadH, bottom = WatchLook.badgePadH), verticalAlignment = Alignment.CenterVertically) {
+                if (scrub == null) Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.edge - WatchLook.gap, bottom = WatchLook.badgePadH), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f)) { if (video.live) LivePane() else if (length > 0) TimePane({ playback.positionMs }, length, chapters, Modifier, "watch_clock", model.skipper?.takeIf { model.choices.on(WatchSwitch.PartsLength) }?.lengthWithout(length)) { uiHaptic(); model.asksParts = true } }
+                    if (!ownServer(video.id)) LaunchedEffect(video.id) { model.learnSizes(video) }
+                    LinePanes(ahead, playback, {
                     if (!video.live) { val speed by remember(playback) { derivedStateOf { playback.state.speed } }; WordPane(playbackSpeedLabel(speed), string(R.string.playback_speed), "watch_speed_pane") { uiHaptic(); onOptions(WatchOption.Speed) } }
-                    if (!ownServer(video.id)) { LaunchedEffect(video.id) { model.learnSizes(video) }; val now = model.qualityNow(video, PlaybackModes.quality)
+                    if (!ownServer(video.id)) { val now = model.qualityNow(video, PlaybackModes.quality)
                         // A video on the phone has only itself.
                         if (model.qualities(video)?.isEmpty() != true) WordPane(if (now == VideoQuality.Auto) string(now.labelRes) else "${now.maxHeight}", string(R.string.fs_quality), "watch_quality_pane") { uiHaptic(); onOptions(WatchOption.Quality) } }
-                    Box(Modifier.size(WatchLook.pane, WatchLook.touch).clickable(role = Role.Button) { uiHaptic(); model.full = true }.testTag("watch_full"), contentAlignment = Alignment.Center) { Box(Modifier.size(WatchLook.chip).overPicture(), contentAlignment = Alignment.Center) { Icon(WatchSigns.Wide, string(R.string.watch_full_screen), tint = Color.White, modifier = Modifier.size(WatchLook.roundIcon)) } } }
+                    }) { Box(Modifier.size(WatchLook.touch).clickable(role = Role.Button) { uiHaptic(); model.full = true }.testTag("watch_full"), contentAlignment = Alignment.Center) { Box(Modifier.size(WatchLook.chip).overPicture().testTag("watch_full:seen"), contentAlignment = Alignment.Center) { Icon(WatchSigns.Wide, string(R.string.watch_full_screen), tint = Color.White, modifier = Modifier.size(WatchLook.roundIcon)) } } } }
             }
         }
         if (ended) Coming(model)
@@ -251,8 +253,10 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
         if (waiting) CircularProgressIndicator(Modifier.align(Alignment.Center).size(WatchLook.bigPlayIcon), color = Color.White, strokeWidth = WatchLook.line)
         if (!controls) FastPill(hold, model.choices.pick(WatchPick.Fast), "watch_fast", Modifier.align(Alignment.TopCenter))
         if (mine && model.choices.on(WatchSwitch.Facts)) WatchFacts(playback, video.id, Modifier.align(Alignment.TopStart).padding(top = WatchLook.touch, start = WatchLook.badgeEdge))
-        SkipButton(model.skipper, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.badgeEdge, bottom = WatchLook.nav))
-        JumpAhead(model, aheads, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.badgeEdge, bottom = if (controls) WatchLook.nav else WatchLook.badgeRise))
+        // Over the last seconds "Hide" may have this corner: then both stand a step higher.
+        val ends by remember(playback, video.id) { derivedStateOf { !controls && mine && model.endsHidden != video.id && WatchEndings.of(video.id)?.over(playback.positionMs)?.isNotEmpty() == true } }
+        SkipButton(model.skipper, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.badgeEdge, bottom = if (ends && ahead.to != null) WatchLook.nav + WatchLook.touch else WatchLook.nav))
+        if (!controls) JumpAhead(ahead, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.badgeEdge, bottom = if (ends) WatchLook.nav else WatchLook.badgeRise))
         if (!video.live && length > 0) SeekLine(playback, length, model.skipper?.marks.orEmpty(), chapters, heat, controls, { scrub }, { scrub = it; controls = true; touched++ }, { moved -> if (moved) scrub?.let(playback::seekTo); scrub = null })
     }
 }

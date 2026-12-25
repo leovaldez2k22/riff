@@ -146,6 +146,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
         session.onReset {
             warmupTracker.reset(); pictureWarmup.reset(); fullyWarmAtMs = null
             synchronized(cacheLock) {streamCache.clear();streamFlights.values.forEach {it.job.cancel()};streamFlights.clear()}
+            runtimeScope.launch {streamTokens.forgetAccounts()}
         }
     }
 

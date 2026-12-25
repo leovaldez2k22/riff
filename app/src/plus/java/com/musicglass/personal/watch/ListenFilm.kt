@@ -120,12 +120,12 @@ internal fun listenFast(choices: WatchChoices): Int = minOf(choices.pick(WatchPi
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.headingTop)) {
         Row(Modifier.fillMaxWidth().then(away), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             if (on.isLive) { if (shouldShowGoLive(on.behindMs)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Text(formatBehindLive(on.behindMs), color = Color.White, style = WatchLook.button); GoLiveButton(on.goLive) } else LivePane() }
-            else TimePane(on.at, on.durationMs, rememberParts(of.chapters), Modifier.weight(1f, fill = false), onChapters = on.chapters)
+            else TimePane(on.at, on.durationMs, rememberParts(of.chapters), Modifier.weight(1f, fill = false).padding(end = WatchLook.gap), onChapters = on.chapters)
             Row {
                 if (!on.isLive) WordPane(playbackSpeedLabel(on.speed), string(R.string.playback_speed), "fs_speed", on.settings)
                 WordPane(string(PlaybackModes.quality.labelRes), string(R.string.fs_quality), "listen_full_quality", on.settings)
-                PaneButton(WatchSigns.Lock, string(R.string.fs_lock), "fs_lock", onClick = on.lock)
-                PaneButton(WatchSigns.Narrow, string(R.string.leave_full_screen), "room_full_close", onClick = on.leave)
+                PaneButton(WatchSigns.Lock, string(R.string.fs_lock), "fs_lock", Modifier.padding(start = WatchLook.gap), onClick = on.lock)
+                PaneButton(WatchSigns.Narrow, string(R.string.leave_full_screen), "room_full_close", Modifier.padding(start = WatchLook.gap * 2), onClick = on.leave)
             }
         }
         on.timeline()

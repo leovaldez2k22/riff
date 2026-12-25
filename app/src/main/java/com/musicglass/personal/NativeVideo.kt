@@ -87,9 +87,12 @@ import kotlinx.coroutines.flow.first
 /** Marks the view that shows the playing picture, among others of its kind. */
 internal const val SONG_PICTURE = "song_picture"
 
-/** Whether the moving picture of [id] is there to be seen. Until then its still lies over the black of an empty surface. */
+/**
+ * Whether the moving picture of [id] is there to be seen. Until then its still lies over the black of an empty surface. The
+ * first picture mostly comes a moment before the sound begins; it is shown then.
+ */
 @Composable internal fun pictureCame(playback: PlaybackGateway, id: String, moves: Boolean): Boolean {
     var came by remember(id, moves) { mutableStateOf(false) }
-    if (moves && !came) LaunchedEffect(id) { snapshotFlow { playback.state.playing }.first { it }; came = true }
+    if (moves && !came) LaunchedEffect(id) { val before = PictureStill.came; snapshotFlow { playback.state.playing || PictureStill.came != before }.first { it }; came = true }
     return moves && came
 }

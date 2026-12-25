@@ -249,7 +249,7 @@ private val HASH = Regex("(?<!\\S)#[\\p{L}\\p{N}_]+")
     LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watch_description_text"), contentPadding = PaddingValues(start = WatchLook.edge, end = WatchLook.edge, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
         item("facts") { Row(Modifier.fillMaxWidth().padding(vertical = WatchLook.edge), horizontalArrangement = Arrangement.SpaceEvenly) {
             fun words(line: String) = line.trim().split(' ', limit = 2)
-            details.likes.takeIf { it.isNotBlank() }?.let { Fact(it, string(R.string.watch_likes)) }
+            ratedCounts(details, null, model.mine.rating(details)).likes.takeIf { it.isNotBlank() }?.let { Fact(it, string(R.string.watch_likes)) }
             video.views.takeIf { it.isNotBlank() }?.let { val said = words(it); Fact(said[0], said.getOrElse(1) { "" }) }
             details.date.ifBlank { video.age }.takeIf { it.isNotBlank() }?.let { day -> val cut = day.lastIndexOf(", "); if (cut > 0) Fact(day.take(cut), day.drop(cut + 2)) else Fact(day, "") } } }
         if (ask != null && ask.summary.isNotBlank()) item("summary") { SummaryCard(ask.summary, Modifier.padding(bottom = WatchLook.gap)) }
@@ -300,8 +300,8 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
         details?.waits?.let { waits -> WatchRemindAction(waits, model) { icon, words, tag, onClick -> Action(icon, words, tag, onClick = onClick) } }
         val votes = model.votes; val rates = watchActs; val rating = model.mine.rating(details); val cheer = rememberCheer(video.id, address = details?.cheer)
         fun rate(to: Rating) { if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else if (details != null) { if (to == Rating.Up && rating != to) cheer.go(); model.mine.rate(details, if (rating == to) Rating.None else to) } }
-        val likes = details?.likes?.ifBlank { null } ?: votes?.likes?.takeIf { details != null && it > 0 && model.choices.on(WatchSwitch.LikesGuessed) }?.let { "~" + shortNumber(it) }; val up = likes != null || rates && details != null
-        val count = votes?.dislikes; val about = if (count == null) "" else details?.likes?.takeIf { model.choices.on(WatchSwitch.DislikesPart) }?.let { dislikedPart(it, count) } ?: shortNumber(count); val down = count != null || rates && details != null
+        val counts = ratedCounts(details, votes, rating); val likes = counts.likes.ifBlank { null } ?: counts.guessed?.takeIf { details != null && details.likes.isBlank() && it > 0 && model.choices.on(WatchSwitch.LikesGuessed) }?.let { "~" + shortNumber(it) }; val up = likes != null || rates && details != null
+        val count = counts.dislikes; val about = if (count == null) "" else counts.likes.takeIf { model.choices.on(WatchSwitch.DislikesPart) }?.let { dislikedPart(it, count) } ?: shortNumber(count); val down = count != null || rates && details != null
         if (up || down) Row(Modifier.height(WatchLook.chip).background(WatchLook.pill, CircleShape), verticalAlignment = Alignment.CenterVertically) {
             if (up) Half(likes.orEmpty(), if (likes == null) string(R.string.watch_like) else string(R.string.watch_likes_x, likes), "watch_likes", if (rates) ({ rate(Rating.Up) }) else null) { Box(Modifier.likeBurst(cheer)) { LikeThumb(rating == Rating.Up, cheer, WatchLook.pillThumb, White) } }
             if (up && down) Box(Modifier.size(WatchLook.thinLine, WatchLook.card).background(Color.White.copy(alpha = .22f)))

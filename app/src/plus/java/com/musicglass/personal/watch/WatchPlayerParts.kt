@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,10 +69,13 @@ import kotlinx.coroutines.delay
         Text("$many", color = Color.White, style = WatchLook.jump, modifier = Modifier.padding(top = WatchLook.badgePadV * 2)) } }
 }
 
-/** A few words in a round pane over the picture: the speed, the quality. */
+/**
+ * A few words in a round pane over the picture: the speed, the quality. What takes the touch reaches a gap further on either
+ * side than what is seen, however long the words are, so two of them beside each other always stand equally far apart.
+ */
 @Composable internal fun WordPane(words: String, said: String, tag: String, onClick: () -> Unit) =
-    Box(Modifier.sizeIn(minWidth = WatchLook.pane, minHeight = WatchLook.touch).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = "$said, $words" }.testTag(tag), contentAlignment = Alignment.Center) {
-        Box(Modifier.sizeIn(minWidth = WatchLook.chip, minHeight = WatchLook.chip).overPicture().padding(horizontal = WatchLook.gap), contentAlignment = Alignment.Center) { Text(words, color = Color.White, style = WatchLook.length, maxLines = 1) } }
+    Box(Modifier.heightIn(min = WatchLook.touch).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = "$said, $words" }.testTag(tag).padding(horizontal = WatchLook.gap), contentAlignment = Alignment.Center) {
+        Box(Modifier.sizeIn(minWidth = WatchLook.chip, minHeight = WatchLook.chip).overPicture().testTag("$tag:seen").padding(horizontal = WatchLook.gap), contentAlignment = Alignment.Center) { Text(words, color = Color.White, style = WatchLook.length, maxLines = 1) } }
 
 /** Whether another video follows by itself: a play sign that slides over when it does, a pause sign when it does not. */
 @Composable internal fun AutoplaySwitch(on: Boolean, tag: String, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
@@ -99,12 +103,25 @@ import kotlinx.coroutines.delay
             drawPath(Path().apply { moveTo(wide * i + wide * .12f, 0f); lineTo(wide * (i + 1) - wide * .04f, size.height / 2); lineTo(wide * i + wide * .12f, size.height); close() }, Color.White, alpha = lit) } })
 }
 
+/** Where "Jump ahead" goes for as long as it is offered. */
+@Stable internal class AheadOffer { var to by mutableStateOf<Long?>(null) }
 /** After a jump by double tap: the way to the next moment most viewers look at. [jumps] rises with every one. */
-@Composable internal fun JumpAhead(model: WatchModel, jumps: Int, playback: PlaybackGateway, modifier: Modifier) {
-    val motion = LocalMotionPolicy.current; var to by remember(model.video?.id) { mutableStateOf<Long?>(null) }
-    LaunchedEffect(jumps) { if (jumps > 0) { to = model.known?.takeIf { it.video.id == model.video?.id }?.heat?.ahead(playback.currentPositionMs()); delay(AHEAD_STAYS_MS); to = null } }
+@Composable internal fun rememberAhead(model: WatchModel, jumps: Int, playback: PlaybackGateway): AheadOffer {
+    val offer = remember(model.video?.id) { AheadOffer() }
+    LaunchedEffect(jumps) { if (jumps > 0) { offer.to = model.known?.takeIf { it.video.id == model.video?.id }?.heat?.ahead(playback.currentPositionMs()); delay(AHEAD_STAYS_MS); offer.to = null } }
+    return offer
+}
+/**
+ * What stands at the right just above the line: the speed and the quality, which are [panes], and the way into full screen or out
+ * of it, which is [last]. While "Jump ahead" is [offer]ed it has the place of the two, so that it lies under nothing and over
+ * nothing (owner, 25 December 2026).
+ */
+@Composable internal fun LinePanes(offer: AheadOffer?, playback: PlaybackGateway, panes: @Composable () -> Unit, last: @Composable () -> Unit) = Row(Modifier.testTag("watch_line_panes"), verticalAlignment = Alignment.CenterVertically) {
+    if (offer?.to != null) JumpAhead(offer, playback, Modifier.padding(horizontal = WatchLook.gap)) else panes(); last() }
+@Composable internal fun JumpAhead(offer: AheadOffer, playback: PlaybackGateway, modifier: Modifier) {
+    val motion = LocalMotionPolicy.current; val to = offer.to
     AnimatedVisibility(to != null, modifier, enter = fadeIn(GlassMotion.timed(GlassMotion.pressMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
-        Box(Modifier.heightIn(min = WatchLook.touch).clickable(role = Role.Button) { to?.let { uiHaptic(HapticCue.Skip); playback.seekTo(it) }; to = null }.testTag("watch_jump_ahead"), contentAlignment = Alignment.Center) { Row(Modifier.heightIn(min = WatchLook.chip).clip(CircleShape).background(WatchLook.chosen).padding(horizontal = WatchLook.chipEdge), Arrangement.spacedBy(WatchLook.headingTop), Alignment.CenterVertically) {
+        Box(Modifier.heightIn(min = WatchLook.touch).clickable(role = Role.Button) { to?.let { uiHaptic(HapticCue.Skip); playback.seekTo(it) }; offer.to = null }.testTag("watch_jump_ahead"), contentAlignment = Alignment.Center) { Row(Modifier.heightIn(min = WatchLook.chip).clip(CircleShape).background(WatchLook.chosen).padding(horizontal = WatchLook.chipEdge), Arrangement.spacedBy(WatchLook.headingTop), Alignment.CenterVertically) {
             Text(string(R.string.watch_jump_ahead), color = WatchLook.onChosen, style = WatchLook.button); Icon(WatchSigns.Faster, null, tint = WatchLook.onChosen, modifier = Modifier.size(WatchLook.card)) } } }
 }
 private const val BEATS = 1.22f
