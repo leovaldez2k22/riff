@@ -131,8 +131,8 @@ private suspend fun countViewers(ask: suspend (String?) -> Result<Viewers>, over
 /** More than anyone scrolls back through, and little to hold. */
 private const val CHAT_KEPT = 300
 
-/** The chat of one live video, asked for only while it is on the screen. */
-@Stable internal class ChatFeed(private val token: String, private val all: Boolean = false, own: String? = null, private val ask: suspend (String) -> Result<ChatPart>) {
+/** The chat of one live video, asked for only while it is on the screen. As a [replay] it only holds what [ReplayFeed] puts in it, and nobody writes in it. */
+@Stable internal class ChatFeed(private val token: String, private val all: Boolean = false, own: String? = null, val replay: Boolean = false, private val ask: suspend (String) -> Result<ChatPart>) {
     var tries by mutableStateOf(0); private set
     fun again() { failure = null; tries++ }
     var lines by mutableStateOf(emptyList<ChatLine>()); private set
@@ -152,6 +152,11 @@ private const val CHAT_KEPT = 300
         lines = (lines.filter { it.id !in part.gone && it.authorId !in part.gone } + part.lines.filter { known.add(it.id) }).takeLast(CHAT_KEPT)
         if (part.sorts.isNotEmpty() && sorts.isEmpty()) { sorts = part.sorts; if (all) part.sorts.getOrNull(1)?.let(::choose) }; if (part.unpins) pinned = null; part.pinned?.let { pinned = it }; part.write?.let { write = it; shut = "" }; part.shut.takeIf { it.isNotBlank() }?.let { shut = it }; failure = null
     }
+    /** Nothing had been said yet at this place of a replay. */
+    var quiet by mutableStateOf(false); private set
+    /** What a replay shows now, in place of what it showed. */
+    fun show(now: List<ChatLine>, pin: ChatLine?, quiet: Boolean) { if (now.size != lines.size || now.lastOrNull()?.id != lines.lastOrNull()?.id || now.firstOrNull()?.id != lines.firstOrNull()?.id) lines = now; pinned = pin; this.quiet = quiet; failure = null }
+    fun fails(why: Throwable) { failure = why }
     /** How many watch, as YouTube last said it: "4,857 watching now". Empty until then. */
     var watching by mutableStateOf(""); private set
     /** Asks for that again and again until its caller is stopped, or the chat is over. */
@@ -180,13 +185,13 @@ private const val CHAT_KEPT = 300
 /** Live chat over the page while the video plays on. It follows the newest message, and waits while the user reads further up. */
 @Composable internal fun WatchChat(feed: ChatFeed, model: WatchModel, nav: WatchNav, pulls: Modifier, watching: String = "", onClose: () -> Unit) {
     // What came with the page grows old while the chat runs on.
-    val watched = feed.watching.ifBlank { watching }; val scope = rememberCoroutineScope(); val writes = watchActs && !feed.over && (feed.write != null || !model.signedIn)
+    val watched = feed.watching.ifBlank { watching }; val scope = rememberCoroutineScope(); val writes = watchActs && !feed.replay && !feed.over && (feed.write != null || !model.signedIn)
     val list = rememberLazyListState(); val atEnd = followsNewest(list, feed.lines.lastOrNull()?.id, feed.from)
     // The list stands on its head: the newest is its first, so new lines never push away what is being read.
     Column(Modifier.fillMaxSize()) {
         val chosen = feed.sorts.firstOrNull { it.token == feed.from } ?: feed.sorts.firstOrNull { it.selected } ?: feed.sorts.firstOrNull(); var sifts by remember { mutableStateOf(false) }
         Row(Modifier.fillMaxWidth().then(pulls).padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Text(string(R.string.watch_live_chat), color = White, style = WatchLook.heading, modifier = Modifier.semantics { heading() })
+            Column(Modifier.weight(1f)) { Text(string(if (feed.replay) R.string.watch_chat_replay else R.string.watch_live_chat), color = White, style = WatchLook.heading, modifier = Modifier.semantics { heading() })
                 Row(horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), verticalAlignment = Alignment.CenterVertically) { if (chosen != null) Text(chosen.title, color = WatchLook.dim, style = WatchLook.small, maxLines = 1)
                     if (watched.any(Char::isDigit)) { Icon(WatchSigns.Person, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.chipEdge)); Text(watched.substringBefore(' '), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, modifier = Modifier.semantics { contentDescription = watched }.testTag("watch_chat_watching")) } } }
             if (feed.sorts.size > 1) Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.watch_chat_filter), "watch_chat_sort") { sifts = true }, contentAlignment = Alignment.Center) { Icon(WatchSigns.Sliders, null, tint = White) }
@@ -197,7 +202,7 @@ private const val CHAT_KEPT = 300
         Box(Modifier.weight(1f)) {
             val under = WatchLook.gap + if (writes) RiffShell.none else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             if (feed.lines.isEmpty() && feed.failure != null) ContentProblem(feed.failure?.message, feed::again, Modifier.padding(horizontal = WatchLook.edge))
-            else if (feed.lines.isEmpty()) { if (feed.over) Text(string(R.string.watch_chat_over), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(WatchLook.edge)) else TalkWaiting(6) }
+            else if (feed.lines.isEmpty()) { if (feed.over || feed.quiet) Text(string(if (feed.quiet) R.string.watch_chat_replay_quiet else R.string.watch_chat_over), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(WatchLook.edge)) else TalkWaiting(6) }
             else LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = under), reverseLayout = true) { items(feed.lines.asReversed(), { it.id }) { Box(arrives()) { Line(it, model, nav) } } }
             Pops(!atEnd, Modifier.align(Alignment.BottomCenter).padding(bottom = under)) { Box(Modifier.size(WatchLook.touch).clip(CircleShape).background(WatchLook.chosen).clickableRound(string(R.string.watch_chat_newest), "watch_chat_newest") { scope.launch { list.scrollToItem(0) } }, contentAlignment = Alignment.Center) { Icon(WatchSigns.Arrow, null, tint = WatchLook.onChosen) } }
         }
@@ -234,7 +239,7 @@ private fun AnnotatedString.Builder.pieces(line: ChatLine) = line.pieces.forEach
 /** The newest message as it comes, and the way to the rest. */
 @Composable internal fun ChatPreview(feed: ChatFeed, onOpen: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(vertical = WatchLook.chipEdge).testTag("watch_chat_preview")) {
-        Text(string(R.string.watch_live_chat), color = White, style = WatchLook.button, modifier = Modifier.padding(horizontal = WatchLook.chipEdge))
-        val last = feed.lines.lastOrNull(); if (last != null) Text(last.author + "  " + last.whole, color = Color.White.copy(alpha = .8f), style = WatchLook.small, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = WatchLook.chipEdge).padding(top = WatchLook.gap))
+        Text(string(if (feed.replay) R.string.watch_chat_replay else R.string.watch_live_chat), color = White, style = WatchLook.button, modifier = Modifier.padding(horizontal = WatchLook.chipEdge))
+        val last = if (feed.replay) string(R.string.watch_chat_replay_help) else feed.lines.lastOrNull()?.let { it.author + "  " + it.whole }; if (last != null) Text(last, color = Color.White.copy(alpha = .8f), style = WatchLook.small, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = WatchLook.chipEdge).padding(top = WatchLook.gap))
     }
 }

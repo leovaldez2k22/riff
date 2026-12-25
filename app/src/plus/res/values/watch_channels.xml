@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Words of Watch's channels: the bell, reminders, chat replay, the inbox, reports, memberships and shops. -->
+<resources>
+    <string name="watch_subscribed_rings">Subscribed, notifications on</string>
+    <string name="watch_subscribed_quiet">Subscribed, notifications off</string>
+
+    <string name="watch_remind">Notify me</string>
+    <string name="watch_remind_is_set">Reminder set</string>
+    <string name="watch_remind_set">Reminder set</string>
+    <string name="watch_remind_set_x">Reminder set for %1$s</string>
+    <string name="watch_remind_off">Reminder removed</string>
+    <string name="watch_remind_help">Riff tells you shortly before it starts. Your phone has to allow Riff\'s notifications first.</string>
+    <string name="watch_remind_allow">Allow notifications</string>
+    <string name="watch_remind_unknown">YouTube did not say when this starts, so no reminder was set.</string>
+    <string name="watch_remind_begun">This has already started.</string>
+    <string name="watch_remind_begins_x">Starts %1$s</string>
+    <string name="watch_remind_premieres_x">Premieres %1$s</string>
+    <string name="watch_remind_live">Live now</string>
+    <string name="watch_remind_there">Ready to watch</string>
+    <string name="watch_remind_gone">This was cancelled or removed</string>
+    <string name="watch_reminders">Reminders on this phone</string>
+
+    <string name="watch_chat_replay">Chat replay</string>
+    <string name="watch_chat_replay_help">See what was said during the stream</string>
+    <string name="watch_chat_replay_quiet">No messages up to this point in the video.</string>
+    <string name="watch_chat_replay_failed">The chat replay could not be loaded.</string>
+
+    <string name="watch_inbox">Notifications</string>
+    <string name="watch_inbox_new_x">Notifications, %1$d new</string>
+    <string name="watch_inbox_unread">New</string>
+    <string name="watch_inbox_none">YouTube has no notifications for you.</string>
+    <string name="watch_inbox_signed_out">Sign in to see what YouTube tells your account.</string>
+    <string name="watch_inbox_signed_out_none">Sign in to see what YouTube tells your account. Reminders you set show here too.</string>
+    <string name="watch_inbox_nowhere">Riff cannot open this one.</string>
+    <string name="watch_inbox_done">Done</string>
+
+    <string name="watch_report">Report</string>
+    <string name="watch_report_video">Report video</string>
+    <string name="watch_report_short">Report Short</string>
+    <string name="watch_report_comment">Report comment</string>
+    <string name="watch_report_channel">Report channel</string>
+    <string name="watch_report_why">What is wrong with it?</string>
+    <string name="watch_report_sure_x">Send this report to YouTube?\n%1$s</string>
+    <string name="watch_report_send">Send report</string>
+    <string name="watch_report_sent">YouTube received your report.</string>
+    <string name="watch_report_none">Riff could not load YouTube\'s report form. You can report this on YouTube\'s website.</string>
+    <string name="watch_report_sign_in">Sign in to report. YouTube takes reports only from accounts.</string>
+    <string name="watch_on_youtube">Open on YouTube\'s website</string>
+    <string name="watch_no_browser">No browser was found on this phone.</string>
+
+    <string name="watch_join">Join</string>
+    <string name="watch_join_perks">Perks</string>
+    <string name="watch_join_badges">Badges</string>
+    <string name="watch_join_signed_out">Sign in to see the levels and prices. YouTube shows them only to accounts.</string>
+    <string name="watch_join_unread">YouTube did not say what the levels are. Its website shows them.</string>
+    <string name="watch_join_help">You join and pay on YouTube\'s website, in your browser. Riff takes no money and sees no payment details.</string>
+    <string name="watch_join_go">Continue on YouTube</string>
+    <string name="watch_thanks">Super Thanks</string>
+    <string name="watch_thanks_short">Thanks</string>
+    <string name="watch_thanks_help">A Super Thanks gives money to the channel and puts a highlighted comment under the video. You choose the amount and pay on YouTube\'s website, in your browser. Riff takes no money and sees no payment details.</string>
+    <string name="watch_store">Store</string>
+    <string name="watch_products">Products in this video</string>
+    <string name="watch_shop_help">Products open on the shop\'s own website, in your browser. Riff sells nothing.</string>
+    <string name="watch_shop_open">Open in the browser</string>
+    <string name="watch_shop_none">YouTube shows no products here.</string>
+    <string name="watch_price_before">%1$s, was %2$s</string>
+</resources>

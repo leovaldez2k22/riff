@@ -10,7 +10,11 @@ import androidx.compose.foundation.layout.requiredSize
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.LottieCompositionFactory
 import com.airbnb.lottie.LottieComposition
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -21,9 +25,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -49,6 +53,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import com.musicglass.personal.GlassMotion
 import com.musicglass.personal.HapticCue
@@ -105,18 +111,20 @@ internal fun Modifier.likeBurst(cheer: Cheer): Modifier = drawBehind {
         drawCircle(LIKED[i % LIKED.size], unit * (if (i % 2 == 0) .1f else .07f) * (1f - fly * fly), center + Offset(cos(angle) * far, sin(angle) * far)) }
 }
 
-/** Subscribe, and what it becomes: colours run around the button and over it, and the bell rings. */
+/** Subscribe, and the bell it becomes: colours run around the button and over it, and the bell rings. The word is left to who hears the button instead of seeing it. */
 @Composable internal fun FollowPill(on: Boolean, wide: Boolean = false, bell: Boolean = false, onClick: () -> Unit) {
-    val cheer = rememberCheer(Unit, follows = true); val motion = LocalMotionPolicy.current
-    Box((if (wide) Modifier.fillMaxWidth() else Modifier).heightIn(min = WatchLook.touch).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { uiHaptic(if (on) HapticCue.Peek else HapticCue.ToggleOn); if (!on) cheer.go(); onClick() }.testTag("watch_follow"), contentAlignment = Alignment.Center) {
+    val cheer = rememberCheer(Unit, follows = true); val motion = LocalMotionPolicy.current; val said = followedWords(bell)
+    Box((if (wide) Modifier.fillMaxWidth() else Modifier).sizeIn(minWidth = WatchLook.touch, minHeight = WatchLook.touch).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { uiHaptic(if (on) HapticCue.Peek else HapticCue.ToggleOn); if (!on) cheer.go(); onClick() }.semantics { if (on) contentDescription = said }.testTag("watch_follow"), contentAlignment = Alignment.Center) {
         Row((if (wide) Modifier.fillMaxWidth() else Modifier).drawBehind { val at = cheer.at.value; if (at >= 1f) return@drawBehind
             // A glow of a few soft rings, turning as it fades.
             val lit = swell(at, -.12f, 1f); val turn = at * 2f; val round = size.height / 2; val brush = Brush.linearGradient(FOLLOWED, Offset(size.width * (turn - 1.4f), 0f), Offset(size.width * (turn + .6f), size.height), TileMode.Mirror)
             repeat(4) { i -> val out = (i + 1) * WatchLook.badgePadV.toPx() * .8f; drawRoundRect(brush, Offset(-out, -out), Size(size.width + out * 2, size.height + out * 2), CornerRadius(round + out), alpha = lit * (.5f - i * .11f)) }
         }.height(if (wide) WatchLook.pairHigh else WatchLook.chip).clip(CircleShape).background(if (on) WatchLook.pill else WatchLook.chosen).drawBehind { val at = cheer.at.value; if (at >= 1f) return@drawBehind
             val x = size.width * (at * 2.2f - .6f); drawRect(Brush.linearGradient(listOf(Color.Transparent, FOLLOWED[0], FOLLOWED[2], Color.Transparent), Offset(x - size.width * .5f, 0f), Offset(x + size.width * .5f, size.height)), alpha = .85f * (1f - at)) }
-            .animateContentSize(GlassMotion.settle(motion)).padding(horizontal = WatchLook.chipEdge), Arrangement.spacedBy(WatchLook.badgePadH, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            if (on) BellSign(bell, Modifier.size(WatchLook.card).graphicsLayer { val at = cheer.at.value; transformOrigin = TransformOrigin(.5f, .1f); rotationZ = if (at >= 1f) 0f else sin(at * 9f * PI).toFloat() * 26f * (1f - at) })
-            Text(string(if (on) R.string.watch_subscribed else R.string.watch_subscribe), color = if (on) White else WatchLook.onChosen, style = WatchLook.button, maxLines = 1) }
+            .animateContentSize(GlassMotion.settle(motion)).padding(horizontal = WatchLook.chipEdge), Arrangement.Center, Alignment.CenterVertically) {
+            // The pill draws itself in around the bell by its own movement, so what is in it only fades.
+            AnimatedContent(on, transitionSpec = { fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion)) using null }, contentAlignment = Alignment.Center, label = "follow") { follows ->
+            if (follows) BellSign(bell, Modifier.size(WatchLook.card).graphicsLayer { val at = cheer.at.value; transformOrigin = TransformOrigin(.5f, .1f); rotationZ = if (at >= 1f) 0f else sin(at * 9f * PI).toFloat() * 26f * (1f - at) }, spoken = null)
+            else Text(string(R.string.watch_subscribe), color = WatchLook.onChosen, style = WatchLook.button, maxLines = 1) } }
     }
 }

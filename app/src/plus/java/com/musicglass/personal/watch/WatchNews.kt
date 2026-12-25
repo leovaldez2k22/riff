@@ -121,11 +121,11 @@ internal class NewsRound(private val bells: WatchBells, private val look: suspen
 
 /** Looks for new videos now and then, and says so. */
 internal object WatchNews {
-    private const val JOB = 743; private const val CHANNEL = "watch-uploads"; private const val GROUP = "watch-uploads"; private const val ALL = 744
+    private const val JOB = 743; const val CHANNEL = "watch-uploads"; private const val GROUP = "watch-uploads"; private const val ALL = 744
     /** What a tap on such a notification sends. */
     const val OPEN = "com.musicglass.personal.WATCH_UPLOAD"
     private val EVERY_MS = TimeUnit.HOURS.toMillis(3)
-    fun started(context: Context) = plan(context)
+    fun started(context: Context) { plan(context); WatchRemind.plan(context) }
     /** Looks are only planned while a bell is on; the plan outlives a restart of the phone. */
     fun plan(context: Context) { val jobs = context.getSystemService(JobScheduler::class.java) ?: return
         if (WatchBells.get(context).all.isEmpty()) { jobs.cancel(JOB); return }
@@ -133,7 +133,7 @@ internal object WatchNews {
         context.getSystemService(NotificationManager::class.java)?.let(::announce)
         if (jobs.getPendingJob(JOB) == null) jobs.schedule(JobInfo.Builder(JOB, ComponentName(context, WatchNewsJob::class.java)).setPeriodic(EVERY_MS).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setRequiresBatteryNotLow(true).setPersisted(true).build()) }
 
-    private fun announce(to: NotificationManager) = to.createNotificationChannel(NotificationChannel(CHANNEL, string(R.string.watch_news_channel), NotificationManager.IMPORTANCE_DEFAULT))
+    internal fun announce(to: NotificationManager) = to.createNotificationChannel(NotificationChannel(CHANNEL, string(R.string.watch_news_channel), NotificationManager.IMPORTANCE_DEFAULT))
     fun allowed(context: Context): Boolean = (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
         context.getSystemService(NotificationManager::class.java)?.let { it.areNotificationsEnabled() && it.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE } == true
 
@@ -143,7 +143,7 @@ internal object WatchNews {
         NewsRound(bells, extras::uploads, extras::kindOf, choices.on(WatchSwitch.ShowShorts) && !choices.on(WatchSwitch.ShortsNotSubs)).run(container.provider.storageScopeKey()) { bell, new -> new.forEach { (one, kind) -> post(context, bell, one, kind) }; told += new.size }
         if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "news bells=${bells.all.size} told=$told rests=${bells.rests.first > System.currentTimeMillis()}") }
 
-    private suspend fun drawn(context: Context, address: String, size: Int): Bitmap? = try { SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(address).size(size).allowHardware(false).build()).image?.toBitmap() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+    internal suspend fun drawn(context: Context, address: String, size: Int): Bitmap? = try { SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(address).size(size).allowHardware(false).build()).image?.toBitmap() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
 
     private suspend fun post(context: Context, bell: Bell, video: Upload, kind: UploadKind) { val manager = context.getSystemService(NotificationManager::class.java) ?: return
         announce(manager)

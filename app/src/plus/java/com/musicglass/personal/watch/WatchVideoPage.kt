@@ -115,9 +115,12 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
     if (own) LaunchedEffect(video.id, videos) { if (video.live) return@LaunchedEffect; film = videos?.let { about(it, video.id) }; film?.seriesId?.let { series -> if (model.line.isEmpty()) model.follow(videos!!.after(series)) } }
     else LaunchedEffect(video.id, tries, video.title, video.views.isBlank()) { val had = details; if (had != null) { if (video.title != had.video.title || video.views.isBlank() && had.video.views.isNotBlank()) model.learned(had); return@LaunchedEffect }; failed = null; model.catalog.details(video.id).onSuccess { details = it; model.known = it; model.learned(it) }.onFailure { failed = it } }
     val chat = details?.chat?.takeIf { video.live }?.let { rememberChat(it, model, details?.channel?.id ?: video.channelId, video.id) }
+        ?: details?.replay?.takeIf { !video.live && !own }?.let { rememberReplay(it, model, video.id, laid == Laid.Chat) }
     val ask = details?.takeIf { !video.live && !video.upcoming && !own }?.let(model::ask)
     LaunchedEffect(model.asksParts) { if (model.asksParts) { model.asksParts = false; if (details != null) laid = Laid.About } }
-    LaunchedEffect(video.id, chat != null) { if (chat != null && model.choices.on(WatchSwitch.ChatAuto)) laid = Laid.Chat }
+    LaunchedEffect(video.id, chat != null) { if (chat != null && !chat.replay && model.choices.on(WatchSwitch.ChatAuto)) laid = Laid.Chat }
+    // An answer to one's comment was tapped in the inbox: the comments come up with the page, once.
+    LaunchedEffect(details, model.asksTalk) { val known = details; if (model.asksTalk && known != null) { model.asksTalk = false; if (known.comments != null) { talkPart = TalkPart.Comments; laid = Laid.Talk } } }
     // The topics YouTube offers over what comes next, to who is signed in; one of them brings a list of its own.
     val topics = details?.related?.topics.orEmpty().filter { it.token != null || it.selected }; var topic by remember(video.id) { mutableStateOf<WatchTopic?>(null) }
     val feed = remember(video.id, details, topic) { topic?.token?.let { first -> model.feed("next:${video.id}:${topic?.title}") { token -> model.catalog.moreRelated(token ?: first) } } ?: details?.related?.let { first -> model.feed("next:${video.id}") { token -> if (token == null) Result.success(first) else model.catalog.moreRelated(token) } } }
@@ -141,6 +144,7 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
                 item("about") { About(video, details, model) { laid = Laid.About } }
                 item("actions") { Actions(video, details, model, nav, place, ask, { laid = Laid.Ask }, onOptions) }
                 val at = model.line.indexOfFirst { it.id == video.id }; if (at >= 0 && model.line.size > 1) item("line") { LineCard(model, at) { laid = Laid.Line } }
+                details?.products?.takeIf { it.isNotEmpty() }?.let { all -> item("products") { Box(arrives()) { ProductShelf(all, model) { model.open = false; nav.open(WatchRoute.More(WatchPageKind.Shop, video.id)) } } } }
                 if (chat != null) item("chat") { Box(arrives()) { ChatPreview(chat) { laid = Laid.Chat } } }
                 details?.comments?.takeIf { model.choices.on(WatchSwitch.Comments) }?.let { token -> item("comments") { Box(arrives()) { details?.let { known -> TalkPreview(token, known, model, model.choices.on(WatchSwitch.CommentsBrief)) { talkPart = it; laid = Laid.Talk } } } } }
                 val rows = next.filter { it !is WatchShort }
@@ -272,7 +276,7 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
 @Composable internal fun FollowButton(channel: WatchChannel, model: WatchModel, wide: Boolean = false) {
     var sheet by remember(channel.id) { mutableStateOf(false) }; val bell = rings(model, channel.id)
     if (model.signedIn) { val on = model.mine.follows[channel.id] ?: channel.subscribed ?: return
-        if (!watchActs) { if (on) Text(string(R.string.watch_subscribed), color = WatchLook.dim, style = WatchLook.button); return }
+        if (!watchActs) { if (on) BellSign(bell, Modifier.size(WatchLook.card)); return }
         FollowPill(on, wide, bell) { if (on) sheet = true else model.mine.follow(channel, true) }
         if (sheet) BellSheet(channel, model, { sheet = false }) { model.mine.follow(channel, false) }
         return }
@@ -283,7 +287,8 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
 }
 /** Who made it, whether it is followed, and what can be done with the video, in one row that a finger moves. */
 @Composable private fun Actions(video: WatchVideo, details: WatchDetails?, model: WatchModel, nav: WatchNav, place: ScrollState, ask: VideoAsk?, onAsk: () -> Unit, onOptions: () -> Unit) {
-    val context = LocalContext.current; var timer by remember { mutableStateOf(false) }; var together by remember { mutableStateOf(false) }
+    val context = LocalContext.current; var timer by remember { mutableStateOf(false) }; var together by remember { mutableStateOf(false) }; var thanks by remember { mutableStateOf(false) }
+    if (thanks) WatchThanksSheet(video, model) { thanks = false }
     if (timer) SleepTimerDialog(model.playback) { timer = false }
     val makers = makers(video, details); fun open(one: WatchChannel) { model.open = false; nav.open(WatchRoute.Channel(one.id, one.name)) }
     if (together) MakersSheet(makers, model, { together = false; open(it) }) { together = false }
@@ -291,7 +296,8 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
     Row(Modifier.fillMaxWidth().horizontalScroll(place).padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
         makers.firstOrNull()?.let { one -> Box(Modifier.size(WatchLook.makerWide, WatchLook.touch).clip(CircleShape).clickable(onClickLabel = one.name, role = Role.Button) { uiHaptic(); if (makers.size > 1) together = true else open(one) }.semantics { contentDescription = makers.joinToString { it.name } }.testTag("watch_channel:${one.id}"), contentAlignment = Alignment.CenterStart) {
                 if (makers.size > 1) WatchFace(makers[1].avatar, makers[1].name, WatchLook.menuIcon, Modifier.align(Alignment.BottomEnd)); WatchFace(one.avatar, one.name, if (makers.size > 1) WatchLook.menuIcon + WatchLook.headingTop else WatchLook.chip) }
-            FollowButton(one, model) }
+            FollowButton(one, model); if (details?.joins != null) Action(WatchSigns.Person, string(R.string.watch_join), "watch_join") { model.open = false; nav.open(WatchRoute.More(WatchPageKind.Join, one.id, one.name)) } }
+        details?.waits?.let { waits -> WatchRemindAction(waits, model) { icon, words, tag, onClick -> Action(icon, words, tag, onClick = onClick) } }
         val votes = model.votes; val rates = watchActs; val rating = model.mine.rating(details); val cheer = rememberCheer(video.id, address = details?.cheer)
         fun rate(to: Rating) { if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else if (details != null) { if (to == Rating.Up && rating != to) cheer.go(); model.mine.rate(details, if (rating == to) Rating.None else to) } }
         val likes = details?.likes?.ifBlank { null } ?: votes?.likes?.takeIf { details != null && it > 0 && model.choices.on(WatchSwitch.LikesGuessed) }?.let { "~" + shortNumber(it) }; val up = likes != null || rates && details != null
@@ -301,6 +307,7 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
             if (up && down) Box(Modifier.size(WatchLook.thinLine, WatchLook.card).background(Color.White.copy(alpha = .22f)))
             if (down) Half(about, if (count == null) string(R.string.watch_dislike) else string(R.string.watch_dislikes_x, shortNumber(count)), "watch_dislikes", if (rates) ({ rate(Rating.Down) }) else null) { Icon(if (rating == Rating.Down) WatchSigns.Disliked else WatchSigns.Dislike, null, tint = White, modifier = Modifier.size(WatchLook.pillThumb)) } }
         Action(WatchSigns.Share, "", "watch_share", spoken = string(R.string.share)) { shareVideo(context, video.id, video.title) }
+        if (details?.thanks == true) Action(WatchSigns.Heart, string(R.string.watch_thanks_short), "watch_thanks") { thanks = true }
         if (ask != null) LaunchedEffect(ask) { ask.look() }
         if (ask != null && (ask.canAsk || ask.summary.isNotBlank())) { val wanted = string(R.string.watch_ask_overview); Action(WatchSigns.Star, "", "watch_overview_open", spoken = string(R.string.watch_summary)) { onAsk(); if (ask.canAsk && ask.summary.isBlank() && ask.overview?.answer == null) ask.sumUp(wanted) } }
         if (!video.live) WatchKeepAction(video, model) { icon, words, tag, onClick -> Action(if (icon == WatchSigns.Load) WatchSigns.Arrow else icon, words, tag, onClick = onClick) }

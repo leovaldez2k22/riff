@@ -109,7 +109,10 @@ import com.musicglass.personal.uiHaptic
                         Text(listOf(channel.subscribers, channel.videos).filter { it.isNotBlank() }.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.badgePadV)) } }
                 if (page != null && (channel.about.isNotBlank() || page.more != null)) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(WatchLook.badgeCorner)).clickable(onClickLabel = string(R.string.watch_about_channel), role = Role.Button) { uiHaptic(); about = true }.testTag("watch_channel_about"), verticalAlignment = Alignment.Bottom) {
                     Text(channel.about.trim().lineSequence().filter { it.isNotBlank() }.joinToString(" ").ifBlank { string(R.string.watch_about_channel) }, color = WatchLook.dim, style = WatchLook.body, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)); Text("  " + string(R.string.watch_more), color = White, style = WatchLook.body) }
-                if (page != null) FollowButton(channel, model, wide = true) } }
+                if (page != null) FollowButton(channel, model, wide = true)
+                if (page != null && (page.joins != null || page.shop)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(WatchLook.gap)) {
+                    if (page.joins != null) GreyPill(string(R.string.watch_join), "watch_channel_join", Modifier.weight(1f), WatchSigns.Person) { nav.open(WatchRoute.More(WatchPageKind.Join, route.id, channel.name)) }
+                    if (page.shop) GreyPill(string(R.string.watch_store), "watch_channel_store", Modifier.weight(1f), WatchSigns.Bag) { nav.open(WatchRoute.More(WatchPageKind.Shop, route.id, channel.name)) } } } }
         if (failed != null) { item("failed") { ContentProblem(failed?.message, { tries++ }, Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
         if (tabs.size > 1 && chosen != null) stickyHeader("tabs") { WordTabs(tabs, chosen, "watch_channel_tab", { it.title }, Modifier.background(WatchLook.ground)) { tab = it.title } }
         if (orders.size > 1 && ordered != null) item("orders") { WatchChips(orders, ordered, "watch_channel_order", { it.title }) { order = it.title } }
@@ -119,7 +122,7 @@ import com.musicglass.personal.uiHaptic
         shelves.forEachIndexed { i, one -> shelf(i, one, model, nav, onMenu, of = route.id, opened) }; watchTail(feed)
         } }
     } } }
-    if (about && page != null) WatchPanel({ about = false }, full = true) { ChannelAbout(page, model) }
+    if (about && page != null) WatchPanel({ about = false }, full = true) { ChannelAbout(page, model) { about = false } }
 }
 /** Where the tabs stand in the list, after the banner and the head. */
 private const val TABS_AT = 2
@@ -138,7 +141,7 @@ private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private co
 }
 
 /** What the channel tells of itself: its words, its links, and its numbers. */
-@Composable private fun ChannelAbout(page: WatchChannelPage, model: WatchModel) {
+@Composable private fun ChannelAbout(page: WatchChannelPage, model: WatchModel, onClose: () -> Unit) {
     val context = LocalContext.current; var known by remember(page) { mutableStateOf<WatchAbout?>(null) }
     LaunchedEffect(page) { page.more?.let { token -> model.catalog.about(token).onSuccess { known = it } } }
     fun open(url: String) = openWritten(context, url, model.choices.on(WatchSwitch.Straight))
@@ -148,6 +151,7 @@ private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private co
         known?.links?.forEach { (name, url) -> Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(role = Role.Button) { uiHaptic(); open(url) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
             Icon(WatchSigns.Link, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.roundIcon)); Text(name, color = WatchLook.accent, style = WatchLook.name, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
         (known?.facts ?: listOf(page.channel.subscribers, page.channel.videos)).filter { it.isNotBlank() }.forEach { Text(it, color = WatchLook.dim, style = WatchLook.body) }
+        WideOutlined(string(R.string.watch_report_channel), "watch_channel_report") { onClose(); model.report(Reporting(ReportWhat.Channel, page.channel.name, "https://www.youtube.com/channel/${page.channel.id}/about", ask = known?.report)) }
     }
 }
 

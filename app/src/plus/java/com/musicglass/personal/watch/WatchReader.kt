@@ -82,7 +82,7 @@ private fun renderedVideo(node: JsonElement): WatchVideo? {
         short = status["style"].string == "SHORTS" || node["navigationEndpoint"].first("reelWatchEndpoint") != null,
         startsAt = event["startTime"].string?.toLongOrNull()?.times(1000) ?: 0L, premiere = premieres(words(event["upcomingEventText"])),
         // Behind the names of several it would not say whose it is.
-        verified = makers.isEmpty() && knows(node["ownerBadges"]), makers = makers, moment = momentIn(node.at("expandableMetadata", "expandableMetadataRenderer")))
+        verified = makers.isEmpty() && knows(node["ownerBadges"]), makers = makers, moment = momentIn(node.at("expandableMetadata", "expandableMetadataRenderer")), reminder = if (event == null) null else readReminder(node))
 }
 /** The chapter that fits a search. The same place also holds a video's plain chapters, or an AI's summary: those mark none of theirs. */
 private fun momentIn(all: JsonElement?): WatchMoment? {
@@ -127,7 +127,7 @@ private fun lockup(node: JsonElement): WatchItem? {
                 upcoming = upcoming,
                 watched = node["contentImage"].first("thumbnailOverlayProgressBarViewModel")["startPercent"].string?.toFloatOrNull()?.toInt() ?: 0,
                 members = signs.any { it["badgeStyle"].string == "BADGE_MEMBERS_ONLY" }, marks = signs.filter { it["badgeStyle"].string != "BADGE_MEMBERS_ONLY" }.map { words(it["badgeText"]) }.filter { it.isNotBlank() }, refuse = refusal(node),
-                startsAt = starts, premiere = facts.any(::premieres), verified = named && makers.isEmpty() && knows(head), makers = makers)
+                startsAt = starts, premiere = facts.any(::premieres), verified = named && makers.isEmpty() && knows(head), makers = makers, reminder = if (upcoming) readReminder(node) else null)
         }
         "LOCKUP_CONTENT_TYPE_PLAYLIST", "LOCKUP_CONTENT_TYPE_ALBUM", "LOCKUP_CONTENT_TYPE_PODCAST" ->
             return WatchPlaylist(id, title, rows.firstOrNull()?.firstOrNull().orEmpty(), channelId, badges.firstNotNullOfOrNull { words(it["text"]).takeIf(String::isNotBlank) }.orEmpty(), picture(node["contentImage"]), node["contentImage"].first("stackColor")["darkTheme"].string?.toLongOrNull()?.toInt())
@@ -170,7 +170,7 @@ private fun post(node: JsonElement): WatchPost? {
 
 internal fun readAbout(root: JsonElement?): WatchAbout? = root.first("aboutChannelViewModel")?.let { all ->
     WatchAbout(words(all["description"]), listOf("subscriberCountText", "videoCountText", "viewCountText", "joinedDateText", "country").map { words(all[it]) }.filter { it.isNotBlank() },
-        all["links"].every("channelExternalLinkViewModel").mapNotNull { link -> (link["link"].first("urlEndpoint")["url"].string)?.let { words(link["title"]).ifBlank { words(link["link"]) } to it } })
+        all["links"].every("channelExternalLinkViewModel").mapNotNull { link -> (link["link"].first("urlEndpoint")["url"].string)?.let { words(link["title"]).ifBlank { words(link["link"]) } to it } }, asksReport(root))
 }
 
 private val ITEMS: Map<String, (JsonElement) -> WatchItem?> = mapOf(
@@ -253,13 +253,14 @@ internal fun readChannel(root: JsonElement?, id: String): WatchChannelPage? {
         rows.filter { !it.startsWith("@") }.getOrNull(1).orEmpty(), knows(head.at("title", "dynamicTextViewModel", "text")) || knows(old["badges"]), face["liveData"] != null, face.first("watchEndpoint")["videoId"].string?.takeIf(::isVideoId))
     val tabs = root.at("contents").every("tabRenderer").mapNotNull { tab ->
         val title = words(tab["title"]); val params = tab.at("endpoint", "browseEndpoint", "params").string
-        // A shop has nothing Watch can show.
+        // The shop is no list of videos: it has a page of its own.
         if (title.isBlank() || params?.startsWith(SHOP) == true) null else WatchTab(title, params, tab["selected"].string == "true") }
     val shown = root.at("contents").every("tabRenderer").firstOrNull { it["selected"].string == "true" }
     val banner = picture(head["banner"]) ?: picture(old["banner"])
     // A channel's own tab names nobody under its videos.
     val page = readPage(shown?.get("content") ?: root["contents"])
-    return WatchChannelPage(channel, banner, tabs, page.by(channel).copy(topics = readOrders(shown?.get("content"))), head["description"].first("continuationCommand")["token"].string)
+    return WatchChannelPage(channel, banner, tabs, page.by(channel).copy(topics = readOrders(shown?.get("content"))), head["description"].first("continuationCommand")["token"].string,
+        readJoin(root["header"]), root.at("contents").every("tabRenderer").any { it.at("endpoint", "browseEndpoint", "params").string?.startsWith(SHOP) == true }, if (shown.at("endpoint", "browseEndpoint", "params").string?.startsWith(SHOP) == true) readProducts(shown["content"]) else emptyList())
 }
 private const val SHOP = "EgVzdG9yZ"
 internal fun WatchPage.by(channel: WatchChannel): WatchPage = copy(shelves = shelves.map { s -> s.copy(items = s.items.map { item -> item.by(channel) }) })
@@ -287,14 +288,17 @@ internal fun readDetails(root: JsonElement?, id: String): WatchDetails? {
     val comments = talk?.let { it.first("continuationItemRenderer")?.let(::continuationIn) }
         ?: root["contents"].every("itemSectionRenderer").firstOrNull { it["sectionIdentifier"].string == "comment-item-section" }?.first("continuationItemRenderer")?.let(::continuationIn)
     val likes = root["contents"].first("segmentedLikeDislikeButtonViewModel").first("defaultButtonViewModel").first("title").string.orEmpty()
-    return WatchDetails(video, channel, likes.takeIf { it.any(Char::isDigit) }.orEmpty(), words(first["dateText"]), words(second["attributedDescription"]).ifBlank { words(second["description"]) },
-        readChapters(root), comments, root.first("liveChatRenderer").first("continuation").string, readPage(root.first("secondaryResults")), linksIn(second["attributedDescription"]),
+    val chat = root.first("liveChatRenderer"); val token = chat.first("continuation").string; val replays = chat["isReplay"].string == "true"; val day = words(first["dateText"])
+    val waits = if (!replays && (day.startsWith("Scheduled for") || premieres(day))) video.copy(live = false, upcoming = true, premiere = premieres(day), reminder = readReminder(first)) else null
+    return WatchDetails(video, channel, likes.takeIf { it.any(Char::isDigit) }.orEmpty(), day, words(second["attributedDescription"]).ifBlank { words(second["description"]) },
+        readChapters(root), comments, token.takeIf { !replays }, readPage(root.first("secondaryResults")), linksIn(second["attributedDescription"]),
         when (root["contents"].first("likeStatusEntity")["likeStatus"].string) { "LIKE" -> Rating.Up; "DISLIKE" -> Rating.Down; else -> Rating.None },
         words(talk.first("contextualInfo")), if (makers.size > 1) makers else emptyList(), readHeat(root, id), talkOrders(talk),
         readSummary(root),
         first["superTitleLink"]["runs"].list.firstOrNull { it.first("showEngagementPanelEndpoint").first("tag").string.orEmpty().contains("hype") }["text"].string.orEmpty().trim(), readNamed(root), readNotes(root),
         hypeGive = givesHype(root), hypeParams = first["superTitleLink"]["runs"].list.firstNotNullOfOrNull { run -> run.first("showEngagementPanelEndpoint")?.takeIf { it["identifier"]["tag"].string == HYPE_PANEL }["globalConfiguration"]["params"].string },
-        cheer = root.at("frameworkUpdates", "entityBatchUpdate", "mutations").list.firstNotNullOfOrNull { it["payload"]["likeButtonAnimationEntity"]["animationDarkUrl"].string })
+        cheer = root.at("frameworkUpdates", "entityBatchUpdate", "mutations").list.firstNotNullOfOrNull { it["payload"]["likeButtonAnimationEntity"]["animationDarkUrl"].string },
+        replay = token.takeIf { replays }, waits = waits, report = asksReport(first["videoActions"]), joins = readJoin(second), thanks = offersThanks(first["videoActions"]), products = readProducts(root["engagementPanels"]))
 }
 private fun readNamed(root: JsonElement?): List<WatchNamed> = root["engagementPanels"].every("structuredDescriptionContentRenderer").flatMap { it["items"].list }.mapNotNull { part ->
     val all = part.every("videoAttributeViewModel").mapNotNull { one -> val name = words(one["title"]); if (name.isBlank()) null else WatchNamedOne(name, listOf(words(one["subtitle"]), words(one["secondarySubtitle"])).filter { it.isNotBlank() }.joinToString(" · "), one["image"]["sources"].list.lastOrNull()["url"].string?.let { if (it.startsWith("//")) "https:$it" else it }?.takeIf { it.startsWith("https://") }) }.distinct()
@@ -343,7 +347,8 @@ internal fun readComments(root: JsonElement?): WatchComments {
             surface["replyCommand"].first("createReplyParams").string,
             state["likeState"].string == "TOOLBAR_LIKE_STATE_DISLIKED", surface["dislikeCommand"].first("performCommentActionEndpoint")["action"].string, surface["undislikeCommand"].first("performCommentActionEndpoint")["action"].string,
             own = author["isCurrentUser"].string == "true", editParams = (surface ?: model).first("updateCommentEndpoint")["updateCommentParams"].string ?: (surface ?: model).first("updateCommentReplyEndpoint")["updateReplyParams"].string,
-            deleteAction = deletes(surface["menuCommand"]) ?: deletes(surface["menu"]) ?: deletes(model["menu"]) ?: deletes(entity["menu"]), answer = level > 0, level = level)
+            deleteAction = deletes(surface["menuCommand"]) ?: deletes(surface["menu"]) ?: deletes(model["menu"]) ?: deletes(entity["menu"]), answer = level > 0, level = level,
+            report = asksReport(surface["menuCommand"]) ?: asksReport(surface["menu"]) ?: asksReport(model["menu"]) ?: asksReport(entity["menu"]))
     }
     fun visit(node: JsonElement?) {
         when (node) {

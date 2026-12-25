@@ -5,11 +5,13 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -71,7 +73,9 @@ class WatchFacesScreenTest {
     }
     @Test fun theBellOfAFollowedChannelIsChosenInItsSheet() {
         find(); doors("watch_card:dQw4w9WgXcQ")[0].performClick(); waitFor("watch_follow"); compose.onNodeWithTag("watch_follow").performClick(); val owner = world!!.provider.storageScopeKey(); compose.waitUntil(10_000) { store.followed(owner).size == 1 }
-        compose.waitForIdle(); compose.onNodeWithTag("watch_follow").performClick(); waitFor("watch_bell_sheet"); waitFor("watch_unfollow"); assertFalse(WatchBells.get(context).rings(owner, ONE))
+        // The button shows its bell alone and still says what it is to whoever hears it.
+        compose.waitForIdle(); compose.onNodeWithTag("watch_follow").assertContentDescriptionEquals(string(R.string.watch_subscribed_quiet)); compose.onAllNodesWithText("Subscribed", useUnmergedTree = true).assertCountEquals(0)
+        compose.onNodeWithTag("watch_follow").performClick(); waitFor("watch_bell_sheet"); waitFor("watch_unfollow"); assertFalse(WatchBells.get(context).rings(owner, ONE))
         compose.onNodeWithTag("watch_unfollow").performClick(); compose.waitUntil(10_000) { store.followed(owner).isEmpty() }
     }
     private companion object {

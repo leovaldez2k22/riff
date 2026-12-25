@@ -40,6 +40,8 @@ internal data class WatchVideo(
     val makers: List<String> = emptyList(),
     /** The part of it that fits what was searched for. */
     val moment: WatchMoment? = null,
+    /** YouTube's own reminder for one that has not begun; only for someone signed in. */
+    val reminder: YouTubeReminder? = null,
 ) : WatchItem {
     override val key get() = "v:$id"
     val picture get() = watchPicture(id)
@@ -78,7 +80,7 @@ internal data class WatchChannel(
 
 /** What a channel tells of itself besides its description; [links] are a name and an address. */
 @Immutable
-internal data class WatchAbout(val text: String, val facts: List<String>, val links: List<Pair<String, String>>)
+internal data class WatchAbout(val text: String, val facts: List<String>, val links: List<Pair<String, String>>, /** The way to report the channel. */ val report: ReportAsk? = null)
 
 /** Something a channel wrote to its followers, with what it hung on it. */
 @Immutable
@@ -183,7 +185,9 @@ internal data class WatchListHead(val by: String, val channelId: String?, val fa
 internal data class WatchTab(val title: String, val params: String?, val selected: Boolean)
 
 @Immutable
-internal data class WatchChannelPage(val channel: WatchChannel, val banner: String?, val tabs: List<WatchTab>, val page: WatchPage, /** Asks for what the channel tells of itself. */ val more: String? = null)
+internal data class WatchChannelPage(val channel: WatchChannel, val banner: String?, val tabs: List<WatchTab>, val page: WatchPage, /** Asks for what the channel tells of itself. */ val more: String? = null,
+    /** It offers a membership, or has a shop; [products] are what the shop shows, where that was asked for. */
+    val joins: JoinAsk? = null, val shop: Boolean = false, val products: List<WatchProduct> = emptyList())
 
 @Immutable
 internal data class WatchChapter(val title: String, val startSeconds: Int, val picture: String? = null)
@@ -228,6 +232,16 @@ internal data class WatchDetails(
     val hypeGive: HypeCommand? = null,
     /** The animation its like button has instead of the usual one, a ball for a game or a clapperboard for a film. */
     val cheer: String? = null,
+    /** Opens the chat of a stream that is over, to be read beside it. */
+    val replay: String? = null,
+    /** The same video as one to be reminded of, while it has not begun. */
+    val waits: WatchVideo? = null,
+    /** The way to report it, where the page brings one. */
+    val report: ReportAsk? = null,
+    /** Its channel offers a membership; it takes a Super Thanks; and what is for sale in it. */
+    val joins: JoinAsk? = null,
+    val thanks: Boolean = false,
+    val products: List<WatchProduct> = emptyList(),
 )
 @Immutable internal data class WatchNamed(val title: String, val all: List<WatchNamedOne>)
 @Immutable internal data class WatchNamedOne(val name: String, val about: String, val picture: String?)
@@ -273,6 +287,8 @@ internal data class WatchComment(
     val answer: Boolean = false,
     /** How deep it stands: 0 a comment, 1 a reply to it, 2 a reply to that. */
     val level: Int = 0,
+    /** The way to report it; null signed out. */
+    val report: ReportAsk? = null,
 )
 
 @Immutable
