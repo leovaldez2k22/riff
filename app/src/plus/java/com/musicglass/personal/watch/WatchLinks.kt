@@ -33,7 +33,11 @@ internal fun watchLinkOf(text: String?): WatchLink? {
 private const val ICON = "com.musicglass.personal.LauncherWatch"
 /** Watch's own icon on the home screen, beside Riff's. */
 internal fun secondIcon(context: Context, on: Boolean) { runCatching { context.packageManager.setComponentEnabledSetting(ComponentName(context, ICON), if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP) } }
-internal fun openedByWatch(intent: Intent?) { if (intent?.component?.className == ICON) WatchInbox.value = WatchLink.Home }
+internal fun openedByWatch(intent: Intent?) {
+    // A tap on the notification of a new video opens it in Watch, whatever the settings say about links from elsewhere.
+    // Once: turning the phone, or coming back from the list of recent apps, hands over the same tap again.
+    if (intent?.action == WatchNews.OPEN) { if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) watchLinkOf(intent.dataString)?.let { WatchInbox.value = it }; intent.action = null }
+    if (intent?.component?.className == ICON) WatchInbox.value = WatchLink.Home }
 
 /** @return true when Watch takes the link, so that Listen leaves it alone. */
 internal fun takeLink(context: Context, text: String?): Boolean {

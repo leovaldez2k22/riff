@@ -97,6 +97,18 @@ internal class WatchExtras(private val sponsorBlock: HttpUrl = "https://sponsor.
     /** What the comments of a video are about. Only YouTube's phone apps are told; [token] is the one that opens the comments. */
     suspend fun topics(token: String, channelId: String, videoId: String): List<CommentTopic> = post("next", "IOS", IOS_VERSION, IOS_AGENT) { put("continuation", token); putJsonObject("formData") { putJsonObject("commentsFilterFormData") { putJsonObject("commentsTopicParams") { put("channelId", channelId); put("videoId", videoId) } } } }?.let(::readTalkTopics).orEmpty()
     suspend fun hype(params: String): HypePanel? = YouTubeClient.WEB.let { web -> post("get_panel", web.clientName, web.clientVersion, web.userAgent) { put("panelId", HYPE_PANEL); put("params", params) } }?.let(::readHype)
+    /**
+     * The newest videos of a channel, from the list YouTube makes for news readers. It answers "nothing new" when it is asked with the marks of
+     * the last time. That list is at times not there for anyone; then the channel's own list of videos is read, which tells no times.
+     */
+    suspend fun uploads(bell: Bell): Look = try { val url = youTube.newBuilder().addPathSegments("feeds/videos.xml").addQueryParameter("channel_id", bell.id).build(); var gone = false
+        val said = runInterruptible(Dispatchers.IO) { client.newCall(Request.Builder().url(url).header("User-Agent", YouTubeClient.WEB.userAgent).apply { bell.tag?.let { header("If-None-Match", it) }; bell.changed?.let { header("If-Modified-Since", it) } }.build()).execute().use { answer -> when {
+            answer.code == 304 -> Look.Same; answer.code == 403 || answer.code == 429 -> Look.Refused; answer.isSuccessful -> Look.Found(readUploads(answer.peekBody(DRAWING_LARGEST).string()), answer.header("ETag"), answer.header("Last-Modified")); else -> { gone = true; Look.Missed } } } }
+        if (gone || said is Look.Found && said.uploads.isEmpty()) listed(bell) else said } catch (e: CancellationException) { throw e } catch (_: IOException) { Look.Missed }
+    private suspend fun listed(bell: Bell): Look = YouTubeClient.WEB.let { web -> post("browse", web.clientName, web.clientVersion, web.userAgent) { put("browseId", "VLUULF" + bell.id.removePrefix("UC")) } }?.let(::readPage)?.videos.orEmpty().filter { !it.upcoming }.take(LISTED).map { Upload(it.id, it.title, 0L, it.short) }.let { if (it.isEmpty()) Look.Missed else Look.Found(it, null, null) }
+    /** Whether a new video is there to be watched, live now, or still to begin. What is not told counts as there. */
+    suspend fun kindOf(videoId: String): UploadKind { val root = YouTubeClient.WEB.let { web -> post("player", web.clientName, web.clientVersion, web.userAgent) { put("videoId", videoId) } }; val video = root["videoDetails"]
+        return if (video["isUpcoming"].string == "true" || root.at("playabilityStatus", "status").string == "LIVE_STREAM_OFFLINE") UploadKind.Waits else if (video["isLive"].string == "true" || root.first("liveBroadcastDetails")["isLiveNow"].string == "true") UploadKind.Live else UploadKind.Video }
     /** The channel a handle belongs to. */
     suspend fun channelOf(handle: String): String? = YouTubeClient.WEB.let { web -> post("navigation/resolve_url", web.clientName, web.clientVersion, web.userAgent) { put("url", "https://www.youtube.com/@" + handle.removePrefix("@")) } }?.first("browseEndpoint")["browseId"].string?.takeIf { it.startsWith("UC") }
     /** One of YouTube's drawings that move, as text; from its own place for them and nowhere else. */
@@ -111,6 +123,6 @@ internal class WatchExtras(private val sponsorBlock: HttpUrl = "https://sponsor.
     private suspend fun ask(url: HttpUrl): JsonElement? = try { runInterruptible(Dispatchers.IO) { client.newCall(Request.Builder().url(url).build()).execute().use { answer ->
         if (answer.isSuccessful) Json.parseToJsonElement(answer.peekBody(LARGEST).string()) else null } } }
         catch (e: CancellationException) { throw e } catch (_: IOException) { null } catch (_: IllegalArgumentException) { null }
-    companion object { private const val LARGEST = 4L * 1024 * 1024; private const val DRAWING_LARGEST = 1024L * 1024; private const val DRAWINGS = "www.gstatic.com"; private const val IOS_VERSION = "20.51.3"; private const val IOS_AGENT = "com.google.ios.youtube/20.51.3 (iPhone16,2; U; CPU iOS 18_1 like Mac OS X;)"; val shared by lazy { WatchExtras() } }
+    companion object { private const val LARGEST = 4L * 1024 * 1024; private const val DRAWING_LARGEST = 1024L * 1024; private const val LISTED = 15; private const val DRAWINGS = "www.gstatic.com"; private const val IOS_VERSION = "20.51.3"; private const val IOS_AGENT = "com.google.ios.youtube/20.51.3 (iPhone16,2; U; CPU iOS 18_1 like Mac OS X;)"; val shared by lazy { WatchExtras() } }
 }
 internal fun prefixOf(videoId: String) = MessageDigest.getInstance("SHA-256").digest(videoId.toByteArray()).take(2).joinToString("") { "%02x".format(it) }

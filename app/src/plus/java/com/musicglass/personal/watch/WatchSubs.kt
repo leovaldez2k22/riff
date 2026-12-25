@@ -8,15 +8,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.border
-import com.musicglass.personal.SessionState
-import com.musicglass.personal.CatalogKind
-import com.musicglass.personal.DriftField
-import com.musicglass.personal.DriftLayout
-import com.musicglass.personal.ProviderHomeCard
-import com.musicglass.personal.RiffPosters
-import com.musicglass.personal.rememberDriftState
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -45,7 +35,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,26 +43,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import coil3.compose.AsyncImage
 import com.musicglass.personal.ContentEmpty
-import com.musicglass.personal.ContentProblem
 import com.musicglass.personal.PillAction
 import com.musicglass.personal.R
 import com.musicglass.personal.string
-import com.musicglass.personal.quantity
-import com.musicglass.personal.HapticCue
 import com.musicglass.personal.uiHaptic
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -106,7 +85,7 @@ internal fun WatchPage.ofFollowed(followed: List<WatchChannel>, whole: Boolean):
 internal fun writersOf(videos: List<WatchVideo>, followed: List<WatchChannel>): List<String> { val ids = followed.mapTo(HashSet()) { it.id }
     return videos.mapNotNull { video -> video.channelId?.takeIf { it in ids || video.makers.isEmpty() } }.distinct() }
 
-/** The channels at the top; one tapped shows its videos here, and tapped again everyone's come back. */
+/** The channels at the top: a face leads to its channel, as every face does; the name below it shows that one's videos here, and tapped again everyone's come back. */
 @Composable internal fun WatchSubsScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onListen: () -> Unit, onMenu: (WatchVideo) -> Unit) {
     val beside = cardsBeside(); var one by rememberSaveable { mutableStateOf<String?>(null) }; var only by rememberSaveable { mutableStateOf(SubsOnly.All) }; val seen = LocalWatchPlaces.current
     val known = followedChannels(model); val channels = known.orEmpty()
@@ -131,7 +110,7 @@ internal fun writersOf(videos: List<WatchVideo>, followed: List<WatchChannel>): 
         item("faces") { if (channels.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { LazyRow(Modifier.weight(1f).testTag("watch_subs_faces"), contentPadding = PaddingValues(start = WatchLook.badgePadH)) { items(channels, { it.key }) { channel ->
             val on = one == channel.id
             Column(Modifier.width(WatchLook.faceSlot).clip(RoundedCornerShape(WatchLook.rowCorner)).clickable(role = Role.Button) { uiHaptic(); one = if (on) null else channel.id }.padding(vertical = WatchLook.headingTop).testTag("watch_sub:${channel.id}"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-                WatchLiveFace(channel.avatar, channel.name, WatchLook.face, channel.id in onAir || model.catalog.live[channel.id] == true, if (on) Modifier.border(WatchLook.badgePadV, White, CircleShape).padding(WatchLook.badgePadH) else Modifier)
+                WatchLiveFace(channel.avatar, channel.name, WatchLook.face, channel.id in onAir || model.catalog.live[channel.id] == true, Modifier.toChannel(channel.id, channel.name).then(if (on) Modifier.border(WatchLook.badgePadV, White, CircleShape).padding(WatchLook.badgePadH) else Modifier))
                 Text(channel.name, color = if (one == null || on) White else WatchLook.dim, style = if (on) WatchLook.small.copy(fontWeight = FontWeight.Bold) else WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = WatchLook.badgePadV), textAlign = TextAlign.Center) } } }
             Blue(string(R.string.all), "watch_subs_all") { nav.open(WatchRoute.Channels) } } }
         chosen?.let { channel ->
@@ -153,7 +132,7 @@ internal fun writersOf(videos: List<WatchVideo>, followed: List<WatchChannel>): 
         val all = amid(if (which == SubsOnly.Posts) emptyList() else kept, posts, if (which == SubsOnly.Posts) Long.MAX_VALUE else POSTS_FOR)
         if (all.isEmpty() && which != SubsOnly.All) item("none") { ContentEmpty(string(R.string.watch_subs_none), Modifier.padding(horizontal = WatchLook.edge)) }
         fun part(some: List<WatchItem>) { val row = mutableListOf<WatchVideo>()
-            fun put() { cards(row.toList(), beside) { video -> WatchCard(video, { nav.show(it, model, preview?.placeOf(it.id, false) ?: 0L) }, onMenu, { v -> v.openChannel(nav) }) }; row.clear() }
+            fun put() { cards(row.toList(), beside) { video -> WatchCard(video, { nav.show(it, model, preview?.placeOf(it.id, false) ?: 0L) }, onMenu) }; row.clear() }
             some.forEach { if (it is WatchVideo) row += it else { put(); item(it.key) { Box(arrives()) { WatchPostCard(it as WatchPost, model, nav, onMenu) } } } }; put() }
         // The Shorts stand after the first few videos, as a row of their own.
         val before = if (which == SubsOnly.All && shorts.isNotEmpty() && chosen == null) SHORTS_AFTER else 0; part(all.take(before))
@@ -184,12 +163,11 @@ private const val SHORTS_TAB = "EgZzaG9ydHPyBgUKA5oBAA%3D%3D"; private const val
         items(all, { it.key }) { one -> Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.menuRow).clickable(role = Role.Button) { uiHaptic(); nav.open(WatchRoute.Channel(one.id, one.name)) }.padding(start = WatchLook.edge).testTag("watch_channel:${one.id}"), Arrangement.spacedBy(WatchLook.badgeEdge), Alignment.CenterVertically) {
             WatchLiveFace(one.avatar, one.name, WatchLook.avatar, model.catalog.live[one.id] == true)
             Column(Modifier.weight(1f)) { WatchChannelName(one, WatchLook.name); if (one.handle.isNotBlank()) Text(one.handle, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button, onClickLabel = string(R.string.watch_unsubscribe)) { uiHaptic(); asked = one }.padding(end = WatchLook.edge).testTag("watch_channel_more:${one.id}"), contentAlignment = Alignment.Center) { Row(Modifier.heightIn(min = WatchLook.chip).clip(CircleShape).background(WatchLook.pill).padding(horizontal = WatchLook.badgeRise), verticalAlignment = Alignment.CenterVertically) {
-                Icon(WatchSigns.Bell, string(R.string.watch_subscribed), tint = White, modifier = Modifier.size(WatchLook.card)); Icon(WatchSigns.Down, null, tint = White, modifier = Modifier.size(WatchLook.card)) } } } }
+            Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button, onClickLabel = string(R.string.watch_bell_title)) { uiHaptic(); asked = one }.padding(end = WatchLook.edge).testTag("watch_channel_more:${one.id}"), contentAlignment = Alignment.Center) { Row(Modifier.heightIn(min = WatchLook.chip).clip(CircleShape).background(WatchLook.pill).padding(horizontal = WatchLook.badgeRise), verticalAlignment = Alignment.CenterVertically) {
+                BellSign(rings(model, one.id), Modifier.size(WatchLook.card)); Icon(WatchSigns.Down, null, tint = White, modifier = Modifier.size(WatchLook.card)) } } } }
     } } }
     if (ordering) WatchPanel({ ordering = false }) { WatchChoiceRow(string(R.string.watch_subs_order_relevant), !named, "watch_channels_order:relevant") { ordering = false; named = false }; WatchChoiceRow(string(R.string.watch_you_a_z), named, "watch_channels_order:name") { ordering = false; named = true }; Spacer(Modifier.height(WatchLook.gap)) }
-    asked?.let { one -> WatchPanel({ asked = null }) { Text(string(R.string.watch_unsubscribe_x, one.name), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.inset, vertical = WatchLook.gap))
-        WatchMenuRow(null, string(R.string.watch_unsubscribe), "watch_unfollow") { asked = null; if (!model.signedIn) model.change { unfollow(model.owner, one.id) } else if (watchActs) model.mine.follow(one, false) }; WatchMenuRow(null, string(R.string.cancel), "watch_unfollow_not") { asked = null }; Spacer(Modifier.height(WatchLook.gap)) } }
+    asked?.let { one -> BellSheet(one, model, { asked = null }) { if (!model.signedIn) model.change { unfollow(model.owner, one.id) } else if (watchActs) model.mine.follow(one, false) } }
 }
 private const val WRITERS = 12
 /** How old a post may be, in minutes, to stand among the videos: a week. */

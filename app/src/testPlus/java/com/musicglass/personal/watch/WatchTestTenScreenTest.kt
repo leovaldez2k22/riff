@@ -9,7 +9,6 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -85,8 +84,8 @@ class WatchTestTenScreenTest {
         compose.onNodeWithTag("watch_words:Sails").performTouchInput { longClick() }; waitFor("watch_forget:Sails"); compose.onNodeWithTag("watch_forget:Sails").performClick()
         compose.waitUntil(10_000) { count("watch_words:Sails") == 0 }; compose.waitUntil(10_000) { world!!.calls.any { "deleteitems" in it.endpoint } }
     }
-    @Test fun withoutHistoryTheAccountsSearchesAreNotEvenAskedFor() {
-        show(); WatchChoices(context).set(WatchSwitch.PauseHistory, true); search(); waitFor("watch_words:knots"); compose.waitForIdle(); assertEquals(0, count("watch_words:Sails")); assertFalse(world!!.calls.any { "suggestqueries" in it.host })
+    @Test fun inPrivateModeTheAccountsSearchesAreNotEvenAskedFor() {
+        show(); WatchChoices(context).set(WatchSwitch.Private, true); search(); waitFor("watch_words:knots"); compose.waitForIdle(); assertEquals(0, count("watch_words:Sails")); assertFalse(world!!.calls.any { "suggestqueries" in it.host })
     }
     @Test fun onlyWhoIsFollowedStandsInSubscriptionsAndWhoIsLiveSaysSo() {
         show(); waitFor("watch_tab:Subs"); compose.onNodeWithTag("watch_tab:Subs").performClick(); waitFor("watch_sub:*"); waitFor("watch_live_face"); assertEquals(1, count("watch_sub:*"))

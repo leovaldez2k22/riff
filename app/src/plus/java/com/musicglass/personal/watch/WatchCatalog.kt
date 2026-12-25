@@ -151,18 +151,12 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
             readSuggestions(session.json, answer.bodyAsText())
         }.getOrDefault(emptyList())
     }
-    /**
-     * What the account searched for before, newest first: YouTube's own field asks the same place as for suggestions, as whoever
-     * is signed in and with nothing typed yet. Nothing is said when it fails, and then Riff's own earlier searches stand alone.
-     */
-    suspend fun searched(): List<AskedBefore> {
-        val account = if (signedIn) session.innerTube.sessionSnapshot().takeIf { !it.cookie.isNullOrBlank() && !it.sapisid.isNullOrBlank() } else null; if (account == null) return emptyList()
-        return session.providerResult { val revision = session.authRevision
-            val answer = session.http.get("$SUGGESTS/complete/search") { signed(account, client); parameter("client", "youtube"); parameter("gs_ri", "youtube"); parameter("ds", "yt"); parameter("hl", account.locale.hl); parameter("gl", account.locale.gl); parameter("cp", "0"); parameter("q", "") }
-            if (answer.status.value >= 400 || revision != session.authRevision) emptyList() else readSearched(session.json, answer.bodyAsText())
-        }.getOrDefault(emptyList())
-    }
-    private companion object { const val FIRST_SHORTS = "CA8%3D" }
+    /** What the account searched for before; without it Riff's own earlier searches stand alone. */
+    val past = WatchPast(session)
+    suspend fun searched(): List<AskedBefore> = past.read()
+    /** The videos of the week that were hyped the most, a shelf for each kind: YouTube's own list of them. */
+    suspend fun hypeBoard(): Result<WatchPage> = ask({ session.innerTube.browse(client, browseId = HYPE_BOARD, setLogin = signedIn) }) { root -> readPage(root).let { page -> page.copy(shelves = page.shelves.filter { it.title.isNotBlank() && it.items.any { one -> one is WatchVideo } }) } }
+    private companion object { const val FIRST_SHORTS = "CA8%3D"; const val HYPE_BOARD = "FEhype_leaderboard" }
 }
 
 /** Before a token of a post's comments, which are asked for elsewhere than a video's; and before what only names the post. */

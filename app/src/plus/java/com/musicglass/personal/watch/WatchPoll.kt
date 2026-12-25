@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,7 +31,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.LayoutDirection
-import coil3.compose.AsyncImage
 import com.musicglass.personal.GlassMotion
 import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.R
@@ -70,13 +71,15 @@ internal fun readPoll(hung: JsonElement?): WatchPoll? {
             val ink = if (right) WatchLook.chatMember else if (wrong) WatchLook.record else WatchLook.accent
             Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clip(shape).background(WatchLook.soft)
                 .drawBehind { val wide = size.width * part; drawRect(ink.copy(alpha = if (one.chosen) .42f else .2f), if (layoutDirection == LayoutDirection.Rtl) Offset(size.width - wide, 0f) else Offset.Zero, Size(wide, size.height)) }
-                .border(WatchLook.thinLine, if (one.chosen || right) ink else Color.Transparent, shape)
+                .border(WatchLook.thinLine, shade(if (one.chosen || right) ink else ink.copy(alpha = 0f)), shape)
                 .selectable(one.chosen, enabled = watchActs && !(poll.quiz && poll.voted), role = Role.RadioButton) { vote(at) }.testTag("watch_vote:${post.id}:$at")
                 .padding(horizontal = if (one.picture == null) WatchLook.badgeEdge else WatchLook.headingTop, vertical = WatchLook.headingTop), Arrangement.spacedBy(WatchLook.badgeRise), Alignment.CenterVertically) {
-                if (one.picture != null) AsyncImage(one.picture, null, Modifier.size(WatchLook.wordsPicture).clip(shape).background(WatchLook.slot), contentScale = ContentScale.Crop)
+                if (one.picture != null) { val place = rememberStillPlace(); val all = poll.choices.mapNotNull { it.picture }
+                    // The picture is looked at; the rest of the row votes.
+                    PostPicture(one.picture, Modifier.size(WatchLook.wordsPicture).stillPlace(place).graphicsLayer { alpha = if (model.album.shown?.place === place) 0f else 1f }.clip(shape).background(WatchLook.slot).clickable(onClickLabel = string(R.string.watch_picture_large), role = Role.Button) { uiHaptic(); model.album.shown = Album(all, all.indexOf(one.picture), place) }.testTag("watch_poll_picture:${post.id}:$at"), one.text.ifBlank { string(R.string.watch_picture_x, at + 1, poll.choices.size) }, ContentScale.Crop) }
                 Text(one.text, color = White, style = WatchLook.body, modifier = Modifier.weight(1f))
                 if (share != null) Text(share.words, color = White, style = WatchLook.button, modifier = Modifier.testTag("watch_vote_share:${post.id}:$at"))
-                if (right || one.chosen) Box(Modifier.size(WatchLook.card).clip(CircleShape).background(ink), contentAlignment = Alignment.Center) { Icon(if (wrong) WatchSigns.Close else WatchSigns.Tick, null, tint = Color.Black, modifier = Modifier.size(WatchLook.badgeEdge)) }
+                Pops(right || one.chosen) { Box(Modifier.size(WatchLook.card).clip(CircleShape).background(ink), contentAlignment = Alignment.Center) { Icon(if (wrong) WatchSigns.Close else WatchSigns.Tick, null, tint = Color.Black, modifier = Modifier.size(WatchLook.badgeEdge)) } }
             }
         }
         if (poll.quiz && poll.voted) { val won = poll.choices[poll.chosen].right == true; val why = (poll.choices.firstOrNull { it.right == true }?.why).orEmpty().ifBlank { poll.choices[poll.chosen].why }

@@ -76,7 +76,7 @@ internal object Edition : EditionFeatures {
     override val jellyfin = true
     override suspend fun ownSource(context: Context, item: androidx.media3.common.MediaItem) = com.musicglass.personal.jellyfin.keptSource(context, item) ?: com.musicglass.personal.jellyfin.jellyfinSource(context, item)
     override fun keptHere(mediaId: String) = com.musicglass.personal.keep.KeepStore.here(mediaId)
-    override fun appStarted(context: Context) { com.musicglass.personal.jellyfin.JellyfinAccounts.started(context); com.musicglass.personal.keep.Keeping.started(context); CacheKeeper.started(context) }
+    override fun appStarted(context: Context) { com.musicglass.personal.jellyfin.JellyfinAccounts.started(context); com.musicglass.personal.keep.Keeping.started(context); CacheKeeper.started(context); com.musicglass.personal.watch.WatchNews.started(context) }
     override fun cacheReady(context: Context) = CacheKeeper.ready(context)
     @androidx.compose.runtime.Composable
     override fun CacheKeeperPart(onNotice: (String) -> Unit, onCleaned: () -> Unit) = CacheKeeperTile(onNotice, onCleaned)

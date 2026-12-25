@@ -233,7 +233,7 @@ private val HASH = Regex("(?<!\\S)#[\\p{L}\\p{N}_]+")
         FadingLine(shownTitle(video.id, video.title), WatchLook.page, Modifier.fillMaxWidth().semantics { heading() }.testTag("watch_title"))
         val maker = details?.channel?.handle?.ifBlank { null } ?: video.channel.ifBlank { details?.channel?.name.orEmpty() }; val hash = remember(details) { details?.description?.let { HASH.find(it)?.value }.orEmpty() }
         Row(Modifier.padding(top = WatchLook.badgePadH), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-            if (maker.isNotBlank()) Text(maker, color = White, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).testTag("watch_maker")); if (details?.channel?.verified == true) WatchKnown()
+            if (maker.isNotBlank()) Text(maker, color = White, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).then(makers(video, details).singleOrNull()?.let { Modifier.nameToChannel(it.id, it.name) } ?: Modifier).testTag("watch_maker")); if (details?.channel?.verified == true) WatchKnown()
             Text(listOf(viewsNow(video, model), if (video.startsAt > 0) whenOf(video) else shortAge(video.age)).filter { it.isNotBlank() }.joinToString("  "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1)
             if (hash.isNotEmpty()) Text(hash, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(.4f, fill = false)); if (details != null) Text(string(R.string.watch_more_dots), color = White, style = WatchLook.small, maxLines = 1) }
     }
@@ -268,18 +268,18 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
 /** Everyone who made it, to open or to follow each. */
 @Composable private fun MakersSheet(all: List<WatchChannel>, model: WatchModel, onOpen: (WatchChannel) -> Unit, onClose: () -> Unit) = WatchPanel(onClose) { Column(Modifier.fillMaxWidth().testTag("watch_makers")) {
     Text(string(R.string.watch_collaborators), color = White, style = WatchLook.heading, modifier = Modifier.padding(horizontal = WatchLook.edge).semantics { heading() }); all.forEach { one -> WatchChannelRow(one, onOpen) { FollowButton(one, model) } } } }
-/** Signed out, following is kept on the phone. Signed in it is the account's; leaving a channel is asked about once more. */
+/** Signed out, following is kept on the phone. Signed in it is the account's. Either way a channel that is followed opens the sheet with its bell, from which it is left. */
 @Composable internal fun FollowButton(channel: WatchChannel, model: WatchModel, wide: Boolean = false) {
-    var sure by remember(channel.id) { mutableStateOf(false) }
+    var sheet by remember(channel.id) { mutableStateOf(false) }; val bell = rings(model, channel.id)
     if (model.signedIn) { val on = model.mine.follows[channel.id] ?: channel.subscribed ?: return
         if (!watchActs) { if (on) Text(string(R.string.watch_subscribed), color = WatchLook.dim, style = WatchLook.button); return }
-        FollowPill(on, wide) { if (on) sure = true else model.mine.follow(channel, true) }
-        if (sure) WatchPanel({ sure = false }) { Text(string(R.string.watch_unsubscribe_x, channel.name), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap)); WatchMenuRow(null, string(R.string.watch_unsubscribe), "watch_unfollow") { sure = false; model.mine.follow(channel, false) }; Box(Modifier.size(WatchLook.gap)) }
+        FollowPill(on, wide, bell) { if (on) sheet = true else model.mine.follow(channel, true) }
+        if (sheet) BellSheet(channel, model, { sheet = false }) { model.mine.follow(channel, false) }
         return }
     val read = model.kept(null as Set<String>?) { followed(model.owner).mapTo(HashSet()) { it.id } }; SideEffect { if (read != null) model.followedLast = model.owner to read }
     val followed = read ?: model.followedLast?.takeIf { it.first == model.owner }?.second ?: return
-    val on = channel.id in followed
-    FollowPill(on, wide) { model.change { if (on) unfollow(model.owner, channel.id) else follow(model.owner, channel, System.currentTimeMillis()) } }
+    FollowPill(channel.id in followed, wide, bell) { if (channel.id in followed) sheet = true else model.change { follow(model.owner, channel, System.currentTimeMillis()) } }
+    if (sheet) BellSheet(channel, model, { sheet = false }) { model.change { unfollow(model.owner, channel.id) } }
 }
 /** Who made it, whether it is followed, and what can be done with the video, in one row that a finger moves. */
 @Composable private fun Actions(video: WatchVideo, details: WatchDetails?, model: WatchModel, nav: WatchNav, place: ScrollState, ask: VideoAsk?, onAsk: () -> Unit, onOptions: () -> Unit) {
@@ -327,9 +327,9 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
  */
 @Composable private fun TalkPreview(token: String, details: WatchDetails, model: WatchModel, brief: Boolean, onOpen: (TalkPart) -> Unit) {
     var first by remember(token) { mutableStateOf(model.firstTalk[token]) }; var asked by remember(token) { mutableStateOf(first != null) }
-    LaunchedEffect(token) { if (first == null) { first = model.catalog.comments(token).getOrNull()?.also { model.firstTalk[token] = it }; asked = true }; model.learnTopics(token, details) }
+    LaunchedEffect(token) { if (first == null) { first = model.catalog.comments(token).getOrNull()?.also { model.firstTalk[token] = it }; asked = true }; model.learnTopics(token, details) }; LaunchedEffect(details.video.id) { model.hypes.learn(details) }; val hyped = details.hype.isNotBlank() || model.hypes.of(details.video.id) != null
     val top = first?.list?.firstOrNull { !model.mine.removed.containsKey(it.id) }; val topics = model.topicsOf(token)
-    val parts = remember(topics.isEmpty(), details.hype) { buildList { add(TalkPart.Comments); if (details.hype.isNotBlank()) add(TalkPart.Hype); if (topics.isNotEmpty()) add(TalkPart.Topics) } }; val pager = rememberPagerState { parts.size }
+    val parts = remember(topics.isEmpty(), hyped) { buildList { add(TalkPart.Comments); if (hyped) add(TalkPart.Hype); if (topics.isNotEmpty()) add(TalkPart.Topics) } }; val pager = rememberPagerState { parts.size }
     Box(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.inset).clip(RoundedCornerShape(WatchLook.panelCorner)).background(WatchLook.pill)) {
         HorizontalPager(pager, Modifier.fillMaxWidth().testTag("watch_talk_cards"), key = { parts.getOrNull(it) ?: it }, verticalAlignment = Alignment.Top) { at -> val part = parts.getOrElse(at) { TalkPart.Comments }
             Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { uiHaptic(); onOpen(part) }.padding(WatchLook.badgeEdge).testTag(when (part) { TalkPart.Comments -> "watch_comments"; TalkPart.Topics -> "watch_topics_card"; TalkPart.Hype -> "watch_hype_card" })) {
@@ -337,8 +337,8 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
                     val many = when (part) { TalkPart.Comments -> first?.count.orEmpty().ifBlank { details.talk }; TalkPart.Topics -> topics.size.toString(); TalkPart.Hype -> "" }; if (many.isNotBlank()) Text(many, color = WatchLook.dim, style = WatchLook.small) }
                 if (brief && (top != null || !asked || part != TalkPart.Comments)) Row(Modifier.padding(top = WatchLook.gap).heightIn(min = WatchLook.chip), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { when {
                     part == TalkPart.Topics -> { Icon(WatchSigns.Star, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.menuIcon)); Text(topics.joinToString(" · ") { it.title }, color = White.copy(alpha = .86f), style = WatchLook.small, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                    part == TalkPart.Hype -> { HypeStar(Modifier.size(WatchLook.menuIcon)); Text(details.hype, color = White, style = WatchLook.name, minLines = 1, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    top != null -> { WatchFace(top.avatar, top.author, WatchLook.menuIcon); Text(model.mine.reworded[top.id] ?: top.text, color = White.copy(alpha = .86f), style = WatchLook.small, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    part == TalkPart.Hype -> { HypeStar(Modifier.size(WatchLook.menuIcon)); Text(hypeSaid(details, model.hypes.of(details.video.id)), color = White, style = WatchLook.name, minLines = 1, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    top != null -> { WatchFace(top.avatar, top.author, WatchLook.menuIcon, Modifier.toChannel(top.authorId, top.author)); Text(model.mine.reworded[top.id] ?: top.text, color = White.copy(alpha = .86f), style = WatchLook.small, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     else -> { Box(Modifier.size(WatchLook.menuIcon).background(WatchLook.soft, CircleShape)); Column(Modifier.weight(1f).padding(top = WatchLook.badgePadH), verticalArrangement = Arrangement.spacedBy(WatchLook.headingTop)) { listOf(.92f, .6f).forEach { Box(Modifier.fillMaxWidth(it).height(WatchLook.barLow).background(WatchLook.soft)) } } } } }
             } }
         if (parts.size > 1) Box(Modifier.align(Alignment.TopEnd).padding(WatchLook.badgeEdge)) { PageDots(parts.size, pager.currentPage) }

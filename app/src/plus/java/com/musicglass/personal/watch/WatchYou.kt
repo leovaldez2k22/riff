@@ -145,7 +145,7 @@ private const val MUSIC = "Music"
         .testTag(if (liked) "watch_open_liked" else if (later) "watch_open_later" else "watch_playlist:${one.id}"), Arrangement.spacedBy(WatchLook.card), Alignment.CenterVertically) {
         Stacked(one.picture ?: first?.let { watchPicture(it, large = false) }, one.stack, if (liked) WatchSigns.Like else if (later) WatchSigns.Clock else WatchSigns.List)
         Column(Modifier.weight(1f), Arrangement.spacedBy(WatchLook.badgePadV)) { Text(one.title, color = White, style = WatchLook.listName, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(if (liked || later) string(R.string.watch_you_private_list) else listOf(one.channel, string(R.string.watch_playlist)).filter { it.isNotBlank() }.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            if (liked || later) Text(string(R.string.watch_you_private_list), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) else MadeBy(one) }
         Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); onMenu() }.testTag("watch_list_dots:${one.id}"), contentAlignment = Alignment.Center) { Icon(WatchSigns.Dots, string(R.string.watch_options), tint = White) } }
 }
 @Composable private fun LibraryPlace(icon: ImageVector, name: String, videoId: String?, tag: String, onOpen: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap).testTag(tag), Arrangement.spacedBy(WatchLook.card), Alignment.CenterVertically) {

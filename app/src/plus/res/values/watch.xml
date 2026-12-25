@@ -636,4 +636,21 @@
     <string name="watch_break_done">I’m done for now</string>
     <string name="watch_bed_done">Good night</string>
     <string name="watch_break_change">Change reminders</string>
+    <string name="watch_hype_first">Be the first to hype this video</string>
+    <string name="watch_hype_board">Hype leaderboard</string>
+    <string name="watch_hype_not_now">YouTube takes no hype for this video from your account right now.</string>
+    <string name="watch_bell_title">Notifications</string>
+    <string name="watch_bell_off_help">Notifications are off for Riff. Tap to change this in your phone\'s settings.</string>
+    <string name="watch_bell_help">Riff looks for new videos every few hours. The choice stays on this phone.</string>
+    <string name="watch_bell_disabled">Disabled</string>
+    <string name="watch_bell_all">All</string>
+    <string name="watch_bell_none">None</string>
+    <string name="watch_news_channel">New videos</string>
+    <string name="watch_news_x">New from %1$s</string>
+    <string name="watch_news_live_x">%1$s is live</string>
+    <plurals name="watch_news_count"><item quantity="one">%1$d new video</item><item quantity="other">%1$d new videos</item></plurals>
+    <string name="watch_set_news">Notifications for new videos</string>
+    <string name="watch_set_news_help">For channels whose bell is on. Tap Subscribed on a channel to choose</string>
+    <string name="watch_picture_large">See it large</string>
+    <string name="watch_picture_x">Picture %1$d of %2$d</string>
 </resources>

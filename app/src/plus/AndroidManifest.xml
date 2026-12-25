@@ -12,6 +12,8 @@
         <service android:name=".keep.KeepJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- The quiet daily clean-up of what Riff only keeps for later. -->
         <service android:name=".CacheKeeperJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- Looks for new videos of the channels whose bell is on. -->
+        <service android:name=".watch.WatchNewsJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- Plus bundles ONNX Runtime; its automatic telemetry initializer must never run. -->
         <provider android:name="ai.onnxruntime.TelemetryInitializer"
             android:authorities="${applicationId}.onnxruntime_telemetry_initializer" tools:node="remove" />

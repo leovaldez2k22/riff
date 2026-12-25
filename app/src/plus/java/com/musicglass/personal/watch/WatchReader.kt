@@ -385,8 +385,9 @@ internal fun readFirstShort(root: JsonElement?): WatchPage {
 }
 /** The answer is a script: a call with one list in it, whose second part holds the lines. */
 internal fun readSuggestions(json: kotlinx.serialization.json.Json, script: String): List<String> = suggested(json, script).mapNotNull { it.firstOrNull().string?.takeIf(String::isNotBlank) }.distinct()
-private fun suggested(json: kotlinx.serialization.json.Json, script: String): List<List<JsonElement>> {
-    val from = script.indexOf('('); val to = script.lastIndexOf(')'); if (from < 0 || to <= from) return emptyList()
+internal fun suggested(json: kotlinx.serialization.json.Json, script: String): List<List<JsonElement>> {
+    // Some of its places leave the call out and send the bare list.
+    val bare = script.trimStart().startsWith("["); val from = if (bare) -1 else script.indexOf('('); val to = if (bare) script.length else script.lastIndexOf(')'); if (!bare && from < 0 || to <= from) return emptyList()
     return runCatching { json.parseToJsonElement(script.substring(from + 1, to)) }.getOrNull().list.getOrNull(1).list.map { it.list }
 }
 /** Words that were searched for before, and the address that makes YouTube forget them, when it says one. */
