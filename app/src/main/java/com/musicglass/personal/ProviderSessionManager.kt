@@ -212,6 +212,8 @@ internal class ProviderSessionManager(context: Context, internal val dependencie
     }
     /** Signed in, and nothing speaks against the sign-in: the cookies are the ones it was made with and Google has not refused them. */
     val usable get() = signedIn && !detached && sessionState != SessionState.Expired
+    /** The shared cookies are no longer the ones this sign-in was made with, whether or not a request has met that yet. */
+    val displaced get() = signedIn && (detached || cookieIdentityDigest(CookieManager.getInstance().getCookie("https://music.youtube.com")) != sessionPrefs.getString(COOKIE_IDENTITY, null))
     /** Whether both are signed in with one account. Without a verified identity only the very same sign-in counts as one. */
     fun sameAccount(other: ProviderSessionManager): Boolean {
         if (!signedIn || !other.signedIn) return false

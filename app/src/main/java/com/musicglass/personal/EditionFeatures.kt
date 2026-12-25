@@ -15,6 +15,8 @@ internal interface EditionFeatures {
     fun accountChanges(context: Context, listen: YouTubeMusicProvider, incoming: AccountScope) = Unit
     /** That is done, or came to nothing. */
     fun accountChanged(context: Context, listen: YouTubeMusicProvider) = Unit
+    /** The account pages were left, perhaps in the middle of a sign-in that had already changed the cookies both sides use. */
+    fun accountsLeft(context: Context, listen: YouTubeMusicProvider) = Unit
     fun signOutBeside(context: Context) = Unit
     /** The other side uses Listen's account from now on, whoever that is. */
     fun followListen(context: Context) = Unit

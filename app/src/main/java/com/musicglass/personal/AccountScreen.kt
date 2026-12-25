@@ -79,16 +79,16 @@ internal fun AccountScreen(model: ShellModel, provider: YouTubeMusicProvider,
     val context = LocalContext.current
     AccountFlow(remember(model, provider, sessions) { ListenAccount(context, model, provider, sessions, onNotice) }, onNotice) { status, back, change, reconnect, verify, signOut ->
         ManageAccount(provider, collections, status, onBack = back, onChange = change, onReconnect = reconnect, onVerify = verify,
-            onImported = { onNotice(string(R.string.older_app_saved_tracks_imported_to_this)) }, onSignOut = signOut, beside = Edition.accountBeside(context))
+            onImported = { onNotice(string(R.string.older_app_saved_tracks_imported_to_this)) }, onSignOut = signOut, beside = Edition.accountBeside(context, provider), onShare = { Edition.followListen(context) })
     }
 }
 
 /** What an account's own page is given: what to say, and what its buttons do. */
 internal typealias AccountManager = @Composable (status: String?, onBack: () -> Unit, onChange: () -> Unit, onReconnect: () -> Unit, onVerify: () -> Unit, onSignOut: () -> Unit) -> Unit
 
-/** The sign-in of one [side] of the app, from its welcome to Google's page and back. [manage] is the page of the account in use. */
+/** The sign-in of one [side] of the app, from its welcome to Google's page and back. [manage] is the page of the account in use, and [ask] what it was opened for. */
 @Composable
-internal fun AccountFlow(side: AccountSide, onNotice: (String) -> Unit, look: SignInLook = ListenSignIn, manage: AccountManager) {
+internal fun AccountFlow(side: AccountSide, onNotice: (String) -> Unit, look: SignInLook = ListenSignIn, ask: SignInAsk = SignInAsk(), manage: AccountManager) {
     val context = LocalContext.current
     val provider by remember(side) { derivedStateOf { side.provider } }
     /** Whom the sign-in under way is for; the account in use stays until it has succeeded. */
@@ -100,7 +100,7 @@ internal fun AccountFlow(side: AccountSide, onNotice: (String) -> Unit, look: Si
     val reduced = LocalMotionPolicy.current.reduced
     var generation by remember { mutableIntStateOf(0) }
     fun signedInNow() = provider.signedIn && provider.sessionState != SessionState.Expired
-    var phase by rememberSaveable { mutableStateOf(if (provider.signedIn) SignInPhase.Manage else SignInPhase.Welcome) }
+    var phase by rememberSaveable { mutableStateOf(if (provider.signedIn && !ask.choose && ask.account == null) SignInPhase.Manage else SignInPhase.Welcome) }
     // A restored Google page cannot come back after the process is gone; start from the account screens instead.
     if (phase in setOf(SignInPhase.Google, SignInPhase.NoLoad, SignInPhase.Checking) && generation == 0)
         phase = if (provider.signedIn) SignInPhase.Manage else SignInPhase.Welcome
@@ -156,6 +156,8 @@ internal fun AccountFlow(side: AccountSide, onNotice: (String) -> Unit, look: Si
     }
     val nowMs = remember(phase, accounts.revision) { System.currentTimeMillis() }
     val saved = remember(accounts.revision) { accounts.all() }
+    /** Google's session holds an account: this side's, or the one the other side uses. */
+    val held = provider.signedIn || side.beside?.signedIn == true
     val currentScope = (provider.accountScope() as? AccountScope.Provider)?.opaqueId
     val currentEmail = provider.accountProfile?.email
     val currentKey = saved.firstOrNull { (currentScope != null && it.scope == currentScope) || it.key == provider.accountScopeKey() ||
@@ -189,9 +191,10 @@ internal fun AccountFlow(side: AccountSide, onNotice: (String) -> Unit, look: Si
         changingAccount = changeAccount
         pickedEmail = email
         sawGooglePage = false
-        if (!keepPick) pickedScope = direct?.scope
+        // With two sides Google may lead to the account of the other one: signing in anew must end on this side's.
+        if (!keepPick) pickedScope = direct?.scope ?: currentScope.takeIf { !changeAccount && side.beside != null }
         lastPageIndex = null
-        val straight = directSwitchAccount(direct, provider.signedIn)
+        val straight = directSwitchAccount(direct, held)
         directScope = straight?.scope
         entering = side.target()
         selectedAccountIndex = straight?.index
@@ -228,6 +231,15 @@ internal fun AccountFlow(side: AccountSide, onNotice: (String) -> Unit, look: Si
     }
 
     fun leave() { closeBrowser(); counting?.cancel(); side.close() }
+
+    // Once: what it was opened for is done or given up by the time the phone was turned.
+    var begun by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (begun) return@LaunchedEffect
+        begun = true
+        if (ask.leave && provider.signedIn) confirmSignOut = true
+        saved.firstOrNull { it.key == ask.account }?.let { restart(changeAccount = held, it.email, it) }
+    }
 
     fun verify(view: WebView, token: Int) {
         if (!attempt.accepts(token) || verification?.isActive == true) return
@@ -514,7 +526,7 @@ internal fun AccountFlow(side: AccountSide, onNotice: (String) -> Unit, look: Si
         }
 
         // Each screen's glass, buttons and words. Google's page and its "didn't load" card share one bar.
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).graphicsLayer { alpha = 1f - leaving.value }) {
             val group = if (phase == SignInPhase.NoLoad) SignInPhase.Google else phase
             AnimatedContent(group, transitionSpec = {
                 val d = moveMs
@@ -525,24 +537,25 @@ internal fun AccountFlow(side: AccountSide, onNotice: (String) -> Unit, look: Si
             }, label = "sign-in screen") { shownPhase ->
                 when (shownPhase) {
                     SignInPhase.Manage -> manage(status, ::back, { status = null; go(SignInPhase.Welcome) },
-                        { restart(changeAccount = false, provider.accountProfile?.email) }, { restart(changeAccount = false) },
+                        { restart(changeAccount = false, provider.accountProfile?.email) }, { restart(changeAccount = false, provider.accountProfile?.email.takeIf { side.beside != null }) },
                         // Q18-086: signing out can clear Google's whole web session, so it asks first.
                         { confirmSignOut = true })
                     SignInPhase.Welcome -> WelcomeScreen(saved, currentKey.takeIf { provider.signedIn }, nowMs, status,
                         onClose = ::leave,
                         onPick = { account ->
                             if (provider.signedIn && account.key == currentKey && signedInNow()) go(SignInPhase.Manage)
-                            else restart(changeAccount = provider.signedIn, account.email, account)
+                            else restart(changeAccount = held, account.email, account)
                         },
                         onSeeAll = { go(SignInPhase.AllAccounts) },
-                        onAnother = { restart(changeAccount = provider.signedIn || saved.isNotEmpty()) }, beside = side.beside)
+                        onAnother = { restart(changeAccount = held || saved.isNotEmpty()) }, beside = side.beside)
                     SignInPhase.AllAccounts -> AllAccountsScreen(saved, currentKey.takeIf { provider.signedIn }, nowMs,
                         onBack = { go(SignInPhase.Welcome) },
                         onPick = { account ->
                             if (provider.signedIn && account.key == currentKey && signedInNow()) go(SignInPhase.Manage)
-                            else restart(changeAccount = provider.signedIn, account.email, account)
+                            else restart(changeAccount = held, account.email, account)
                         },
-                        onRemove = { removing = it },
+                        // With one side it goes off the list at once, as it always did; with two, what that ends is said first.
+                        onRemove = { if (side.beside != null) removing = it else scope.launch { side.remove(it, accounts) } },
                         onAdd = { restart(changeAccount = true) }, beside = side.beside)
                     SignInPhase.Google -> GoogleFrame(host, phase == SignInPhase.NoLoad, onMusic && !pageLoading,
                         onBack = ::back, onClose = { stopSheet = true },
@@ -560,8 +573,13 @@ internal fun AccountFlow(side: AccountSide, onNotice: (String) -> Unit, look: Si
                     SignInPhase.Connected -> ConnectedScreen(connectedName, connectedEmail, likedCount, playlistCount, reduced,
                         onStart = { uiHaptic(HapticCue.Confirm); side.start() },
                         onAnother = { restart(changeAccount = true) },
-                        beside = side.beside?.takeIf { it.scope != (provider.accountScope() as? AccountScope.Provider)?.opaqueId },
-                        onShare = { scope.launch { if (side.shareWithBeside()) uiHaptic(HapticCue.Confirm) else onNotice(string(R.string.could_not_switch_accounts_safely_nothing_was)) } })
+                        beside = side.beside?.takeIf { !it.sameAs(provider) }, onShare = {
+                            val label = side.beside?.label
+                            scope.launch {
+                                if (side.shareWithBeside()) { uiHaptic(HapticCue.Confirm); label?.let { onNotice(string(R.string.signin_beside_same, string(it))) } }
+                                else onNotice(string(R.string.could_not_switch_accounts_safely_nothing_was))
+                            }
+                        })
                     SignInPhase.NoLoad -> Unit
                 }
             }
@@ -603,22 +621,28 @@ internal fun AccountFlow(side: AccountSide, onNotice: (String) -> Unit, look: Si
             if (leaving.value > 0f) leaving.animateTo(0f, tween(look.leavesMs / 2))
         }
     }
-    if (confirmSignOut) FrostedAlertDialog(onDismissRequest = { confirmSignOut = false },
-        title = { Text(string(if (beside?.signedIn == true) R.string.sign_out_one_title else R.string.sign_out_all_title)) },
-        text = { Text(if (beside?.signedIn == true) string(R.string.sign_out_one_body, string(beside.here), string(beside.label)) else string(R.string.sign_out_all_body), modifier = Modifier.testTag("sign_out_prompt")) },
-        confirmButton = {
-            if (beside?.signedIn == true) TextButton(onClick = { signOut(true) }, modifier = Modifier.testTag("sign_out_both")) { Text(string(R.string.sign_out_both), color = look.accent) }
-            TextButton(onClick = { signOut(beside?.signedIn != true) }, modifier = Modifier.testTag("confirm_sign_out")) {
-                Text(if (beside?.signedIn == true) string(R.string.sign_out_only, string(beside.here)) else string(R.string.sign_out), color = look.accent) }
-        },
-        dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text(string(R.string.cancel)) } })
-    // Off the list at once when nothing uses it; an account in use is signed out with it, so that is asked first.
-    removing?.let { account ->
-        val used = provider.signedIn && usedBy(provider, account) || beside?.uses(account) == true
-        fun gone() { removing = null; scope.launch { if (!side.remove(account, accounts)) onNotice(string(R.string.could_not_sign_out_safely_try_again)) } }
-        if (beside == null || !used) SideEffect { gone() } else FrostedAlertDialog(onDismissRequest = { removing = null },
-            title = { Text(string(R.string.signin_remove_title)) }, text = { Text(string(R.string.signin_remove_body), modifier = Modifier.testTag("remove_prompt")) },
-            confirmButton = { TextButton(onClick = ::gone, modifier = Modifier.testTag("confirm_remove")) { Text(string(R.string.signin_remove_from_phone), color = look.accent) } },
+    if (confirmSignOut) {
+        val both = beside?.signedIn == true
+        FrostedAlertDialog(onDismissRequest = { confirmSignOut = false },
+            title = { Text(string(if (beside != null) R.string.sign_out_one_title else R.string.sign_out_all_title)) },
+            text = { Text(if (beside == null) string(R.string.sign_out_all_body) else if (both) string(R.string.sign_out_one_body, string(beside.here), string(beside.label))
+                else string(R.string.sign_out_last_body, string(beside.here)), modifier = Modifier.testTag("sign_out_prompt")) },
+            confirmButton = {
+                if (both) TextButton(onClick = { signOut(true) }, modifier = Modifier.testTag("sign_out_both")) { Text(string(R.string.sign_out_both), color = look.accent) }
+                TextButton(onClick = { signOut(!both) }, modifier = Modifier.testTag("confirm_sign_out")) {
+                    Text(if (beside != null && both) string(R.string.sign_out_only, string(beside.here)) else string(R.string.sign_out), color = look.accent) }
+            },
+            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text(string(R.string.cancel)) } })
+    }
+    val removed = removing
+    if (removed != null && beside != null) {
+        val here = provider.signedIn && usedBy(provider, removed); val there = beside.uses(removed)
+        FrostedAlertDialog(onDismissRequest = { removing = null },
+            title = { Text(string(R.string.signin_remove_title)) },
+            text = { Text(if (here && there) string(R.string.signin_remove_body_both, string(beside.here), string(beside.label))
+                else if (here || there) string(R.string.signin_remove_body, string(if (here) beside.here else beside.label)) else string(R.string.signin_remove_body_none), modifier = Modifier.testTag("remove_prompt")) },
+            confirmButton = { TextButton(onClick = { removing = null; scope.launch { if (!side.remove(removed, accounts)) onNotice(string(R.string.could_not_sign_out_safely_try_again)) } }, modifier = Modifier.testTag("confirm_remove")) {
+                Text(string(R.string.signin_remove_from_phone), color = look.accent) } },
             dismissButton = { TextButton(onClick = { removing = null }) { Text(string(R.string.cancel)) } })
     }
 }

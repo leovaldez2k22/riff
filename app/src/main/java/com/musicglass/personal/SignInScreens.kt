@@ -51,7 +51,7 @@ import kotlinx.coroutines.delay
 /** Signed in: who it is, Change account, and the account's own controls (sign out, verify, older saved songs). */
 @Composable internal fun ManageAccount(provider: YouTubeMusicProvider, collections: LocalCollections, status: String?,
     onBack: () -> Unit, onChange: () -> Unit, onReconnect: () -> Unit, onVerify: () -> Unit, onImported: () -> Unit,
-    onSignOut: () -> Unit, beside: AccountBeside? = null) {
+    onSignOut: () -> Unit, beside: AccountBeside? = null, onShare: () -> Unit = {}) {
     val words = LocalSignInLook.current.words
     val title = string(R.string.your_account)
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }.verticalScroll(rememberScrollState()).padding(horizontal = RiffSpace.screenEdge)) {
@@ -79,6 +79,7 @@ import kotlinx.coroutines.delay
                 SignInGlassButton(string(R.string.verify_account), "account_verify", onClick = onVerify)
             }
             BesideLine(beside, provider)
+            if (beside != null && provider.sessionManager.usable && !beside.sameAs(provider)) SignInGlassButton(string(R.string.signin_use_beside, string(beside.label)), "account_share", onClick = onShare)
             Text(string(R.string.app_saved_online_tracks_stay_on_this), color = Muted, fontSize = RiffType.detail)
             val legacyCount = collections.legacyOnlineCount()
             if (legacyCount > 0 && provider.accountScopeKey() != null)
@@ -96,8 +97,7 @@ import kotlinx.coroutines.delay
 /** Which account the app's other side uses; nothing to say when it is this one. */
 @Composable internal fun BesideLine(beside: AccountBeside?, provider: YouTubeMusicProvider) {
     if (beside == null) return
-    val same = beside.scope != null && beside.scope == (provider.accountScope() as? AccountScope.Provider)?.opaqueId
-    Text(if (same) string(R.string.signin_beside_same, string(beside.label)) else if (beside.signedIn) string(R.string.signin_beside_other, string(beside.label), beside.name.ifBlank { beside.email.orEmpty() }.ifBlank { string(R.string.signin_another_account) })
+    Text(if (beside.sameAs(provider)) string(R.string.signin_beside_same, string(beside.label)) else if (beside.signedIn) string(R.string.signin_beside_other, string(beside.label), beside.name.ifBlank { beside.email.orEmpty() }.ifBlank { string(R.string.signin_another_account) })
         else string(R.string.signin_beside_none, string(beside.label)), color = Muted, fontSize = RiffType.detail, modifier = Modifier.testTag("account_beside"))
 }
 

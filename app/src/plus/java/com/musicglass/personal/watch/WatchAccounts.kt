@@ -55,7 +55,11 @@ import kotlinx.coroutines.launch
      */
     fun ready() { if (apart) { own; mend() } }
     /** A session whose cookies were changed under it, by a sign-in that was given up for instance, finds its place again if it can. */
-    fun mend() { (if (apart) listOf(base, own) else listOf(base)).forEach { if (it.signedIn && it.sessionManager.detached) it.lookAgain() } }
+    fun mend() { (if (apart) listOf(base, own) else listOf(base)).forEach { if (it.sessionManager.displaced) it.lookAgain() } }
+
+    /** The app is on the screen: both sides' streams are made ready, for the player may go on with either, and pictures for Watch's. */
+    fun seen() { base.warmStreams(); if (apart) { own.warmStreams(); own.sessionManager.checkSessionIfDue() }; provider.warmPictures() }
+    fun left() { base.appLeft(); if (apart) own.appLeft() }
 
     /** Listen's account is about to become [incoming]: Watch stays with the one both used until now. */
     fun listenChanges(incoming: AccountScope) {
@@ -167,7 +171,7 @@ internal class WatchAccountSide(private val accounts: WatchAccounts, private val
             many += page.items.count(mine); next = page.next ?: return many to false }
         return many to true
     }
-    override fun close() = onClose()
+    override fun close() { accounts.mend(); onClose() }
     override fun start() = onStart()
     private companion object { const val PAGES = 6 }
 }

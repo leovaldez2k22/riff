@@ -80,7 +80,7 @@ internal class ListenAccount(private val context: Context, private val model: Sh
         launch { provider.likedSongsCount { so -> first(so, false) }.onSuccess { first(it.total, !it.complete) } }
         launch { provider.scanLibraryPlaylists().onSuccess { second(it.size, it.size >= LIBRARY_PLAYLIST_SCAN_LIMIT) } }
     } }
-    override fun close() = model.back()
+    override fun close() { Edition.accountsLeft(context, provider); model.back() }
     override fun start() { onNotice(string(R.string.youtube_music_account_connected)); model.resetRoot("Home"); model.select("Home") }
 }
 
@@ -89,6 +89,9 @@ internal fun usedBy(provider: YouTubeMusicProvider, account: SavedAccount): Bool
     val scope = (provider.accountScope() as? AccountScope.Provider)?.opaqueId; val email = provider.accountProfile?.email
     return (scope != null && (account.scope == scope || account.key == scope)) || account.key == provider.accountScopeKey() || (email != null && account.email.equals(email, ignoreCase = true))
 }
+
+/** What the screens are opened for, when not simply for the account in use: to choose one, to change to [account] of the list at once, or to sign out. */
+internal data class SignInAsk(val choose: Boolean = false, val account: String? = null, val leave: Boolean = false)
 
 /** What the emblem over the sign-in does: the same moments on both sides, drawn as each side likes. */
 internal data class SignInMoment(val spinning: Boolean = false, val ring: Float? = null, val grey: Float = 0f, val glow: Float = 0f, val aura: Float = 0f,

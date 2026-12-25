@@ -697,11 +697,14 @@
     <string name="signin_playlists">playlists</string>
     <string name="signin_start_listening">Start listening</string>
     <string name="sign_out_one_title">Sign out?</string>
-    <string name="sign_out_one_body">Sign out of %1$s only, or of %2$s too? The account stays on your list.</string>
+    <string name="sign_out_one_body">Only %1$s: what plays there stops and your lists go. %2$s stays signed in.\n\nBoth: this happens on both sides, and next time you sign in with Google again.\n\nThe account stays on your list, and downloads stay on this phone.</string>
+    <string name="sign_out_last_body">What plays in %1$s stops and your lists go. Next time you sign in with Google again.\n\nThe account stays on your list, and downloads stay on this phone.</string>
     <string name="sign_out_only">Only %1$s</string>
     <string name="sign_out_both">Both</string>
     <string name="signin_remove_title">Remove this account?</string>
-    <string name="signin_remove_body">It is in use. Riff signs it out of Listen and Watch and takes it off the list. The Google account itself stays as it is.</string>
+    <string name="signin_remove_body">%1$s uses it. Riff signs %1$s out and takes the account off the list. The Google account itself stays as it is.</string>
+    <string name="signin_remove_body_both">%1$s and %2$s both use it. Riff signs both out and takes the account off the list. The Google account itself stays as it is.</string>
+    <string name="signin_remove_body_none">Nothing uses it now. Riff only takes it off the list. The Google account itself stays as it is.</string>
     <string name="signin_use_beside">Use it in %1$s too</string>
     <string name="signin_beside_same">%1$s uses this account too.</string>
     <string name="signin_beside_other">%1$s uses %2$s.</string>
