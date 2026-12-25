@@ -72,6 +72,7 @@ import com.musicglass.personal.ContentProblem
 import com.musicglass.personal.R
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
+import com.musicglass.personal.RiffShell
 
 /** A channel: who it is, then its own tabs, each in the order the user picks. */
 @Composable internal fun WatchChannelScreen(route: WatchRoute.Channel, model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
@@ -156,9 +157,9 @@ private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private co
 }
 
 /** What a channel wrote, with its pictures, its poll or the video it speaks of. */
-@Composable internal fun WatchPostCard(post: WatchPost, model: WatchModel, nav: WatchNav, onMenu: (WatchVideo) -> Unit) {
+@Composable internal fun WatchPostCard(post: WatchPost, model: WatchModel, nav: WatchNav, onMenu: (WatchVideo) -> Unit, framed: Boolean = false) {
     val context = LocalContext.current; var whole by remember(post.id) { mutableStateOf(false) }; var cut by remember(post.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(top = WatchLook.badgeEdge).testTag("watch_post:${post.id}"), verticalArrangement = Arrangement.spacedBy(WatchLook.badgeRise)) {
+    Column(Modifier.fillMaxWidth().padding(top = WatchLook.badgeEdge, bottom = if (framed) WatchLook.badgeEdge else RiffShell.none).testTag("watch_post:${post.id}"), verticalArrangement = Arrangement.spacedBy(WatchLook.badgeRise)) {
         val inside = Modifier.padding(horizontal = WatchLook.chipEdge)
         Row(inside, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeRise)) { WatchFace(post.avatar, post.author, WatchLook.avatar, Modifier.toChannel(post.authorId, post.author))
             Column(Modifier.weight(1f)) { JustThere { Text(post.author, color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.nameToChannel(post.authorId, post.author)) }; Text(post.age, color = WatchLook.dim, style = WatchLook.small) } }
@@ -172,6 +173,8 @@ private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private co
                 if (post.pictures.size > 1) Text("${pages.currentPage + 1}/${post.pictures.size}", color = White, style = WatchLook.length, modifier = Modifier.align(Alignment.TopEnd).padding(WatchLook.badgeRise).clip(CircleShape).background(WatchLook.badge).padding(horizontal = WatchLook.badgeRise, vertical = WatchLook.badgePadV)) } }
         if (post.poll != null) WatchPollRows(post, model, inside)
         when (val shown = post.shows) { is WatchVideo -> WatchCard(shown, { nav.show(it, model) }, onMenu, under = WatchLook.headingTop); is WatchPlaylist -> if (shown.special) SpecialRow(shown, model, nav) else WatchPlaylistRow(shown) { nav.open(it.route) }; else -> Unit }
+        // In a frame it is only what somebody passes on: it is liked and answered on its own channel.
+        if (framed) return@Column; post.shared?.let { SharedPost(it, model, nav, onMenu) }
         Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.badgePadV).heightIn(min = WatchLook.touch), Arrangement.spacedBy(WatchLook.headingTop), Alignment.CenterVertically) {
             if (post.likes.isNotBlank()) { Icon(WatchSigns.Like, string(R.string.watch_likes), tint = White, modifier = Modifier.size(WatchLook.roundIcon)); Text(post.likes, color = White, style = WatchLook.small) }; Spacer(Modifier.weight(1f))
             WatchRound(WatchSigns.Share, string(R.string.share), "watch_post_share:${post.id}") { sharePost(context, post) }

@@ -66,6 +66,7 @@ import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.coroutines.resume
+import androidx.compose.animation.core.LinearEasing
 
 /**
  * Q18-013: the sign-in, rebuilt to the agreed design (docs/quality/sign-in-design.md). One record travels through

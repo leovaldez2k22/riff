@@ -108,7 +108,7 @@ internal suspend fun WatchActs.levels(ask: String): Result<Membership?> = send("
 internal fun openInBrowser(context: Context, url: String): Boolean { val page = httpsAddress(url) ?: return false
     val to = Intent(Intent.ACTION_VIEW, page).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply { selector = Intent(Intent.ACTION_VIEW, Uri.fromParts("http", "", null)).addCategory(Intent.CATEGORY_BROWSABLE) }
     return try { context.startActivity(to); true } catch (_: ActivityNotFoundException) { false } catch (_: SecurityException) { false } }
-private fun leave(context: Context, model: WatchModel, url: String) { if (!openInBrowser(context, url)) model.notice(string(R.string.watch_no_browser)) }
+internal fun toShop(context: Context, model: WatchModel, url: String) { if (!openInBrowser(context, url)) model.notice(string(R.string.watch_no_browser)) }
 
 @Composable private fun Plain(words: String, modifier: Modifier = Modifier) = Text(words, color = WatchLook.dim, style = WatchLook.body, modifier = modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.headingTop))
 
@@ -132,7 +132,7 @@ private fun leave(context: Context, model: WatchModel, url: String) { if (!openI
             if (known.perks.isNotEmpty()) { item("perks") { WatchHeading(string(R.string.watch_join_perks), "watch_join_perks") }; items(known.perks) { Box(Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.headingTop)) { PerkLine(it) } } }
             if (known.badges.isNotEmpty()) { item("badges") { WatchHeading(string(R.string.watch_join_badges), "watch_join_badges") }; item("badge row") { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = WatchLook.edge), Arrangement.spacedBy(WatchLook.inset)) {
                 known.badges.forEach { (name, address) -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(WatchLook.badgePadV)) { AsyncImage(address, null, Modifier.size(WatchLook.chip)); Text(name, color = WatchLook.dim, style = WatchLook.small, maxLines = 1) } } } } } }
-        item("go") { Column(Modifier.padding(top = WatchLook.gap)) { Plain(string(R.string.watch_join_help)); GreyPill(string(R.string.watch_join_go), "watch_join_go", Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge), WatchSigns.Open) { leave(context, model, "https://www.youtube.com/channel/${route.id}/join") } } }
+        item("go") { Column(Modifier.padding(top = WatchLook.gap)) { Plain(string(R.string.watch_join_help)); GreyPill(string(R.string.watch_join_go), "watch_join_go", Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge), WatchSigns.Open) { toShop(context, model, "https://www.youtube.com/channel/${route.id}/join") } } }
     }
 }
 @Composable private fun PerkLine(perk: MemberPerk) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(WatchLook.badgePadV)) { Text(perk.title, color = White, style = WatchLook.body); if (perk.about.isNotBlank()) Text(perk.about, color = WatchLook.dim, style = WatchLook.small)
@@ -144,12 +144,12 @@ private const val PERK_PICTURES = 24
 /** What a Super Thanks is, before it goes on at YouTube. */
 @Composable internal fun WatchThanksSheet(video: WatchVideo, model: WatchModel, onClose: () -> Unit) { val context = LocalContext.current
     WatchWideSheet("watch_thanks_sheet", onClose) { close -> Text(string(R.string.watch_thanks), color = White, style = WatchLook.heading, modifier = Modifier.padding(horizontal = WatchLook.edge).semantics { heading() }); Plain(string(R.string.watch_thanks_help))
-        BellRow(WatchSigns.Open, string(R.string.watch_on_youtube), "watch_thanks_go") { close { leave(context, model, "https://www.youtube.com/watch?v=${video.id}") } } } }
+        BellRow(WatchSigns.Open, string(R.string.watch_on_youtube), "watch_thanks_go") { close { toShop(context, model, "https://www.youtube.com/watch?v=${video.id}") } } } }
 
 // ---- things for sale
 
 /** Opens a product at its shop, without what follows whoever goes there when the setting says so. */
-private fun visit(context: Context, model: WatchModel, one: WatchProduct) = leave(context, model, if (model.choices.on(WatchSwitch.Straight)) straightened(one.url) else one.url)
+private fun visit(context: Context, model: WatchModel, one: WatchProduct) = toShop(context, model, if (model.choices.on(WatchSwitch.Straight)) straightened(one.url) else one.url)
 
 /** What is for sale in the video, under it: a few of them beside each other, and the way to all. */
 @Composable internal fun ProductShelf(all: List<WatchProduct>, model: WatchModel, onAll: () -> Unit) { val context = LocalContext.current

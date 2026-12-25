@@ -51,6 +51,7 @@ import androidx.compose.foundation.interaction.DragInteraction
 import com.musicglass.personal.LocalMotionPolicy
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.musicglass.personal.ownServer
 
 /*
  * The comments that name a moment of the video, in the order of the video. YouTube has them for its phone apps, picked out by
@@ -68,6 +69,9 @@ internal fun readTimed(root: JsonElement?): List<WatchComment> {
 }
 /** The first time in the words of a comment: YouTube's own link to it, or else a time that is written there. */
 private fun momentIn(content: JsonElement?): Int? = content["commandRuns"].list.firstNotNullOfOrNull { it.at("onTap", "innertubeCommand", "watchEndpoint", "startTimeSeconds").string?.toDoubleOrNull()?.toInt() } ?: timesIn(words(content)).firstOrNull()?.second
+
+/** YouTube has them only for whole videos, not for what is live or still to come. */
+internal fun hasMoments(about: WatchDetails): Boolean = !about.video.live && !about.video.upcoming && !about.video.short && about.waits == null && !ownServer(about.video.id)
 
 /** Which of them, sorted by moment, belongs to the second [now]: the last one whose moment has come; -1 before the first. */
 internal fun momentAt(all: List<WatchComment>, now: Int): Int = all.indexOfLast { (it.moment ?: Int.MAX_VALUE) <= now }
@@ -87,6 +91,11 @@ private const val READING_S = 8
 /** The second the video [videoId] is at, or -1 while something else plays. */
 @Composable internal fun secondOf(videoId: String, model: WatchModel): State<Int> = produceState(-1, videoId, model) { while (true) { value = if (model.playback.state.mediaId == mediaIdOf(videoId)) (model.playback.currentPositionMs() / 1000).toInt() else -1; delay(LOOK_MS) } }
 private const val LOOK_MS = 500L
+
+/** The comment about the moment the video is at, for a little while; null when there is none, or nothing is known yet. */
+@Composable internal fun momentNow(token: String, videoId: String, model: WatchModel): State<WatchComment?> = produceState<WatchComment?>(null, token, videoId, model) {
+    model.talk.timed.learn(token); val all = model.talk.timed.of(token).orEmpty(); if (all.isEmpty()) return@produceState
+    while (true) { value = if (model.playback.state.mediaId == mediaIdOf(videoId)) momentShows(all, (model.playback.currentPositionMs() / 1000).toInt()) else null; delay(LOOK_MS) } }
 
 /** They follow the video until the user scrolls, and again once asked to. [row] draws one of them. */
 @Composable internal fun TimedPage(token: String, videoId: String, model: WatchModel, row: @Composable (WatchComment) -> Unit) { val all = model.talk.timed.of(token); var tries by remember(token) { mutableIntStateOf(0) }; var failed by remember(token) { mutableStateOf(false) }

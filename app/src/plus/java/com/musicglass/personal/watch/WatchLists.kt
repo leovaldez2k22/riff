@@ -84,6 +84,8 @@ internal fun LazyListScope.shelf(at: Int, shelf: WatchShelf, model: WatchModel, 
         LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it, onMenu = onMenu, onOpen = nav::openShort) } } }; return }
     if (shorts.size == shelf.items.size && shorts.isNotEmpty()) { shortsWall("shelf:$at", shorts, onMenu, nav::openShort); return }
     if (shelf.title.isNotEmpty()) item("shelf:$at") { WatchHeading(shelf.title, "watch_shelf", onAll = all) }
+    // What a channel shows first of all has a card of its own over the others.
+    if (shelf.large) { items(shelf.items, { it.key }, { "card" }) { one -> Box(arrives()) { if (one is WatchVideo) FeaturedVideo(one, model, nav, onMenu) else WatchAny(one, model, nav, onMenu) } }; return }
     // Under a name four rows stand; the arrow below them brings the others.
     val whole = shelf.title.isEmpty() || opened[at] == true || shelf.items.size <= SHELF_ROWS + 1
     items(if (whole) shelf.items else shelf.items.take(SHELF_ROWS), { it.key }, { it::class }) { Box(arrives()) { WatchAny(it, model, nav, onMenu, small = of != null, kind = if (shelf.title.isEmpty()) RowKind.Plain else RowKind.Close) } }
@@ -108,7 +110,7 @@ private const val SHELF_ROWS = 4
             if (!mix) WatchRound(if (sought == null) WatchSigns.Seek else WatchSigns.Close, string(if (sought == null) R.string.watch_find_in_list else R.string.watch_find_in_list_close), "watch_playlist_search") { sought = if (sought == null) "" else null }
             if (!mix && model.changes(route.id, facts)) WatchRound(WatchSigns.Pencil, string(R.string.watch_edit_list), "watch_playlist_edit") { nav.open(WatchRoute.More(WatchPageKind.EditList, route.id, name)) } }
         sought?.let { words -> FindField(words) { sought = it } } }) { under -> WatchRefresh(feed.loading, { if (!here) feed.start(again = true) }, under) { LazyColumn(Modifier.fillMaxSize().testTag("watch_playlist_page"), list, under) {
-        if (sought == null) item("head") { ListHead(name, about?.second?.takeIf { it.isNotBlank() }?.let { WatchListHead("", null, emptyList(), it) } ?: feed.page?.head, videos, nav, feed.page?.next != null, plain, route.id) { all -> model.playLine(all, all.first(), name) } }
+        if (sought == null) item("head") { ListHead(name, about?.second?.takeIf { it.isNotBlank() }?.let { WatchListHead("", null, emptyList(), it) } ?: feed.page?.head, videos, nav, model, feed.page?.next != null, plain, route.id) { all -> model.playLine(all, all.first(), name) } }
         if (sought == null && route.id == LIKED_LIST && videos.isNotEmpty()) item("kinds") { WatchChips(listOf(null, false, true), part, "watch_playlist_kind", { string(if (it == null) R.string.all else if (it) R.string.watch_shorts else R.string.watch_only_videos) }) { part = it } }
         if (if (here) own == null else watchFirst(feed, small = true)) return@LazyColumn
         if (videos.isEmpty()) { item("empty") { ContentEmpty(string(if (mix) R.string.watch_mix_none else R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
@@ -129,11 +131,11 @@ private const val SHELF_ROWS = 4
         BasicTextField(words, onWords, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = name }.testTag("watch_playlist_field"), textStyle = WatchLook.name.copy(color = White, fontWeight = FontWeight.Normal), cursorBrush = SolidColor(WatchLook.accent), singleLine = true) { field -> Box(Modifier.heightIn(min = WatchLook.touch), contentAlignment = Alignment.CenterStart) { if (words.isEmpty()) Text(name, color = WatchLook.dim, style = WatchLook.name, fontWeight = FontWeight.Normal, maxLines = 1); field() } } } }
 
 /** What a playlist is and who made it, and the ways to play it. [more] while the rest of it is still to come; [plain] for the two every account has, which show no picture. */
-@Composable private fun ListHead(name: String, head: WatchListHead?, videos: List<WatchVideo>, nav: WatchNav, more: Boolean, plain: Boolean, id: String, onPlay: (List<WatchVideo>) -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.inset).padding(bottom = WatchLook.badgeEdge), Arrangement.spacedBy(WatchLook.headingTop), Alignment.CenterHorizontally) {
+@Composable private fun ListHead(name: String, head: WatchListHead?, videos: List<WatchVideo>, nav: WatchNav, model: WatchModel, more: Boolean, plain: Boolean, id: String, onPlay: (List<WatchVideo>) -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.inset).padding(bottom = WatchLook.badgeEdge), Arrangement.spacedBy(WatchLook.headingTop), Alignment.CenterHorizontally) {
     var whole by remember { mutableStateOf(false) }; val context = LocalContext.current
     if (!plain) videos.firstOrNull()?.let { WatchStill(it.id, Modifier.fillMaxWidth().padding(bottom = WatchLook.badgeEdge).aspectRatio(WIDE).clip(RoundedCornerShape(WatchLook.rowCorner))) }
     Text(name, color = White, style = WatchLook.title, maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() }.testTag("watch_playlist_title"))
-    if (!plain && !head?.by.isNullOrBlank()) Text(head!!.by, color = White, style = WatchLook.button, modifier = Modifier.then(head.channelId?.let { channel -> Modifier.nameToChannel(channel, head.by) } ?: Modifier).testTag("watch_playlist_by"))
+    if (!plain && head != null && head.by.isNotBlank()) ListPeople(head, nav)
     val facts = head?.facts.orEmpty().ifEmpty { if (videos.isEmpty() || more) emptyList() else listOf(quantity(R.plurals.watch_n_videos, videos.size)) }
     if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small, textAlign = TextAlign.Center)
     if (!head?.about.isNullOrBlank()) Text(head!!.about, color = WatchLook.dim, style = WatchLook.body, maxLines = if (whole) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.watch_read_more)) { whole = !whole })
@@ -143,8 +145,12 @@ private const val SHELF_ROWS = 4
         if (playable.size > 1) Disc(WatchSigns.Shuffle, string(R.string.shuffle), "watch_playlist_shuffle") { uiHaptic(HapticCue.Play); onPlay(playable.shuffled()) }
         // What only its owner may see leads others nowhere.
         if (!plain && !id.startsWith(ON_PHONE)) Disc(WatchSigns.Share, string(R.string.share), "watch_playlist_share") { uiHaptic(); context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$name\n${listAddress(id, playable.first().id)}"), string(R.string.share))) }
+        if (!plain && model.keepable(id, head)) { val kept = kept(id, model, head); Disc(if (kept) WatchSigns.Saved else WatchSigns.Save, string(if (kept) R.string.watch_list_kept else R.string.watch_list_keep), "watch_playlist_keep") { uiHaptic(); model.keepList(id, name, playable.first(), !kept) } }
         Spacer(Modifier.weight(1f)); Disc(WatchSigns.Play, string(R.string.play_all), "watch_playlist_play", WatchLook.bigPlay, light = true) { uiHaptic(HapticCue.Play); onPlay(playable) } }
 }
+/** Whether a list of somebody else's is kept: what was tapped here, else what YouTube said, else what the phone has. */
+@Composable internal fun kept(id: String, model: WatchModel, head: WatchListHead? = model.known("playlist:$id")?.head): Boolean { val here = model.kept(emptyList()) { if (model.signedIn) emptyList() else lists(model.owner) }
+    return if (model.signedIn) model.mine.keeps[id] ?: (head?.kept == true) else here.any { it.id == id } }
 @Composable private fun Disc(icon: ImageVector, label: String, tag: String, size: Dp = WatchLook.touch, light: Boolean = false, onClick: () -> Unit) = Box(Modifier.size(size).clip(CircleShape).background(if (light) WatchLook.chosen else WatchLook.pill).clickable(role = Role.Button, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, label, tint = if (light) WatchLook.onChosen else White, modifier = Modifier.size(if (light) WatchLook.bigPlayIcon else WatchLook.menuIcon)) }
 
 /** Today, Yesterday, the day of the week for a week, and after that the date. */

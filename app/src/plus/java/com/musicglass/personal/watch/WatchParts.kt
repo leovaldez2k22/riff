@@ -236,6 +236,7 @@ internal enum class RowKind { Plain, Close, Seen }
             if ((!own || close) && video.channel.isNotBlank()) ChannelName(video, Modifier.padding(top = WatchLook.badgePadH))
             if (close) { val facts = listOf(cardViews(video.views, video.live || video.upcoming), shortAge(whenOf(video))).filter { it.isNotBlank() }.joinToString(" · "); if (facts.isNotEmpty()) Text(facts, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis); Labels(video) }
             else Facts(video, false, Modifier.padding(top = WatchLook.badgePadH)); if (video.upcoming) RemindPill(video)
+            if (video.addedBy.isNotBlank()) Text(video.addedBy, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         WatchDots("watch_dots:${video.id}", upright = kind == RowKind.Seen) { onMenu(video) }
     }

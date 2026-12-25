@@ -17,7 +17,8 @@ internal fun isMix(id: String): Boolean = id.removePrefix("VL").let { it.startsW
 internal data class MixStart(val videoId: String?, val params: String? = null, val index: Int? = null, val player: String? = null) {
     /** For a way that is kept as words; none of the parts can hold a space. */
     val saved: String get() = listOf(videoId.orEmpty(), params.orEmpty(), index?.toString().orEmpty(), player.orEmpty()).joinToString(" ").trimEnd()
-    companion object { fun of(saved: String): MixStart { val parts = saved.split(' '); fun part(at: Int) = parts.getOrNull(at)?.takeIf { it.isNotEmpty() }; return MixStart(part(0)?.takeIf(::isVideoId), part(1), part(2)?.toIntOrNull(), part(3)) } }
+    companion object { fun of(saved: String): MixStart { val parts = saved.split(' ').map { part -> part.takeIf { it.isNotEmpty() } }
+        return MixStart(parts.getOrNull(0)?.takeIf(::isVideoId), parts.getOrNull(1), parts.getOrNull(2)?.toIntOrNull(), parts.getOrNull(3)) } }
 }
 /** The way a link, a card or an entry of a mix names; empty for one that leads to no video. */
 internal fun mixStart(watch: JsonElement?): MixStart? = watch["videoId"].string?.takeIf(::isVideoId)?.let { MixStart(it, watch["params"].string?.takeUnless { p -> ' ' in p }, watch["index"].string?.toIntOrNull(), watch["playerParams"].string?.takeUnless { p -> ' ' in p }) }

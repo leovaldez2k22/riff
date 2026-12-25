@@ -128,7 +128,8 @@ internal fun library(found: List<WatchPlaylist>, liked: WatchPlaylist, later: Wa
         WatchMenuRow(WatchSigns.QueueNext, string(R.string.watch_you_next), "watch_list_next") { with { model.queue(it, true) } }
         WatchMenuRow(WatchSigns.QueueLast, string(R.string.watch_you_last), "watch_list_last") { with { model.queue(it, false) } }
         // Among the lists stand other people's too, and only the page of a list says whose it is.
-        val sure = model.changes(one.id); val own by produceState(sure, one.id) { if (!sure && model.signedIn && !isMix(one.id)) model.catalog.playlist(one.id).onSuccess { value = model.changes(one.id, it.own) } }
+        val sure = model.changes(one.id); val said by produceState<WatchPage?>(null, one.id) { if (!sure && model.signedIn && !isMix(one.id)) model.catalog.playlist(one.id).onSuccess { value = it } }; val own = sure || said?.let { model.changes(one.id, it.own) } == true
+        if (!own && (said != null || !model.signedIn) && model.keepable(one.id, said?.head) && kept(one.id, model, said?.head)) WatchMenuRow(WatchSigns.Saved, string(R.string.watch_list_kept), "watch_list_unkeep") { close(); model.keepList(one.id, one.title, null, false) }
         if (own) WatchMenuRow(WatchSigns.Pencil, string(R.string.watch_edit_list), "watch_list_edit") { close(); nav.open(WatchRoute.More(WatchPageKind.EditList, one.id, one.title)) } } }
 }
 /** What YouTube calls the lists that hold songs. */

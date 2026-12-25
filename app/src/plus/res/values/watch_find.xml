@@ -1,3 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="watch_sound_none">YouTube shows no Shorts with this sound here</string>
+    <string name="watch_mix_none">YouTube sent nothing for this mix</string>
+    <string name="watch_mix_about">A mix made by YouTube. It goes on for as long as you watch.</string>
+    <string name="watch_including_x">Including results for %1$s</string>
+    <string name="watch_search_only_x">Search only for %1$s</string>
+    <string name="watch_search_refine">Search for</string>
 </resources>

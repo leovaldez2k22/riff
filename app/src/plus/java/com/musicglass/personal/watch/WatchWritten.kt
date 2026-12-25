@@ -82,11 +82,11 @@ internal fun translateWritten(context: Context, text: String) {
 }
 private const val MOST_WORDS = 1_500
 
-/** What can be done with a comment or a message. */
-@Composable internal fun WrittenMenu(author: String, text: String, onChannel: (() -> Unit)?, onEdit: (() -> Unit)? = null, onDelete: (() -> Unit)? = null, onReport: (() -> Unit)? = null, onGone: () -> Unit) { val context = LocalContext.current; val app = string(R.string.watch_comments); WatchFloatingMenu(string(R.string.watch_options), onGone) { onClose ->
+/** What can be done with a comment or a message. With [onTranslate] it is translated in its place, and back when it is [translated]. */
+@Composable internal fun WrittenMenu(author: String, text: String, onChannel: (() -> Unit)?, onEdit: (() -> Unit)? = null, onDelete: (() -> Unit)? = null, onReport: (() -> Unit)? = null, onTranslate: (() -> Unit)? = null, translated: Boolean = false, onGone: () -> Unit) { val context = LocalContext.current; val app = string(R.string.watch_comments); WatchFloatingMenu(string(R.string.watch_options), onGone) { onClose ->
     Text(author, color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.padding(horizontal = RiffMenu.edge).padding(top = WatchLook.headingTop)); Text(text, color = White, style = WatchLook.body, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = RiffMenu.edge).padding(bottom = WatchLook.headingTop)); SongActionDivider()
     WatchMenuRow(WatchSigns.Copy, string(R.string.copy), "watch_written_copy") { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(app, text)); onClose() }
-    WatchMenuRow(Icons.Rounded.Translate, string(R.string.watch_translate), "watch_written_translate") { translateWritten(context, text); onClose() }
+    WatchMenuRow(Icons.Rounded.Translate, string(if (translated) R.string.watch_show_original else R.string.watch_translate), "watch_written_translate") { if (onTranslate != null) onTranslate() else translateWritten(context, text); onClose() }
     if (onEdit != null) WatchMenuRow(WatchSigns.Pencil, string(R.string.watch_edit_comment), "watch_written_edit") { onClose(); onEdit() }
     if (onDelete != null) WatchMenuRow(WatchSigns.Bin, string(R.string.delete), "watch_written_delete") { onClose(); onDelete() }
     if (onChannel != null) WatchMenuRow(WatchSigns.Account, string(R.string.watch_open_channel), "watch_written_channel") { onClose(); onChannel() }

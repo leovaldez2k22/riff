@@ -69,9 +69,10 @@ internal class WatchStore(context: Context, name: String? = "watch.db") : SQLite
         try { ids.forEachIndexed { at, id -> db.update("saved", ContentValues().apply { put("place", at + 1) }, "scope=? AND list=? AND id=?", arrayOf(scope, list, id)) }; db.setTransactionSuccessful() } finally { db.endTransaction() }; revision++ }
     /** Every list, the newest first, and whether it holds [videoId]. */
     fun savedIn(scope: String, videoId: String): List<SaveList> { val holding = readableDatabase.rawQuery("SELECT list FROM saved WHERE scope=? AND id=?", arrayOf(scope, videoId)).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
-        return listOf(SaveList(LATER, "", LATER in holding)) + readableDatabase.rawQuery("SELECT id,name FROM lists WHERE scope=? ORDER BY at DESC", arrayOf(scope)).use { c -> buildList { while (c.moveToNext()) add(SaveList(c.getString(0), c.getString(1), c.getString(0) in holding)) } } }
+        // A list of somebody else's that is only kept takes no videos.
+        return listOf(SaveList(LATER, "", LATER in holding)) + readableDatabase.rawQuery("SELECT id,name FROM lists WHERE scope=? ORDER BY at DESC", arrayOf(scope)).use { c -> buildList { while (c.moveToNext()) if (c.getString(0).startsWith(ON_PHONE)) add(SaveList(c.getString(0), c.getString(1), c.getString(0) in holding)) } } }
     fun lists(scope: String): List<WatchPlaylist> = readableDatabase.rawQuery("SELECT l.id,l.name,(SELECT COUNT(*) FROM saved s WHERE s.scope=l.scope AND s.list=l.id),(SELECT s.id FROM saved s WHERE s.scope=l.scope AND s.list=l.id ORDER BY s.$PLACED LIMIT 1) FROM lists l WHERE l.scope=? ORDER BY l.at DESC", arrayOf(scope)).use { c ->
-        buildList { while (c.moveToNext()) add(WatchPlaylist(c.getString(0), c.getString(1), count = quantity(R.plurals.watch_n_videos, c.getInt(2)), picture = c.getString(3)?.let { watchPicture(it, large = false) })) } }
+        buildList { while (c.moveToNext()) add(WatchPlaylist(c.getString(0), c.getString(1), count = if (c.getString(0).startsWith(ON_PHONE)) quantity(R.plurals.watch_n_videos, c.getInt(2)) else "", picture = c.getString(3)?.let { watchPicture(it, large = false) })) } }
 
     /** Names that came after their video began: YouTube lists many Shorts without one. */
     private val names = object : LinkedHashMap<String, WatchVideo>() { override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, WatchVideo>) = size > NAMES }

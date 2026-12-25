@@ -1,3 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="watch_talk_picture">Picture in a comment</string>
+    <string name="watch_talk_picture_gone">This picture can\'t be shown</string>
+    <string name="watch_voice_play">Play voice reply</string>
+    <string name="watch_voice_stop">Stop voice reply</string>
+    <string name="watch_voice_failed">The voice reply could not be played</string>
+    <string name="watch_voice_elsewhere">A voice reply. It can be heard in YouTube.</string>
+    <string name="watch_voice_read">Read it</string>
+    <string name="watch_voice_hide">Hide the words</string>
+    <string name="watch_talk_timed">By moment</string>
+    <string name="watch_timed_failed">The comments by moment could not be loaded</string>
+    <string name="watch_timed_none">Nobody has written about a moment of this video yet</string>
+    <string name="watch_timed_now">Go to the current moment</string>
+    <string name="watch_timed_go">Go to this moment</string>
+    <string name="watch_artist">Artist</string>
+    <string name="watch_member">Member</string>
+    <string name="watch_set_comments_timed">Comments at their moment</string>
+    <string name="watch_set_comments_timed_help">While a video plays, the comment card shows what somebody wrote about that moment.</string>
 </resources>

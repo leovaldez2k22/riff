@@ -44,6 +44,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import coil3.compose.AsyncImage
 
 /**
  * Hears two taps in a row and three, beside whatever a single one does: it takes nothing from that and holds nothing up. It
@@ -72,9 +73,13 @@ import kotlinx.coroutines.launch
     Row(modifier, Arrangement.spacedBy(WatchLook.line), Alignment.CenterVertically) {
         JustThere { Text(comment.author, color = ink, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).nameToChannel(comment.authorId, comment.author)) }
         if (comment.verified) Icon(WatchSigns.Verified, string(R.string.watch_verified), tint = ink, modifier = Modifier.size(WatchLook.badgeEdge))
+        if (comment.extra.artist) Icon(WatchSigns.Note, string(R.string.watch_artist), tint = ink, modifier = Modifier.size(WatchLook.badgeEdge))
+        comment.extra.member?.let { AsyncImage(it.picture, it.said.ifBlank { string(R.string.watch_member) }, Modifier.size(WatchLook.inset).testTag("watch_member_badge")) }
         if (comment.age.isNotBlank()) Text("· ${comment.age}", color = ink, style = WatchLook.small, maxLines = 1) }
 }
 
+/** The same for [comment], which may bring the face itself where nobody else knows it. */
+@Composable internal fun HeartedBy(maker: WatchChannel?, comment: WatchComment, modifier: Modifier) = HeartedBy(if (maker?.avatar != null) maker else comment.extra.makerFace?.let { WatchChannel(maker?.id.orEmpty(), maker?.name.orEmpty(), it) } ?: maker, modifier)
 /** The [maker] of the video liked it: their face, which leads to their channel, with a heart at its lower corner. Where the face is not known, the heart alone. */
 @Composable internal fun HeartedBy(maker: WatchChannel?, modifier: Modifier = Modifier) { val said = string(R.string.watch_hearted); val face = maker?.avatar
     if (face == null) Icon(WatchSigns.Hearted, said, tint = WatchLook.accent, modifier = modifier.size(WatchLook.chipEdge).testTag("watch_hearted"))

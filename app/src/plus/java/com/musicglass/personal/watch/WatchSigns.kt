@@ -45,6 +45,9 @@ internal object WatchSigns {
     val Disliked by sign("Disliked", line(THUMB), full(THUMB), turned = true)
     val Heart by sign("Heart", line(HEART))
     val Hearted by sign("Hearted", line(HEART), full(HEART))
+    /** A heart on a coin, for what was paid with a comment. */
+    val Thanks by sign("Thanks", line(RING), full("M12 17.2c-3.4-2.2-5.2-4-5.2-6.1a2.7 2.7 0 0 1 5.2-1 2.7 2.7 0 0 1 5.2 1c0 2.1-1.8 3.9-5.2 6.1z"))
+    val Note by sign("Note", line("M9 17.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM9 17.5V5l11-2v12.5M20 15.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"))
     val Save by sign("Save", line(MARK))
     val Saved by sign("Saved", line(MARK), full(MARK))
     val Share by sign("Share", line("M11 3.7v4.7C5 8.6 2.3 12.6 2 20.1c2-3.2 4.6-4.7 9-4.7v4.9L21.4 12z"))

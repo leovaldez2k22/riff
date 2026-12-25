@@ -193,6 +193,8 @@ internal object WatchLook {
     val replyFace = 16.dp
     val replyGap = 8.dp
     val talkBend = 14.dp
+    /** A picture in a comment, on its longer side, and the player of a voice reply. */
+    val talkPicture = 240.dp
     val thinLine = 1.dp
     /** The maker's face at a comment they liked, and the heart at its corner. */
     val heartFace = 18.dp

@@ -306,6 +306,10 @@ internal data class WatchComment(
     val level: Int = 0,
     /** The way to report it; null signed out. */
     val report: ReportAsk? = null,
+    /** A picture, a voice, what was paid with it: what hangs on it beside its words. */
+    val extra: TalkExtra = TalkExtra(),
+    /** The second of the video it is about, for one of the comments by moment. Those can be neither liked nor answered from here. */
+    val moment: Int? = null,
 )
 
 @Immutable

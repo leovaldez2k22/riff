@@ -355,6 +355,8 @@ internal fun readComments(root: JsonElement?): WatchComments {
     val words = entities.mapNotNull { it["commentEntityPayload"] }.associateBy { it["key"].string }
     val states = entities.mapNotNull { it["engagementToolbarStateEntityPayload"] }.associateBy { it["key"].string }
     val surfaces = entities.mapNotNull { it["engagementToolbarSurfaceEntityPayload"] }.associateBy { it["key"].string }
+    val beside = entities.mapNotNull { it["commentSurfaceEntityPayload"] }.associateBy { it["key"].string }
+    fun behind(key: String?): JsonElement? = if (key.isNullOrBlank()) null else entities.firstNotNullOfOrNull { one -> (one as? JsonObject)?.values?.firstOrNull { it["key"].string == key } }
     val list = mutableListOf<WatchComment>(); var next: String? = null
     fun one(model: JsonElement?, thread: JsonElement?) {
         val entity = words[model["commentKey"].string] ?: return
@@ -369,7 +371,8 @@ internal fun readComments(root: JsonElement?): WatchComments {
             state["likeState"].string == "TOOLBAR_LIKE_STATE_DISLIKED", surface["dislikeCommand"].first("performCommentActionEndpoint")["action"].string, surface["undislikeCommand"].first("performCommentActionEndpoint")["action"].string,
             own = author["isCurrentUser"].string == "true", editParams = (surface ?: model).first("updateCommentEndpoint")["updateCommentParams"].string ?: (surface ?: model).first("updateCommentReplyEndpoint")["updateReplyParams"].string,
             deleteAction = deletes(surface["menuCommand"]) ?: deletes(surface["menu"]) ?: deletes(model["menu"]) ?: deletes(entity["menu"]), answer = level > 0, level = level,
-            report = asksReport(surface["menuCommand"]) ?: asksReport(surface["menu"]) ?: asksReport(model["menu"]) ?: asksReport(entity["menu"]))
+            report = asksReport(surface["menuCommand"]) ?: asksReport(surface["menu"]) ?: asksReport(model["menu"]) ?: asksReport(entity["menu"]),
+            extra = readTalkExtra(beside[model["commentSurfaceKey"].string], entity, behind(facts["translateButtonEntityKey"].string)))
     }
     fun visit(node: JsonElement?) {
         when (node) {

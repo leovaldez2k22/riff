@@ -154,6 +154,7 @@ internal interface WatchOver {
     var followedLast: Pair<String, Set<String>>? = null
     /** The first comments of a video, by what opens them. */
     val firstTalk = HashMap<String, WatchComments>()
+    val talk = TalkHeld(playback) { extras.timed(it) }
     /** The Short whose quality and speed are being chosen. */
     /** The player's chapter was tapped: its page shows them. */
     var asksParts by mutableStateOf(false)

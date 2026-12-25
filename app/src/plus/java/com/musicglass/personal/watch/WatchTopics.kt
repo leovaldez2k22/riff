@@ -55,7 +55,7 @@ internal fun readTalkTopics(root: JsonElement?): List<CommentTopic> = root.first
 }
 
 /** The parts of the comments that lie beside each other. */
-internal enum class TalkPart { Comments, Topics, Hype }
+internal enum class TalkPart { Comments, Topics, Timed, Hype }
 
 /** What the comments are about; one of them opens the comments it was drawn from. */
 @Composable internal fun TopicsPage(topics: List<CommentTopic>, onOpen: (CommentTopic) -> Unit) = LazyColumn(Modifier.fillMaxSize().testTag("watch_topics_list"), contentPadding = PaddingValues(start = WatchLook.edge, end = WatchLook.edge, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under), verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {

@@ -101,6 +101,8 @@ internal class WatchExtras(private val sponsorBlock: HttpUrl = "https://sponsor.
 
     /** What the comments of a video are about. Only YouTube's phone apps are told; [token] is the one that opens the comments. */
     suspend fun topics(token: String, channelId: String, videoId: String): List<CommentTopic> = post("next", "IOS", IOS_VERSION, IOS_AGENT) { put("continuation", token); putJsonObject("formData") { putJsonObject("commentsFilterFormData") { putJsonObject("commentsTopicParams") { put("channelId", channelId); put("videoId", videoId) } } } }?.let(::readTalkTopics).orEmpty()
+    /** The comments of a video that name a moment of it. Only the phone apps are told of these, too. Null when no answer came. */
+    suspend fun timed(token: String): List<WatchComment>? = post("next", "IOS", IOS_VERSION, IOS_AGENT) { put("continuation", token); putJsonObject("formData") { putJsonObject("commentsFilterFormData") { putJsonObject("commentsFilter") { put("sortBy", "SORT_BY_TIMED") } } } }?.let(::readTimed)
     suspend fun hype(params: String): HypePanel? = YouTubeClient.WEB.let { web -> post("get_panel", web.clientName, web.clientVersion, web.userAgent) { put("panelId", HYPE_PANEL); put("params", params) } }?.let(::readHype)
     /**
      * The newest videos of a channel, from the list YouTube makes for news readers. It answers "nothing new" when it is asked with the marks of
