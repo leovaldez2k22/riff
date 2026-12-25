@@ -69,10 +69,12 @@ internal sealed interface WatchRoute {
     data class Short(val id: String, val title: String) : WatchRoute
     /** The films and series of the user's own server, or one of them; [kind] is empty for the first page. */
     data class Server(val kind: String = "", val id: String = "", val title: String = "") : WatchRoute
+    /** One of the smaller pages; what [id] names depends on which. */
+    data class More(val page: WatchPageKind, val id: String = "", val title: String = "") : WatchRoute
 }
 private const val PART = "\u0001"
-private fun WatchRoute.saved() = when (this) { is WatchRoute.Channel -> "c$PART$id$PART$name$PART$tab"; WatchRoute.Channels -> "a"; is WatchRoute.Playlist -> "p$PART$id$PART$title"; WatchRoute.History -> "h"; is WatchRoute.Settings -> "s$PART${group?.name.orEmpty()}"; WatchRoute.Playlists -> "l"; is WatchRoute.Short -> "v$PART$id$PART$title"; is WatchRoute.Server -> "o$PART$kind$PART$id$PART$title" }
-private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> when { p[0] == "h" -> WatchRoute.History; p[0] == "s" -> WatchRoute.Settings(WatchGroup.entries.firstOrNull { it.name == p.getOrNull(1) }); p[0] == "l" -> WatchRoute.Playlists; p[0] == "a" -> WatchRoute.Channels; p[0] == "v" && p.size > 2 -> WatchRoute.Short(p[1], p[2]); p.size < 3 -> null; p[0] == "c" -> WatchRoute.Channel(p[1], p[2], p.getOrNull(3).orEmpty()); p[0] == "p" -> WatchRoute.Playlist(p[1], p[2]); p[0] == "o" && p.size > 3 -> WatchRoute.Server(p[1], p[2], p[3]); else -> null } }
+private fun WatchRoute.saved() = when (this) { is WatchRoute.Channel -> "c$PART$id$PART$name$PART$tab"; WatchRoute.Channels -> "a"; is WatchRoute.Playlist -> "p$PART$id$PART$title"; WatchRoute.History -> "h"; is WatchRoute.Settings -> "s$PART${group?.name.orEmpty()}"; WatchRoute.Playlists -> "l"; is WatchRoute.Short -> "v$PART$id$PART$title"; is WatchRoute.Server -> "o$PART$kind$PART$id$PART$title"; is WatchRoute.More -> "m$PART${page.name}$PART$id$PART$title" }
+private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> when { p[0] == "h" -> WatchRoute.History; p[0] == "s" -> WatchRoute.Settings(WatchGroup.entries.firstOrNull { it.name == p.getOrNull(1) }); p[0] == "l" -> WatchRoute.Playlists; p[0] == "a" -> WatchRoute.Channels; p[0] == "v" && p.size > 2 -> WatchRoute.Short(p[1], p[2]); p.size < 3 -> null; p[0] == "c" -> WatchRoute.Channel(p[1], p[2], p.getOrNull(3).orEmpty()); p[0] == "p" -> WatchRoute.Playlist(p[1], p[2]); p[0] == "o" && p.size > 3 -> WatchRoute.Server(p[1], p[2], p[3]); p[0] == "m" && p.size > 3 -> WatchPageKind.entries.firstOrNull { it.name == p[1] }?.let { WatchRoute.More(it, p[2], p[3]) }; else -> null } }
 
 /** Where the user is in Watch: the tab, and the pages opened over each tab. */
 @Stable internal class WatchNav(root: WatchRoot = WatchRoot.Home, stacks: Map<WatchRoot, List<WatchRoute>> = emptyMap()) {

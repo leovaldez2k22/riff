@@ -84,7 +84,7 @@ internal class WatchActs(private val session: ProviderSessionManager) {
         return session.innerTube.sessionSnapshot().also { check(!it.cookie.isNullOrBlank() && !it.sapisid.isNullOrBlank()) { string(R.string.sign_in_again) } }
     }
     /** [changes] when something is different at YouTube afterwards: then no answer is not the same as no. */
-    private suspend fun <T> send(path: String, changes: Boolean, fill: JsonObjectBuilder.() -> Unit, client: YouTubeClient = this.client, read: (JsonElement) -> T): Result<T> = session.providerResult {
+    internal suspend fun <T> send(path: String, changes: Boolean, fill: JsonObjectBuilder.() -> Unit, client: YouTubeClient = this.client, read: (JsonElement) -> T): Result<T> = session.providerResult {
         val account = account(); val revision = session.authRevision
         val body = buildJsonObject { put("context", session.json.encodeToJsonElement(client.toContext(account.locale, account.visitorData, account.dataSyncId))); fill() }
         val response = try { session.http.post("${hostOf(client)}/youtubei/v1/$path?prettyPrint=false") { signed(account, client); if (path == ASKING) timeout { requestTimeoutMillis = ANSWER_MS; socketTimeoutMillis = ANSWER_MS }; setBody(TextContent(body.toString(), ContentType.Application.Json)) } }
@@ -95,7 +95,7 @@ internal class WatchActs(private val session: ProviderSessionManager) {
         check(revision == session.authRevision) { string(R.string.account_changed_while_saving) }
         read(root)
     }.onWatch()
-    private fun accepted(ok: Boolean) = check(ok) { string(R.string.watch_not_accepted) }
+    internal fun accepted(ok: Boolean) = check(ok) { string(R.string.watch_not_accepted) }
 
     suspend fun rate(videoId: String, to: Rating): Result<Unit> = send(when (to) { Rating.Up -> "like/like"; Rating.Down -> "like/dislike"; Rating.None -> "like/removelike" }, true, { putJsonObject("target") { put("videoId", videoId) } }) {}
     /** The Hype button of a video as the account sees it: YouTube's large site has none, the one for phones does. Null where there is none. */

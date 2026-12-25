@@ -111,7 +111,7 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
     suspend fun searchIn(id: String, words: String): Result<WatchPage> = session.providerResult { readPage(site("browse") { put("browseId", id); put("params", IN_CHANNEL); put("query", words.trim().take(100)) }.at("contents")) }.onWatch()
 
     /** Asks YouTube's site itself, as the account that is signed in. */
-    private suspend fun site(what: String, fill: JsonObjectBuilder.() -> Unit): JsonElement {
+    internal suspend fun site(what: String, fill: JsonObjectBuilder.() -> Unit): JsonElement {
         val revision = session.authRevision; val account = if (signedIn) session.innerTube.sessionSnapshot().takeIf { !it.cookie.isNullOrBlank() && !it.sapisid.isNullOrBlank() } else null
         val body = buildJsonObject { put("context", session.json.encodeToJsonElement(client.toContext(session.innerTube.locale, account?.visitorData ?: session.innerTube.visitorData, account?.dataSyncId))); fill() }
         val response = session.http.post("https://www.youtube.com/youtubei/v1/$what?prettyPrint=false") { if (account != null) signed(account, client); setBody(TextContent(body.toString(), ContentType.Application.Json)) }

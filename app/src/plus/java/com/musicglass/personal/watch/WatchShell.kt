@@ -251,6 +251,7 @@ private fun liquidTabs(motion: MotionPolicy, accessibility: AccessibilitySetting
                 WatchRoute.Channels -> WatchChannelsScreen(model, nav, padding)
                 is WatchRoute.Short -> WatchShortsScreen(model, nav, padding, onMenu, WatchShort(route.id, route.title))
                 is WatchRoute.Server -> if (route.kind == "kept") WatchKeptScreen(model, nav, padding) else WatchServerScreen(route, model, nav, padding)
+                is WatchRoute.More -> WatchMoreScreen(route, model, nav, padding, onMenu)
                 null -> when (root) {
                     WatchRoot.Home -> WatchHomeScreen(model, nav, padding, onListen, onMenu)
                     WatchRoot.Shorts -> WatchShortsScreen(model, nav, padding, onMenu)

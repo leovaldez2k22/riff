@@ -375,15 +375,12 @@ internal object RiffNerdStats {
     val rowGap = 2.dp
 }
 
-/** Feature 11: the dark fade at the top and bottom of the screen, under the status bar and behind the floating bar. */
+/** Feature 11: the dark fade at the top of the screen, under the status bar. */
 internal object RiffEdgeFade {
     /** Below the status bar, the top fade carries on this far. */
     val topExtra = 28.dp
-    /** Above the navigation bar, the bottom fade reaches this far (behind the floating home, mini player and search). */
-    val bottomHeight = 120.dp
-    /** How dark each fade is at the very edge: "slightly dark", text under it still faintly visible. */
+    /** How dark it is at the very edge: "slightly dark", text under it still faintly visible. */
     const val topPeak = .72f
-    const val bottomPeak = .62f
     /** With high contrast on, the status bar always gets a dark base. */
     const val highContrastPeak = .9f
 }
