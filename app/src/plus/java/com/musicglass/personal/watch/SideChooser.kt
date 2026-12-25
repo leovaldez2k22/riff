@@ -1,5 +1,11 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.LocalMotionPolicy
+import com.musicglass.personal.GlassMotion
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.Crossfade
+import com.musicglass.personal.tintFromBlue
 import android.opengl.GLES20
 import android.view.Surface
 import androidx.activity.compose.BackHandler
@@ -157,21 +163,28 @@ internal fun chooserHalf(at: Offset, w: Float, h: Float): AppSide { val x = at.x
         val shown = Modifier.graphicsLayer { alpha = (motion.open * 2 - 1).coerceIn(0f, 1f) * if (motion.won == null) 1f else 1 - MeteorShow.seg(motion.fill, 0f, .3f); alpha *= Intro.names(motion.intro) }
         if (last == null) Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(WatchLook.gap).then(shown)) { GlassRound(Icons.Rounded.Close, string(R.string.close), "choose_close", onClick = ::close) }
         else Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = WatchLook.inset).then(shown).clip(CircleShape).background(WatchLook.badge).toggleable(last, role = Role.Checkbox) { uiHaptic(HapticCue.Selection); onLast(it) }.heightIn(min = WatchLook.touch).padding(horizontal = WatchLook.inset).testTag("choose_last"),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Icon(if (last) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, null, tint = Color.White); Text(string(R.string.watch_choose_last), color = Color.White, style = WatchLook.chooseMore) }
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Ticks(last, still); Text(string(R.string.watch_choose_last), color = Color.White, style = WatchLook.chooseMore) }
         if (plays) IntroWords(motion, ::skip)
     }
 }
+/** The box springs a little as it is ticked. */
+@Composable private fun Ticks(on: Boolean, still: Boolean) { val policy = LocalMotionPolicy.current; val grown = remember { Animatable(1f) }; var began by remember { mutableStateOf(false) }
+    LaunchedEffect(on) { if (!began) { began = true; return@LaunchedEffect }; if (!still) { grown.animateTo(.78f, GlassMotion.timed(GlassMotion.pressMs, policy)); grown.animateTo(1f, GlassMotion.pop(policy)) } }
+    Crossfade(on, Modifier.graphicsLayer { scaleX = grown.value; scaleY = grown.value }, if (still) snap() else GlassMotion.timed(GlassMotion.pressMs, policy), label = "tick") { Icon(if (it) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, null, tint = Color.White) } }
 /** What stands over the intro: the dark it comes out of, one line at a time, and the way past it. */
 @Composable private fun BoxScope.IntroWords(motion: ChooserMotion, onSkip: () -> Unit) {
     val line by remember(motion) { derivedStateOf { IntroLine.at(motion.intro) } }; val skips by remember(motion) { derivedStateOf { motion.intro < Intro.TO_BOTH + .4f } }
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1 - MeteorShow.seg(motion.intro, .1f, .9f) }.background(Color.Black))
     line?.let { now -> Column(Modifier.fillMaxSize()) { Spacer(Modifier.weight(now.rise))
-        Column(Modifier.weight(1 - now.rise).fillMaxWidth().graphicsLayer { val came = now.came(motion.intro); val went = now.went(motion.intro); alpha = came * (1 - went); translationY = (1 - came) * WatchLook.introRise.toPx(); scaleX = 1 + .12f * went; scaleY = scaleX; transformOrigin = TransformOrigin(.5f, 0f) }
+        Column(Modifier.weight(1 - now.rise).fillMaxWidth().graphicsLayer { val went = now.went(motion.intro); alpha = 1 - went; scaleX = 1 + .12f * went; scaleY = scaleX; transformOrigin = TransformOrigin(.5f, 0f) }
             .padding(horizontal = WatchLook.introEdge).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.testTag("intro_line"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-            Text(string(now.title), color = Color.White, style = WatchLook.intro, textAlign = TextAlign.Center); Text(string(now.more), color = Color.White, style = WatchLook.introMore, textAlign = TextAlign.Center) } } }
+            Text(string(now.title), color = Color.White, style = WatchLook.intro, textAlign = TextAlign.Center, modifier = Modifier.comes { now.came(motion.intro) }); Text(string(now.more), color = Color.White, style = WatchLook.introMore, textAlign = TextAlign.Center, modifier = Modifier.comes { now.came(motion.intro - MORE_WAITS) }) } } }
     if (skips) Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(WatchLook.inset).graphicsLayer { alpha = 1 - MeteorShow.seg(motion.intro, Intro.TO_BOTH, Intro.TO_BOTH + .4f) }.clip(CircleShape).background(WatchLook.badge).clickable(role = Role.Button, onClick = onSkip)
         .heightIn(min = WatchLook.touch).padding(horizontal = WatchLook.card).testTag("intro_skip"), contentAlignment = Alignment.Center) { Text(string(R.string.intro_skip), color = Color.White, style = WatchLook.introSkip) }
 }
+/** Rises into place and draws together as [came] goes from 0 to 1. */
+private fun Modifier.comes(came: () -> Float) = graphicsLayer { val at = came(); alpha = at; translationY = (1 - at) * WatchLook.introRise.toPx(); scaleX = 1.06f - .06f * at; scaleY = scaleX }
+private const val MORE_WAITS = .18f
 /** Until its first picture, at most. */
 private const val DRAWS_MS = 700L
 /** The intro has more to prepare, and stands before a dark screen meanwhile. */
@@ -184,8 +197,9 @@ private class ChooserPainter(window: Surface, private val release: () -> Unit, w
     override fun ended() { motion.dark = true; release() }
     override fun paint() {
         val halves = program(MeteorShaders.PLAIN_VERTEX, CHOOSER_SHADER, "a"); val copy = program(MeteorShaders.PLAIN_VERTEX, COPY, "a")
-        val spots = listOf("R", "N", "H", "T", "O", "sh", "F", "A", "B").associateWith { GLES20.glGetUniformLocation(halves, it) }; val tall = height.toFloat() / width; val page = texture(); val frame = IntArray(1); GLES20.glGenFramebuffers(1, frame, 0)
-        val opening = if (motion.intro < Intro.TO_BOTH) IntroPainter() else null
+        val spots = listOf("R", "N", "H", "T", "O", "sh", "F", "A", "B", "W").associateWith { GLES20.glGetUniformLocation(halves, it) }; val tall = height.toFloat() / width; val page = texture(); val frame = IntArray(1); GLES20.glGenFramebuffers(1, frame, 0)
+        // One look at the colour is enough: it is chosen on another page.
+        val opening = if (motion.intro < Intro.TO_BOTH) IntroPainter() else null; val tint = tintFromBlue(WatchLook.accent)
         var fine = 1f; var held = 0; var last = System.nanoTime(); var slow = 0
         while (!stopped) {
             val now = System.nanoTime(); if (now - last > SLOW_NS) { if (++slow == 8 && fine > .4f) { fine *= .75f; slow = 0 } }; last = now
@@ -194,7 +208,7 @@ private class ChooserPainter(window: Surface, private val release: () -> Unit, w
                 GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, frame[0]); GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, page, 0) }
             val into = if (fine < 1f) frame[0] else 0; val at = motion.intro; val played = if (at < Intro.DONE) opening else null; val flash = max(motion.flash, Intro.flash(at)); val places = motion.places(tall)
             GLES20.glDisable(GLES20.GL_BLEND); if (played != null && Intro.inSky(at)) played.sky(at, into, w, h) else { GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, into); full(halves, w, h) { GLES20.glUniform2f(spots.getValue("R"), w.toFloat(), h.toFloat()); GLES20.glUniform2f(spots.getValue("N"), places.nx, places.ny); GLES20.glUniform2f(spots.getValue("H"), motion.heatListen, motion.heatWatch); GLES20.glUniform1f(spots.getValue("T"), motion.time); GLES20.glUniform1f(spots.getValue("O"), motion.open)
-                GLES20.glUniform1f(spots.getValue("sh"), places.shift); GLES20.glUniform1f(spots.getValue("F"), flash); GLES20.glUniform3fv(spots.getValue("A"), 1, places.listen, 0); GLES20.glUniform3fv(spots.getValue("B"), 1, places.watch, 0) } }
+                GLES20.glUniform1f(spots.getValue("sh"), places.shift); GLES20.glUniform1f(spots.getValue("F"), flash); GLES20.glUniform3fv(spots.getValue("A"), 1, places.listen, 0); GLES20.glUniform3fv(spots.getValue("B"), 1, places.watch, 0); GLES20.glUniformMatrix3fv(spots.getValue("W"), 1, false, tint, 0) } }
             played?.meteors(at, tall)
             GLES20.glDisable(GLES20.GL_BLEND); if (fine < 1f) { GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, page); full(copy, width, height) { GLES20.glUniform2f(GLES20.glGetUniformLocation(it, "R"), width.toFloat(), height.toFloat()) } }
             if (!swap()) break

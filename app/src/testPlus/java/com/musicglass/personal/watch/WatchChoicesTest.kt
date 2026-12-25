@@ -44,7 +44,7 @@ class WatchChoicesTest {
         val sieve = WatchSieve(made = list); assertFalse(sieve.keeps(WatchVideo("a", "A", channelId = "UC---VSS6clgbT9mXRPqzzZA"))); assertTrue(sieve.keeps(WatchVideo("a", "A")))
     }
     @Test fun everySettingStandsOnItsPageOnce() { val shown = WatchGroup.entries.flatMap { group -> group.parts.flatMap { part -> part.rows.onEach { assertEquals(it.key, group, it.group) }.toList() } }
-        assertEquals((WatchSwitch.entries + WatchPick.entries).map { it.key }.sorted(), shown.map { it.key }.sorted()); assertEquals("No two share a key", shown.size, shown.map { it.key }.toSet().size) }
+        assertEquals((WatchSwitch.entries + WatchPick.entries + WatchMore.entries).map { it.key }.sorted(), shown.map { it.key }.sorted()); assertEquals("No two share a key", shown.size, shown.map { it.key }.toSet().size) }
     @Test fun aCopyBringsEverySettingToAnotherPhone() {
         choices.set(WatchSwitch.Autoplay, true); choices.set(WatchPick.Speed, 150); choices.set(PartKind.Intro, PartWay.Always); choices.hideWord("gossip", true); choices.leaveAlone("UC1", "One")
         val copy = choices.written(); choices.reset(); choices.set(WatchSwitch.Private, true); assertTrue(choices.read(copy))

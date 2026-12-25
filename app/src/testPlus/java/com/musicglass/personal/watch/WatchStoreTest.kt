@@ -86,4 +86,8 @@ class WatchStoreTest {
         keepWords(context, listOf("Storm", "storm", " two\nlines ") + (1..20).map { "w$it" })
         assertEquals(listOf("Storm", "two lines", "w1"), recentWords(context).take(3)); assertEquals(12, recentWords(context).size)
     }
+    @Test fun oldHistoryGoesAndWhatIsWatchedAgainStays() {
+        store.watched("a", track("aaaaaaaaaaa"), 60_000, 600_000, 1); store.watched("a", track("bbbbbbbbbbb"), 60_000, 600_000, 2); store.watched("b", track("ccccccccccc"), 60_000, 600_000, 1); store.watched("a", track("aaaaaaaaaaa"), 90_000, 600_000, 9)
+        store.forgetBefore("a", 5); assertEquals(setOf("aaaaaaaaaaa"), store.places("a").map { it.video.id }.toSet()); assertEquals("Another account keeps its own", setOf("ccccccccccc"), store.places("b").map { it.video.id }.toSet())
+    }
 }

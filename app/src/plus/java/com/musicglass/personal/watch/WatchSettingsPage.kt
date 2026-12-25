@@ -1,5 +1,19 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import com.musicglass.personal.bentoEnter
+import com.musicglass.personal.activity
+import com.musicglass.personal.Appearance
+import com.musicglass.personal.Looks
+import com.musicglass.personal.WATCH_BLUE
 import androidx.compose.ui.unit.dp
 import com.musicglass.personal.hapticClick
 import com.musicglass.personal.here
@@ -124,11 +138,11 @@ import kotlinx.coroutines.withContext
 import okio.buffer
 import okio.source
 
-/** Each page's picture and colour, as approved on 22 December 2026. */
-private val WatchGroup.icon: ImageVector get() = when (this) { WatchGroup.Skipping -> Icons.Rounded.SkipNext; WatchGroup.Playback -> Icons.Rounded.PlayArrow; WatchGroup.Gestures -> Icons.Rounded.Swipe; WatchGroup.Home -> Icons.Rounded.Home; WatchGroup.Hide -> Icons.Rounded.VisibilityOff
+/** Each page's picture and colour, as approved on 22 December 2026; Look has the colour that is chosen on it. */
+private val WatchGroup.icon: ImageVector get() = when (this) { WatchGroup.Look -> Icons.Rounded.Palette; WatchGroup.Sound -> Icons.Rounded.GraphicEq; WatchGroup.Rest -> Icons.Rounded.Bedtime; WatchGroup.Skipping -> Icons.Rounded.SkipNext; WatchGroup.Playback -> Icons.Rounded.PlayArrow; WatchGroup.Gestures -> Icons.Rounded.Swipe; WatchGroup.Home -> Icons.Rounded.Home; WatchGroup.Hide -> Icons.Rounded.VisibilityOff
     WatchGroup.Shorts -> WatchIcons.Shorts; WatchGroup.Words -> Icons.Rounded.ClosedCaption; WatchGroup.Comments -> Icons.Rounded.ChatBubble; WatchGroup.Likes -> Icons.Rounded.ThumbUp; WatchGroup.Downloads -> Icons.Rounded.Download; WatchGroup.Privacy -> Icons.Rounded.Lock
     WatchGroup.Sides -> Icons.Rounded.SwapHoriz; WatchGroup.Advanced -> Icons.Rounded.Tune }
-private val WatchGroup.color: Color get() = Color(when (this) { WatchGroup.Skipping -> 0xFF5FE39A; WatchGroup.Playback -> 0xFF7CC7FF; WatchGroup.Gestures -> 0xFFC9A7FF; WatchGroup.Home -> 0xFFFFB36B; WatchGroup.Hide -> 0xFFFF8FA3; WatchGroup.Shorts -> 0xFFFF7AD1; WatchGroup.Words -> 0xFFFFE27A
+private val WatchGroup.color: Color @Composable get() = if (this == WatchGroup.Look) WatchLook.accent else Color(when (this) { WatchGroup.Look -> WATCH_BLUE; WatchGroup.Sound -> 0xFFB6F07A; WatchGroup.Rest -> 0xFFFFD0A6; WatchGroup.Skipping -> 0xFF5FE39A; WatchGroup.Playback -> 0xFF7CC7FF; WatchGroup.Gestures -> 0xFFC9A7FF; WatchGroup.Home -> 0xFFFFB36B; WatchGroup.Hide -> 0xFFFF8FA3; WatchGroup.Shorts -> 0xFFFF7AD1; WatchGroup.Words -> 0xFFFFE27A
     WatchGroup.Comments -> 0xFF7BE0E0; WatchGroup.Likes -> 0xFFA9B8FF; WatchGroup.Downloads -> 0xFF6FD3FF; WatchGroup.Privacy -> 0xFFFF9D7A; WatchGroup.Sides -> 0xFFE58BFF; WatchGroup.Advanced -> 0xFFB8BEC9 })
 private val PartWay.words: Int get() = when (this) { PartWay.Always -> R.string.watch_way_always; PartWay.Once -> R.string.watch_way_once; PartWay.Button -> R.string.watch_way_button; PartWay.Bar -> R.string.watch_way_bar; PartWay.Leave -> R.string.watch_way_leave }
 
@@ -139,8 +153,6 @@ private val PartWay.words: Int get() = when (this) { PartWay.Always -> R.string.
         CompositionLocalProvider(LocalPageBackdrop provides backdrop, LocalGlassStyle provides style, LocalFlatGlass provides false, LocalGroundShows provides true) { content() } } }
 private val POOLS = listOf(Triple(.12f, .2f, 0xFF7CC7FF), Triple(.95f, .42f, 0xFFC9A7FF), Triple(.1f, .68f, 0xFFFF7AD1), Triple(.9f, .92f, 0xFF5FE39A))
 private const val POOL_LIGHT = .2f; private const val POOL_WIDE = .62f
-/** A pane of a settings page. */
-@Composable private fun Modifier.settingsPane(corner: Dp) = riffGlass(GlassRole.Card, corner, backdrop = LocalPageBackdrop.current, kyant = true).clip(RoundedCornerShape(corner))
 
 /** The settings that hold [words]: in their name, their help or the heading over them. */
 internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetting> { val sought = words.trim().split(' ').filter { it.isNotBlank() }; if (sought.isEmpty()) return emptyList()
@@ -157,8 +169,8 @@ internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetti
             quick(WatchSwitch.Private, R.string.watch_quick_private, Icons.Rounded.Lock) } }
         item("search") { SettingsSearch(sought, { sought = it }, Modifier.padding(horizontal = SetLook.edge, vertical = WatchLook.badgeEdge), WatchLook.accent) }
         if (sought.isNotBlank()) item("found") { if (found.isEmpty()) Text(string(R.string.watch_no_settings), color = WatchLook.dim, style = SetLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap))
-            else Card { found.forEach { row -> Line(string(row.label), string(row.group.label), true, "watch_found:${row.key}") { nav.open(WatchRoute.Settings(row.group, row.key)) } } } }
-        else WatchGroup.entries.chunked(2).forEach { pair -> item(pair.first().name) { Box(Modifier.padding(horizontal = SetLook.edge).padding(bottom = WatchLook.badgeRise)) {
+            else Box(Modifier.animateContentSize(GlassMotion.settle(LocalMotionPolicy.current))) { SetCard { found.forEach { row -> SetLine(string(row.label), string(row.group.label), true, "watch_found:${row.key}") { nav.open(WatchRoute.Settings(row.group, row.key)) } } } } }
+        else WatchGroup.entries.chunked(2).forEachIndexed { at, pair -> item(pair.first().name) { Box(Modifier.bentoEnter(at).padding(horizontal = SetLook.edge).padding(bottom = WatchLook.badgeRise)) {
             if (pair.size == 2) BentoPair({ Tile(pair[0], it, nav) }, { Tile(pair[1], it, nav) }) else Tile(pair[0], Modifier.fillMaxWidth(), nav) } } }
     } }
 }
@@ -169,45 +181,43 @@ internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetti
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun WatchSettingsGroup(group: WatchGroup, found: String, model: WatchModel, nav: WatchNav, padding: PaddingValues) {
     val choices = model.choices; val context = LocalContext.current; val scope = rememberCoroutineScope(); val list = rememberLazyListState(); val motion = LocalMotionPolicy.current
-    var asked by remember { mutableStateOf<PartKind?>(null) }; var picking by remember { mutableStateOf<WatchPick?>(null) }; var sure by remember { mutableStateOf<Int?>(null) }; var spared by remember { mutableStateOf(false) }
+    var asked by remember { mutableStateOf<PartKind?>(null) }; var asks by remember { mutableStateOf<SetQuestion?>(null) }; var sure by remember { mutableStateOf<Int?>(null) }; var spared by remember { mutableStateOf(false) }
     val hidden = model.kept(emptySet()) { hidden(model.owner) }
     val before = remember(group) { choices.kept(group) }; val now = choices.kept(group)
     val shine = remember { Animatable(if (found.isEmpty()) 0f else 1f) }
     LaunchedEffect(found) { if (found.isNotEmpty()) { list.scrollToItem((group.parts.indexOfFirst { part -> part.rows.any { it.key == found } } + 1).coerceAtLeast(0)); shine.animateTo(0f, GlassMotion.timed(SHINE_MS, motion)) } }
-    fun lit(key: String) = if (key == found) Modifier.drawBehind { drawRect(group.color, alpha = shine.value * .3f) } else Modifier
+    val color = group.color; fun lit(key: String) = if (key == found) Modifier.drawBehind { drawRect(color, alpha = shine.value * .3f) } else Modifier
     fun set(which: WatchSwitch, on: Boolean) { choices.set(which, on); if (which == WatchSwitch.SecondIcon) secondIcon(context, on) }
     val saves = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { to -> if (to != null) scope.launch { model.notice(string(if (writeCopy(context, to, choices.written())) R.string.watch_copy_saved else R.string.watch_copy_not_saved)) } }
     var placing by remember { mutableStateOf(false) }; var folder by remember { mutableStateOf(KeepCopy.folderName(context)) }
     val folders = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree -> if (tree != null) tried(model) { context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION); KeepCopy.folder(context, tree); folder = KeepCopy.folderName(context) } }
-    val loads = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> if (from != null) scope.launch { val read = readCopy(context, from)?.let(choices::read) == true; if (read) secondIcon(context, choices.on(WatchSwitch.SecondIcon)); model.notice(string(if (read) R.string.watch_copy_loaded else R.string.watch_copy_not_loaded)) } }
+    val loads = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> if (from != null) scope.launch { val read = readCopy(context, from)?.let(choices::read) == true; if (read) { secondIcon(context, choices.on(WatchSwitch.SecondIcon)); context.activity()?.let(Appearance::applyIcon) }; model.notice(string(if (read) R.string.watch_copy_loaded else R.string.watch_copy_not_loaded)) } }
     WatchGround { LazyColumn(Modifier.fillMaxSize().testTag("watch_settings_page"), list, padding) {
-        item("top") { SetTop(string(group.label), "watch_settings_title", nav::back) { if (now != before) GlassRound(Icons.AutoMirrored.Rounded.Undo, string(R.string.undo), "watch_set_undo") { choices.restore(group, before); if (group == WatchGroup.Sides) secondIcon(context, choices.on(WatchSwitch.SecondIcon)) } } }
-        group.parts.forEachIndexed { at, part -> item("part$at") { if (part.label != null) SetHeading(string(part.label), "watch_set:${group.name}:$at")
-            Card { if (at == 0 && group == WatchGroup.Words) Turn(string(R.string.watch_set_words), null, PlaybackModes.captions, true, "watch_set:words") { PlaybackModes.captions = it }
+        item("top") { SetTop(string(group.label), "watch_settings_title", nav::back) { AnimatedVisibility(now != before, enter = scaleIn(GlassMotion.pop(motion), .5f) + fadeIn(GlassMotion.timed(GlassMotion.pressMs, motion)), exit = scaleOut(GlassMotion.exit(GlassMotion.selectionMs, motion), .5f) + fadeOut(GlassMotion.exit(GlassMotion.pressMs, motion))) { GlassRound(Icons.AutoMirrored.Rounded.Undo, string(R.string.undo), "watch_set_undo") { choices.restore(group, before); if (group == WatchGroup.Sides) secondIcon(context, choices.on(WatchSwitch.SecondIcon)) } } } }
+        group.parts.forEachIndexed { at, part -> item("part$at") { Column(Modifier.bentoEnter(at)) { if (part.label != null) SetHeading(string(part.label), "watch_set:${group.name}:$at")
+            SetCard { if (at == 0 && group == WatchGroup.Words) SetTurn(string(R.string.watch_set_words), null, PlaybackModes.captions, true, "watch_set:words") { PlaybackModes.captions = it }
                 part.rows.forEach { which -> val usable = which.needs?.let(choices::on) != false; when (which) {
-                    is WatchSwitch -> Turn(string(which.label), which.help?.let { string(it) }, choices.on(which), usable, "watch_set:${which.key}", lit(which.key)) { set(which, it) }
-                    is WatchPick -> Line(string(which.label), which.words(choices.pick(which)), usable, "watch_pick:${which.key}", lit(which.key), WatchLook.accent) { picking = which } } } } } }
+                    is WatchSwitch -> SetTurn(string(which.label), which.help?.let { string(it) }, choices.on(which), usable, "watch_set:${which.key}", lit(which.key)) { set(which, it) }
+                    is WatchPick -> SetLine(string(which.label), which.words(choices.pick(which)), usable, "watch_pick:${which.key}", lit(which.key), WatchLook.accent, which.help?.let { string(it) }) { asks = SetQuestion(string(which.label), which.answers.map { it to which.words(it) }, choices.pick(which)) { choices.set(which, it) } }
+                    is WatchMore -> MoreRow(which, model, lit(which.key)) { asks = it } } } } } } }
         when (group) {
             WatchGroup.Skipping -> { item("parts") { SetHeading(string(R.string.watch_set_each_part), "watch_set_each_part")
-                Card { PartKind.entries.forEach { kind -> Row(Modifier.fillMaxWidth().alpha(if (choices.on(WatchSwitch.Parts)) 1f else .38f).heightIn(min = WatchLook.setRow).clickable(choices.on(WatchSwitch.Parts), role = Role.Button) { uiHaptic(); asked = kind }.padding(horizontal = SetLook.edge, vertical = WatchLook.badgeRise).testTag("watch_part:${kind.key}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
+                SetCard { PartKind.entries.forEach { kind -> Row(Modifier.fillMaxWidth().usable(choices.on(WatchSwitch.Parts)).heightIn(min = WatchLook.setRow).clickable(choices.on(WatchSwitch.Parts), role = Role.Button) { uiHaptic(); asked = kind }.padding(horizontal = SetLook.edge, vertical = WatchLook.badgeRise).testTag("watch_part:${kind.key}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
                     Box(Modifier.size(WatchLook.badgeEdge).clip(CircleShape).background(kind.color)); Column(Modifier.weight(1f)) { Text(string(kind.label), color = White, style = SetLook.name); Text(string(choices.way(kind).words), color = WatchLook.accent, style = SetLook.small) }; Icon(Icons.Rounded.ChevronRight, null, tint = WatchLook.dim) } } } }
-                if (choices.alone.isNotEmpty()) item("alone") { Card { Line(string(R.string.watch_set_alone), "${choices.alone.size}", true, "watch_set_alone") { spared = true } } } }
-            WatchGroup.Hide -> { item("words") { SetHeading(string(R.string.watch_set_hide_words), "watch_set_hide_words"); Card { HiddenWords(choices) } }
-                if (hidden.isNotEmpty()) item("hidden") { Card { Line(string(R.string.watch_set_unhide), "${hidden.size}", true, "watch_unhide") { sure = R.string.watch_set_unhide } } } }
-            WatchGroup.Downloads -> item("kept") { Card { var free by remember { mutableStateOf(KeepStore.wifiOnly(context)) }; Turn(string(R.string.watch_set_wifi), null, free, true, "watch_set:keep_wifi") { free = it; KeepStore.wifiOnly(context, it); if (!it) Keeping.resume(context) }; Line(string(R.string.watch_your_downloads), "", true, "watch_set_kept") { nav.open(WatchRoute.Server("kept")) }; Line(string(R.string.keep_copy_where), folder, true, "watch_set_copies") { placing = true } } }
-            WatchGroup.Privacy -> item("clear") { Card { Line(string(R.string.watch_clear_history), "", true, "watch_set_clear_history") { sure = R.string.watch_clear_history }; Line(string(R.string.watch_clear_searches), "", true, "watch_set_clear_searches") { sure = R.string.watch_clear_searches } } }
-            WatchGroup.Sides -> item("intro") { LocalIntro.current?.let { play -> val other = LocalOtherSide.current; if (other != null) Card { Line(string(R.string.watch_set_intro), "", true, "watch_set_intro") { play { other.straight() } } } } }
-            WatchGroup.Advanced -> item("copy") { SetHeading(string(R.string.watch_set_yours), "watch_set_yours"); Card {
-                Line(string(R.string.watch_copy_save), string(R.string.watch_copy_save_help), true, "watch_copy_save") { tried(model) { saves.launch("riff-watch-settings.json") } }
-                Line(string(R.string.watch_copy_load), "", true, "watch_copy_load") { tried(model) { loads.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) } }
-                Line(string(R.string.watch_set_reset), "", true, "watch_set_reset") { sure = R.string.watch_set_reset } } }
+                if (choices.alone.isNotEmpty()) item("alone") { SetCard { SetLine(string(R.string.watch_set_alone), "${choices.alone.size}", true, "watch_set_alone") { spared = true } } } }
+            WatchGroup.Hide -> { item("words") { SetHeading(string(R.string.watch_set_hide_words), "watch_set_hide_words"); SetCard { HiddenWords(choices) } }
+                if (hidden.isNotEmpty()) item("hidden") { SetCard { SetLine(string(R.string.watch_set_unhide), "${hidden.size}", true, "watch_unhide") { sure = R.string.watch_set_unhide } } } }
+            WatchGroup.Downloads -> item("kept") { SetCard { var free by remember { mutableStateOf(KeepStore.wifiOnly(context)) }; SetTurn(string(R.string.watch_set_wifi), null, free, true, "watch_set:keep_wifi") { free = it; KeepStore.wifiOnly(context, it); if (!it) Keeping.resume(context) }; SetLine(string(R.string.watch_your_downloads), "", true, "watch_set_kept") { nav.open(WatchRoute.Server("kept")) }; SetLine(string(R.string.keep_copy_where), folder, true, "watch_set_copies") { placing = true } } }
+            WatchGroup.Privacy -> item("clear") { SetCard { SetLine(string(R.string.watch_clear_history), "", true, "watch_set_clear_history") { sure = R.string.watch_clear_history }; SetLine(string(R.string.watch_clear_searches), "", true, "watch_set_clear_searches") { sure = R.string.watch_clear_searches } } }
+            WatchGroup.Sides -> item("intro") { LocalIntro.current?.let { play -> val other = LocalOtherSide.current; if (other != null) SetCard { SetLine(string(R.string.watch_set_intro), "", true, "watch_set_intro") { play { other.straight() } } } } }
+            WatchGroup.Advanced -> item("copy") { SetHeading(string(R.string.watch_set_yours), "watch_set_yours"); SetCard {
+                SetLine(string(R.string.watch_copy_save), string(R.string.watch_copy_save_help), true, "watch_copy_save") { tried(model) { saves.launch("riff-watch-settings.json") } }
+                SetLine(string(R.string.watch_copy_load), "", true, "watch_copy_load") { tried(model) { loads.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) } }
+                SetLine(string(R.string.watch_set_reset), "", true, "watch_set_reset") { sure = R.string.watch_set_reset } } }
             else -> Unit
         }
     } }
-    picking?.let { which -> GlassSheet({ picking = null }) {
-        Text(string(which.label), color = White, style = SetLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
-        which.answers.forEach { answer -> SetRow(null, which.words(answer), "watch_answer:$answer", if (choices.pick(which) == answer) "✓" else "") { choices.set(which, answer); picking = null } }
-        Box(Modifier.size(WatchLook.gap)) } }
+    asks?.let { question -> SetAnswers(question) { asks = null } }
     if (placing) GlassSheet({ placing = false }) { val own = KeepCopy.folder(context) != null
         Text(string(R.string.keep_copy_where), color = White, style = SetLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
         SetRow(null, "Download / Riff", "keep_copy_usual", if (own) "" else "✓") { placing = false; KeepCopy.folder(context, null); folder = KeepCopy.folderName(context) }
@@ -219,7 +229,7 @@ internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetti
         Box(Modifier.size(WatchLook.gap)) }
     sure?.let { what -> GlassSheet({ sure = null }) {
         Text(string(when (what) { R.string.watch_clear_history -> R.string.watch_clear_history_ask; R.string.watch_clear_searches -> R.string.watch_clear_searches_ask; R.string.watch_set_reset -> R.string.watch_set_reset_ask; else -> R.string.watch_set_unhide_ask }), color = White, style = SetLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap))
-        SetRow(Icons.Rounded.Check, string(what), "watch_sure") { when (what) { R.string.watch_clear_history -> model.change { clear(model.owner) }; R.string.watch_clear_searches -> keepWords(context, emptyList()); R.string.watch_set_reset -> { choices.reset(); secondIcon(context, false) }; else -> model.change { unhide(model.owner) } }; sure = null }
+        SetRow(Icons.Rounded.Check, string(what), "watch_sure") { when (what) { R.string.watch_clear_history -> model.change { clear(model.owner) }; R.string.watch_clear_searches -> keepWords(context, emptyList()); R.string.watch_set_reset -> { choices.reset(); secondIcon(context, false); Looks.resetWatch(context); context.activity()?.let(Appearance::applyIcon) }; else -> model.change { unhide(model.owner) } }; sure = null }
         Box(Modifier.size(WatchLook.gap)) } }
     asked?.let { kind -> GlassSheet({ asked = null }) {
         Text(string(kind.label), color = White, style = SetLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
@@ -246,26 +256,3 @@ private const val MOST_BYTES = 1 shl 20
         BasicTextField(typed, { typed = it.take(40) }, Modifier.weight(1f).semantics { contentDescription = name }.testTag("watch_hide_word"), textStyle = SetLook.name.copy(color = White), cursorBrush = SolidColor(WatchLook.accent), singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { add() }) { field -> if (typed.isEmpty()) Text(name, color = WatchLook.dim, style = SetLook.name); field() }
         Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(typed.isNotBlank(), role = Role.Button) { add() }.testTag("watch_hide_word_add"), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, name, tint = if (typed.isBlank()) WatchLook.dim else WatchLook.accent) } } }
-
-@Composable private fun Card(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = SetLook.edge).padding(bottom = WatchLook.badgeEdge).settingsPane(WatchLook.cardCorner), content = content)
-/** A tap anywhere turns it, and so does the finger that takes the knob across. */
-@Composable private fun Turn(label: String, help: String?, on: Boolean, usable: Boolean, tag: String, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) = Row(modifier.fillMaxWidth().heightIn(min = WatchLook.setRow).alpha(if (usable) 1f else .38f)
-    .toggleable(on, enabled = usable, role = Role.Switch) { uiHaptic(if (it) HapticCue.ToggleOn else HapticCue.ToggleOff); onChange(it) }.semantics(mergeDescendants = true) {}.padding(horizontal = SetLook.edge, vertical = WatchLook.badgeRise).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
-    Column(Modifier.weight(1f)) { Text(label, color = White, style = SetLook.name); if (help != null) Text(help, color = WatchLook.dim, style = SetLook.small) }
-    GlassSwitch(on, color = WatchLook.accent, onCheckedChange = onChange.takeIf { usable })
-}
-@Composable private fun Line(label: String, value: String, usable: Boolean, tag: String, modifier: Modifier = Modifier, ink: Color = WatchLook.dim, onOpen: () -> Unit) = Row(modifier.fillMaxWidth().heightIn(min = WatchLook.setRow).alpha(if (usable) 1f else .38f).clickable(usable, role = Role.Button) { uiHaptic(); onOpen() }
-    .padding(horizontal = SetLook.edge, vertical = WatchLook.badgeRise).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
-    Column(Modifier.weight(1f)) { Text(label, color = White, style = SetLook.name); if (value.isNotEmpty()) Text(value, color = ink, style = SetLook.small) }; Icon(Icons.Rounded.ChevronRight, null, tint = WatchLook.dim)
-}
-
-@Composable private fun SetTop(title: String, tag: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) = Row(Modifier.fillMaxWidth().padding(start = WatchLook.gap, end = WatchLook.badgeEdge, top = WatchLook.barTop, bottom = WatchLook.gap), verticalAlignment = Alignment.CenterVertically) {
-    GlassRound(Icons.AutoMirrored.Rounded.ArrowBack, string(R.string.back), "watch_back", Modifier.padding(end = WatchLook.gap), onBack)
-    Text(title, color = White, style = SetLook.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() }.testTag(tag)); actions() }
-@Composable private fun SetHeading(title: String, tag: String) = Text(title, color = White, style = SetLook.heading, modifier = Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).padding(horizontal = SetLook.edge).wrapContentHeight().semantics { heading() }.testTag(tag))
-@Composable private fun SetRow(icon: ImageVector?, label: String, tag: String, value: String = "", onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = RiffMenu.row).clickable(role = Role.Button, onClick = hapticClick(onClick)).padding(horizontal = RiffMenu.edge, vertical = WatchLook.headingTop).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffMenu.iconGap)) {
-    if (icon != null) Icon(icon, null, tint = White, modifier = Modifier.size(RiffMenu.icon)); Text(label, color = White, style = RiffMenu.text.here(), modifier = Modifier.weight(1f))
-    if (value.isNotEmpty()) Text(value, color = WatchLook.dim, style = SetLook.button) }
-/** A round button of glass, for the settings and the chooser; flat where there is no glass. */
-@Composable internal fun GlassRound(icon: ImageVector, label: String, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) = Box(modifier.size(WatchLook.touch).clip(CircleShape).clickable(role = Role.Button, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) {
-    Box(Modifier.size(WatchLook.round).then(if (LocalFlatGlass.current) Modifier.watchPane() else Modifier.riffGlass(GlassRole.Button, backdrop = LocalPageBackdrop.current, kyant = true)), contentAlignment = Alignment.Center) { Icon(icon, label, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) } }

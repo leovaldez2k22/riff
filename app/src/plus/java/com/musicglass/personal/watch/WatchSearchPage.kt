@@ -176,7 +176,7 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
                 if (typed.isNotEmpty()) Box(Modifier.requiredSize(WatchLook.touch).clickableRound(string(R.string.clear_search), "watch_field_clear") { field.clearText(); asked = ""; kind = Found.All; sift = SearchSift(); runCatching { focus.requestFocus() } }, contentAlignment = Alignment.Center) { Icon(WatchSigns.Close, null, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) }
             }
             Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.voice_search), "watch_voice") { if (voice.listening) voice.cancel() else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen() else mayListen.launch(Manifest.permission.RECORD_AUDIO) }, contentAlignment = Alignment.Center) {
-                Box(Modifier.size(WatchLook.seekField).background(if (voice.listening) WatchLook.accent else WatchLook.pill, CircleShape), contentAlignment = Alignment.Center) { Icon(WatchSigns.Mic, null, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) } }
+                Box(Modifier.size(WatchLook.seekField).background(if (voice.listening) WatchLook.accent else WatchLook.pill, CircleShape), contentAlignment = Alignment.Center) { Icon(WatchSigns.Mic, null, tint = if (voice.listening) WatchLook.onAccent else White, modifier = Modifier.size(WatchLook.roundIcon)) } }
             if (results) { WatchCast(model); WatchRound(WatchSigns.DotsUp, string(R.string.watch_options), "watch_search_more") { more = true } }
         }
         if (results) WatchChips(Found.entries, kind, "watch_filter", { string(it.label) }) { kind = it; sift = SearchSift() }

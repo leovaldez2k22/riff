@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.LocalControlsStay
 import com.musicglass.personal.LocalWatchedMost
 import kotlin.math.abs
 import androidx.compose.ui.text.style.TextOverflow
@@ -214,7 +215,7 @@ internal fun talks(details: WatchDetails, video: WatchVideo) = video.live && det
         // The light of the picture, in what a picture of another shape leaves free of the screen.
         var room by remember { mutableStateOf(IntSize.Zero) }; val glow = rememberGlow(model, PlaybackModes.picture, freeBeside(room.width.toFloat(), room.height.toFloat(), playback.state.videoAspectRatio))
         Box(Modifier.fillMaxWidth().fillMaxHeight(1f - below).padding(end = aside).onSizeChanged { room = it }) {
-        CompositionLocalProvider(LocalFullScreenTint provides WatchLook.accent, LocalWatchedMost provides remember(details) { details?.heat.orEmpty().map { it.part } }) { FullScreenPlayer(title = shownTitle(video.id, video.title), subtitle = video.channel, isLive = video.live, playback = remember(playback, model) { object : PlaybackGateway by playback { override fun setPlaybackSpeed(speed: Float) = model.pickSpeed(speed) } }, film = rememberFrames(model, video, if (playback.state.mediaId == mediaIdOf(video.id)) playback.state.durationMs else 0L, true), chapters = remember(details) { details?.chapters.orEmpty().map { Chapter(it.startSeconds * 1000L, it.title) } },
+        CompositionLocalProvider(LocalFullScreenTint provides WatchLook.accent, LocalControlsStay provides model.choices.controlsMs, LocalWatchedMost provides remember(details) { details?.heat.orEmpty().map { it.part } }) { FullScreenPlayer(title = shownTitle(video.id, video.title), subtitle = video.channel, isLive = video.live, playback = remember(playback, model) { object : PlaybackGateway by playback { override fun setPlaybackSpeed(speed: Float) = model.pickSpeed(speed) } }, film = rememberFrames(model, video, if (playback.state.mediaId == mediaIdOf(video.id)) playback.state.durationMs else 0L, true), chapters = remember(details) { details?.chapters.orEmpty().map { Chapter(it.startSeconds * 1000L, it.title) } },
             onSoundOnly = { PlaybackModes.watch = false; model.full = false }, onNotice = model.notice, onClose = { model.full = false }, backSeconds = model.choices.pick(WatchPick.DoubleTap), forwardSeconds = model.choices.pick(WatchPick.DoubleTap), slides = slides, marks = model.skipper?.marks.orEmpty(), upright = upright, skipMark = { total -> if (total > 0) SideEffect { if (jumped[0] != total) { jumped[0] = total; jumps++ } } else jumped[0] = 0; JumpShade(total) },
             controls = { on -> WatchFullControls(on, video, details, model, talk, next.firstOrNull(), { more = true }) { talk = !talk } }) { zoom -> Box(Modifier.fillMaxSize().glows(glow, aside = true)); if (!LocalFloats.current && model.full) NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom, ground = if (glow == null) Color.Black else Color.Transparent) } }
         if (model.choices.on(WatchSwitch.Facts)) WatchFacts(playback, video.id, Modifier.align(Alignment.TopStart).padding(top = WatchLook.nav, start = WatchLook.levelIn))

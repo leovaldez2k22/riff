@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.Crossfade
 import com.musicglass.personal.LocalProblemTint
 import com.musicglass.personal.blockTouchesBelow
 import kotlinx.coroutines.delay
@@ -201,6 +203,7 @@ import kotlinx.coroutines.launch
                 val shown = remember { model.video }; val video = model.video ?: shown ?: return@AnimatedVisibility
                 WatchFull(video, model.known?.takeIf { it.video.id == video.id }, model, nav, if (ownServer(video.id)) model.line.let { line -> line.drop(line.indexOfFirst { it.id == video.id } + 1) } else model.suggested) }
             TurnsBack(model)
+            WatchHabits(model, nav)
             menu?.let { video -> WatchMenu(video, model, nav, context, { message, undo -> scope.launch { snackbar.currentSnackbarData?.dismiss()
                     if (snackbar.showSnackbar(message, string(R.string.undo), duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) undo() } }) { menu = null } }
             model.tuned?.let { OptionsSheet(model, it) { model.tuned = null } }
@@ -299,8 +302,13 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, WatchSi
 }
 @Composable private fun WatchTabItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, chosen: Boolean, words: Boolean, solid: Boolean, tag: String, modifier: Modifier, onClick: () -> Unit) {
     Column(modifier.fillMaxHeight().clip(CircleShape).selectable(chosen, role = Role.Tab) { uiHaptic(HapticCue.Selection); onClick() }.semantics { contentDescription = label }.testTag(tag), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        val ink = if (chosen) WatchLook.accent else White
-        Icon(icon, null, tint = ink, modifier = Modifier.size(WatchLook.navIcon)); if (words) Text(label, color = if (chosen || solid) ink else WatchLook.dim, style = WatchLook.tab, maxLines = 1)
+        val motion = LocalMotionPolicy.current; val light = GlassMotion.timed<Color>(GlassMotion.selectionMs, motion)
+        val ink by animateColorAsState(if (chosen) WatchLook.accent else White, light, label = "watch tab ink"); val said by animateColorAsState(if (chosen) WatchLook.accent else if (solid) White else WatchLook.dim, light, label = "watch tab words")
+        // The sign dips and springs up as its tab is chosen, and fills while it does.
+        val dip = remember { Animatable(1f) }; var began by remember { mutableStateOf(false) }
+        LaunchedEffect(chosen) { if (!began) { began = true; return@LaunchedEffect }; if (chosen && !motion.reduced) dip.animateTo(.8f, GlassMotion.timed(GlassMotion.pressMs, motion)); dip.animateTo(1f, GlassMotion.pop(motion)) }
+        Crossfade(icon, Modifier.graphicsLayer { scaleX = dip.value; scaleY = dip.value }, GlassMotion.timed(GlassMotion.pressMs, motion), label = "watch tab sign") { Icon(it, null, tint = ink, modifier = Modifier.size(WatchLook.navIcon)) }
+        if (words) Text(label, color = said, style = WatchLook.tab, maxLines = 1)
     }
 }
 

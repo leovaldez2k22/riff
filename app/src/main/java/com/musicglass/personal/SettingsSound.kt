@@ -70,7 +70,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Time for the settings' little moving pictures, a frame at a time while shown; still under reduced motion. */
-@Composable private fun rememberLoopClock(): () -> Long {
+@Composable internal fun rememberLoopClock(): () -> Long {
     val motion = LocalMotionPolicy.current
     var now by remember { mutableLongStateOf(0L) }
     LaunchedEffect(motion.reduced) { if (!motion.reduced) while (true) withFrameMillis { now = it } }

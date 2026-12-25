@@ -1,5 +1,9 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.tintFromBlue
+import com.musicglass.personal.tinted
+import com.musicglass.personal.inkOn
+import com.musicglass.personal.Looks
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -13,8 +17,10 @@ import com.musicglass.personal.InterFamily
 
 /** Watch's measures and colours, from the pages the owner approved on 22 December 2026 (drawn 360 dp wide). */
 internal object WatchLook {
-    /** In the place of YouTube's red and of its blue words: the owner's pick of 24 December. */
-    val accent = Color(0xFF2F8FE0)
+    /** In the place of YouTube's red and of its blue words: the owner's pick of 24 December is a blue, and since 25 December it can be another colour ([Looks]). */
+    val accent: Color get() = Looks.watch
+    /** Words and signs that lie on [accent]: a light one needs dark ink. */
+    val onAccent: Color get() = inkOn(accent)
     /** The dot that records a programme. */
     val record = Color(0xFFFF5D6C)
     val ground = Color.Black
@@ -39,9 +45,9 @@ internal object WatchLook {
     /** Behind who became a member of a channel, or gave memberships away, in its chat. */
     val chatJoins = Color(0xFF0B6B3A)
     val chooseListen = Color(0xFF7A0B45)
-    val chooseWatch = Color(0xFF06225F)
+    val chooseWatch: Color get() = tinted(Color(0xFF06225F), tintFromBlue(accent))
     val slot = Color.White.copy(alpha = .08f)
-    val live = accent
+    val live: Color get() = accent
     /** The short bar a sheet is pulled by. */
     val handle = Color(0xFF5C5C5C)
     /** The two slides of full screen: daylight for brightness, blue for sound, fire past 100 %. */
