@@ -27,7 +27,8 @@ internal class TapCount(private val withinMs: Long, private val most: Int = 2) {
 internal suspend fun AwaitPointerEventScope.takenTap(id: PointerId, from: Offset): Pair<Offset, Long>? {
     var strayed = false
     while (true) { val event = awaitPointerEvent(PointerEventPass.Initial); event.changes.forEach { it.consume() }; val own = event.changes.firstOrNull { it.id == id } ?: return null
-        if ((own.position - from).getDistance() > viewConfiguration.touchSlop) strayed = true
+        // Taps in quick succession roll a little; one that goes on is still a tap when a first one would no longer be.
+        if ((own.position - from).getDistance() > viewConfiguration.touchSlop * 2) strayed = true
         if (!own.pressed) return if (strayed) null else own.position to own.uptimeMillis }
 }
 

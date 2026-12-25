@@ -72,8 +72,12 @@ class WatchPagesTest {
         assertEquals(100_000, at(102_500)); assertTrue(snap.held); assertEquals(1, hits); assertEquals("It holds on a little longer than it takes", 100_000, at(103_500)); assertEquals(104_000, at(104_000)); assertEquals(100_000, at(98_000)); assertEquals(2, hits)
     }
     @Test fun aHoldIsFastUntilItIsLiftedOrLocked() {
-        val hold = FastHold(50f); hold.moved(80f); assertFalse(hold.locked); hold.press(); assertTrue(hold.on); hold.lift(); assertFalse(hold.on)
-        hold.press(); hold.moved(30f); assertFalse(hold.locked); hold.moved(60f); hold.lift(); assertTrue("Drawn down it stays", hold.on && hold.locked); hold.end(); assertFalse(hold.on || hold.locked)
+        val hold = FastHold(); hold.moved(2f); hold.lift(); assertFalse(hold.locked || hold.on); hold.press(); assertTrue(hold.on); hold.lift(); assertFalse(hold.on)
+        hold.press(); hold.moved(.6f); assertEquals(.6f, hold.ring, 0f); hold.moved(1.2f); assertTrue(hold.full); assertFalse("Only letting go locks it", hold.locked); hold.moved(.9f); assertTrue(hold.full); hold.moved(.4f); assertFalse(hold.full); hold.lift(); assertFalse("Back up again it is not kept", hold.on)
+        hold.press(); hold.moved(1f); hold.lift(); assertTrue("Drawn down it stays", hold.on && hold.locked); assertEquals(0f, hold.ring, 0f)
+        hold.press(); hold.moved(.5f); hold.lift(); assertTrue("Holding alone does not end it", hold.on && hold.locked)
+        hold.press(); hold.moved(1f); hold.drop(); assertTrue("Nor does a finger that was taken away", hold.locked)
+        hold.press(); hold.moved(1f); hold.lift(); assertFalse("Drawn down once more it ends", hold.on || hold.locked); hold.press(); hold.moved(1f); hold.lift(); hold.end(); assertFalse(hold.on || hold.locked)
     }
     @Test fun aVideoGoesUpToEightTimesAsFast() {
         assertEquals(8f, WATCH_SPEEDS.last(), 0f); WATCH_SPEEDS.forEach { assertEquals(it, speedAt(speedPlace(it)), .001f) }; assertEquals(8f, speedAt(9f), 0f); assertEquals(.25f, speedAt(-9f), 0f)

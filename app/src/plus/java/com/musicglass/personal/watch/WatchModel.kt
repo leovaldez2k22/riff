@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.PictureStill
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import kotlinx.coroutines.Deferred
@@ -128,7 +129,16 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     /** The video opened last; it stays while it is shrunk to the bar. */
     var video by mutableStateOf<WatchVideo?>(null); private set
     var open by mutableStateOf(false)
-    var full by mutableStateOf(false)
+    private var fills by mutableStateOf(false); private var willFill = false
+    /** Whether it fills the screen. What it shows as that changes is kept until the other surface shows it too. */
+    var full: Boolean get() = fills
+        set(value) { willFill = value; if (value != fills) PictureStill.keep(playback.state.mediaId) { fills = willFill } }
+    /** The finger that holds a picture, on its page, in full screen or in Shorts. */
+    val fast = FastHold()
+    private val prefs = context.getSharedPreferences("watch", Context.MODE_PRIVATE)
+    /** Where the shrunk video was put last. */
+    var miniCorner: MiniCorner get() = MiniCorner.entries.firstOrNull { it.name == prefs.getString("mini_corner", null) } ?: MiniCorner.BottomEnd
+        set(value) { prefs.edit().putString("mini_corner", value.name).apply() }
     /** Full screen came by turning the phone, so turning it back ends it. */
     var turned = false
     /** What YouTube says about the video, once its page has asked. */

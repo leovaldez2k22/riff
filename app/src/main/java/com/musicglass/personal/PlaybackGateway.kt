@@ -170,7 +170,7 @@ internal class MusicPlaybackGateway(context: Context,
             // Queue rows are rebuilt only when the queue or a song's details changed (3.1.2); a crossfade's volume
             // steps, a pause or a seek leave them as they are.
             refresh(readQueue = events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_METADATA_CHANGED))
-            retick()
+            retick(); if (events.contains(Player.EVENT_RENDERED_FIRST_FRAME)) PictureStill.renewed()
         }
     }
     private val ticker = object : Runnable {

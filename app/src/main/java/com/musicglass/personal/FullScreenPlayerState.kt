@@ -39,7 +39,7 @@ internal fun clampLiveSeekMs(targetMs: Long, windowMs: Long): Long = targetMs.co
 internal const val FS_HIDE_DELAY_MS = 3_000L
 /** How soon after a tap a second one at the same side makes the two a skip. */
 internal const val FS_DOUBLE_TAP_MS = 300L
-internal const val FS_DOUBLE_TAP_CHAIN_MS = 750L
+internal const val FS_DOUBLE_TAP_CHAIN_MS = 1_100L
 internal const val FS_UNLOCK_HOLD_MS = 600L
 internal const val FS_BACK_SECONDS = 15
 internal const val FS_FORWARD_SECONDS = 30

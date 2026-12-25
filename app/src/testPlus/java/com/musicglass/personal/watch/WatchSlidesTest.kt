@@ -16,16 +16,18 @@ class WatchSlidesTest {
 
     @Test fun volumePassesTheTopOnlyWithASecondSlide() {
         val volume = SlidVolume()
-        volume.begin(.6f); assertEquals(1f, volume.move(.9f), 0f); assertTrue("The first time it says how to go on", volume.end())
-        volume.begin(1f); assertEquals(1f, volume.move(.03f), 0f); assertEquals(1.25f, volume.move(.09f), 0f); assertEquals(1.5f, volume.move(.18f), 0f)
-        assertEquals("Never past 200 %", 2f, volume.move(.9f), 0f); assertFalse(volume.end())
-        volume.begin(2f); assertEquals(1.75f, volume.move(-.09f), 0f); assertEquals("Down past the steps it goes on as before", .8f, volume.move(-.51f), .001f); volume.end()
-        volume.begin(.8f); assertEquals("Lower than 100 % it takes two again", 1f, volume.move(.9f), 0f)
+        volume.begin(.6f, 0); assertEquals(1f, volume.move(.9f), 0f); assertTrue("It says how to go on", volume.end(0))
+        volume.begin(1f, 1_000); assertEquals(1f, volume.move(.03f), 0f); assertEquals(1.25f, volume.move(.09f), 0f); assertEquals(1.5f, volume.move(.18f), 0f)
+        assertEquals("Never past 200 %", 2f, volume.move(.9f), 0f); assertFalse(volume.end(2_000))
+        volume.begin(2f, 3_000); assertEquals(1.75f, volume.move(-.09f), 0f); assertEquals("Down past the steps it goes on as before", .8f, volume.move(-.51f), .001f); assertEquals("Below the top it is held back again, even by the same finger", 1f, volume.move(.3f), 0f); volume.move(-.51f); volume.end(4_000)
+        volume.begin(.8f, 5_000); assertEquals("Lower than 100 % it takes two again", 1f, volume.move(.9f), 0f); volume.end(6_000)
+        volume.begin(.5f, 7_000); assertEquals("Also when the phone's keys had made it quieter", 1f, volume.move(.9f), 0f); volume.end(8_000)
+        volume.begin(1f, 60_000); assertEquals("A while later it is a first slide again", 1f, volume.move(.9f), 0f)
     }
 
     @Test fun theFirstSlideStopsAtTheTopEvenWhenItBeganThere() {
-        val volume = SlidVolume(); volume.begin(1f); assertEquals(1f, volume.move(.9f), 0f); volume.end()
-        volume.reset(); volume.begin(1f); assertEquals("A closed video starts over", 1f, volume.move(.9f), 0f)
+        val volume = SlidVolume(); volume.begin(1f, 0); assertEquals(1f, volume.move(.9f), 0f); volume.end(100)
+        volume.reset(); volume.begin(1f, 200); assertEquals("A closed video starts over", 1f, volume.move(.9f), 0f)
     }
 
     @Test fun oneSlideAcrossIsThreeMinutesOrAllOfAShorterVideo() {

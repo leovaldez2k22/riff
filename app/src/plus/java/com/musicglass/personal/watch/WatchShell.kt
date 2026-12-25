@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
+import com.musicglass.personal.PictureStill
 import com.musicglass.personal.LocalProblemTint
 import com.musicglass.personal.blockTouchesBelow
 import kotlinx.coroutines.delay
@@ -143,7 +146,7 @@ import kotlinx.coroutines.launch
     val motion = rememberMotionPolicy(accessibility.reduceMotion, accessibility.motionPace)
     // Glass is for the bar and the shrunk video alone, over the pages; everything else in Watch is flat (owner, 24 December).
     val backdrop = rememberRiffBackdrop(); val glass = rememberGlassStyle(accessibility); val flat = remember(glass) { glass.copy(quality = GlassQuality.Solid) }
-    val touch = remember { WatchTouch() }; val stage = remember(model) { WatchStage() }; val collapse = remember { ChromeCollapseController() }
+    val touch = remember { WatchTouch() }; val stage = remember(model) { WatchStage(model.miniCorner) { model.miniCorner = it } }; val collapse = remember { ChromeCollapseController() }
     var menu by remember { mutableStateOf<WatchVideo?>(null) }
     DisposableEffect(model) { onDispose { model.gone() } }
     LaunchedEffect(model, playback.state.mediaId, playback.state.watch) { model.adopt() }
@@ -152,6 +155,7 @@ import kotlinx.coroutines.launch
     LaunchedEffect(model, model.video?.id, PlaybackModes.words, model.words.chosen, model.choices.revision) { model.video?.let { model.words.follow(it) } }
     val whenQuiet = model.choices.on(WatchSwitch.WordsQuiet); LaunchedEffect(whenQuiet) { if (whenQuiet) watchQuiet(context) }
     LaunchedEffect(model) { model.tellHistory() }
+    val floating = floats(model, stage)
     LaunchedEffect(model) { model.readiesNext() }
     // Who is signed in was only ever asked for by Listen's Home, so Watch, opened first, did not know.
     val online = provider.sessionState; LaunchedEffect(model, provider.signedIn, online) { if (provider.signedIn && provider.accountProfile == null) provider.profile() }
@@ -166,7 +170,6 @@ import kotlinx.coroutines.launch
     LaunchedEffect(model) { snapshotFlow { PlaybackModes.quality }.collect { model.picked(it) } }
     val watched = model.kept(emptyMap()) { places(model.owner).associate { it.video.id to it.video.watched } }
     SkipsParts(model.skipper, playback, mediaIdOf(model.video?.id.orEmpty()))
-    val floating = floats(model)
     // Read as it changes: with the screen off nothing here is composed again.
     LaunchedEffect(model) { snapshotFlow { PlaybackModes.seen }.collect { seen -> if (!seen && model.video != null && playback.state.watch && !model.choices.on(WatchSwitch.GoesOn)) playback.pause(); if (model.choices.on(WatchSwitch.ShortsDark)) model.circles(seen) } }
     LaunchedEffect(model, model.choices.revision) { model.wish(); if (model.choices.on(WatchSwitch.HideMade)) { val had = MadeChannels.now != null; if (MadeChannels.ready(context) && !had) model.choices.stir() } }
@@ -212,10 +215,11 @@ import kotlinx.coroutines.launch
         }
     } } }
 }
-/** Full screen was left and the phone's picture has not turned yet: nothing shows until it has, or the page would be seen lying down for a moment. */
+/** Full screen was left and the phone's picture has not turned yet: the video's last picture stands there until it has, or the page would be seen lying down for a moment. */
 @Composable private fun TurnsBack(model: WatchModel) { val at = LocalConfiguration.current; val lies = at.screenWidthDp > at.screenHeightDp && at.smallestScreenWidthDp < WatchLook.tabletFrom; var was by remember { mutableStateOf(false) }
     LaunchedEffect(model.full) { if (!model.full && was) delay(TURNS_MS); was = model.full }
-    if (was && !model.full && lies) Box(Modifier.fillMaxSize().background(Color.Black).blockTouchesBelow()) }
+    if (was && !model.full && lies) { val still = remember { PictureStill.now }; Box(Modifier.fillMaxSize().background(Color.Black).blockTouchesBelow().testTag("watch_turns")) {
+        still?.let { Image(it.picture, null, Modifier.fillMaxSize().graphicsLayer { scaleX = it.scale; scaleY = it.scale }, contentScale = ContentScale.Fit) } } } }
 private const val TURNS_MS = 700L
 
 /** How much of the screen a Short's comments take. */

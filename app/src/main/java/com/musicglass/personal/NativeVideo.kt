@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.graphics.graphicsLayer
 import android.view.SurfaceView
 import androidx.compose.runtime.*
 import androidx.compose.foundation.background
@@ -51,7 +52,8 @@ import kotlinx.coroutines.flow.first
     }
     DisposableEffect(playback, surface, texture) {
         if (texture != null) playback.attachVideo(texture) else playback.attachVideo(surface)
-        onDispose { if (texture != null) playback.detachVideo(texture) else playback.detachVideo(surface) }
+        val view = texture ?: surface; PictureStill.shows(view)
+        onDispose { PictureStill.gone(view); if (texture != null) playback.detachVideo(texture) else playback.detachVideo(surface) }
     }
     if (zoom != null) LaunchedEffect(zoom, surface) {
         snapshotFlow { zoom.scale to zoom.shownOffset }.collect { (zoomScale, offset) ->
@@ -77,6 +79,7 @@ import kotlinx.coroutines.flow.first
                 }
             },
         )
+        StillOver(playback, Modifier.requiredSize(width, width / ratio).graphicsLayer { if (zoom != null) { scaleX = zoom.scale; scaleY = zoom.scale; translationX = zoom.shownOffset.x; translationY = zoom.shownOffset.y } })
         if (words) WordsLine()
     }
 }

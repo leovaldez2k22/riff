@@ -222,10 +222,12 @@ internal class FullScreenControls(
         // The second tap is taken here, before a button that came up with the first could have it.
         .pointerInput(locked, talkBack) { awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial); val side = sideOf(down.position.x, size.width)
-            if (locked || talkBack || side == 0) return@awaitEachGesture
-            val goesOn = taps.goesOn(down.position, down.uptimeMillis, size.width / 3f); if (!goesOn && (skipFeedback == 0 || (skipFeedback > 0) != (side > 0))) return@awaitEachGesture
+            // While a skip stands on the picture each single tap on that half of it goes further (owner, 25 December 2026).
+            val chained = skipFeedback != 0 && (down.position.x > size.width / 2f) == (skipFeedback > 0)
+            if (locked || talkBack || side == 0 && !chained) return@awaitEachGesture
+            val goesOn = !chained && taps.goesOn(down.position, down.uptimeMillis, size.width / 3f); if (!goesOn && !chained) return@awaitEachGesture
             down.consume(); takenTap(down.id, down.position) ?: return@awaitEachGesture
-            taps.forget(); if (goesOn) commitOverlay { controlsVisible = before }; triggerDoubleTap(forward = side > 0)
+            taps.forget(); if (goesOn) commitOverlay { controlsVisible = before }; triggerDoubleTap(forward = if (chained) skipFeedback > 0 else side > 0)
         } }) {
         videoContent(zoom)
 

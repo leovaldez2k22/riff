@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.*
+import android.os.SystemClock
 import com.musicglass.personal.LocalWatchedMost
 import kotlin.math.abs
 import androidx.compose.ui.text.style.TextOverflow
@@ -23,9 +25,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.width
@@ -69,14 +68,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import com.musicglass.personal.RiffShell
-import com.musicglass.personal.*
 import com.musicglass.personal.PlaybackGateway
 import com.musicglass.personal.R
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 private const val BRIGHTNESS = "brightness"
-private const val LOUDER_TOLD = "louder_told"
+private const val LOUDER_TOLD = "louder_times"
+private const val LOUDER_TELLS = 6
 private const val MARK_STAYS_MS = 700L
 private const val HINT_STAYS_MS = 2_600L
 
@@ -84,7 +83,7 @@ private const val HINT_STAYS_MS = 2_600L
  * The slides of full screen: brightness on the left, volume on the right, sideways through the video, and up in the
  * middle for more videos. The brightness chosen is kept for the next videos; loudness past 100 % ends with the video.
  */
-internal class WatchFullSlides(private val context: Context, private val window: Window?, private val playback: PlaybackGateway, private val choices: WatchChoices, private val live: () -> Boolean, private val onMore: () -> Unit) : FullScreenSlides {
+internal class WatchFullSlides(private val context: Context, private val window: Window?, private val playback: PlaybackGateway, private val choices: WatchChoices, val hold: FastHold, private val live: () -> Boolean, private val onMore: () -> Unit) : FullScreenSlides {
     private val prefs = context.getSharedPreferences("watch", Context.MODE_PRIVATE)
     private val audio = context.getSystemService(AudioManager::class.java)
     private val loudest = audio?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 1
@@ -103,7 +102,7 @@ internal class WatchFullSlides(private val context: Context, private val window:
     private fun feel(cue: HapticCue) { if (felt) uiHaptic(cue) }
     var shown by mutableStateOf<Slide?>(null); private set
     var sliding by mutableStateOf(false); private set
-    val hold = FastHold(WatchLook.flick.value * context.resources.displayMetrics.density)
+    private val ringWay = WatchLook.flick.value * context.resources.displayMetrics.density * RING_WAY; private var heldFrom: Float? = null
     private var snap: SeekSnap? = null
     private var hint by mutableIntStateOf(0)
 
@@ -122,12 +121,12 @@ internal class WatchFullSlides(private val context: Context, private val window:
             if (abs(by.y) > abs(by.x) && (from.y < edge || from.y > area.height - edge)) { idle = true; return true }
             kind = slideOf(from.x, by.x, by.y, area.width, live() || playback.state.durationMs <= 0, SIDES[choices.pick(WatchPick.SlideLeft)], SIDES[choices.pick(WatchPick.SlideRight)]).also { if (it == null || it == Slide.Speed && live() || it == Slide.Leave && choices.on(WatchSwitch.DownLeaves) || it == Slide.Place && !choices.on(WatchSwitch.Across)) { refused = true; return false } }
             sliding = true; shown = kind; up = 0f; onLeft = from.x < area.width / 2; way = SLIDES_FAR[choices.pick(WatchPick.SlideFar)]
-            when (kind) { Slide.Brightness -> this.from = brightness ?: phoneLight(); Slide.Volume -> { volume.begin(loudness()); level = volume.level }; Slide.Place -> { fromMs = playback.positionMs; placeMs = fromMs; snap = SeekSnap(fromMs, (minOf(ACROSS_MS, playback.state.durationMs) * SNAP_PART).toLong()) }; Slide.Speed -> { this.from = playback.state.speed; speed = this.from }; else -> Unit }
+            when (kind) { Slide.Brightness -> this.from = brightness ?: phoneLight(); Slide.Volume -> { volume.begin(loudness(), SystemClock.uptimeMillis()); level = volume.level }; Slide.Place -> { fromMs = playback.positionMs; placeMs = fromMs; snap = SeekSnap(fromMs, (minOf(ACROSS_MS, playback.state.durationMs) * SNAP_PART).toLong()) }; Slide.Speed -> { this.from = playback.state.speed; speed = this.from }; else -> Unit }
         }
         up = -by.y / area.height.coerceAtLeast(1f) * if (kind == Slide.More) 1f else way
         when (kind) {
             Slide.Brightness -> (slidBrightness(this.from, up) ?: if (choices.on(WatchSwitch.AutoLight)) null else DIMMEST).let { to -> if ((to == null) != (brightness == null)) feel(HapticCue.Selection); brightness = to; light(to) }
-            Slide.Volume -> { val before = level; level = volume.move(up).let { if (choices.on(WatchSwitch.Louder)) it else it.coerceAtMost(1f) }; if (level != before && (level > 1f || before > 1f || level == 1f)) feel(HapticCue.Selection); sound(level) }
+            Slide.Volume -> { val before = level; level = volume.move(up).let { if (choices.on(WatchSwitch.Louder)) it else it.coerceAtMost(1f) }; if (level != before && (level > 1f || before > 1f || level == 1f)) feel(if (level == 1f && before < 1f) HapticCue.Threshold else HapticCue.Selection); sound(level) }
             Slide.Place -> placeMs = slidPlace(fromMs, by.x / area.width.coerceAtLeast(1f), playback.state.durationMs).let { to -> snap?.place(to) { feel(HapticCue.Threshold) } ?: to }
             Slide.Speed -> slidSpeed(this.from, up).let { to -> if (to != speed) { speed = to; feel(HapticCue.Selection); playback.setPlaybackSpeed(to) } }
             else -> Unit
@@ -142,7 +141,7 @@ internal class WatchFullSlides(private val context: Context, private val window:
     override fun end(cancelled: Boolean) {
         when (kind) {
             Slide.Brightness -> prefs.edit().putFloat(BRIGHTNESS, brightness ?: -1f).apply()
-            Slide.Volume -> if (volume.end() && choices.on(WatchSwitch.Louder) && !prefs.getBoolean(LOUDER_TOLD, false)) { prefs.edit().putBoolean(LOUDER_TOLD, true).apply(); hint++ }
+            Slide.Volume -> if (volume.end(SystemClock.uptimeMillis()) && choices.on(WatchSwitch.Louder)) { val told = prefs.getInt(LOUDER_TOLD, 0); if (told < LOUDER_TELLS) { prefs.edit().putInt(LOUDER_TOLD, told + 1).apply(); hint++ } }
             Slide.Speed -> choices.keptSpeed = speed
             Slide.Place -> if (!cancelled && snap?.held != true) { feel(HapticCue.Skip); playback.seekTo(placeMs) }
             Slide.More -> if (!cancelled && up > MORE_AT) { uiHaptic(); onMore() }
@@ -150,12 +149,11 @@ internal class WatchFullSlides(private val context: Context, private val window:
         }
         kind = null; refused = false; idle = false; sliding = false
     }
-    override fun hold(on: Boolean) { if (on && !live() && playback.state.playing) { hold.press(); feel(HapticCue.Threshold) } else if (!on) hold.lift() }
-    override fun held(by: Offset) = hold.moved(by.y)
+    override fun hold(on: Boolean) { heldFrom = null; if (on && !live() && playback.state.playing) { hold.press(); feel(HapticCue.Threshold) } else if (!on) hold.lift() }
+    override fun held(by: Offset) = hold.moved((by.y - (heldFrom ?: by.y.also { heldFrom = it })) / ringWay)
 
     @Composable override fun BoxScope.Marks(bare: Boolean) {
         val motion = LocalMotionPolicy.current
-        FastWhile(hold, playback, choices.pick(WatchPick.Fast) / 100f)
         LaunchedEffect(sliding, shown) { if (!sliding && shown != null) { delay(MARK_STAYS_MS); shown = null } }
         LaunchedEffect(hint) { if (hint > 0) { delay(HINT_STAYS_MS); hint = 0 } }
         val fade = fadeIn(GlassMotion.timed(GlassMotion.pressMs, motion)); val away = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
@@ -203,7 +201,7 @@ internal fun talks(details: WatchDetails, video: WatchVideo) = video.live && det
 @Composable internal fun WatchFull(video: WatchVideo, details: WatchDetails?, model: WatchModel, nav: WatchNav, next: List<WatchVideo>) {
     val context = LocalContext.current; val window = LocalActivity.current?.window; val playback = model.playback; val motion = LocalMotionPolicy.current
     var more by remember { mutableStateOf(false) }
-    val slides = remember(window, playback) { WatchFullSlides(context, window, playback, model.choices, { model.video?.live == true }) { more = true } }
+    val slides = remember(window, playback) { WatchFullSlides(context, window, playback, model.choices, model.fast, { model.video?.live == true }) { more = true } }
     DisposableEffect(slides) { slides.show(); onDispose { slides.leave() } }
     // The comments stand beside the picture, which makes room for them.
     var jumps by remember(video.id) { mutableIntStateOf(0) }; val jumped = remember { intArrayOf(0) }

@@ -1,13 +1,11 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.*
+import androidx.compose.foundation.layout.safeDrawing
 import com.musicglass.personal.quickTaps
 import com.musicglass.personal.TapCount
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalViewConfiguration
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.ui.draw.drawBehind
 import com.musicglass.personal.VideoQuality
 import com.musicglass.personal.ownServer
 import com.musicglass.personal.playbackSpeedLabel
@@ -19,7 +17,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import android.view.OrientationEventListener
 import android.content.res.Configuration
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
@@ -37,14 +34,12 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -84,22 +79,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.lerp as dpBetween
 import androidx.compose.ui.util.lerp
-import com.musicglass.personal.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** The one video of Watch: shrunk to the bar, over its page, or on its way between the two under a finger. */
-@Stable internal class WatchStage {
+@Stable internal class WatchStage(at: MiniCorner = MiniCorner.BottomEnd, private val onCorner: (MiniCorner) -> Unit = {}) {
     val moves = PlayerPresentationState()
     /** 0 in the bar, 1 on its page. */
     val at: Float get() = moves.morph.position.value
     /** How far the tabs have gone down, 0 to 1; the shrunk video sinks into their place. */
     var folded by mutableStateOf<() -> Float>({ 0f })
-    /** How far the bar is pulled down, in pixels; far enough closes the video. */
-    var sunk by mutableFloatStateOf(0f)
+    /** The corner the shrunk video stays in, and how far from there a finger, or the way back, has it (owner, 25 December). */
+    var corner by mutableStateOf(at); private set
+    var shift by mutableStateOf(Offset.Zero)
+    /** From here on it belongs to [to], [left] away from it. */
+    fun stays(to: MiniCorner, left: Offset) { if (to != corner) { corner = to; onCorner(to) }; shift = left }
+    /** Where the picture stands once nothing moves, and the screen it stands on; for the window over other apps. */
+    var stands: () -> Pair<Rect, Size>? = { null }
     /** The picture pulled up on its page: at 1 letting go opens full screen. */
     var pulled by mutableFloatStateOf(0f)
     /** How large the back gesture left the page; it shrinks on from there. */
@@ -108,8 +106,6 @@ import kotlin.math.roundToInt
     var reach: () -> Int = { 1 }
 }
 
-/** The place of the shrunk video on a screen of [wide] by [high]: [edge] from its side, [above] from its lower end. */
-internal fun cardPlace(wide: Float, high: Float, card: Size, edge: Float, above: Float, rightToLeft: Boolean) = Rect(Offset(if (rightToLeft) edge else wide - edge - card.width, high - above - card.height), card)
 /** The page grows out of [now], with its corners. */
 private class StageShape(private val now: Rect, private val corner: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = Outline.Rounded(RoundRect(now, CornerRadius(corner)))
@@ -121,27 +117,22 @@ internal const val BACK_SHRINKS = .16f; private const val PULL_GROWS = .07f
 internal const val HERE = .001f; internal const val SETTLED = .999f
 
 /** What a finger that moves up or down does to the video. */
-private enum class Pull { Opens, Sinks, Shrinks, Lifts }
+private enum class Pull { Shrinks, Lifts }
 /**
- * Pulls the video, by its bar or its picture. The bar: up opens the page under the finger, down puts the video away. The
- * page: down shrinks it into the bar, up opens full screen. What it is stays decided from the first move to the last.
+ * Pulls the video by its picture: down shrinks its page into the corner, up opens full screen. What it is stays decided
+ * from the first move to the last. The shrunk video is carried instead ([carriesVideo]).
  */
 @Composable internal fun Modifier.pullsVideo(stage: WatchStage, model: WatchModel): Modifier {
     val motion = LocalMotionPolicy.current; val scope = rememberCoroutineScope(); val touch = LocalWatchTouch.current
     return pointerInput(stage, model, motion) {
         var pull: Pull? = null; var up = 0f
         fun end(cancelled: Boolean) { val was = pull ?: return; pull = null; when (was) {
-            Pull.Opens -> stage.moves.releaseMini(model.open, motion, stage.reach()) { model.open = true }
             Pull.Shrinks -> stage.moves.releaseFull(0f, model.open, motion, stage.reach()) { model.open = false }
-            Pull.Lifts -> { if (!cancelled && up > WatchLook.flick.toPx()) { uiHaptic(HapticCue.PlayerOpen); model.full = true }; scope.launch { animate(stage.pulled, 0f, animationSpec = GlassMotion.settle(motion)) { value, _ -> stage.pulled = value } } }
-            Pull.Sinks -> { val leaves = !cancelled && stage.sunk > WatchLook.flick.toPx(); if (leaves) uiHaptic(HapticCue.Dismiss)
-                scope.launch { animate(stage.sunk, if (leaves) WatchLook.nav.toPx() * 4 else 0f, animationSpec = if (leaves) GlassMotion.exit(GlassMotion.selectionMs, motion) else GlassMotion.settle(motion)) { value, _ -> stage.sunk = value }; if (leaves) { model.close(); stage.sunk = 0f } } } } }
+            Pull.Lifts -> { if (!cancelled && up > WatchLook.flick.toPx()) { uiHaptic(HapticCue.PlayerOpen); model.full = true }; scope.launch { animate(stage.pulled, 0f, animationSpec = GlassMotion.settle(motion)) { value, _ -> stage.pulled = value } } } } }
         detectVerticalDragGestures(onDragStart = { pull = null; up = 0f }, onDragEnd = { end(false) }, onDragCancel = { end(true) }) { change, by ->
-            val now = pull ?: (if (!model.open && stage.at < HERE) { if (by > 0) Pull.Sinks else Pull.Opens } else if (by < 0 && stage.at >= SETTLED) Pull.Lifts else Pull.Shrinks).also { pull = it; if (it != Pull.Lifts) touch.from = null }
+            val now = pull ?: (if (by < 0 && stage.at >= SETTLED) Pull.Lifts else Pull.Shrinks).also { pull = it; if (it != Pull.Lifts) touch.from = null }
             when (now) {
-                Pull.Opens -> stage.moves.dragMini(by, change.uptimeMillis, stage.reach())
                 Pull.Shrinks -> stage.moves.dragFull(by, change.uptimeMillis, stage.reach())
-                Pull.Sinks -> stage.sunk = (stage.sunk + by).coerceAtLeast(0f)
                 Pull.Lifts -> if (model.choices.on(WatchSwitch.UpOpens)) { up = (up - by).coerceAtLeast(0f); stage.pulled = (up / (WatchLook.flick.toPx() * 2)).coerceAtMost(1f) } }
             change.consume() } }
 }
@@ -152,7 +143,7 @@ private enum class Pull { Opens, Sinks, Shrinks, Lifts }
  */
 @Composable internal fun WatchPlayer(stage: WatchStage, model: WatchModel, nav: WatchNav, back: PredictiveBackState, hidden: Boolean, onMenu: (WatchVideo) -> Unit) {
     val video = model.video ?: return; val touch = LocalWatchTouch.current; val density = LocalDensity.current; val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val bars = WindowInsets.navigationBars.getBottom(density).toFloat()
+    val bars = WindowInsets.navigationBars.getBottom(density).toFloat(); val under = WindowInsets.safeDrawing.getTop(density).toFloat()
     val there by remember(model, stage) { derivedStateOf { model.open || stage.at > HERE } }; val waits = model.shortPlays && nav.onShorts
     val playing by remember(model) { derivedStateOf { model.playback.state.watch && model.playback.state.playing } }; KeepScreenOn(playing && PlaybackModes.watch)
     // Shorts have the whole screen: a video that waits for them comes back to the bar afterwards.
@@ -161,47 +152,32 @@ private enum class Pull { Opens, Sinks, Shrinks, Lifts }
         // The picture begins at the very top, behind the camera.
         val wide = constraints.maxWidth.toFloat(); val high = constraints.maxHeight.toFloat(); val across = minOf(wide, high * PICTURE_MOST * WIDE)
         val full = Rect(Offset((wide - across) / 2, 0f), Size(across, across / WIDE)); val all = Rect(0f, 0f, wide, high)
-        fun bar(): Rect = with(density) { val card = Size(WatchLook.miniWide.toPx(), WatchLook.mini.toPx()); val edge = maxOf(WatchLook.gap.toPx(), (wide - WatchLook.barMost.toPx()) / 2)
-            cardPlace(wide, high, card, edge, bars + WatchLook.gap.toPx() + (WatchLook.navRise + WatchLook.nav).toPx() * (1f - stage.folded()), rightToLeft) }
+        fun corner(of: MiniCorner): Rect = with(density) { val card = Size(WatchLook.miniWide.toPx(), WatchLook.mini.toPx()); val edge = maxOf(WatchLook.gap.toPx(), (wide - WatchLook.barMost.toPx()) / 2)
+            cornerPlace(of, wide, high, card, edge, under + (WatchLook.bar + WatchLook.gap).toPx(), bars + WatchLook.gap.toPx() + (WatchLook.navRise + WatchLook.nav).toPx() * (1f - stage.folded()), rightToLeft) }
+        fun bar(): Rect = corner(stage.corner).translate(stage.shift)
         fun seat(): Rect = touch.from?.takeIf { model.open || stage.at > HERE } ?: bar()
         fun at() = minOf(stage.at * (1f - if (model.open) back.progress.value * BACK_SHRINKS else 0f), stage.leftAt ?: 1f)
-        SideEffect { stage.reach = { ((seat().top - full.top).coerceAtLeast(high * .3f) / .55f).toInt() } }
+        SideEffect { stage.reach = { ((seat().top - full.top).coerceAtLeast(high * .3f) / .55f).toInt() }; stage.stands = { (if (model.full) all else if (model.open) full else corner(stage.corner)) to all.size } }
         if (there) Box(Modifier.fillMaxSize().graphicsLayer { val m = at(); if (m < 1f) { val from = touch.from?.takeIf { model.open } ?: bar(); shape = StageShape(between(from, all, m), lerp(WatchLook.miniPictureCorner.toPx(), 0f, m)); clip = true; alpha = motionRamp(m, 0f, .2f) } }
             .blockTouchesBelow().testTag("watch_video").semantics { paneTitle = video.title }) {
             WatchVideoPage(model, nav, with(density) { full.bottom.toDp() }, Modifier.graphicsLayer { val m = at(); translationY = lerp(seat().bottom, full.bottom, m) - full.bottom; alpha = motionRamp(m, .35f, .95f) }, { model.options = WatchOption.All }, onMenu) }
         WatchPicture(video, model, stage, there, { model.options = it }, Modifier.offset { IntOffset(full.left.roundToInt(), full.top.roundToInt()) }.size(with(density) { full.width.toDp() }, with(density) { full.height.toDp() })
             .drawWithContent { if (there || !hidden) drawContent() }.graphicsLayer {
                 val m = at(); val seat = seat(); val part = lerp(seat.width / size.width, 1f, m); val grown = part * (1f + stage.pulled * PULL_GROWS); transformOrigin = TransformOrigin(0f, 0f); scaleX = grown; scaleY = grown
-                translationX = lerp(seat.left, full.left, m) - full.left - (grown - part) * size.width / 2; translationY = lerp(seat.top, full.top, m) - full.top - (grown - part) * size.height / 2 + stage.sunk
+                translationX = lerp(seat.left, full.left, m) - full.left - (grown - part) * size.width / 2; translationY = lerp(seat.top, full.top, m) - full.top - (grown - part) * size.height / 2
                 if (m < 1f) { shape = RoundedCornerShape(lerp(WatchLook.miniPictureCorner.toPx(), 0f, m) / part); clip = true } })
-        if (!hidden) MiniParts(video, model, stage, Modifier.offset { val seat = bar(); IntOffset(seat.left.roundToInt(), (seat.top + stage.sunk).roundToInt()) }.size(WatchLook.miniWide, WatchLook.mini).graphicsLayer { alpha = 1f - motionRamp(stage.at, 0f, .3f) })
+        if (!hidden) MiniParts(video, model, stage, ::corner, Modifier.offset { val seat = bar(); IntOffset(seat.left.roundToInt(), seat.top.roundToInt()) }.size(WatchLook.miniWide, WatchLook.mini).graphicsLayer { alpha = 1f - motionRamp(stage.at, 0f, .3f) })
     }
 }
 
-/** What stands on the shrunk video: play and close at its upper corners, and how far it is along its lower edge. A tap opens it. */
-@Composable private fun MiniParts(video: WatchVideo, model: WatchModel, stage: WatchStage, modifier: Modifier) {
-    val small by remember(stage, model) { derivedStateOf { !model.open && stage.at < HERE } }; if (!small) return
-    val playback = model.playback; val touch = LocalWatchTouch.current
-    // After Shorts, or before it begins, the player holds something else than this video.
-    val mine by remember(playback, video.id) { derivedStateOf { playback.state.mediaId == mediaIdOf(video.id) } }; val playing by remember(playback, video.id) { derivedStateOf { mine && playback.state.watch && playback.state.wantsPlayback } }
-    Box(modifier.clip(RoundedCornerShape(WatchLook.miniPictureCorner)).drawBehind {
-        val length = playback.state.durationMs; val at = if (mine && length > 0) playback.positionMs.toFloat() / length else if (!mine) model.heldPart else return@drawBehind; val high = WatchLook.line.toPx(); val part = at.coerceIn(0f, 1f); val top = size.height - high
-        drawRect(Color.White.copy(alpha = .28f), Offset(0f, top), Size(size.width, high)); drawRect(WatchLook.accent, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width * (1 - part) else 0f, top), Size(size.width * part, high))
-    }.pullsVideo(stage, model).clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.watch_open_video)) { uiHaptic(HapticCue.PlayerOpen); touch.from = null; model.open = true }.semantics { contentDescription = video.title }.testTag("watch_mini")) {
-        CardButton(if (playing) WatchSigns.Pause else WatchSigns.Play, string(if (playing) R.string.pause else R.string.play), "watch_mini_play", Modifier.align(Alignment.TopStart)) { uiHaptic(if (playing) HapticCue.Pause else HapticCue.Play); if (mine) playback.toggle() else model.wake() }
-        CardButton(WatchSigns.Close, string(R.string.close), "watch_mini_close", Modifier.align(Alignment.TopEnd)) { uiHaptic(HapticCue.Dismiss); model.close() }
-    }
-}
-@Composable private fun CardButton(icon: ImageVector, label: String, tag: String, modifier: Modifier, onClick: () -> Unit) = Box(modifier.size(WatchLook.touch).clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) { Box(Modifier.size(WatchLook.chip).overPicture(), contentAlignment = Alignment.Center) { Icon(icon, label, tint = Color.White, modifier = Modifier.size(WatchLook.roundIcon)) } }
-
-private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 700L
+private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
 
 /**
  * The picture with its controls. One tap shows or hides them, also while it is paused; a double tap at the sides skips,
  * and holding plays faster. Pulled up it opens in full screen, pulled down it shrinks into the bar, where a tap opens it.
  */
 @Composable private fun WatchPicture(video: WatchVideo, model: WatchModel, stage: WatchStage, there: Boolean, onOptions: (WatchOption) -> Unit, modifier: Modifier) {
-    val playback = model.playback; val motion = LocalMotionPolicy.current; val touch = LocalWatchTouch.current; val density = LocalDensity.current
+    val playback = model.playback; val motion = LocalMotionPolicy.current; val touch = LocalWatchTouch.current
     val mine by remember(playback, video.id) { derivedStateOf { playback.state.mediaId == mediaIdOf(video.id) } }
     val wants by remember(playback, video.id) { derivedStateOf { mine && playback.state.wantsPlayback } }
     val status by remember(playback) { derivedStateOf { playback.state.playback.status } }
@@ -223,19 +199,20 @@ private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; priv
     fun skip(by: Long) { skipped = if (skipped > 0 == by > 0) skipped + by else by; skips++; if (by > 0) aheads++; uiHaptic(if (by > 0) HapticCue.Skip else HapticCue.SkipBack); playback.seekTo((playback.positionMs + by).coerceIn(0, (length - 500).coerceAtLeast(0))) }
     val wait = LocalViewConfiguration.current.doubleTapTimeoutMillis; val taps = remember(video.id) { TapCount(wait) }; val before = remember(video.id) { booleanArrayOf(false) }
     fun sideOf(at: Offset, area: IntSize) = if (at.x < area.width / 3f) -1 else if (at.x > area.width * 2 / 3f) 1 else 0
-    val hold = remember(video.id) { FastHold(with(density) { WatchLook.flick.toPx() }) }; val film = rememberFrames(model, video, length, controls); val chapters = model.known?.takeIf { it.video.id == video.id }?.chapters.orEmpty(); val heat = remember(model.known, video.id) { model.known?.takeIf { it.video.id == video.id }?.heat.orEmpty().map { it.part } }
+    // While a skip stands on the picture, each single tap on that half of it goes further (owner, 25 December 2026).
+    fun goesFurther(at: Offset, area: IntSize) = skipped != 0L && (at.x > area.width / 2f) == (skipped > 0)
+    val hold = model.fast; val film = rememberFrames(model, video, length, controls); val chapters = model.known?.takeIf { it.video.id == video.id }?.chapters.orEmpty(); val heat = remember(model.known, video.id) { model.known?.takeIf { it.video.id == video.id }?.heat.orEmpty().map { it.part } }
     val came = pictureCame(playback, mediaIdOf(video.id), mine && PlaybackModes.picture)
     val gestures = Modifier.locksFast(hold).pullsVideo(stage, model).pointerInput(video.id, length, step, model.open) {
         if (!model.open) detectTapGestures { uiHaptic(HapticCue.PlayerOpen); touch.from = null; model.open = true }
-        else quickTaps(taps, chains = { at, area -> skipped != 0L && sideOf(at, area) == if (skipped > 0) 1 else -1 }, onHold = { if (!video.live && playback.state.playing) { hold.press(); controls = false; uiHaptic(HapticCue.Threshold) } }, onLift = { hold.lift() }) { at, area, count ->
+        else quickTaps(taps, chains = ::goesFurther, onHold = { if (!video.live && playback.state.playing) { hold.press(); controls = false; uiHaptic(HapticCue.Threshold) } }) { at, area, count ->
             // The controls answer at once; a second tap takes that back and does what two taps do.
-            val side = sideOf(at, area); if (count == 2) { controls = before[0]; if (!video.live) { if (side == 0) playback.toggle() else skip(side * step) } }
-            else if (skipped != 0L && side != 0 && (skipped > 0) == (side > 0)) skip(side * step) else { before[0] = controls; controls = !controls; touched++ } } }
+            val side = sideOf(at, area); if (goesFurther(at, area)) skip(if (skipped > 0) step else -step) else if (count == 2) { controls = before[0]; if (!video.live) { if (side == 0) playback.toggle() else skip(side * step) } }
+            else { before[0] = controls; controls = !controls; touched++ } } }
     Box(modifier.background(Color.Black).testTag("watch_picture").then(gestures)) {
         if (mine && PlaybackModes.watch && !LocalFloats.current && !model.full) NativeSongVideo(playback, Modifier.fillMaxSize(), words = there, blends = true)
         if (!came) WatchStill(video.id, Modifier.fillMaxSize())
         if (!there) return@Box
-        FastWhile(hold, playback, model.choices.pick(WatchPick.Fast) / 100f)
         // On the way to the bar only the picture is left.
         val settled by remember(stage) { derivedStateOf { stage.at >= SETTLED } }
         AnimatedVisibility(controls && settled && model.coming == null, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
@@ -296,7 +273,7 @@ private const val WIDE_SCREEN = 600; private const val UPRIGHT_WITHIN = 20
 /** What the video does while it moves in and out of its page. */
 @Composable internal fun StageMoves(stage: WatchStage, model: WatchModel) {
     val motion = LocalMotionPolicy.current; val touch = LocalWatchTouch.current
-    TurnsFull(model)
+    TurnsFull(model); FastWhile(model.fast, model.playback, model.choices.pick(WatchPick.Fast) / 100f)
     LaunchedEffect(stage) { stage.moves.morph.run() }
     LaunchedEffect(model, model.open, motion) { val left = stage.leftAt; if (!model.open && left != null) stage.moves.morph.settle(false, motion, fromDrag = left) else { stage.leftAt = null; stage.moves.sheetChanged(model.open && model.video != null, motion) } }
     LaunchedEffect(stage) { snapshotFlow { stage.at < HERE }.collect { if (it) stage.leftAt = null } }

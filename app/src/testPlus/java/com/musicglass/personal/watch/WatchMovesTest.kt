@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -25,7 +26,14 @@ class WatchMovesTest {
         assertFalse("Thrown back up it stays, however low it was", sheetLeaves(.6f, -1_500f))
     }
     @Test fun theShrunkVideoFloatsAtTheSideOfTheThumb() {
-        val card = Size(528f, 297f); val right = cardPlace(1080f, 2400f, card, 22f, 200f, rightToLeft = false); assertEquals(1058f, right.right, .01f); assertEquals(2200f, right.bottom, .01f); assertEquals(528f, right.width, .01f)
-        assertEquals("On the other side where one reads that way", 22f, cardPlace(1080f, 2400f, card, 22f, 200f, rightToLeft = true).left, .01f)
+        val card = Size(528f, 297f); val right = cornerPlace(MiniCorner.BottomEnd, 1080f, 2400f, card, 22f, 150f, 200f, rightToLeft = false); assertEquals(1058f, right.right, .01f); assertEquals(2200f, right.bottom, .01f); assertEquals(528f, right.width, .01f)
+        assertEquals("On the other side where one reads that way", 22f, cornerPlace(MiniCorner.BottomEnd, 1080f, 2400f, card, 22f, 150f, 200f, rightToLeft = true).left, .01f)
+    }
+    @Test fun aShrunkVideoComesToTheNearestCorner() {
+        val card = Size(528f, 297f); fun at(corner: MiniCorner) = cornerPlace(corner, 1080f, 2400f, card, 22f, 150f, 200f, false)
+        assertEquals(22f, at(MiniCorner.TopStart).left, 0f); assertEquals(150f, at(MiniCorner.TopStart).top, 0f)
+        MiniCorner.entries.forEach { assertEquals("Let go where it stands it stays", it, nearestCorner(at(it), Offset.Zero, ::at)) }
+        val middle = at(MiniCorner.BottomEnd).translate(Offset(-60f, -500f)); assertEquals(MiniCorner.BottomEnd, nearestCorner(middle, Offset.Zero, ::at))
+        assertEquals("Thrown, it goes where it flies", MiniCorner.TopEnd, nearestCorner(middle, Offset(0f, -4_000f), ::at)); assertEquals(MiniCorner.BottomStart, nearestCorner(middle, Offset(-3_000f, 0f), ::at))
     }
 }

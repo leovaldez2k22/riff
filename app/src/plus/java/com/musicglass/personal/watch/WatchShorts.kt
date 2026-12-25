@@ -11,7 +11,6 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import com.musicglass.personal.screenMute
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.offset
@@ -30,9 +29,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.aspectRatio
-import com.musicglass.personal.LocalPageBackdrop
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.runtime.rememberUpdatedState
 import com.musicglass.personal.PlaybackStatus
 import androidx.compose.runtime.snapshotFlow
@@ -112,7 +108,7 @@ import kotlinx.coroutines.delay
     // The silence is that of Shorts alone: it ends with them, and with whatever takes the player from them.
     LaunchedEffect(model) { snapshotFlow { model.shortMuted && model.shortPlays }.collect { screenMute.value = it } }
     BackHandler(model.shortClear && !model.open) { model.shortClear = false }
-    DisposableEffect(model) { onDispose { model.shortTalk = null; model.shortClear = false; screenMute.value = false; model.leaveShorts() } }
+    DisposableEffect(model) { onDispose { model.shortTalk = null; model.shortClear = false; model.fast.end(); screenMute.value = false; model.leaveShorts() } }
     LaunchedEffect(at?.id, shorts.size) { snapshotFlow { at != null && playback.state.mediaId == "yt:${at.id}" && playback.state.playback.status == PlaybackStatus.Ended }.collect { ended ->
         if (ended && PlaybackModes.seen && model.choices.on(WatchSwitch.ShortsGoOn) && landed < shorts.lastIndex) pager.animateScrollToPage(landed + 1) } }
     // With the screen off pages do not move; the next one plays all the same, and the page follows when it is looked at again.
@@ -143,13 +139,12 @@ private const val UPRIGHT_HIGH = 16f / 9f
     val mine by remember(playback, short.id) { derivedStateOf { playback.state.mediaId == "yt:${short.id}" } }; val wants by remember(playback) { derivedStateOf { playback.state.wantsPlayback } }
     var details by remember(short.id) { mutableStateOf<WatchDetails?>(null) }; LaunchedEffect(short.id, here) { if (here && details == null) details = model.shortPage(short.id)?.also(model::named) }
     var votes by remember(short.id) { mutableStateOf<VideoVotes?>(null) }; LaunchedEffect(short.id, here) { if (here && votes == null && model.choices.on(WatchSwitch.Dislikes)) votes = model.extras.votes(short.id) }
-    val came = pictureCame(playback, "yt:${short.id}", here && mine && PlaybackModes.picture); val density = LocalDensity.current; val hold = remember(short.id) { FastHold(with(density) { WatchLook.flick.toPx() }) }; val choices = model.choices; val numbers = choices.on(WatchSwitch.ShortsNumbers)
+    val came = pictureCame(playback, "yt:${short.id}", here && mine && PlaybackModes.picture); val hold = model.fast; val choices = model.choices; val numbers = choices.on(WatchSwitch.ShortsNumbers)
     var moving by remember(short.id) { mutableStateOf(false) }; val motion = LocalMotionPolicy.current; val clear by animateFloatAsState(if (moving) 0f else 1f, GlassMotion.timed(GlassMotion.selectionMs, motion), label = "short clear")
     LaunchedEffect(here, details) { if (here) model.shortNow = details }
     var burst by remember(short.id) { mutableStateOf<Offset?>(null) }; val cheer = rememberCheer(short.id, address = details?.cheer); val rating = model.mine.rating(details); val doubles = watchActs && choices.on(WatchSwitch.ShortsDouble)
     fun rate(to: Rating, quiet: Boolean = false) { val known = details; if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else if (known != null) { if (!quiet && to == Rating.Up && model.mine.rating(known) != to) cheer.go(); model.mine.rate(known, to) } }
-    if (here) FastWhile(hold, playback, choices.pick(WatchPick.Fast) / 100f)
-    Box(Modifier.fillMaxSize().locksFast(hold).pointerInput(short.id, doubles, details != null) { detectTapGestures(onDoubleTap = if (!doubles) null else { at -> uiHaptic(HapticCue.Confirm); if (model.signedIn && details != null) burst = at; if (model.mine.rating(details) != Rating.Up) rate(Rating.Up, quiet = true) }, onLongPress = { if (playback.state.playing) { hold.press(); uiHaptic(HapticCue.Threshold) } }, onPress = { tryAwaitRelease(); hold.lift() }, onTap = { uiHaptic(if (playback.state.wantsPlayback) HapticCue.Pause else HapticCue.Play); playback.toggle() }) }.testTag("watch_short_page:${short.id}")) {
+    Box(Modifier.fillMaxSize().locksFast(hold).pointerInput(short.id, doubles, details != null) { detectTapGestures(onDoubleTap = if (!doubles) null else { at -> uiHaptic(HapticCue.Confirm); if (model.signedIn && details != null) burst = at; if (model.mine.rating(details) != Rating.Up) rate(Rating.Up, quiet = true) }, onLongPress = { if (playback.state.playing) { hold.press(); uiHaptic(HapticCue.Threshold) } }, onTap = { uiHaptic(if (playback.state.wantsPlayback) HapticCue.Pause else HapticCue.Play); playback.toggle() }) }.testTag("watch_short_page:${short.id}")) {
         // All of the picture, down to its line; behind the tabs it stays black (owner, 24 December). Comments that come up push it into what they leave free.
         val line = padding.calculateBottomPadding() - WatchLook.gap - WatchLook.badgePadH; val top = padding.calculateTopPadding()
         BoxWithConstraints(Modifier.fillMaxSize()) { val high = minOf(maxHeight - line - WatchLook.seekDot, maxWidth * UPRIGHT_HIGH); val whole = maxHeight; val from = whole - line - WatchLook.seekDot - high

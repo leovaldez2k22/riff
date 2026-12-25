@@ -200,7 +200,7 @@ private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideo
         move(down.position.x); horizontalDrag(down.id) { move(it.position.x); it.consume() }; home = null; onDone(!snap.held) } })
         .semantics { contentDescription = name; progressBarRangeInfo = ProgressBarRangeInfo((second * 1000f).coerceAtMost(length.toFloat()), 0f..length.toFloat()); setProgress { playback.seekTo(it.toLong()); true } }.testTag("watch_seek").drawBehind {
             val high = if (scrub() != null) WatchLook.line.toPx() * 2 else if (grown) WatchLook.line.toPx() else WatchLook.badgePadV.toPx(); val top = size.height - high
-            if (scrub() != null) watchedMost(heat, top, WatchLook.seekTouch.toPx())
+            if (scrub() != null) watchedMost(heat, top, WatchLook.pairHigh.toPx())
             fun line(part: Float, color: Color) = drawRect(color, Offset(0f, top), Size(size.width * part.coerceIn(0f, 1f), high))
             line(1f, Color.White.copy(alpha = .28f)); line(playback.bufferedMs.toFloat() / length, Color.White.copy(alpha = .3f))
             val at = (scrub() ?: playback.positionMs).toFloat() / length; line(at, if (grown) WatchLook.accent else Color.White.copy(alpha = .85f))

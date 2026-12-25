@@ -34,6 +34,8 @@ internal object WatchLook {
     /** Second lines. */
     val dim = Color(0xFFAAAAAA)
     val badge = Color.Black.copy(alpha = .78f)
+    /** Behind how fast a held video plays. */
+    val fast = Color(0xF0232D35)
     val chatOwner = Color(0xFFFFD54A)
     val chatMember = Color(0xFF5FE08F)
     /** Behind who became a member of a channel, or gave memberships away, in its chat. */

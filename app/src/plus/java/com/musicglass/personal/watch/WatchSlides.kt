@@ -21,6 +21,10 @@ private const val STEP_WAY = .12f
 private const val STEP = .25f
 internal const val LOUDEST = 2f
 internal const val DIMMEST = .01f
+/** A slide that was stopped at 100 % lets the next one go on for this long. */
+private const val PASS_WITHIN_MS = 5_000L
+/** Below this a slide has left the top again, and past this it is held back there. */
+private const val DIPPED = .95f; private const val PUSHED = 1.03f
 /** One slide across the screen. */
 internal const val ACROSS_MS = 180_000L
 
@@ -29,20 +33,20 @@ internal fun slidBrightness(from: Float, up: Float): Float? { val to = from + up
 
 /**
  * Volume from 0 to 1, and past it to 2 in steps of 25 %. The first slide always stops at 100 %, wherever it began; one that
- * begins after such a slide goes on. Lower than 100 %, it takes two again (owner, 22 December).
+ * begins right after such a slide goes on. Lower than 100 %, or a while later, it takes two again (owner, 22 and 25 December).
  */
 @Stable internal class SlidVolume {
-    private var from = 0f; private var mayPass = false; private var armed = false
+    private var from = 0f; private var mayPass = false; private var armedMs: Long? = null; private var pushed = false
     var level by mutableStateOf(0f); private set
-    fun begin(now: Float) { from = if (now <= 1f) now else 1f + (now - 1f) / STEP * STEP_WAY; level = now; mayPass = armed || now > 1f }
+    fun begin(now: Float, ms: Long) { from = if (now <= 1f) now else 1f + (now - 1f) / STEP * STEP_WAY; level = now; pushed = false; mayPass = now > 1f || now >= 1f && armedMs?.let { ms - it <= PASS_WITHIN_MS } == true }
     fun move(up: Float): Float {
-        val to = from + up / WHOLE
+        val to = from + up / WHOLE; if (to < DIPPED) mayPass = false; if (to > PUSHED && !mayPass) pushed = true
         level = when { to <= 1f -> to.coerceAtLeast(0f); !mayPass -> 1f; else -> (1f + STEP * ((to - 1f) / STEP_WAY).roundToInt()).coerceAtMost(LOUDEST) }
         return level
     }
-    /** True when this slide stopped at the top, so the next one may go past it. */
-    fun end(): Boolean { val first = level == 1f && !armed; armed = level >= 1f; return first }
-    fun reset() { armed = false; mayPass = false; if (level > 1f) level = 1f }
+    /** True when this slide was stopped at the top, so the next one may go past it, for a few seconds. */
+    fun end(ms: Long): Boolean { armedMs = ms.takeIf { level >= 1f }; return pushed && level == 1f }
+    fun reset() { armedMs = null; mayPass = false; if (level > 1f) level = 1f }
 }
 
 /** Where a slide of [across] of the screen's width leads, from [fromMs]: three minutes for all of it, or the whole of a shorter video. */

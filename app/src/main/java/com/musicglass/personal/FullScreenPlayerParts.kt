@@ -140,7 +140,7 @@ import kotlin.math.roundToInt
             .drawBehind {
                 val h = barHeight.toPx()
                 val top = (size.height - h) / 2f
-                if (scrubbing) watchedMost(heat, top, RiffFullPlayer.barTouch.toPx())
+                if (scrubbing) watchedMost(heat, top, RiffFullPlayer.barTouch.toPx() * 1.1f)
                 val r = CornerRadius(h / 2f)
                 val playedFrac = if (maxMs > 0L) (now().toFloat() / maxMs).coerceIn(0f, 1f) else if (isLive) 1f else 0f
                 val loadedFrac = if (maxMs > 0L) (loaded().toFloat() / maxMs).coerceIn(playedFrac, 1f) else playedFrac

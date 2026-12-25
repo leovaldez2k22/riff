@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -86,7 +87,9 @@ import kotlinx.coroutines.delay
     val motion = LocalMotionPolicy.current; val last = remember { intArrayOf(1) }; if (seconds != 0) last[0] = seconds; val ahead = last[0] > 0
     AnimatedVisibility(seconds != 0, Modifier.align(if (ahead) Alignment.CenterEnd else Alignment.CenterStart).fillMaxHeight().fillMaxWidth(.4f), enter = fadeIn(GlassMotion.timed(GlassMotion.pressMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
         Column(Modifier.fillMaxSize().clipToBounds().drawBehind { val round = size.height * .95f; drawCircle(Color.White.copy(alpha = .2f), round, Offset(if (ahead) round else size.width - round, size.height / 2)) }.testTag("watch_skipped"), Arrangement.spacedBy(WatchLook.gap, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-            Arrows(ahead); Text(string(R.string.watch_seconds_x, kotlin.math.abs(last[0])), color = Color.White, style = WatchLook.button) }
+            // Every further tap is seen in the number.
+            val beat = remember { Animatable(1f) }; LaunchedEffect(seconds) { if (seconds != 0 && !motion.reduced) { beat.snapTo(BEATS); beat.animateTo(1f, GlassMotion.settle(motion)) } }
+            Arrows(ahead); Text(string(R.string.watch_seconds_x, kotlin.math.abs(last[0])), color = Color.White, style = WatchLook.button, modifier = Modifier.graphicsLayer { scaleX = beat.value; scaleY = beat.value }) }
     }
 }
 @Composable private fun Arrows(ahead: Boolean) {
@@ -104,4 +107,5 @@ import kotlinx.coroutines.delay
         Box(Modifier.heightIn(min = WatchLook.touch).clickable(role = Role.Button) { to?.let { uiHaptic(HapticCue.Skip); playback.seekTo(it) }; to = null }.testTag("watch_jump_ahead"), contentAlignment = Alignment.Center) { Row(Modifier.heightIn(min = WatchLook.chip).clip(CircleShape).background(WatchLook.chosen).padding(horizontal = WatchLook.chipEdge), Arrangement.spacedBy(WatchLook.headingTop), Alignment.CenterVertically) {
             Text(string(R.string.watch_jump_ahead), color = WatchLook.onChosen, style = WatchLook.button); Icon(WatchSigns.Faster, null, tint = WatchLook.onChosen, modifier = Modifier.size(WatchLook.card)) } } }
 }
+private const val BEATS = 1.22f
 private const val AHEAD_STAYS_MS = 4_000L

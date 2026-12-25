@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
@@ -68,5 +69,5 @@ internal fun DrawScope.watchedMost(parts: List<Float>, foot: Float, high: Float)
     val step = size.width / parts.size; fun x(i: Int) = (i + .5f) * step
     fun y(i: Int) = foot - parts[i].coerceIn(0f, 1f) * high
     val hills = Path().apply { moveTo(0f, foot); lineTo(0f, y(0)); lineTo(x(0), y(0)); for (i in 1 until parts.size) { val middle = (x(i - 1) + x(i)) / 2; cubicTo(middle, y(i - 1), middle, y(i), x(i), y(i)) }; lineTo(size.width, y(parts.lastIndex)); lineTo(size.width, foot); close() }
-    drawPath(hills, Color.White.copy(alpha = .32f))
+    drawPath(hills, Brush.verticalGradient(listOf(Color.White.copy(alpha = .62f), Color.White.copy(alpha = .38f)), startY = foot - high, endY = foot))
 }
