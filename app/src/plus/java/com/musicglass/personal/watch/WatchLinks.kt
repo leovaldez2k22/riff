@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /** What an ordinary YouTube link asks Watch to open. */
 internal sealed interface WatchLink {
     data class Video(val id: String, val startMs: Long) : WatchLink
-    data class List(val id: String) : WatchLink
+    data class List(val id: String, val start: String = "") : WatchLink
     data class Channel(val id: String) : WatchLink
     /** One of the smaller pages: a hashtag, a sound, a game. */
     data class Page(val route: WatchRoute.More) : WatchLink

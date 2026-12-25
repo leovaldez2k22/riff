@@ -22,7 +22,7 @@ class WatchFollowedTest {
         assertEquals(listOf("a", "b"), writersOf(listOf(video("1", "x", "x", "a"), video("2", "a", "a", "x"), video("3", "b"), video("4", null)), listOf(channel("a"))))
     }
     @Test fun searchesOfThePhoneAndTheAccountAreOneListInOrder() {
-        assertEquals(listOf("new", "Both", "old"), mergedWords(listOf("new", "both"), listOf("Both", "old"))); assertEquals(listOf("x", "new", "Both", "last", "y"), mergedWords(listOf("new", "both", "last"), listOf("x", "Both", "y")))
+        assertEquals(listOf("new", "Both", "old"), mergedWords(listOf("new", "both"), listOf("Both", "old"))); assertEquals(listOf("new", "x", "Both", "last", "y"), mergedWords(listOf("new", "both", "last"), listOf("x", "Both", "y")))
         assertEquals(listOf("a", "b"), mergedWords(listOf("a"), listOf("b"))); assertEquals(listOf("a"), mergedWords(listOf("a"), emptyList())); assertEquals(2, mergedWords(listOf("a"), listOf("b", "c"), most = 2).size)
     }
 }

@@ -93,10 +93,10 @@ private enum class PastAsks { Which, There }
         if (resumes != null) WatchMenuRow(WatchSigns.Play, string(R.string.watch_past_resume), "watch_history_go_on") { close(); turn(resumes, R.string.watch_past_goes_on) } }
     when (asks) {
         PastAsks.Which -> WatchPanel({ asks = null }) { PastAsked(string(if (wipes == null) R.string.watch_clear_history_ask else R.string.watch_past_clear_here_ask))
-            WatchMenuRow(WatchSigns.Bin, string(if (wipes == null) R.string.watch_clear_history else R.string.watch_past_clear_here), "watch_history_clear_yes") { asks = null; model.change { clear(model.owner) } }
+            WatchMenuRow(WatchSigns.Bin, string(if (wipes == null) R.string.watch_clear_history else R.string.watch_past_clear_here), "watch_history_clear_yes") { asks = null; model.change { clear(model.owner) }; model.catalog.past.wipe() }
             if (wipes != null) WatchMenuRow(WatchSigns.Bin, string(R.string.watch_past_clear_all), "watch_history_clear_there") { asks = PastAsks.There }; Box(Modifier.padding(WatchLook.gap)) }
         PastAsks.There -> WatchPanel({ asks = null }) { PastAsked(string(R.string.watch_past_clear_all_ask))
-            WatchMenuRow(WatchSigns.Bin, string(R.string.watch_past_clear_all_yes), "watch_history_clear_sure") { asks = null; if (wipes != null) feed.act { model.acts.past(wipes).onSuccess { model.change { clear(model.owner) }; model.notice(string(R.string.watch_past_cleared)); feed.start(again = true) }.onFailure { model.notice(it.message.orEmpty()) } } }
+            WatchMenuRow(WatchSigns.Bin, string(R.string.watch_past_clear_all_yes), "watch_history_clear_sure") { asks = null; if (wipes != null) feed.act { model.acts.past(wipes).onSuccess { model.change { clear(model.owner) }; model.catalog.past.wipe(); model.notice(string(R.string.watch_past_cleared)); feed.start(again = true) }.onFailure { model.notice(it.message.orEmpty()) } } }
             WatchMenuRow(WatchSigns.Close, string(R.string.cancel), "watch_history_clear_no") { asks = null }; Box(Modifier.padding(WatchLook.gap)) }
         null -> Unit
     }

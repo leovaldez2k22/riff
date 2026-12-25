@@ -43,13 +43,11 @@ import com.musicglass.personal.hapticClick
 import com.musicglass.personal.string
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonObject
 
 /** The sound of a Short, as its page names it. */
 @Immutable internal data class ShortSound(val name: String = "", val cover: String? = null)
-/** What the page of a sound says over its Shorts. [video] is the song itself, where YouTube names it. */
-@Immutable internal data class SoundFacts(val name: String, val by: String = "", val byId: String? = null, val cover: String? = null, val count: String = "", val video: String? = null)
+/** What the page of a sound says over its Shorts. [video] is the song itself, where YouTube names it; [first] the Short it comes from, where it is no song. */
+@Immutable internal data class SoundFacts(val name: String, val by: String = "", val byId: String? = null, val cover: String? = null, val count: String = "", val video: String? = null, val first: String? = null)
 
 /** The button at the corner of a Short that leads to its sound. */
 internal fun readShortSound(root: JsonElement?): ShortSound = root["overlay"].every("pivotButtonViewModel").firstOrNull { words(it["soundAttributionTitle"]).isNotBlank() }?.let { ShortSound(words(it["soundAttributionTitle"]).trim(), picture(it["thumbnail"])) } ?: ShortSound()
@@ -60,26 +58,13 @@ internal fun shortName(spoken: String): String = SPOKEN.matchEntire(spoken)?.gro
 
 internal fun readSoundPage(root: JsonElement?): Pair<WatchPage, SoundFacts?> {
     val page = readPage(root).let { all -> all.copy(shelves = all.shelves.map { shelf -> shelf.copy(items = shelf.items.map { if (it is WatchShort) it.copy(title = shortName(it.title)) else it }) }, topics = emptyList()) }
-    val head = root["header"].first("pageHeaderViewModel") ?: root.first("pageHeaderViewModel"); val title = head["title"]["dynamicTextViewModel"]; val name = words(title["text"]).trim(); if (name.isEmpty()) return page to null
-    val parts = head["metadata"].first("metadataRows").list.flatMap { it["metadataParts"].list }; val by = parts.firstNotNullOfOrNull { it["avatarStack"]["avatarStackViewModel"] }
-    return page to SoundFacts(name, words(by["text"]).trim(), by.every("browseId").firstNotNullOfOrNull { it.string?.takeIf { id -> id.startsWith("UC") } }, picture(head["image"]),
-        parts.map { words(it["text"]) }.firstOrNull { it.any(Char::isDigit) }.orEmpty(), title.first("watchEndpoint")["videoId"].string?.takeIf { isVideoId(it) })
+    return page to soundFacts(root["header"].first("pageHeaderViewModel") ?: root.first("pageHeaderViewModel"))
 }
 
-/** The answer is a large one, so it is asked for only for a Short that is looked at for a moment, and once. */
-private suspend fun WatchCatalog.sound(id: String): Result<ShortSound> = from("reel/reel_item_watch", ::readShortSound) { put("disablePlayerResponse", true); putJsonObject("playerRequest") { put("videoId", id) }; put("params", "CA8%3D") }
 @Composable internal fun rememberSound(id: String, here: Boolean, model: WatchModel): ShortSound? { val known = model.catalog.places.sounds
-    LaunchedEffect(id, here) { if (here && id !in known) { delay(SOUND_RESTS_MS); model.catalog.sound(id).onSuccess { found -> known[id] = found; placeLog { "sound named=${found.name.isNotEmpty()} cover=${found.cover != null}" } } } }
+    LaunchedEffect(id, here) { if (here && id !in known) { delay(SOUND_RESTS_MS); model.catalog.reelSound(id) } }
     return known[id]?.takeIf { it.name.isNotEmpty() } }
 private const val SOUND_RESTS_MS = 1_200L
-
-/** The page of the sound that the Short [id] has. Its first answer may only say where its list is; that is asked for right away. */
-private suspend fun WatchCatalog.soundPage(id: String, token: String?): Result<WatchPage> {
-    if (token != null) return from("browse", ::readSoundPage) { put("continuation", token) }.map { it.first }.onSuccess { more -> placeLog { "sound more: ${countsOf(more)}" } }
-    val ref = soundRef(id); var (page, facts) = from("browse", ::readSoundPage, WatchPage() to null) { put("browseId", ref.browseId); put("params", ref.params) }.getOrElse { return Result.failure(it) }
-    val next = page.next; if (page.items.isEmpty() && next != null) { val more = from("browse", ::readSoundPage) { put("continuation", next) }.getOrElse { return Result.failure(it) }; page = more.first; facts = more.second ?: facts }
-    placeLog { "sound page: ${countsOf(page)} named=${facts != null} song=${facts?.video != null}" }; facts?.let { places.soundPages[id] = it }; return Result.success(page)
-}
 
 /** What a Short sounds like, on the picture; a tap opens the page of that sound. */
 @Composable internal fun SoundLine(sound: ShortSound, onOpen: () -> Unit) = Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(onClickLabel = string(R.string.watch_sound_open), role = Role.Button, onClick = hapticClick(onOpen)).padding(end = WatchLook.gap).testTag("watch_short_sound"), Arrangement.spacedBy(WatchLook.gap), Alignment.CenterVertically) {
@@ -99,10 +84,11 @@ private suspend fun WatchCatalog.soundPage(id: String, token: String?): Result<W
                     Text(facts.name.ifBlank { string(R.string.watch_sound) }, color = White, style = WatchLook.heading, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }.testTag("watch_sound_name"))
                     if (facts.by.isNotBlank()) Text(facts.by, color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.nameToChannel(facts.byId, facts.by).testTag("watch_sound_by"))
                     if (facts.count.isNotBlank()) Text(facts.count, color = WatchLook.dim, style = WatchLook.small) } }
-            // The song itself where YouTube names it, or else the first Short that has it.
-            val song = facts.video; if (song != null || shorts.isNotEmpty()) PillAction(WatchSigns.Play, string(R.string.play), "watch_sound_play", light = true) { if (song != null) model.play(WatchVideo(song, facts.name, facts.by, facts.byId)) else nav.openShort(shorts.first()) } } }
+            // The song itself where YouTube names it, or else the Short the sound comes from, or the first that has it.
+            val song = facts.video; val short = shorts.firstOrNull { it.id == facts.first } ?: facts.first?.let { WatchShort(it, facts.name) } ?: shorts.firstOrNull()
+            if (song != null || short != null) PillAction(WatchSigns.Play, string(R.string.play), "watch_sound_play", light = true) { if (song != null) model.play(WatchVideo(song, facts.name, facts.by, facts.byId)) else if (short != null) nav.openShort(short) } } }
         if (watchFirst(feed)) return@LazyColumn
-        if (shorts.isEmpty() && feed.page?.next == null) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
+        if (shorts.isEmpty() && feed.page?.next == null) item("empty") { ContentEmpty(string(R.string.watch_sound_none), Modifier.padding(horizontal = WatchLook.edge)) }
         shortsWall("sound", shorts, onMenu, nav::openShort); watchTail(feed)
     } } }
 }

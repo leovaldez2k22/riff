@@ -9,7 +9,8 @@ import kotlinx.serialization.json.JsonObject
 /** Where something that a video points to leads. */
 internal sealed interface EndGoal {
     data class Video(val id: String) : EndGoal
-    data class Playlist(val id: String) : EndGoal
+    /** [start]: the video a mix begins with ([MixStart.saved]). */
+    data class Playlist(val id: String, val start: String = "") : EndGoal
     data class Channel(val id: String) : EndGoal
     data class Link(val url: String) : EndGoal
 }
@@ -31,7 +32,7 @@ private fun JsonElement?.ms(key: String): Long? = this[key].string?.toLongOrNull
 private fun goalOf(endpoint: JsonElement?, list: Boolean = false): EndGoal? {
     val watch = endpoint["watchEndpoint"]; val playlist = watch["playlistId"].string?.takeIf { it.isNotBlank() }; val video = watch["videoId"].string?.takeIf(::isVideoId); val browse = endpoint["browseEndpoint"]["browseId"].string.orEmpty()
     return when {
-        playlist != null && (list || video == null) -> EndGoal.Playlist(playlist)
+        playlist != null && (list || video == null) -> EndGoal.Playlist(playlist, if (isMix(playlist)) mixStart(watch)?.saved.orEmpty() else "")
         video != null -> EndGoal.Video(video)
         browse.startsWith("UC") -> EndGoal.Channel(browse)
         browse.startsWith("VL") -> EndGoal.Playlist(browse.removePrefix("VL"))

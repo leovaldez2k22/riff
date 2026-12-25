@@ -169,6 +169,10 @@ internal fun placeLog(text: () -> String) { if (BuildConfig.DEBUG) android.util.
     /** The sound of a Short, by its id; without a name for one that says none. */
     val sounds = mutableStateMapOf<String, ShortSound>()
     val soundPages = mutableStateMapOf<String, SoundFacts>()
+    /** What stood around the results of a search, by the name its list is kept under. */
+    val around = mutableStateMapOf<String, SearchAround>()
+    /** What came of a sound's page with the Short that has it. */
+    val soundStarts = java.util.concurrent.ConcurrentHashMap<String, SoundStart>()
 }
 
 /** Asked once; without an answer the places stand where they were last known to be. */
