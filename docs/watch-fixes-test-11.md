@@ -23,3 +23,29 @@ The owner's words, shortened. Nothing here is pushed; installing needs the owner
 19. Pictures, GIFs and videos in a channel's posts can be pinched larger and smaller.
 20. Dark glow is the default in Listen.
 21. The miniplayer (the window over other apps) stays white for a good while when Riff is left (video 3).
+
+## State (25 December 2026)
+
+Every part is merged into `feature/riff-1.0`. "Written" means that nobody has seen it on a screen yet; the emulator check below says what has.
+
+| Points | Where |
+|---|---|
+| 1, 5, 10, 13, 16, 21 | `QuickTaps`, `WatchMini`, `WatchFast`, `PictureStill`, `WatchSlides`, `WatchFloat` |
+| 2, 6, 15, 18, 19 | `WatchBell` and `WatchNews`, `WatchHype`, `WatchPast`, `WatchFaces`, `WatchPictures` |
+| 3, 14 | `keep/*` and `WatchKeep`, `CacheKeeper` |
+| 4 | `readHeat` in `WatchReader`, drawn by `watchedMost` |
+| 7, 20 | `PlayerSurface`, `ShellBackground` |
+| 8, 9 | `Looks`, `WatchLookPage`, `WatchSetParts`, `WatchHabits` |
+| 12 | `Lively` for Listen, `WatchMoves` for Watch |
+| 17 | `ListenFilm`, through `EditionFeatures.FilmFull` and `FilmOver`; Riff Lite keeps its own player |
+
+Point 11: only innertubex was raised, 0.13.2 to 0.14.0 (owner, 25 December); its 17 new files were compared with their publishers' checksums. Kotlin 2.5.0 and ZXing 3.6.0 exist and wait for the owner's word.
+
+### Decided without the owner
+
+- Notifications of a channel start at None, and live on this phone only. Riff looks every three hours, without the account.
+- "Dark glow" is only the first choice; whoever picked another background keeps it. Album and artist pages are black only with the Black background.
+- The cache keeps its own size now (a fifth of the free space, 256 MB to 8 GB), which replaces the earlier "no limit" and "no background job". Riff Lite stays as it was.
+- Data saver and "Wi-Fi only" hold back downloads of videos too.
+- In Listen, 2x is the most a held finger gives, and sliding never goes past 100 % loudness: Listen has its own settings for both.
+- Point 17 reaches episodes, videos that are not songs, and stations. A switch between a song and its video is left to the owner: it changes what plays, the queue and the data used.
