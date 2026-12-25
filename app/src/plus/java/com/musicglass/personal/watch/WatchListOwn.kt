@@ -47,6 +47,8 @@ private val WHO_SEES = setOf("PRIVATE", "UNLISTED", "PUBLIC")
 private val ROWS = setOf("playlistVideoRenderer", "lockupViewModel")
 
 private fun edits(node: JsonElement?): List<JsonElement> = node.every("playlistEditEndpoint")
+/** Whether a video on a playlist's page says which place it has there. */
+internal fun hasPlace(node: JsonElement?): Boolean = node["setVideoId"].string != null || edits(node).any { edit -> edit["actions"].list.any { it["setVideoId"].string != null } }
 private fun does(edit: JsonElement, what: String) = edit["actions"].list.any { it["action"].string == what }
 
 /** Whose the playlist of this answer is; null when it is no playlist. */

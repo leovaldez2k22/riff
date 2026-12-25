@@ -208,6 +208,8 @@ internal fun readPage(root: JsonElement?): WatchPage = readPageWith(root, emptyM
 internal fun readPageWith(root: JsonElement?, also: Map<String, (JsonElement) -> WatchItem?>): WatchPage {
     class Part(val title: String, val large: Boolean) { val items = mutableListOf<WatchItem>() }
     val shelves = mutableListOf<Part>(); var next: String? = null
+    // A playlist's page also leads to videos YouTube proposes for it: they are kept apart, or they would look and play as part of it.
+    val isList = root["metadata"].at("playlistMetadataRenderer") != null; var proposedOn: String? = null; val placed = HashSet<String>()
     fun open(title: String, large: Boolean = false) = Part(title, large).also { shelves += it }.items
     fun visit(node: JsonElement?, into: MutableList<WatchItem>?) {
         when (node) {
@@ -216,7 +218,7 @@ internal fun readPageWith(root: JsonElement?, also: Map<String, (JsonElement) ->
                 val item = also[name] ?: ITEMS[name]
                 when {
                     name in PASSED -> Unit
-                    item != null -> item(value)?.let { read ->
+                    item != null -> item(value)?.let { read -> if (isList && hasPlace(value)) placed += read.key
                         // The main list keeps its place among the shelves: it is cut where a shelf comes between.
                         (into ?: shelves.lastOrNull()?.takeIf { it.title.isEmpty() && !it.large }?.items ?: open("")) += read
                     }
@@ -226,7 +228,7 @@ internal fun readPageWith(root: JsonElement?, also: Map<String, (JsonElement) ->
                     name == "continuationItemRenderer" -> if (into == null) continuationIn(value)?.let { next = it }
                     // The newer shape. Straight in the page, and not after the items, it leads to something else than more of them.
                     name == "continuationItemViewModel" -> if (into == null) value.at("continuationCommand", "innertubeCommand", "continuationCommand", "token").string?.let { next = it }
-                    name == "sectionListRenderer" -> visit(value.withoutOther(), into)
+                    name == "sectionListRenderer" -> { if (isList && into == null) proposedOn = value["contents"].list.firstNotNullOfOrNull(::besideIn) ?: proposedOn; visit(value.withoutOther(isList), into) }
                     else -> visit(value, into)
                 }
             }
@@ -234,10 +236,15 @@ internal fun readPageWith(root: JsonElement?, also: Map<String, (JsonElement) ->
         }
     }
     visit(root, null)
-    val seen = HashSet<String>()
-    return WatchPage(shelves.map { part -> WatchShelf(part.title.trim(), part.items.filter { seen.add(it.key) }, part.large) }.filter { it.items.isNotEmpty() }, next, readTopics(root), root["metadata"].at("playlistMetadataRenderer")["title"].string.orEmpty(), readListHead(root), readListFacts(root))
+    val seen = HashSet<String>(); val found = shelves.map { part -> WatchShelf(part.title.trim(), part.items.filter { seen.add(it.key) }, part.large) }
+    // Where the videos of a list say which place they have in it, one without a place is a proposal; elsewhere what stands under a title of its own is.
+    fun belongs(shelf: WatchShelf, one: WatchItem) = !isList || (if (placed.isEmpty()) shelf.title.isEmpty() else one.key in placed)
+    return WatchPage(found.map { shelf -> shelf.copy(items = shelf.items.filter { belongs(shelf, it) }) }.filter { it.items.isNotEmpty() }, next, readTopics(root), root["metadata"].at("playlistMetadataRenderer")["title"].string.orEmpty(), readListHead(root), readListFacts(root),
+        found.flatMap { shelf -> shelf.items.filterNot { belongs(shelf, it) } }.filterIsInstance<WatchVideo>(), proposedOn)
 }
-private fun JsonElement.withoutOther(): JsonElement = (this as? JsonObject)?.let { all -> JsonObject(all + ("contents" to JsonArray(all["contents"].list.filter { it["continuationItemViewModel"] == null }))) } ?: this
+/** Straight among the sections of a page, and not after its items: the newer shape always leads to something else than more of them, the older one does so on a playlist's page. */
+private fun JsonElement.withoutOther(list: Boolean): JsonElement = (this as? JsonObject)?.let { all -> JsonObject(all + ("contents" to JsonArray(all["contents"].list.filter { it["continuationItemViewModel"] == null && !(list && it["continuationItemRenderer"] != null) }))) } ?: this
+private fun besideIn(section: JsonElement): String? = continuationIn(section["continuationItemRenderer"]) ?: section["continuationItemViewModel"].at("continuationCommand", "innertubeCommand", "continuationCommand", "token").string
 /** Who made a playlist, and what is known of it: "2 videos", "863,676 views". */
 private fun readListHead(root: JsonElement?): WatchListHead? {
     val facts = root["metadata"].at("playlistMetadataRenderer") ?: return null

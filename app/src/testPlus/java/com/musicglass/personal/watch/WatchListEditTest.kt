@@ -152,6 +152,20 @@ class WatchListEditTest {
         assertEquals(mapOf(0 to 30L, 1080 to 1030L, 360 to 130L), sizes); assertEquals(30L, weightOf(sizes, 0)); assertEquals("No more than it has", 1030L, weightOf(sizes, 2160)); assertEquals(130L, weightOf(sizes, 720)); assertEquals("The smallest there is", 130L, weightOf(sizes, 240)); assertNull(weightOf(emptyMap(), 720)); assertTrue(readWeights(json("{}")).isEmpty())
     }
 
+    /** A row as [old], but with no place in the list: what YouTube proposes for it. */
+    private fun proposal(id: String) = """{"playlistVideoRenderer":{"videoId":"${id.repeat(11)}","title":{"runs":[{"text":"${id.uppercase()}"}]},"lengthText":{"simpleText":"4:05"}}}"""
+    private fun leads(token: String) = """{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"$token"}}}}"""
+    private fun listPage(rows: String, vararg sections: String) = json("""{"metadata":{"playlistMetadataRenderer":{"title":"Boats"}},"contents":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[{"playlistVideoListRenderer":{"playlistId":"PL1","contents":[$rows]}}]}}${sections.joinToString("") { ",$it" }}]}}}""")
+    @Test fun whatLeadsToProposalsIsNotMoreOfTheList() {
+        val long = readPage(listPage("${old("a")},${old("b")},${leads("rest")}", leads("aside"))); assertEquals("rest", long.next); assertEquals("aside", long.proposedOn); assertEquals(2, long.videos.size)
+        val short = readPage(listPage(old("a"), leads("aside"))); assertNull("The list ends here", short.next); assertEquals("aside", short.proposedOn)
+        val feed = readPage(json("""{"contents":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[${proposal("a")}]}},${leads("more")}]}}}""")); assertEquals("Any other page goes on there", "more", feed.next); assertNull(feed.proposedOn)
+    }
+    @Test fun proposalsOnThePageItselfAreKeptApart() {
+        val page = readPage(listPage("${old("a")},${old("b")}", """{"itemSectionRenderer":{"contents":[${proposal("c")},${proposal("d")}]}}""")); assertEquals(listOf("A", "B"), page.videos.map { it.title }); assertEquals(listOf("C", "D"), page.proposed.map { it.title })
+        val foreign = readPage(listPage("${proposal("a")},${proposal("b")}")); assertEquals("Where no video says its place all belong to it", 2, foreign.videos.size); assertTrue(foreign.proposed.isEmpty())
+    }
+
     private companion object {
         fun old(id: String) = """{"playlistVideoRenderer":{"videoId":"${id.repeat(11)}","title":{"runs":[{"text":"${id.uppercase()}"}]},"lengthText":{"simpleText":"4:05"},"setVideoId":"set-$id","menu":{"menuRenderer":{"items":[{"menuServiceItemRenderer":{"text":{"runs":[{"text":"Remove"}]},"serviceEndpoint":{"playlistEditEndpoint":{"playlistId":"PL1","actions":[{"action":"ACTION_REMOVE_VIDEO","setVideoId":"set-$id"}]}}}}]}}}}"""
         fun order(title: String, number: Int, chosen: Boolean) = """{"title":"$title","selected":$chosen,"serviceEndpoint":{"playlistEditEndpoint":{"playlistId":"PL1","params":"sorted","actions":[{"action":"ACTION_SET_PLAYLIST_VIDEO_ORDER","playlistVideoOrder":$number}]}}}"""

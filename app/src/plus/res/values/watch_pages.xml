@@ -23,4 +23,5 @@
     <string name="watch_own_videos_none">You have no videos on YouTube</string>
     <string name="watch_own_videos_no_channel">This account has no channel</string>
     <string name="watch_link_no_channel">This channel could not be found</string>
+    <string name="watch_proposed">Suggested videos</string>
 </resources>

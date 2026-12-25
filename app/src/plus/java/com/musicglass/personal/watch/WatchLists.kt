@@ -98,7 +98,7 @@ private const val SHELF_ROWS = 4
     val here = model.onPhone(route.id); val mix = isMix(route.id); val context = LocalContext.current; var part by rememberSaveable { mutableStateOf<Boolean?>(null) }; var sought by rememberSaveable { mutableStateOf<String?>(null) }
     var order by remember(route.id) { mutableStateOf(ListOrder.kept(context, route.id)) }; var ordering by remember { mutableStateOf(false) }; var asked by remember { mutableStateOf<String?>(null) }
     val feed = remember(model, route.id) { model.feed("playlist:${route.id}") { token -> if (here) Result.success(WatchPage()) else if (token == null) model.catalog.playlist(route.id, route.start) else model.catalog.more(token) } }
-    LaunchedEffect(feed) { feed.start() }
+    LaunchedEffect(feed) { feed.start() }; val hidden = model.kept(emptySet<String>()) { hidden(model.owner) }; val asides = remember(model, route.id, feed.page?.proposedOn) { feed.page?.proposedOn?.let { on -> model.feed("proposed:$on") { token -> model.catalog.more(token ?: on) } } }
     val list = rememberLazyListState(); LoadsMore(list, feed); val own = if (here) model.kept(null as List<ListRow>?) { rows(model.owner, route.id) } else null; val about = if (here) model.kept(null as Pair<String, String>?) { listAbout(model.owner, route.id) } else null
     val rows = if (here) own.orEmpty() else feed.page?.videos.orEmpty().filter { model.mine.saved["${route.id}|${it.id}"] != false && (route.id != LIKED_LIST || model.mine.ratings[it.id].let { r -> r == null || r == Rating.Up }) }.map { ListRow(it) }
     val videos = remember(rows, order) { order.of(rows).map { it.video } }
@@ -119,6 +119,7 @@ private const val SHELF_ROWS = 4
         if (sought == null && videos.size > 1 && !mix) item("order") { Box(Modifier.padding(horizontal = WatchLook.edge)) { WatchChip(asked ?: sorts.firstOrNull { it.chosen }?.title?.takeIf { order == ListOrder.Own } ?: string(order.label), false, "watch_playlist_order", arrow = true) { ordering = true } } }
         if (shown.isEmpty() && (feed.page?.next == null || !whole)) item("none") { ContentEmpty(string(if (sought.isNullOrBlank()) R.string.watch_nothing else R.string.watch_find_in_list_none), Modifier.padding(horizontal = WatchLook.edge)) }
         items(shown, { it.key }) { Box(arrives()) { WatchRow(it, { chosen -> model.playLine(shown, chosen, name, rest.takeIf { part == null }) }, onMenu) } }; watchTail(feed)
+        if (!here && !mix && sought == null && part == null && feed.page?.next == null) proposals(feed.page, asides, rows.mapTo(HashSet()) { it.video.id } + hidden, model, onMenu)
     } } }
     if (ordering) WatchPanel({ ordering = false }) { fun pick(to: ListOrder) { ordering = false; order = to; ListOrder.keep(context, route.id, to) }
         Text(string(R.string.watch_sort_title), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgePadV))
@@ -126,6 +127,14 @@ private const val SHELF_ROWS = 4
         if (sorts.isEmpty()) ListOrder.offered(here).forEach { one -> WatchChoiceRow(string(one.label), one == order, "watch_sort:${one.name}") { pick(one) } }
         else sorts.forEachIndexed { at, one -> WatchChoiceRow(one.title, order == ListOrder.Own && one.title == (asked ?: sorts.firstOrNull { it.chosen }?.title), "watch_sort_site:$at") { pick(ListOrder.Own); if (!one.chosen) { asked = one.title; model.sortList(route.id, one) { took -> asked = null; if (took) feed.start(again = true) } } } }
         Box(Modifier.size(WatchLook.gap)) }
+}
+/** What YouTube proposes for a list, below its last video and under a name of its own. Each plays by itself: they are no part of the list. Asked for only once its end is in sight. */
+private fun LazyListScope.proposals(page: WatchPage?, more: WatchFeed?, not: Set<String>, model: WatchModel, onMenu: (WatchVideo) -> Unit) {
+    val all = (page?.proposed.orEmpty() + more?.page?.videos.orEmpty()).filter { it.id !in not && it.channelId !in not }.distinctBy { it.id }
+    if (more != null && more.page == null) item("proposed_ask") { LaunchedEffect(more) { more.start() }; Box(Modifier.size(WatchLook.thinLine)) }
+    if (all.isEmpty()) return
+    item("proposed") { Box(Modifier.padding(top = WatchLook.under)) { WatchHeading(string(R.string.watch_proposed), "watch_proposed") } }
+    items(all, { "proposed:${it.key}" }) { Box(arrives()) { WatchRow(it, { chosen -> model.play(chosen) }, onMenu) } }
 }
 /** What is looked for in the list below. */
 @Composable private fun FindField(words: String, onWords: (String) -> Unit) { val name = string(R.string.watch_find_in_list); val focus = remember { FocusRequester() }; LaunchedEffect(Unit) { if (words.isEmpty()) focus.requestFocus() }

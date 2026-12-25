@@ -193,6 +193,20 @@ class WatchScreenTest {
         act("watch_you_order"); waitFor("watch_you_order:Down"); act("watch_you_order:Down"); compose.waitUntil(5_000) { count("watch_you_order:Down") == 0 }
         act("watch_you_title"); waitFor("watch_you_switch")
     }
+    @Test fun proposalsStandBelowTheListUnderAHeadingAndPlayByThemselves() {
+        fun row(id: String, place: String = "") = """{"playlistVideoRenderer":{"videoId":"${id.repeat(11)}","title":{"runs":[{"text":"Row $id"}]},"lengthText":{"simpleText":"4:05"}$place}}"""
+        fun own(id: String) = row(id, ""","setVideoId":"set-$id"""")
+        show(signedIn = true); val w = world!!; val before = w.route; w.route = { call -> when {
+            call.continuation == "aside" -> ProviderWorld.Reply("""{"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[{"itemSectionRenderer":{"contents":[${row("b")},${row("c")}]}}]}}]}""")
+            call.field("browseId")?.startsWith("VL") == true -> ProviderWorld.Reply("""{"metadata":{"playlistMetadataRenderer":{"title":"Boats"}},"contents":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[{"playlistVideoListRenderer":{"contents":[${own("a")},${own("b")}]}}]}},{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"aside"}}}}]}}}""")
+            else -> before(call) } }
+        waitFor("watch_tab:You"); compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_you"); compose.waitUntil(20_000) { runCatching { compose.onNodeWithTag("watch_you").performScrollToNode(hasTestTag("watch_playlist:PLmade00")) }.isSuccess }
+        act("watch_playlist:PLmade00"); waitFor("watch_playlist_page"); val page = compose.onNodeWithTag("watch_playlist_page")
+        compose.waitUntil(20_000) { runCatching { page.performScrollToNode(hasTestTag("watch_proposed")) }.isSuccess }; compose.waitUntil(5_000) { runCatching { page.performScrollToNode(hasTestTag("watch_row:${"c".repeat(11)}")) }.isSuccess }
+        fun top(tag: String) = compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().single().positionInRoot.y
+        val heading = top("watch_proposed")
+        assertTrue("What is in the list stands above, once", top("watch_row:${"b".repeat(11)}") < heading); assertTrue(top("watch_row:${"c".repeat(11)}") > heading)
+    }
     @Test fun withoutAnAccountTheButtonSignsInAtOnce() { show(); waitFor("watch_tab:You"); compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_you_title")
         compose.onNodeWithTag("watch_you_title").assertTextContains(context.getString(com.musicglass.personal.R.string.watch_you_sign_in)); act("watch_you_title"); compose.waitForIdle(); assertEquals(0, count("watch_you_switch")) }
     @Test fun neitherSettingsPageLeadsToTheOtherSide() {
