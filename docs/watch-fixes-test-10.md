@@ -55,4 +55,4 @@ Found while looking:
 - A live preview showed a countdown and a full line instead of "Live". It keeps the mark now, and a stream opened from its preview begins at what goes on now.
 - An earlier search tapped while the keyboard was still coming up left the keyboard standing, even over the video page. It is sent back now, for up to 3 s after a search. (`adb` key events also keep it up, by putting Android in keyboard mode; that is no fault of Riff, so test by touch.)
 
-Test build 10 is `artifacts/test-builds/riff-1.0-test-10.apk`; ask before installing.
+Test build 10 is `artifacts/test-builds/riff-1.0-test-10.apk`, installed on the owner's phone at 11:04.
