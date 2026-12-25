@@ -301,6 +301,6 @@ All eight steps, on `feature/riff-1.0`, not pushed. Compared with the screenshot
 - All subscriptions: two orders of Riff's own; the bell only unsubscribes.
 - Hype: the button shows only when YouTube itself sends a command for it.
 
-**State:** test build 9 (commit `733a8afc`), not installed on the owner's phone. 511 focused tests passed; no full checks, as agreed. The screenshots in `tmp/redesign/` stay until the owner has looked at it, then go.
+**State:** test build 9 (commit `733a8afc`), installed on the owner's phone on 25 December. 511 focused tests passed; no full checks, as agreed. The screenshots in `tmp/redesign/` stay until the owner has looked at it, then go.
 
 **Not seen or not tried:** anything that needs an account (feed, likes, comments, playlists, topics, hype); font weights and the glow's cost on a real phone; bell settings; the Hype leaderboard.
