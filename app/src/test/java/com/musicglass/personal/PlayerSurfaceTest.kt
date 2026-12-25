@@ -47,8 +47,17 @@ class PlayerSurfaceTest {
     @Test fun oneOfTheTwoCoversIsAlwaysWhole() {
         // Two half-shown covers over each other let the background through, which flickered over the whole picture.
         var p = MORPH_SHOWN + .0005f
-        while (p <= 1f) { assertEquals("at $p", 1f, maxOf(morphHeroAlpha(p), morphCoverAlpha(p)), 1e-4f); p += .0005f }
-        assertEquals(0f, morphHeroAlpha(.96f), 0f); assertEquals(0f, morphCoverAlpha(1f), 0f); assertEquals(0f, morphCoverAlpha(0f), 0f)
+        while (p <= 1f) { assertEquals("at $p", 1f, maxOf(morphHandoff(p), morphCopyAlpha(p)), 1e-4f); p += .0005f }
+        assertEquals(0f, morphHandoff(.96f), 0f); assertEquals(0f, morphCopyAlpha(1f), 0f); assertEquals(0f, morphCopyAlpha(0f), 0f)
+    }
+
+    @Test fun theSmallAndTheLargeTitleLieOnOneLine() {
+        // Their letters stood apart while one turned into the other: the title was seen twice half-way up.
+        val line = MorphLine(); assertEquals("not laid out yet", 0f, line.shift(30f, 1.2f, .3f), 0f)
+        line.small = 34f; line.large = 38f
+        assertEquals("as the bar draws it", 0f, line.shift(line.small, 1f, 0f), 1e-4f); assertEquals("as the player draws it", 0f, line.shift(line.large, 1f, 1f), 1e-4f)
+        for (t in listOf(.1f, .28f, .45f)) { val up = 1f + (20f / 14f - 1f) * t; val down = 14f / 20f * (1f - t) + t
+            assertEquals("at $t", line.small * up + line.shift(line.small, up, t), line.large * down + line.shift(line.large, down, t), 1e-3f) }
     }
 
     @Test fun theFreeEdgeMeltsFromNothing() {

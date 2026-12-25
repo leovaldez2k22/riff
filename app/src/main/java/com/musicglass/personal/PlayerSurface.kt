@@ -2,7 +2,10 @@ package com.musicglass.personal
 
 import android.util.LruCache
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import coil3.compose.AsyncImagePainter
 import coil3.memory.MemoryCache
@@ -31,11 +34,16 @@ internal fun morphMelt(t: Float): Float = motionRamp(t, .04f, .3f)
 internal fun morphInset(t: Float): Float = 1f - motionRamp(t, 0f, .35f)
 
 /**
- * The cover's hand-over at the player's end: the real one comes in under the flying copy, and only then the copy goes.
- * Faded over each other, the two let the background through half-way, which flickered over the whole cover.
+ * The first lines of the bar's small words and of the player's large ones. While one turns into the other they lie on
+ * one line: each grows from its own top, so their letters stood apart and the title was seen twice half-way up.
  */
-internal fun morphHeroAlpha(p: Float): Float = motionRamp(p, .96f, .98f)
-internal fun morphCoverAlpha(p: Float): Float = if (p > MORPH_SHOWN) 1f - motionRamp(p, .98f, .998f) else 0f
+internal class MorphLine {
+    var small by mutableFloatStateOf(Float.NaN)
+    var large by mutableFloatStateOf(Float.NaN)
+    /** How far down the words with their line at [own], drawn [scale] times their size, go at travel [t]. */
+    fun shift(own: Float, scale: Float, t: Float): Float =
+        if (small.isNaN() || large.isNaN()) 0f else small + (large - small) * t - own * scale
+}
 
 /** How wide the cover's free edge melts, for a [gap] to the player's edge: from nothing, so it has no first step. */
 internal fun morphEdgePx(gap: Float, side: Float, melt: Float): Float =
@@ -43,6 +51,8 @@ internal fun morphEdgePx(gap: Float, side: Float, melt: Float): Float =
 
 /** The copies in memory of the covers shown lately, by address. */
 private val shownCovers = LruCache<String, MemoryCache.Key>(32)
+/** Whether this cover has been on screen lately; until then nothing may count on it covering what is behind it. */
+internal fun coverShown(url: String?): Boolean = url != null && shownCovers.get(url) != null
 
 /** What a cover that is always on screen loads ([request]), and what it tells once it is there ([onSuccess]). */
 internal class SteadyCover(val request: ImageRequest, val onSuccess: (AsyncImagePainter.State.Success) -> Unit)

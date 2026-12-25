@@ -331,7 +331,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
         val moved = remember(state.mediaId, preferences.animatedCovers, motion.reduced) { if (preferences.animatedCovers && !motion.reduced) movingBackdrop(state.mediaId) else null }
         val covered by rememberUpdatedState(interactive && songTransition.blend == null)
         if(state.video || state.live) Box(surface.background(Color.Black))
-        else PlayerBackdrop(state.artworkUrl, { artworkColor.value }, surface, glass = playerGlass, queueShown = { queueShown.value }, living = living, overrideImages = animatedBackdrop?.takeIf { it.first == state.mediaId }?.second ?: moved) { covered }
+        else PlayerBackdrop(state.artworkUrl, { artworkColor.value }, surface, glass = playerGlass, queueShown = { queueShown.value }, living = living, overrideImages = animatedBackdrop?.takeIf { it.first == state.mediaId }?.second ?: moved) { covered && coverShown(coverOf(state.mediaId, state.artworkUrl)) }
         CompositionLocalProvider(LocalRiffBackdrop provides playerGlassActive, LocalPageBackdrop provides playerGlassActive) {
         val hero: @Composable (Modifier) -> Unit = { heroModifier -> Box(heroModifier
             .then(if ((interactive || dragging) && !allowScroll && !queueOpen) Modifier.pointerInput(state.mediaId,queueOpen) {

@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -56,7 +57,8 @@ class LivelyTest {
         compose.runOnUiThread { drawn = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) } }
         return (0 until 100).count { val c = drawn.getPixel(it, 50); (c shr 16 and 255) > 200 && (c and 255) < 60 && (c ushr 24) > 200 } }
     private var on by mutableStateOf(false)
-    private fun turn() { on = true; compose.mainClock.advanceTimeByFrame(); compose.mainClock.advanceTimeByFrame() }
+    private fun change(what: () -> Unit) { compose.runOnUiThread { what(); Snapshot.sendApplyNotifications() }; repeat(2) { compose.mainClock.advanceTimeByFrame() } }
+    private fun turn() = change { on = true }
 
     @Test fun anIconThatBecomesAnotherSpringsToItsSize() {
         show { Box(Modifier.size(100.dp).popsWith(on).background(Color.Red)) }
@@ -73,7 +75,7 @@ class LivelyTest {
         var words by mutableStateOf<String?>("Waiting for a connection")
         show { Column { Unfolding(words, Modifier.testTag("place")) { Text(it) }; Box(Modifier.size(10.dp).testTag("under")) } }
         val open = compose.onNodeWithTag("under").getUnclippedBoundsInRoot().top
-        words = null; compose.mainClock.advanceTimeByFrame(); compose.mainClock.advanceTimeBy(48)
+        change { words = null }; compose.mainClock.advanceTimeBy(48)
         compose.onNodeWithText("Waiting for a connection").assertExists()
         val half = compose.onNodeWithTag("under").getUnclippedBoundsInRoot().top
         assertTrue("$half between 0 and $open", half > 0.dp && half <= open)
@@ -84,14 +86,14 @@ class LivelyTest {
     @Test fun withReducedMotionThePlaceIsGoneAtOnce() {
         var words by mutableStateOf<String?>("Waiting")
         show(reduced = true) { Column { Unfolding(words) { Text(it) } } }
-        words = null; repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        change { words = null }; compose.mainClock.advanceTimeByFrame()
         compose.onAllNodesWithText("Waiting").assertCountEquals(0)
     }
 
     @Test fun aRowThatLeavesLetsTheOthersMoveUp() {
         var rows by mutableStateOf(listOf(1, 2, 3))
         show { LazyColumn { items(rows, key = { it }) { row -> Lively { Box(Modifier.height(50.dp).testTag("row$row")) } } } }
-        rows = listOf(2, 3); compose.mainClock.advanceTimeByFrame(); compose.mainClock.advanceTimeBy(5_000)
+        change { rows = listOf(2, 3) }; compose.mainClock.advanceTimeBy(5_000)
         compose.onAllNodesWithTag("row1").assertCountEquals(0)
         assertEquals(0.dp, compose.onNodeWithTag("row2").getUnclippedBoundsInRoot().top)
     }

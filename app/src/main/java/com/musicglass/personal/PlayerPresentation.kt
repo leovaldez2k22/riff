@@ -276,6 +276,7 @@ internal fun MiniPlayerContents(playback: PlaybackGateway, onOpen: () -> Unit,
 
 /** Progress after which the flying morph elements hand over to the real player controls. */
 private const val morphHandoffStart = .96f
+private const val morphHandoffEnd = .98f
 
 /**
  * The mini-player end of the morph: over p 0 to this the flying copies fade in over the real mini player, and
@@ -296,9 +297,13 @@ internal const val MORPH_SHOWN = .001f
 /**
  * How much of each flying copy shows at [p]; the real element shows the rest ([morphHandoff]). Q18-055: at the mini
  * player's end they swap in one frame, never fade: the copies are drawn exactly like the mini player, and two
- * identical layers fading over each other still thicken every edge.
+ * identical layers fading over each other still thicken every edge. At the player's end the real one comes in under the
+ * copy, which has arrived by then, and only after that the copy goes: faded over each other, the two let the background
+ * through half-way, so the cover flickered and the title and the play button went dim just before the player stood.
  */
-internal fun morphCopyAlpha(p: Float): Float = (if (p > MORPH_SHOWN) 1f else 0f) * (1f - morphHandoff(p))
+internal fun morphCopyAlpha(p: Float): Float = if (p > MORPH_SHOWN) 1f - motionRamp(p, morphHandoffEnd, .998f) else 0f
+/** The same for a copy one can see through: it goes as the real one comes, since the two together would be too strong. */
+internal fun morphFaintCopyAlpha(p: Float): Float = (if (p > MORPH_SHOWN) 1f else 0f) * (1f - morphHandoff(p))
 
 /**
  * The morph's border at [p]: none at first, a faint edge while it grows, none once it is the player. Since the glass
@@ -323,7 +328,7 @@ internal val MINI_ARTIST_SIZE = 11.sp
 internal fun morphRestyle(t: Float): Float = motionRamp(t, .1f, .45f)
 
 /** How much of the real title, artwork and play buttons shows at [p]. */
-internal fun morphHandoff(p: Float): Float = motionRamp(p, morphHandoffStart, 1f)
+internal fun morphHandoff(p: Float): Float = motionRamp(p, morphHandoffStart, morphHandoffEnd)
 
 /** One surface occupies the mini-player bounds and animates into the full player bounds. */
 @Composable
@@ -343,8 +348,7 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
     val panelTransport=remember(progress) {{motionRamp(progress(),.68f,1f)}}
     // Flying copies and the real elements swap over a short window once they coincide,
     // so the two are never visible side by side.
-    val panelHandoff=remember(progress) {{motionRamp(progress(),morphHandoffStart,1f)}}
-    val heroHandoff=remember(pNow) {{morphHeroAlpha(pNow())}}
+    val panelHandoff=remember(pNow) {{morphHandoff(pNow())}}
     val surfaceAlpha=remember(pNow) {{morphSurfaceAlpha(pNow())}}
     val controlsAlpha=remember(pNow) {{morphControlsAlpha(pNow())}}
     val solidControls = LocalAccessibilitySettings.current.solidControls
@@ -426,7 +430,7 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
                     .then(if (!settled) Modifier.clearAndSetSemantics { } else Modifier)) {
                     NowPlayingPanel(playback, collections, provider,
                         transportAlpha = panelTransport,
-                        artworkAlpha = heroHandoff,
+                        artworkAlpha = panelHandoff,
                         sharedContentAlpha = panelHandoff,
                         surfaceAlpha = surfaceAlpha, controlsAlpha = controlsAlpha,
                         dragging = fullDragging,
@@ -489,7 +493,7 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
                 // the bottom, as at rest, and at the side where the player is wider than it.
                 Box(artFrame.graphicsLayer {
                         shape = RoundedCornerShape((artCorner * morphInset(tNow())).toPx()); clip = true
-                        alpha = morphCoverAlpha(pNow()) }.testTag("morph_cover")) {
+                        alpha = morphCopyAlpha(pNow()) }.testTag("morph_cover")) {
                     CompositionLocalProvider(LocalCoverFadeSideways provides wide) {
                         PlayerArtwork(artUrl, Modifier.fillMaxSize(), edge = {
                             val p = pNow(); val t = morphTravel(p); val g = morphGeometry(p); val left = morphInset(t)
@@ -518,47 +522,52 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
                 val miniTextWidth = { name: String, fallback: androidx.compose.ui.unit.Dp ->
                     miniElementBounds[name]?.let { with(measure) { it.width.toDp() } } ?: fallback }
                 val miniTitle = miniTitleSize(measure.fontScale)
+                val titleLine = remember { MorphLine() }; val artistLine = remember { MorphLine() }
                 // The mini player's own title and artist, drawn as it draws them, growing towards the player's size.
                 Text(state.title, color = White, fontSize = miniTitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { titleLine.small = it.firstBaseline },
                     modifier = titleSpot
                         .width(miniTextWidth("title", miniWidth * .6f)).graphicsLayer {
                             val t = tNow()
                             alpha = morphCopyAlpha(pNow()) * (1f - morphRestyle(t))
                             scaleX = 1f + (RiffPlayer.title.value / miniTitle.value - 1f) * t; scaleY = scaleX
+                            translationY = titleLine.shift(titleLine.small, scaleX, t)
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
                         }.testTag("morph_mini_title"))
                 if (measure.fontScale < 1.8f) Text(playerArtistLabel(state.artist), color = Muted,
-                    fontSize = MINI_ARTIST_SIZE, maxLines = 1,
+                    fontSize = MINI_ARTIST_SIZE, maxLines = 1, onTextLayout = { artistLine.small = it.firstBaseline },
                     modifier = artistSpot
                         .width(miniTextWidth("artist", miniWidth * .6f)).graphicsLayer {
                             val t = tNow()
                             alpha = morphCopyAlpha(pNow()) * (1f - morphRestyle(t))
                             scaleX = 1f + (RiffPlayer.artist.value / MINI_ARTIST_SIZE.value - 1f) * t; scaleY = scaleX
+                            translationY = artistLine.shift(artistLine.small, scaleX, t)
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
                         })
                 // The player's title and artist, shrunk to the mini player's size, take over once moving.
-                Text(state.title, color = White, fontFamily = InterDisplayFamily, letterSpacing = RiffPlayer.titleTracking,
-                    fontSize = RiffPlayer.title,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(state.title, color = White, style = androidx.compose.ui.text.TextStyle(fontFamily = InterDisplayFamily, fontSize = RiffPlayer.title,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = RiffPlayer.titleTracking),
+                    onTextLayout = { titleLine.large = it.firstBaseline }, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = titleSpot
                         .width(fullTextWidth("title")).graphicsLayer {
                             val t = tNow()
                             alpha = morphCopyAlpha(pNow()) * morphRestyle(t)
                             val start=miniTitle.value/RiffPlayer.title.value
                             scaleX=start+(1f-start)*t;scaleY=scaleX
+                            translationY=titleLine.shift(titleLine.large,scaleX,t)
                             transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0f,0f)
                         })
-                Text(playerArtistLabel(state.artist), color = Muted,
-                    fontSize = RiffPlayer.artist, maxLines = 1,
+                Text(playerArtistLabel(state.artist), color = White.copy(alpha = .55f),
+                    fontSize = RiffPlayer.artist, maxLines = 1, onTextLayout = { artistLine.large = it.firstBaseline },
                     overflow = TextOverflow.Ellipsis,
                     modifier = artistSpot
                         .width(fullTextWidth("artist")).graphicsLayer {
                             val t = tNow()
                             scaleX=MINI_ARTIST_SIZE.value/RiffPlayer.artist.value*(1f-t)+t;scaleY=scaleX
+                            if(measure.fontScale<1.8f) translationY=artistLine.shift(artistLine.large,scaleX,t)
                             transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0f,0f)
                             alpha = if (measure.fontScale >= 1.8f && !miniElementBounds.containsKey("artist"))
-                                morphCopyAlpha(pNow()) * t else morphCopyAlpha(pNow()) * morphRestyle(t)
+                                morphFaintCopyAlpha(pNow()) * t else morphFaintCopyAlpha(pNow()) * morphRestyle(t)
                         })
                 val controlHeight = fullHeight - (bottomInset + 10f).dp - heroHeight
                 val groupGap = ((controlHeight - 294.dp) / 3f).coerceAtLeast(0.dp)
@@ -566,23 +575,23 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
                 val miniIconY = (miniHeight - 24.dp) / 2f
                 val (miniPlayX, miniPlayY) = miniPosition("play", miniWidth - 84.dp, miniIconY)
                 val (miniNextX, miniNextY) = miniPosition("next", miniWidth - 36.dp, miniIconY)
-                fun fullPlay() = fullPosition("play", 6.dp, fullWidth / 2 - 26.dp, targetCenterY - 26.dp)
-                fun fullNext() = fullPosition("next", 8.dp, fullWidth * .70f - 19.dp, targetCenterY - 19.dp)
+                fun fullPlay() = fullPosition("play", (RiffPlayer.play - RiffPlayer.playIcon) / 2, fullWidth / 2 - 26.dp, targetCenterY - 26.dp)
+                fun fullNext() = fullPosition("next", (RiffPlayer.skip - RiffPlayer.skipIcon) / 2, fullWidth * .70f - 19.dp, targetCenterY - 19.dp)
                 val playIcon = if (playback.state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow
                 Icon(playIcon, contentDescription = null, tint = White,
                     modifier = Modifier
                         .absoluteOffset { val t = tNow(); val (fx, fy) = fullPlay()
                             IntOffset((miniPlayX + (fx - miniPlayX) * t).roundToPx(), (miniPlayY + (fy - miniPlayY) * t).roundToPx()) }
-                        .morphSize { val side = 24.dp + 28.dp * tNow(); side to side }
+                        .morphSize { val side = 24.dp + (RiffPlayer.playIcon - 24.dp) * tNow(); side to side }
                         .graphicsLayer { alpha = morphCopyAlpha(pNow()) }.popsWith(playIcon))
                 val nextDim = if (state.queue.size > 1) 1f else .36f
                 Icon(Icons.Rounded.FastForward, contentDescription = null, tint = White,
                     modifier = Modifier
                         .absoluteOffset { val t = tNow(); val (fx, fy) = fullNext()
                             IntOffset((miniNextX + (fx - miniNextX) * t).roundToPx(), (miniNextY + (fy - miniNextY) * t).roundToPx()) }
-                        .morphSize { val side = 24.dp + 14.dp * tNow(); side to side }
+                        .morphSize { val side = 24.dp + (RiffPlayer.skipIcon - 24.dp) * tNow(); side to side }
                         .graphicsLayer {
-                            alpha = morphCopyAlpha(pNow()) * nextDim
+                            alpha = if (nextDim < 1f) morphFaintCopyAlpha(pNow()) * nextDim else morphCopyAlpha(pNow())
                         })
             }
         }
