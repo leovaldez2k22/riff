@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -60,9 +61,9 @@ import kotlinx.coroutines.launch
         if (head != null) item("head") { head() }
         if (signIn != null) item("sign_in") { Box(Modifier.padding(horizontal = RiffArtist.edge, vertical = RiffSpace.item)) { signIn() } }
         if (onRetry != null) item("trouble") { Box(Modifier.padding(horizontal = RiffArtist.edge, vertical = RiffSpace.item)) { LibraryTrouble(source.problem.orEmpty(), "library_retry", onRetry) } }
-        if (instead != null) item("instead") { Box(Modifier.padding(horizontal = RiffArtist.edge)) { instead() } }
+        if (instead != null) item("instead") { Lively { Box(Modifier.padding(horizontal = RiffArtist.edge)) { instead() } } }
         else if (cards.isNotEmpty()) item("tools") { LibraryTools(kind, query, { query = it }, byName) { uiHaptic(HapticCue.Selection); byName = !byName; scope.launch { list.scrollToItem(0) } } }
-        items(rows, key = { it.key() }, contentType = { "row" }) { card -> LibraryRow(card, line(card), isNow(card), playing, busy == card.key(), canPlay(card), { onOpen(card) }) { onPlay(card) } }
+        items(rows, key = { it.key() }, contentType = { "row" }) { card -> Lively { LibraryRow(card, line(card), isNow(card), playing, busy == card.key(), canPlay(card), { onOpen(card) }) { onPlay(card) } } }
         if (rows.isEmpty() && cards.isNotEmpty() && !source.filling) item("none") { Text(string(R.string.nothing_matches_x, query.trim()), color = PageColour.dim, style = RiffArtist.body, modifier = Modifier.padding(RiffArtist.edge).testTag("library_none")) }
         when {
             source.moreProblem != null -> item("more") { Box(Modifier.padding(horizontal = RiffArtist.edge, vertical = RiffSpace.item)) {
@@ -81,7 +82,7 @@ import kotlinx.coroutines.launch
                 if (query.isEmpty()) Text(hint, color = PageColour.dim, style = RiffArtist.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 BasicTextField(query, onQuery, singleLine = true, textStyle = RiffArtist.body.copy(color = White), cursorBrush = SolidColor(White), modifier = Modifier.fillMaxWidth().testTag("library_find").semantics { contentDescription = hint })
             }
-            if (query.isNotEmpty()) RowButton(Icons.Rounded.Close, string(R.string.clear_search), "library_find_clear") { onQuery("") }
+            AnimatedVisibility(query.isNotEmpty(), enter = popsIn(), exit = popsOut()) { RowButton(Icons.Rounded.Close, string(R.string.clear_search), "library_find_clear") { onQuery("") } }
         }
         val order = string(if (byName) R.string.order_title else R.string.recent)
         Box(Modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).background(RiffLibrary.ground).clickable(role = Role.Button, onClick = onOrder).padding(horizontal = RiffSpace.block).testTag("library_order"), contentAlignment = Alignment.Center) {
@@ -108,4 +109,4 @@ import kotlinx.coroutines.launch
     }
 }
 @Composable private fun RowButton(icon: ImageVector, label: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) =
-    Box(Modifier.size(RiffSpace.touch).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, label, tint = White.copy(alpha = if (enabled) 1f else .5f)) }
+    Box(Modifier.size(RiffSpace.touch).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, label, tint = White.copy(alpha = if (enabled) 1f else .5f), modifier = Modifier.popsWith(icon)) }

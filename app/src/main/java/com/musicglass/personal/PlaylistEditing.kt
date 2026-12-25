@@ -232,7 +232,8 @@ internal suspend fun newPlaylistWithAll(mutations:ProviderMutations,name:String,
         text={Column(Modifier.testTag("encore_save_dialog")) {
             OutlinedTextField(name,{name=it.take(PLAYLIST_TITLE_LIMIT)},enabled=!busy,singleLine=true,
                 label={Text(string(R.string.playlist_name))},modifier=Modifier.fillMaxWidth().testTag("encore_save_name"))
-            if(busy) LinearProgressIndicator({done.toFloat()/tracks.size.coerceAtLeast(1)},Modifier.fillMaxWidth().padding(top=RiffSpace.item))
+            val got=rememberSteady(done.toFloat()/tracks.size.coerceAtLeast(1))
+            if(busy) LinearProgressIndicator({got.value},Modifier.fillMaxWidth().padding(top=RiffSpace.item))
             Text(string(R.string.encore_save_playlist_detail,tracks.size),color=Muted,modifier=Modifier.padding(top=RiffSpace.item))
             error?.let {Text(it,color=Pink,modifier=Modifier.padding(top=RiffSpace.item))}
         }},

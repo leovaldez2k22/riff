@@ -9,7 +9,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -154,16 +153,16 @@ internal fun homeUsesMoodTint(mood: String): Boolean = mood.isNotBlank()
         LazyColumn(Modifier.fillMaxSize().testTag("home_list"), state = list, contentPadding = PaddingValues(top = status + RiffSpace.tight, bottom = bottom + RiffSpace.block)) {
             item(key = "home_heading", contentType = "home_heading") { HomeTop(mood, provider.homeMoods.isNotEmpty(), { uiHaptic(); if (all) choosing = true else model.homeMood = "" }, profile, { uiHaptic(); model.push(Route.Settings()) }) }
             // Placeholder shelves sized like the real ones (W3); Home still waits for the fresh feed (rc17).
-            if (loading && shelves.isEmpty()) item(key = "skeleton", contentType = "skeleton") { HomeFeedSkeleton(dial = all) }
+            if (loading && shelves.isEmpty()) item(key = "skeleton", contentType = "skeleton") { Lively { HomeFeedSkeleton(dial = all) } }
             error?.let { message -> item(key = "error", contentType = "state") {
-                Column(Modifier.padding(horizontal = RiffArtist.edge, vertical = RiffSpace.item)) {
+                Column(Modifier.padding(horizontal = RiffArtist.edge, vertical = RiffSpace.item).then(lively())) {
                     ContentProblem(message, onRetry = { refresh++ }, onSignIn = { model.push(Route.Account) })
                     // With no connection at all, the songs that play anyway are one tap away (owner, 13 Nov).
                     if (offlineDownloadsShortcut(error, phoneHasInternet(context))) Text(string(R.string.go_to_downloads), color = Pink, style = RiffArtist.title,
                         modifier = Modifier.heightIn(min = RiffSpace.touch).wrapContentHeight().testTag("home_go_downloads").clickable(role = Role.Button) { uiHaptic(); model.push(Route.Downloads) }.padding(horizontal = RiffSpace.rowGap))
                 }
             } }
-            if (speed.isNotEmpty()) item(key = "speed_dial", contentType = "speed_dial") { HomeSpeedDial(speed, pinnedKeys, ::open) }
+            if (speed.isNotEmpty()) item(key = "speed_dial", contentType = "speed_dial") { Lively { HomeSpeedDial(speed, pinnedKeys, ::open) } }
             // The year's story, for as long as it is new (0.46.0); it draws nothing the rest of the year.
             if (all && toyboxSeason(LocalDate.now()) != null) item(key = "toybox") { ToyboxCard(provider, Modifier.padding(horizontal = RiffArtist.edge).padding(top = RiffSpace.screenEdge), canPutAway = true) }
             // Feature 12.6: on Sundays, the week in Encore; the row stays away until the week has some listening.
@@ -171,15 +170,14 @@ internal fun homeUsesMoodTint(mood: String): Boolean = mood.isNotBlank()
             // Feature 13 (Riff+): mixes from Encore; Riff draws nothing here.
             if (Edition.plus && all && (feedReady || error != null)) item(key = "encore_mixes") { Edition.HomeMixes(provider, playback) { fronts["encore_mixes"] = it } }
             ordered.forEachIndexed { index, shelf -> val key = shelfKeys[index]
-                item(key = key, contentType = homeShelfKind(shelf)) {
+                item(key = key, contentType = homeShelfKind(shelf)) { Lively {
                     HomeShelf(shelf, index == firstOwn, playingId, playing, reached = { list.layoutInfo.let { seen -> seen.visibleItemsInfo.any { it.key == key && it.offset < seen.viewportEndOffset * LOOK } } },
                         onCover = { fronts[key] = it }, onPlayAll = { from -> from.cards.mapNotNull { it.track() }.takeIf { it.isNotEmpty() }?.let { playback.playCollection(it, 0, from.title) } }, onOpen = ::open)
-                }
+                } }
             }
             if (loadingMore) item(key = "home_loading_more", contentType = "state") {
-                Box(Modifier.fillMaxWidth().padding(vertical = RiffSpace.section).testTag("home_loading_more"), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Pink, modifier = Modifier.size(RiffSpace.icon), strokeWidth = RiffSpace.progressLine)
-                }
+                // The shelf that is coming, where it will stand.
+                Column(Modifier.padding(top = RiffHome.between).then(lively()).testTag("home_loading_more")) { CardShelfSkeleton(RiffHome.mood) }
             } else if (loadMoreFailed && hasMore) item(key = "home_load_more_retry", contentType = "state") {
                 Box(Modifier.fillMaxWidth().padding(vertical = RiffSpace.block), contentAlignment = Alignment.Center) {
                     Box(Modifier.heightIn(min = RiffSpace.touch).clip(CircleShape)

@@ -270,7 +270,7 @@ private sealed interface TransferStep {
         text = { Column(Modifier.testTag("transfer_progress")) {
             Text(if (asked) string(R.string.stopping) else detail, color = White, fontSize = 14.sp, modifier = Modifier.padding(bottom = 10.dp))
             if (fraction == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-            else LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+            else { val got = rememberSteady(fraction); LinearProgressIndicator(progress = { got.value }, modifier = Modifier.fillMaxWidth()) }
         } },
         confirmButton = { TextButton(enabled = !asked, onClick = { asked = true; onCancel() }, modifier = Modifier.testTag("transfer_cancel")) { Text(string(R.string.cancel)) } })
 }

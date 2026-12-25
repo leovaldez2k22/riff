@@ -233,8 +233,8 @@ private val FAINT = Color.Black.copy(alpha = .1f)
 
 /** A cover asked for at the size it has in the field: a tenth of the bytes of the large one. */
 @Composable internal fun FieldCover(url: String?, key: String, modifier: Modifier = Modifier.fillMaxSize(), px: Int = FIELD_PX) {
-    val context = LocalContext.current; val fallback = artworkPlaceholder(key)
-    val request = remember(url, key, px) { ImageRequest.Builder(context).data(smallCover(url, px)).size(px).fallback(fallback).error(fallback).crossfade(false).build() }
+    val context = LocalContext.current; val fallback = artworkPlaceholder(key); val fade = coverFadeMs()
+    val request = remember(url, key, px, fade) { ImageRequest.Builder(context).data(smallCover(url, px)).size(px).fallback(fallback).error(fallback).crossfade(fade).build() }
     AsyncImage(request, null, modifier, contentScale = ContentScale.Crop)
 }
 internal const val FIELD_PX = 226

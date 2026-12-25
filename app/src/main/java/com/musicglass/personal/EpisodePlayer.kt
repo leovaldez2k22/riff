@@ -179,7 +179,7 @@ internal fun interpolateSharedRect(from: Rect, to: Rect, travel: Float): SharedR
                         }
                         Column(Modifier.widthIn(max = wide).fillMaxWidth()) {
                             val sleep by remember(playback) { derivedStateOf { playback.state.sleepDeadlineMs } }; val problem by remember(playback) { derivedStateOf { playback.state.let { Triple(it.notice, it.error, it.playback.failure) } } }
-                            Column(Modifier.padding(horizontal = RiffPodcast.edge)) { if (sleep > 0) SleepTimerCountdown(sleep) { timer = true }; PlaybackProblem(problem.first, problem.second, problem.third, onFailureAction) }
+                            Column(Modifier.padding(horizontal = RiffPodcast.edge)) { Unfolding(sleep.takeIf { it > 0 }) { SleepTimerCountdown(it) { timer = true } }; PlaybackProblem(problem.first, problem.second, problem.third, onFailureAction) }
                             if (parts.isNotEmpty()) Chapters(parts, length, at) { seek(it); playback.resume() }
                             aboutWithout(about, parts).takeIf { it.isNotBlank() }?.let { SelectionContainer { Text(it, color = White.copy(alpha = .86f), style = RiffPodcast.about, modifier = Modifier.padding(RiffPodcast.edge).testTag("episode_about")) } }
                             Spacer(Modifier.height(bars.calculateBottomPadding() + RiffPodcast.between))

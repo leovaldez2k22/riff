@@ -62,8 +62,8 @@ class PlayerSurfaceTest {
         // The grey background in the owner's video: the colours were set, and nothing drew them until the player rested.
         val state = LivingBackdropState({ true }, { false }, { false }, { 0f }, { 0f })
         val read = mutableSetOf<Any>(); val changed = mutableSetOf<Any>()
-        Snapshot.observe(readObserver = { read += it }) { state.hasAnchors() }
-        val handle = Snapshot.registerApplyObserver { set, _ -> changed += set }
+        Snapshot.observe(readObserver = { read.add(it) }) { state.hasAnchors() }
+        val handle = Snapshot.registerApplyObserver { set, _ -> changed.addAll(set) }
         try { Snapshot.withMutableSnapshot { state.setTargetAnchors(intArrayOf(1, 2, 3, 4)) } } finally { handle.dispose() }
         assertTrue(state.hasAnchors()); assertTrue("drawing hears of it", read.any { it in changed })
     }

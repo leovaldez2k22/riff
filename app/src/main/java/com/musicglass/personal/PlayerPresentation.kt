@@ -220,7 +220,7 @@ internal fun MiniPlayerContents(playback: PlaybackGateway, onOpen: () -> Unit,
                 // 5.6.1: loading, reconnecting or failed, said where the listener is looking; TalkBack reads it once.
                 Text(shown.text, color = if (shown.failed) Pink else Muted, fontSize = MINI_ARTIST_SIZE,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("mini_status").semantics { liveRegion = LiveRegionMode.Polite }
+                    modifier = Modifier.arrives().testTag("mini_status").semantics { liveRegion = LiveRegionMode.Polite }
                         .onGloballyPositioned { onElementBounds("artist", it.unclippedBoundsInRoot()) })
             }
             else if (LocalDensity.current.fontScale < 1.8f) {
@@ -253,7 +253,7 @@ internal fun MiniPlayerContents(playback: PlaybackGateway, onOpen: () -> Unit,
                 .testTag("mini_play")) {
             Icon(when { retry -> Icons.Rounded.Refresh; state.playing -> Icons.Rounded.Pause; else -> Icons.Rounded.PlayArrow },
                 contentDescription = when { retry -> string(R.string.retry); state.playing -> string(R.string.pause); else -> string(R.string.play) }, tint = White,
-                modifier = Modifier.onGloballyPositioned {
+                modifier = Modifier.popsWith(retry to state.playing).onGloballyPositioned {
                     onElementBounds("play", it.unclippedBoundsInRoot()) })
         }
         if (skipFrac > .01f) {
@@ -574,7 +574,7 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
                         .absoluteOffset { val t = tNow(); val (fx, fy) = fullPlay()
                             IntOffset((miniPlayX + (fx - miniPlayX) * t).roundToPx(), (miniPlayY + (fy - miniPlayY) * t).roundToPx()) }
                         .morphSize { val side = 24.dp + 28.dp * tNow(); side to side }
-                        .graphicsLayer { alpha = morphCopyAlpha(pNow()) })
+                        .graphicsLayer { alpha = morphCopyAlpha(pNow()) }.popsWith(playIcon))
                 val nextDim = if (state.queue.size > 1) 1f else .36f
                 Icon(Icons.Rounded.FastForward, contentDescription = null, tint = White,
                     modifier = Modifier

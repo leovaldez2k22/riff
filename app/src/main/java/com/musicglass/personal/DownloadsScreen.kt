@@ -268,7 +268,7 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
             val own=entry.ready && !active && song.scope==store.currentScope
             var ringtone by remember(song.track.videoId) {mutableStateOf(false)}
             if(ringtone) Edition.RingtoneEditor(song.track,song.scope,song.durationMs,{ringtone=false},onNotice)
-            Column(Modifier.padding(horizontal=20.dp).testTag("download_${song.track.videoId}")) {
+            Column(lively().padding(horizontal=20.dp).testTag("download_${song.track.videoId}")) {
                 HorizontalDivider(color=White.copy(alpha=.1f))
                 Row(Modifier.fillMaxWidth().heightIn(min=60.dp).clickable {if(entry.ready) play(song.track.videoId) else {uiHaptic();detailsId=song.track.videoId}}
                     .testTag("download_track_${song.track.videoId}"),verticalAlignment=Alignment.CenterVertically) {
@@ -296,7 +296,7 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
                     }
                 }
                 if(song.status==DownloadState.Transferring) {
-                    if(song.total>0) LinearProgressIndicator(progress={(song.bytes.toFloat()/song.total).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(2.dp))
+                    if(song.total>0) {val got=rememberSteady(song.bytes.toFloat()/song.total);LinearProgressIndicator(progress={got.value},modifier=Modifier.fillMaxWidth().height(2.dp))}
                     else LinearProgressIndicator(modifier=Modifier.fillMaxWidth().height(2.dp))
                 }
             }

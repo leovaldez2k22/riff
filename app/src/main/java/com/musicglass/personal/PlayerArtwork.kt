@@ -16,10 +16,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
 
 /** Subtle full-bleed zoom while a song plays; pausing zooms optically out to 1f with zero borders. */
 internal const val PLAYING_HERO_SCALE = 1.05f

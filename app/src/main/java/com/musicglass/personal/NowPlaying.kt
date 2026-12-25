@@ -5,7 +5,6 @@ import android.content.Intent
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -86,7 +85,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
@@ -141,21 +139,15 @@ private fun TransportButton(icon: ImageVector, label: String, onClick: () -> Uni
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val motion = LocalMotionPolicy.current
-    val scale = animateFloatAsState(if (pressed) .95f else 1f,
-        GlassMotion.timed(GlassMotion.pressMs, motion), label = "$label press")
+    val scale = animateFloatAsState(if (pressed) .9f else 1f, GlassMotion.press(motion), label = "transport press")
     Box(modifier.size(diameter)
         .clickable(interactionSource = interaction, indication = null,
             enabled = enabled, onClick = { uiHaptic(cue); onClick() }), contentAlignment = Alignment.Center) {
-        Crossfade(targetState = icon,
-            animationSpec = GlassMotion.timed(GlassMotion.selectionMs, motion),
-            label = "$label icon") { current ->
-            Icon(current, contentDescription = label,
-                tint = White,
-                modifier = Modifier.size(iconSize).graphicsLayer {
-                    scaleX = scale.value; scaleY = scale.value
-                    alpha = if (!enabled) .35f else if (toggle && !active) .5f else 1f
-                })
-        }
+        Icon(icon, contentDescription = label, tint = White,
+            modifier = Modifier.popsWith(if (toggle) icon to active else icon).size(iconSize).graphicsLayer {
+                scaleX = scale.value; scaleY = scale.value
+                alpha = if (!enabled) .35f else if (toggle && !active) .5f else 1f
+            })
         if (toggle) ActiveDot(active && enabled, Modifier.align(Alignment.BottomCenter))
     }
 }
@@ -479,13 +471,8 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                 .testTag("playback_favorite").semantics {
                     contentDescription = string(R.string.like_on_youtube_music); stateDescription = if(favorite) string(R.string.liked) else string(R.string.not_liked)
                 }) {
-                Crossfade(targetState = favorite,
-                    animationSpec = GlassMotion.timed(GlassMotion.selectionMs, motion),
-                    label = "favorite state") { saved ->
-                    Icon(if (saved) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                        contentDescription = null,
-                        tint = White, modifier = Modifier.size(RiffPlayer.circleIcon))
-                }
+                Icon(if (favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, contentDescription = null,
+                    tint = White, modifier = Modifier.popsWith(favorite to state.mediaId).size(RiffPlayer.circleIcon))
             }
             Spacer(Modifier.width(RiffSpace.item))
             Box {
@@ -650,7 +637,7 @@ private data class TransportView(val shuffle: Boolean, val playing: Boolean, val
 private fun PlayerStatus(playback: PlaybackGateway, onSleepTimer: () -> Unit, onFailureAction: (FailureAction) -> Unit) {
     val sleep by remember(playback) { derivedStateOf { playback.state.sleepDeadlineMs } }
     val problem by remember(playback) { derivedStateOf { playback.state.let { Triple(it.notice, it.error, it.playback.failure) } } }
-    if(sleep>0) SleepTimerCountdown(sleep, onSleepTimer)
+    Unfolding(sleep.takeIf { it > 0 }) { SleepTimerCountdown(it, onSleepTimer) }
     PlaybackProblem(problem.first, problem.second, problem.third, onFailureAction)
 }
 
@@ -664,8 +651,8 @@ private fun PlaybackUiState.forPanel() = copy(playing = false, wantsPlayback = f
 @Composable
 internal fun PlaybackProblem(notice: String?, error: String?, failure: PlaybackFailure?, onAction: (FailureAction) -> Unit) {
     Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-        notice?.let { Text(it, color = White.copy(alpha = .78f), modifier = Modifier.testTag("playback_notice")) }
-        error?.let {
+        Unfolding(notice) { Text(it, color = White.copy(alpha = .78f), modifier = Modifier.testTag("playback_notice")) }
+        Unfolding(error) {
             Text(it, color = Pink, modifier = Modifier.testTag("playback_error"))
             Row { failure?.actions().orEmpty().forEach { action ->
                 TextButton(onClick = hapticClick { onAction(action) },

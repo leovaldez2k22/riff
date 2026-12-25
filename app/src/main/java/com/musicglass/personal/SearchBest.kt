@@ -164,7 +164,7 @@ internal class BestActions(val now: Boolean, val playing: Boolean, val busy: Boo
     val ink = (if (icon != null) Color.Black else White).copy(alpha = if (enabled) 1f else .5f)
     Row(Modifier.weight(1f).fillMaxHeight().heightIn(min = RiffSearch.button).clip(CircleShape).background(if (icon != null) White else Color.Black.copy(alpha = .3f)).clickable(enabled = enabled, role = Role.Button) { uiHaptic(); onClick() }
         .padding(horizontal = RiffSpace.item).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.chipGap, Alignment.CenterHorizontally)) {
-        if (icon != null) Icon(icon, null, tint = ink)
+        if (icon != null) Icon(icon, null, tint = ink, modifier = Modifier.popsWith(icon))
         Text(label, color = ink, style = RiffArtist.button, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }

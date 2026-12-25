@@ -118,7 +118,7 @@ private class Placed { var value: LayoutCoordinates? = null }
     val latestIndex by rememberUpdatedState(index)
     val handle = remember(rowKey) { Placed() }
     val latestRows by rememberUpdatedState(rows); val latestTarget by rememberUpdatedState(target); val latestChosen by rememberUpdatedState(chosen)
-    Box(Modifier.fillMaxWidth().zIndex(if (held) 1f else 0f).then(if (motion.reduced || held) Modifier else Modifier.animateItem())
+    Box(Modifier.fillMaxWidth().zIndex(if (held) 1f else 0f).then(if (held) Modifier else lively())
         .graphicsLayer { if (held) { translationY = drag.shift(); scaleX = 1.015f; scaleY = 1.015f } }
         .drawBehind { if (held) drawRoundRect(PageColour.held.compositeOver(tone.value), Offset(RiffSpace.item.toPx(), 0f), Size(this.size.width - RiffSpace.item.toPx() * 2, this.size.height), CornerRadius(RiffQueuePage.heldCorner.toPx())) }) {
         Row(Modifier.fillMaxWidth().queueRow(playback, index, rowKey, queuePositionLabel(index, current, size), size, current, target, drag, rows, history, chosen, string(R.string.play)) { uiHaptic(); playback.seekQueueItem(index) }
@@ -157,7 +157,7 @@ private class Placed { var value: LayoutCoordinates? = null }
     val index = state.index
     // The songs already played are shown round it, so it moves and goes as they do, for a keyboard and a screen reader.
     val keys = if (!history) Modifier else Modifier.onKeyEvent { event -> queueKeyAction(event)?.takeIf { it in queueRowActions(index, index, state.queue.size) }?.let { playback.queueRowAction(it, index); true } ?: false }
-    Row(Modifier.fillMaxWidth().then(if (LocalMotionPolicy.current.reduced) Modifier else Modifier.animateItem()).then(keys)
+    Row(Modifier.fillMaxWidth().then(lively()).then(keys)
         .clickable(onClickLabel = string(if (state.playing) R.string.pause else R.string.play)) { uiHaptic(); playback.toggle() }
         .semantics {
             stateDescription = queuePositionLabel(index, index, state.queue.size)
@@ -184,7 +184,7 @@ private class Placed { var value: LayoutCoordinates? = null }
             Row(Modifier.padding(top = RiffSpace.tight).offset(x = -RiffSpace.rowGap)) {
                 val liked = provider.songLikes[state.mediaId.removePrefix("yt:")] == true
                 IconButton(onLike, modifier = Modifier.testTag("queue_like").semantics { stateDescription = string(if (liked) R.string.liked else R.string.not_liked) }) {
-                    Icon(if (liked) Icons.Rounded.Star else Icons.Rounded.StarBorder, string(R.string.like_on_youtube_music), tint = White) }
+                    Icon(if (liked) Icons.Rounded.Star else Icons.Rounded.StarBorder, string(R.string.like_on_youtube_music), tint = White, modifier = Modifier.popsWith(liked to state.mediaId)) }
                 IconButton(hapticClick(onMore), modifier = Modifier.testTag("queue_more").onGloballyPositioned { val r = it.boundsInWindow(); onMoreBounds(IntRect(r.topLeft.round(), r.bottomRight.round())) }) {
                     Icon(Icons.Rounded.MoreHoriz, string(R.string.song_options), tint = White) }
             }
