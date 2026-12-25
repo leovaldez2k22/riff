@@ -26,7 +26,7 @@ The owner's words, shortened. Nothing here is pushed; installing needs the owner
 
 ## State (25 December 2026)
 
-Every part is merged into `feature/riff-1.0`. It is in test build 11 (`artifacts/test-builds/riff-1.0-test-11.apk`), which ran on the emulator; it is not on the owner's phone yet.
+Every part is merged into `feature/riff-1.0`. It is in test build 11 (`artifacts/test-builds/riff-1.0-test-11.apk`), which ran on the emulator and is on the owner's phone since 25 December, 15:03.
 
 | Points | Where |
 |---|---|
