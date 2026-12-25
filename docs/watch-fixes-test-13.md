@@ -1,6 +1,6 @@
 # Fixes and features after test build 12 (owner, 25 December 2026)
 
-**Begun on the night of 25 December and stopped by the owner the same night; state in the [handoff](handoff-test-build-13-2026-12-25.md).** The owner chose everything: the 13 points and all of the list below ("Everything"). The owner's points, shortened:
+**Begun on the night of 25 December and stopped by the owner twice the same night, last at 23:21; state in the [handoff](handoff-test-build-13-2026-12-25.md).** The owner chose everything: the 13 points and all of the list below ("Everything"). The owner's points, shortened:
 
 1. Search history still does not show.
 2. Loading a video takes a little too long.
