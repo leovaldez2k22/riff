@@ -43,6 +43,9 @@ class WatchPlacesTest {
         assertNull(page("https://www.youtube.com/playables/a.b")); assertNull(page("https://www.youtube.com/hashtag/")); assertNull(page("https://music.youtube.com/hashtag/tea")); assertNull(page("https://example.com/hashtag/tea"))
         assertTrue(watchLinkOf("https://www.youtube.com/watch?v=aaaaaaaaaaa") is WatchLink.Video)
     }
+    @Test fun channelsAreOpenedByTheirNamesToo() { fun path(link: String) = (watchLinkOf(link) as? WatchLink.Named)?.path
+        assertEquals("@boats", path("https://www.youtube.com/@boats")); assertEquals("@boats.and-knots", path("see https://m.youtube.com/@boats.and-knots/videos?x=1")); assertEquals("c/Boats", path("https://youtube.com/c/Boats/featured")); assertEquals("user/boats", path("https://www.youtube.com/user/boats"))
+        assertNull(path("https://www.youtube.com/@")); assertNull(path("https://www.youtube.com/c/a%2Fb")); assertNull(path("https://music.youtube.com/@boats")); assertNull(path("https://example.com/@boats")) }
     @Test fun hashtagsAreFoundWhereTheyAreWrittenAndNowhereElse() {
         fun found(text: String) = hashtagsIn(text).map { text.substring(it) }
         assertEquals(listOf("#tea", "#Grün_tee", "#茶"), found("My #tea, (#Grün_tee) and #茶!")); assertEquals(emptyList<String>(), found("We are #1, a#b, https://a.b/#part &#39;x"))

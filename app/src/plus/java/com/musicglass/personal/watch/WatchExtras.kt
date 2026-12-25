@@ -117,7 +117,9 @@ internal class WatchExtras(private val sponsorBlock: HttpUrl = "https://sponsor.
     suspend fun kindOf(videoId: String): UploadKind { val root = YouTubeClient.WEB.let { web -> post("player", web.clientName, web.clientVersion, web.userAgent) { put("videoId", videoId) } }; val video = root["videoDetails"]
         return if (video["isUpcoming"].string == "true" || root.at("playabilityStatus", "status").string == "LIVE_STREAM_OFFLINE") UploadKind.Waits else if (video["isLive"].string == "true" || root.first("liveBroadcastDetails")["isLiveNow"].string == "true") UploadKind.Live else UploadKind.Video }
     /** The channel a handle belongs to. */
-    suspend fun channelOf(handle: String): String? = YouTubeClient.WEB.let { web -> post("navigation/resolve_url", web.clientName, web.clientVersion, web.userAgent) { put("url", "https://www.youtube.com/@" + handle.removePrefix("@")) } }?.first("browseEndpoint")["browseId"].string?.takeIf { it.startsWith("UC") }
+    suspend fun channelOf(handle: String): String? = channelAt("@" + handle.removePrefix("@"))
+    /** The channel whose page is at [path] of YouTube. */
+    suspend fun channelAt(path: String): String? = YouTubeClient.WEB.let { web -> post("navigation/resolve_url", web.clientName, web.clientVersion, web.userAgent) { put("url", "https://www.youtube.com/$path") } }?.first("browseEndpoint")["browseId"].string?.takeIf { it.startsWith("UC") }
     /** One of YouTube's drawings that move, as text; from its own place for them and nowhere else. */
     suspend fun drawing(address: String): String? { val url = address.toHttpUrlOrNull()?.takeIf { it.isHttps && it.host == DRAWINGS && it.encodedPath.endsWith(".json") } ?: return null
         return try { runInterruptible(Dispatchers.IO) { client.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.peekBody(DRAWING_LARGEST).string() else null } } } catch (e: CancellationException) { throw e } catch (_: IOException) { null } }

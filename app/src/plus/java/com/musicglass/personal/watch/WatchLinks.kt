@@ -14,6 +14,8 @@ internal sealed interface WatchLink {
     data class Video(val id: String, val startMs: Long) : WatchLink
     data class List(val id: String, val start: String = "") : WatchLink
     data class Channel(val id: String) : WatchLink
+    /** A channel by a name of its own, "@name" or one of the older kinds; only YouTube knows whose it is. */
+    data class Named(val path: String) : WatchLink
     /** One of the smaller pages: a hashtag, a sound, a game. */
     data class Page(val route: WatchRoute.More) : WatchLink
     /** A few seconds of a video, by the id of the clip. */
@@ -40,6 +42,7 @@ private val PAGE = Regex("https?://(?:www\\.|m\\.)?youtube\\.com/([^\\s?#<>\"]+)
 /** The addresses of YouTube's smaller pages. A word in one is written in percent signs where it is not plain. */
 private fun pageLinkOf(text: String): WatchLink? { clipIdOf(PLAIN_CLIP.find(text)?.value)?.let { return WatchLink.Clip(it) }
     val parts = PAGE.find(text)?.groupValues?.get(1)?.split('/')?.filter { it.isNotEmpty() }?.map { one -> runCatching { URLDecoder.decode(one, "UTF-8") }.getOrDefault(one) } ?: return null
+    channelPath(parts)?.let { return WatchLink.Named(it) }
     val what = parts.getOrNull(1); val route = when (parts.firstOrNull()?.lowercase()) {
         "hashtag" -> what?.let { hashtagRoute(it, shorts = parts.getOrNull(2) == "shorts") }
         "source" -> what?.takeIf(::isVideoId)?.let { WatchRoute.More(WatchPageKind.Sound, it) }
@@ -49,6 +52,10 @@ private fun pageLinkOf(text: String): WatchLink? { clipIdOf(PLAIN_CLIP.find(text
         else -> null }
     return route?.let { WatchLink.Page(it) }
 }
+/** "@name", "c/name" and "user/name", whatever page of the channel comes after it. */
+private fun channelPath(parts: List<String>): String? { fun plain(name: String) = name.length in 1..100 && name.all { it.isLetterOrDigit() || it in "._-\u00b7" }
+    val first = parts.firstOrNull() ?: return null; if (first.startsWith("@")) return first.takeIf { plain(it.drop(1)) }
+    return if (first.lowercase() in setOf("c", "user")) parts.getOrNull(1)?.takeIf(::plain)?.let { "${first.lowercase()}/$it" } else null }
 private const val ICON = "com.musicglass.personal.LauncherWatch"
 /** Watch's own icon on the home screen, beside Riff's. */
 internal fun secondIcon(context: Context, on: Boolean) { runCatching { context.packageManager.setComponentEnabledSetting(ComponentName(context, ICON), if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP) } }

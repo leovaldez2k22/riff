@@ -49,6 +49,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import androidx.compose.ui.test.assertTextContains
 
 /** Watch on a phone's screen, with recorded answers in place of YouTube and a player that only takes notes. */
 @RunWith(RobolectricTestRunner::class)
@@ -192,6 +193,8 @@ class WatchScreenTest {
         act("watch_you_order"); waitFor("watch_you_order:Down"); act("watch_you_order:Down"); compose.waitUntil(5_000) { count("watch_you_order:Down") == 0 }
         act("watch_you_title"); waitFor("watch_you_switch")
     }
+    @Test fun withoutAnAccountTheButtonSignsInAtOnce() { show(); waitFor("watch_tab:You"); compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_you_title")
+        compose.onNodeWithTag("watch_you_title").assertTextContains(context.getString(com.musicglass.personal.R.string.watch_you_sign_in)); act("watch_you_title"); compose.waitForIdle(); assertEquals(0, count("watch_you_switch")) }
     @Test fun neitherSettingsPageLeadsToTheOtherSide() {
         show(); waitFor("watch_card:*"); compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_you"); compose.onNodeWithTag("watch_open_settings").performClick(); waitFor("watch_settings"); assertEquals(0, count("settings_side*") + count("settings_side:*"))
     }

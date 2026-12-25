@@ -212,9 +212,11 @@ private const val RECENT_SONGS = 24
         FlowRow(Modifier.fillMaxWidth().padding(start = RiffArtist.edge, end = RiffArtist.edge, top = RiffSpace.tight, bottom = RiffSpace.rowPad),
             horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap), verticalArrangement = Arrangement.spacedBy(RiffSpace.item),
             itemVerticalAlignment = Alignment.CenterVertically) {
-            Text(greeting, color = White, style = RiffHome.moodTitle, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("home_greeting"))
-            // Nothing to choose from (offline, or the feed has not come yet): no button.
-            if (moods || mood.isNotBlank()) MoodButton(mood, onMood)
+            // Nothing to choose from (offline, or the feed has not come yet): no button, but its room, so that what is below stays where it is when it comes.
+            val chooses = moods || mood.isNotBlank()
+            Text(greeting, color = White, style = RiffHome.moodTitle, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("home_greeting").then(if (chooses) Modifier else Modifier.heightIn(min = RiffSpace.touch).wrapContentHeight()))
+            if (chooses) MoodButton(mood, onMood)
         }
     }
 }

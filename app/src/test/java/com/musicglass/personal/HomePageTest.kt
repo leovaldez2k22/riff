@@ -101,7 +101,9 @@ class HomePageTest {
     }
     @Test fun aFeedThatDoesNotLoadSaysSoAndCanBeTriedAgain() {
         page(ShellModel()) { ProviderWorld.Reply("{}", 503) }
-        compose.awaitTag("content_problem"); compose.onNodeWithTag("home_moods").assertDoesNotExist(); compose.onNodeWithTag("home_settings").assertHeightIsAtLeast(48.dp)
+        compose.awaitTag("content_problem"); compose.onNodeWithTag("home_moods").assertDoesNotExist()
+        // Its room is kept, or everything below would jump when the button comes.
+        compose.onNodeWithTag("home_greeting").assertHeightIsAtLeast(48.dp); compose.onNodeWithTag("home_settings").assertHeightIsAtLeast(48.dp)
         compose.onNodeWithText("Retry").assertExists()
     }
     @Test fun theButtonOfAMoodLeavesIt() {

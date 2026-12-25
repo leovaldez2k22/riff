@@ -59,6 +59,8 @@ import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 import kotlinx.coroutines.launch
 import com.metrolist.innertubex.InnerTubeHttpException
+import com.musicglass.personal.SavedAccounts
+import com.musicglass.personal.SignInAsk
 
 /** How the library below stands. */
 internal enum class LibraryOrder(val label: Int) { Recent(R.string.watch_you_recents), Up(R.string.watch_you_a_z), Down(R.string.watch_you_z_a) }
@@ -92,7 +94,9 @@ internal fun library(found: List<WatchPlaylist>, liked: WatchPlaylist, later: Wa
     val rows = remember(found, phone, order, signedIn, kind) { if (kind != null) found.let { all -> when (order) { LibraryOrder.Recent -> all; LibraryOrder.Up -> all.sortedBy { it.title.lowercase() }; LibraryOrder.Down -> all.sortedByDescending { it.title.lowercase() } } }
         else if (signedIn) library(found, liked, later, order) else library(phone, later, later, order).distinctBy { it.id } }
     UnderBars(list, padding, stays = true, bars = { Row(Modifier.fillMaxWidth().height(WatchLook.bar).padding(start = WatchLook.inset, end = WatchLook.badgePadV), verticalAlignment = Alignment.CenterVertically) {
-            Edged(string(R.string.watch_you_accounts), "watch_you_title", WatchSigns.Down) { accounts = true }; Spacer(Modifier.weight(1f)); WatchInboxBell(model, nav, "watch_you_inbox"); WatchToListen("watch_you_listen", onListen)
+            // With no account on the phone there is nothing to choose from: straight to signing in.
+            val none = !model.signedIn && remember(model.provider.authRevision, nav.account) { SavedAccounts(context).all().isEmpty() }
+            Edged(string(if (none) R.string.watch_you_sign_in else R.string.watch_you_accounts), "watch_you_title", if (none) WatchSigns.Account else WatchSigns.Down) { if (none) nav.account = SignInAsk(choose = true) else accounts = true }; Spacer(Modifier.weight(1f)); WatchInboxBell(model, nav, "watch_you_inbox"); WatchToListen("watch_you_listen", onListen)
             WatchRound(WatchSigns.Seek, string(R.string.search), "watch_you_search") { nav.choose(WatchRoot.Search) }; WatchRound(WatchSigns.Gear, string(R.string.settings), "watch_open_settings") { nav.open(WatchRoute.Settings()) } } }) { under -> WatchRefresh(feed.loading, { if (signedIn) { model.past.start(again = true); feed.start(again = true); if (feed !== own) own.start(again = true) } }, under) { LazyColumn(Modifier.fillMaxSize().testTag("watch_you"), list, under) {
         item("who") { Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.under)) { WatchFace(profile?.artworkUrl, profile?.name ?: "R", WatchLook.ownFace)
             Column(Modifier.weight(1f), Arrangement.spacedBy(WatchLook.badgePadV)) { Text(profile?.name?.takeIf { it.isNotBlank() } ?: string(if (signedIn) R.string.your_account else R.string.watch_signed_out), color = White, style = WatchLook.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }.testTag("watch_you_name"))
