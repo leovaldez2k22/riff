@@ -141,7 +141,9 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     /** Shorts play without sound until it is wanted again; nothing else is silent for it. */
     var shortMuted by mutableStateOf(false)
     /** The face of whoever wrote the post whose comments show; a post has no details of its own. */
-    var shortMaker by mutableStateOf<String?>(null)
+    var shortMaker by mutableStateOf<WatchChannel?>(null)
+    /** The pictures of a post that are seen large. */
+    val album = WatchAlbum()
     /** The comments of the Short that shows, while they are read. */
     var shortTalk by mutableStateOf<String?>(null)
     /** The Short whose comments are open. */
@@ -322,8 +324,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     private val talkTopics = mutableStateMapOf<String, List<CommentTopic>>()
     fun topicsOf(token: String): List<CommentTopic> = talkTopics[token].orEmpty()
     suspend fun learnTopics(token: String, details: WatchDetails) { val channel = details.channel?.id ?: details.video.channelId ?: return; if (token in talkTopics || details.video.live) return; if (talkTopics.size > PAGES_KEPT) talkTopics.clear(); talkTopics[token] = extras.topics(token, channel, details.video.id) }
-    suspend fun hype(details: WatchDetails): Result<HypePanel> { val params = details.hypeParams ?: return Result.success(HypePanel(emptyList(), emptyList(), null))
-        return if (signedIn) acts.hypePanel(params) else extras.hype(params)?.let { Result.success(it) } ?: Result.failure(java.io.IOException(string(R.string.youtube_music_could_not_load_this_content))) }
+    val hypes = WatchHypes(acts, extras) { signedIn }
     private var shortId: String? = null; private var rounds = false
     /** The pages of Shorts, asked for once and mostly before they are reached. */
     private val shortPages = LinkedHashMap<String, Deferred<WatchDetails?>>()

@@ -113,7 +113,7 @@ private const val SHELF_ROWS = 4
     var whole by remember { mutableStateOf(false) }; val context = LocalContext.current
     if (!plain) videos.firstOrNull()?.let { WatchStill(it.id, Modifier.fillMaxWidth().padding(bottom = WatchLook.badgeEdge).aspectRatio(WIDE).clip(RoundedCornerShape(WatchLook.rowCorner))) }
     Text(name, color = White, style = WatchLook.title, maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() }.testTag("watch_playlist_title"))
-    if (!plain && !head?.by.isNullOrBlank()) Text(head!!.by, color = White, style = WatchLook.button, modifier = Modifier.then(head.channelId?.let { channel -> Modifier.clip(RoundedCornerShape(WatchLook.badgeCorner)).clickable(role = Role.Button) { uiHaptic(); nav.open(WatchRoute.Channel(channel, "")) } } ?: Modifier).testTag("watch_playlist_by"))
+    if (!plain && !head?.by.isNullOrBlank()) Text(head!!.by, color = White, style = WatchLook.button, modifier = Modifier.then(head.channelId?.let { channel -> Modifier.nameToChannel(channel, head.by) } ?: Modifier).testTag("watch_playlist_by"))
     val facts = head?.facts.orEmpty().ifEmpty { if (videos.isEmpty() || more) emptyList() else listOf(quantity(R.plurals.watch_n_videos, videos.size)) }
     if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small, textAlign = TextAlign.Center)
     if (!head?.about.isNullOrBlank()) Text(head!!.about, color = WatchLook.dim, style = WatchLook.body, maxLines = if (whole) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.watch_read_more)) { whole = !whole })

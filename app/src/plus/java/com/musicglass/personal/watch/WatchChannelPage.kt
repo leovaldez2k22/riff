@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.GlassMotion
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import com.musicglass.personal.RiffBackHandler
@@ -88,12 +91,12 @@ import com.musicglass.personal.uiHaptic
     val gone by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 1 } }
     // Another tab begins at its beginning, with the head as it was.
     var before by remember(route.id) { mutableStateOf<String?>(null) }; LaunchedEffect(chosen?.title) { val now = chosen?.title ?: return@LaunchedEffect; if (before != null && before != now && list.firstVisibleItemIndex >= TABS_AT) list.scrollToItem(TABS_AT); before = now }
-    CompositionLocalProvider(LocalOwnPage provides true) { WatchGround { Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+    CompositionLocalProvider(LocalOwnPage provides true) { WatchGround { Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).comesIn(sought != null)) {
         // The bar and the tabs below it stay; everything else goes under them.
         WatchTop(if (gone) page?.channel?.name ?: route.name else "", "watch_channel_top", nav::back) { if (page != null) { WatchRound(WatchSigns.SeekPerson, string(R.string.watch_find_in_channel), "watch_channel_find") { sought = if (sought == null) "" else null }
             WatchRound(WatchSigns.Seek, string(R.string.search), "watch_channel_search") { nav.choose(WatchRoot.Search) }; WatchRound(WatchSigns.DotsUp, string(R.string.watch_options), "watch_channel_dots") { about = true } } }
         sought?.let { words -> InChannel(words, { sought = it }, route.id, page?.channel, model, nav, PaddingValues(bottom = padding.calculateBottomPadding()), onMenu) { sought = null }; return@Column }
-        WatchRefresh(renews || feed?.loading == true, ::renew, PaddingValues(), Modifier.fillMaxWidth().weight(1f)) { LazyColumn(Modifier.fillMaxSize().testTag("watch_channel_page"), list, PaddingValues(bottom = padding.calculateBottomPadding())) {
+        WatchRefresh(renews || feed?.loading == true, ::renew, PaddingValues(), Modifier.fillMaxWidth().weight(1f)) { LazyColumn(Modifier.fillMaxSize().comesIn(chosen?.title to ordered?.title, tabs.indexOf(chosen).takeIf { it >= 0 }) { list.under("tabs") }.testTag("watch_channel_page"), list, PaddingValues(bottom = padding.calculateBottomPadding())) {
         // Always there, or it would come in above what already shows, out of sight.
         item("banner") { page?.banner?.let { banner -> AsyncImage(banner, null, Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).aspectRatio(BANNER).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.slot), contentScale = ContentScale.Crop) } }
         item("who") { val channel = page?.channel ?: WatchChannel(route.id, route.name)
@@ -153,20 +156,22 @@ private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private co
     val context = LocalContext.current; var whole by remember(post.id) { mutableStateOf(false) }; var cut by remember(post.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(top = WatchLook.badgeEdge).testTag("watch_post:${post.id}"), verticalArrangement = Arrangement.spacedBy(WatchLook.badgeRise)) {
         val inside = Modifier.padding(horizontal = WatchLook.chipEdge)
-        Row(inside, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeRise)) { WatchFace(post.avatar, post.author, WatchLook.avatar)
-            Column(Modifier.weight(1f)) { Text(post.author, color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(post.age, color = WatchLook.dim, style = WatchLook.small) } }
-        if (post.text.isNotBlank()) Column(inside) {
+        Row(inside, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeRise)) { WatchFace(post.avatar, post.author, WatchLook.avatar, Modifier.toChannel(post.authorId, post.author))
+            Column(Modifier.weight(1f)) { JustThere { Text(post.author, color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.nameToChannel(post.authorId, post.author)) }; Text(post.age, color = WatchLook.dim, style = WatchLook.small) } }
+        if (post.text.isNotBlank()) Column(inside.animateContentSize(GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current))) {
             Text(remember(post) { written(post.text, post.links, {}) { openWritten(context, it, model.choices.on(WatchSwitch.Straight)) } }, color = White, style = WatchLook.body, maxLines = if (whole) Int.MAX_VALUE else POST_LINES, overflow = TextOverflow.Ellipsis, onTextLayout = { if (it.hasVisualOverflow) cut = true })
             if (cut && !whole) Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); whole = true }.testTag("watch_post_more"), contentAlignment = Alignment.CenterStart) { Text(string(R.string.watch_read_more), color = WatchLook.dim, style = WatchLook.button) } }
-        if (post.pictures.isNotEmpty()) { val pages = rememberPagerState { post.pictures.size }
-            Box { HorizontalPager(pages, Modifier.fillMaxWidth().aspectRatio(1f)) { AsyncImage(post.pictures[it], null, Modifier.fillMaxSize().background(WatchLook.slot), contentScale = ContentScale.Crop) }
+        if (post.pictures.isNotEmpty()) { val pages = rememberPagerState { post.pictures.size }; val place = rememberStillPlace(); val turns = rememberCoroutineScope()
+            fun large(at: Int) { uiHaptic(); model.album.shown = Album(post.pictures, at, place) { turns.launch { pages.scrollToPage(it) } } }
+            // While it is seen large, its place in the post is empty: it was taken out of there.
+            Box { HorizontalPager(pages, Modifier.fillMaxWidth().aspectRatio(1f).stillPlace(place).graphicsLayer { alpha = if (model.album.shown?.place === place) 0f else 1f }) { at -> PostPicture(post.pictures[at], Modifier.fillMaxSize().background(WatchLook.slot).spreads(at) { large(at) }.clickable(onClickLabel = string(R.string.watch_picture_large), role = Role.Button) { large(at) }.testTag("watch_post_picture:${post.id}:$at"), string(R.string.watch_picture_x, at + 1, post.pictures.size), ContentScale.Crop) }
                 if (post.pictures.size > 1) Text("${pages.currentPage + 1}/${post.pictures.size}", color = White, style = WatchLook.length, modifier = Modifier.align(Alignment.TopEnd).padding(WatchLook.badgeRise).clip(CircleShape).background(WatchLook.badge).padding(horizontal = WatchLook.badgeRise, vertical = WatchLook.badgePadV)) } }
         if (post.poll != null) WatchPollRows(post, model, inside)
-        when (val shown = post.shows) { is WatchVideo -> WatchCard(shown, { nav.show(it, model) }, onMenu, { it.openChannel(nav) }, under = WatchLook.headingTop); is WatchPlaylist -> WatchPlaylistRow(shown) { nav.open(WatchRoute.Playlist(it.id, it.title)) }; else -> Unit }
+        when (val shown = post.shows) { is WatchVideo -> WatchCard(shown, { nav.show(it, model) }, onMenu, under = WatchLook.headingTop); is WatchPlaylist -> WatchPlaylistRow(shown) { nav.open(WatchRoute.Playlist(it.id, it.title)) }; else -> Unit }
         Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.badgePadV).heightIn(min = WatchLook.touch), Arrangement.spacedBy(WatchLook.headingTop), Alignment.CenterVertically) {
             if (post.likes.isNotBlank()) { Icon(WatchSigns.Like, string(R.string.watch_likes), tint = White, modifier = Modifier.size(WatchLook.roundIcon)); Text(post.likes, color = White, style = WatchLook.small) }; Spacer(Modifier.weight(1f))
             WatchRound(WatchSigns.Share, string(R.string.share), "watch_post_share:${post.id}") { sharePost(context, post) }
-            post.talkToken?.let { token -> Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(onClickLabel = string(R.string.watch_comments), role = Role.Button) { uiHaptic(); model.shortAbout = null; model.shortMaker = post.avatar; model.shortTalk = token }.padding(horizontal = WatchLook.badgeEdge).testTag("watch_post_talk:${post.id}"), Arrangement.spacedBy(WatchLook.headingTop), Alignment.CenterVertically) { Icon(WatchSigns.Talk, string(R.string.watch_comments), tint = White, modifier = Modifier.size(WatchLook.roundIcon)); if (post.talk.isNotBlank()) Text(post.talk, color = White, style = WatchLook.small) } } }
+            post.talkToken?.let { token -> Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(onClickLabel = string(R.string.watch_comments), role = Role.Button) { uiHaptic(); model.shortAbout = null; model.shortMaker = post.authorId?.let { WatchChannel(it, post.author, post.avatar) }; model.shortTalk = token }.padding(horizontal = WatchLook.badgeEdge).testTag("watch_post_talk:${post.id}"), Arrangement.spacedBy(WatchLook.headingTop), Alignment.CenterVertically) { Icon(WatchSigns.Talk, string(R.string.watch_comments), tint = White, modifier = Modifier.size(WatchLook.roundIcon)); if (post.talk.isNotBlank()) Text(post.talk, color = White, style = WatchLook.small) } } }
         WatchHairline()
     }
 }

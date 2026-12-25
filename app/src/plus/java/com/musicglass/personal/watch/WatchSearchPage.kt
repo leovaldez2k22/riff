@@ -3,7 +3,6 @@ package com.musicglass.personal.watch
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.platform.LocalView
 import android.os.SystemClock
-import com.musicglass.personal.historyEnabled
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -26,17 +25,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import android.content.pm.PackageManager
 import android.Manifest
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.CompositionLocalProvider
-import com.musicglass.personal.riffBackdropSource
-import com.musicglass.personal.rememberRiffBackdrop
-import com.musicglass.personal.LocalPageBackdrop
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -76,7 +70,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -136,13 +129,13 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
     var recent by remember { mutableStateOf(recentWords(context)) }; var offered by remember { mutableStateOf(emptyList<String>()) }; var correction by remember(asked) { mutableStateOf<WatchCorrection?>(null) }
     var sifting by remember { mutableStateOf(false) }; var more by remember { mutableStateOf(false) }; var forgets by remember { mutableStateOf<String?>(null) }
     fun keep(words: List<String>) { recent = tidyWords(words); keepWords(context, recent) }
-    // The account's own history of searches is read only where Riff may keep one itself, and never written to Riff's list.
-    var theirs by remember(model) { mutableStateOf(emptyList<AskedBefore>()) }; var gone by remember { mutableStateOf(goneWords(context)) }; val withTheirs = model.signedIn && historyEnabled(context) && !model.choices.on(WatchSwitch.Private) && !model.choices.on(WatchSwitch.PauseHistory)
+    // The account's own history of searches is only shown, never written to Riff's list. Riff keeping none itself does not hide it: YouTube has it anyway.
+    var theirs by remember(model) { mutableStateOf(model.catalog.past.last) }; var gone by remember { mutableStateOf(goneWords(context)) }; val withTheirs = model.signedIn && !model.choices.on(WatchSwitch.Private)
     LaunchedEffect(model, withTheirs, asked.isEmpty()) { if (!withTheirs) theirs = emptyList() else if (asked.isEmpty() || theirs.isEmpty()) model.catalog.searched().let { if (it.isNotEmpty()) theirs = it } }
     val before = remember(recent, theirs, gone) { mergedWords(recent, theirs.map { it.words }.filter { it.lowercase() !in gone }) }
     fun forget(words: String) { keep(recent.filterNot { it.equals(words, ignoreCase = true) }); val known = theirs.firstOrNull { it.words.equals(words, ignoreCase = true) } ?: return
         gone = (listOf(words.lowercase()) + gone).distinct(); keepGone(context, gone); if (watchActs && known.forget != null) scope.launch { model.acts.forgetSearch(known.forget).onFailure { model.notice(it.message.orEmpty()) } } }
-    val board = LocalSoftwareKeyboardController.current; val view = LocalView.current;
+    val board = LocalSoftwareKeyboardController.current; val view = LocalView.current; val density = LocalDensity.current
     // Asked while the keyboard is still on its way: it comes up afterwards, for nobody. So it is watched for a moment.
     fun noKeys() { focusManager.clearFocus(); board?.hide(); scope.launch { val ime = android.view.WindowInsets.Type.ime(); var came = false; val until = SystemClock.uptimeMillis() + KEYS_LATE_MS
         while (!focused && SystemClock.uptimeMillis() < until) { val up = view.rootWindowInsets?.isVisible(ime) == true; if (came && !up) return@launch
@@ -173,18 +166,18 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
             Row(Modifier.weight(1f).height(WatchLook.seekField).clip(CircleShape).background(WatchLook.pill).padding(start = WatchLook.inset), verticalAlignment = Alignment.CenterVertically) { val name = string(R.string.watch_search_field)
                 BasicTextField(field, Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = name }.testTag("watch_field"), textStyle = WatchLook.name.copy(color = White, fontWeight = FontWeight.Normal), cursorBrush = SolidColor(WatchLook.accent), lineLimits = TextFieldLineLimits.SingleLine,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), onKeyboardAction = { ask(typed) }, decorator = { inner -> if (typed.isEmpty()) Text(if (voice.listening) voice.message ?: string(R.string.listening) else name, color = WatchLook.dim, style = WatchLook.name.copy(fontWeight = FontWeight.Normal), maxLines = 1); inner() })
-                if (typed.isNotEmpty()) Box(Modifier.requiredSize(WatchLook.touch).clickableRound(string(R.string.clear_search), "watch_field_clear") { field.clearText(); asked = ""; kind = Found.All; sift = SearchSift(); runCatching { focus.requestFocus() } }, contentAlignment = Alignment.Center) { Icon(WatchSigns.Close, null, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) }
+                Pops(typed.isNotEmpty()) { Box(Modifier.requiredSize(WatchLook.touch).clickableRound(string(R.string.clear_search), "watch_field_clear") { field.clearText(); asked = ""; kind = Found.All; sift = SearchSift(); runCatching { focus.requestFocus() } }, contentAlignment = Alignment.Center) { Icon(WatchSigns.Close, null, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) } }
             }
             Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.voice_search), "watch_voice") { if (voice.listening) voice.cancel() else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen() else mayListen.launch(Manifest.permission.RECORD_AUDIO) }, contentAlignment = Alignment.Center) {
-                Box(Modifier.size(WatchLook.seekField).background(if (voice.listening) WatchLook.accent else WatchLook.pill, CircleShape), contentAlignment = Alignment.Center) { Icon(WatchSigns.Mic, null, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) } }
+                Box(Modifier.size(WatchLook.seekField).background(shade(if (voice.listening) WatchLook.accent else WatchLook.pill), CircleShape), contentAlignment = Alignment.Center) { Icon(WatchSigns.Mic, null, tint = White, modifier = Modifier.size(WatchLook.roundIcon)) } }
             if (results) { WatchCast(model); WatchRound(WatchSigns.DotsUp, string(R.string.watch_options), "watch_search_more") { more = true } }
         }
         if (results) WatchChips(Found.entries, kind, "watch_filter", { string(it.label) }) { kind = it; sift = SearchSift() }
-    }) { under -> @Composable fun Page() = LazyColumn(Modifier.fillMaxSize().testTag("watch_search"), list, under) {
-        if (typing) { items(offered, { "o:$it" }) { WordsRow(WatchSigns.Seek, added(it, typed), it, null, onAsk = { ask(it) }) { field.setTextAndPlaceCursorAtEnd("$it ") } }; return@LazyColumn }
+    }) { under -> @Composable fun Page() = LazyColumn(Modifier.fillMaxSize().comesIn(if (typing) "typing" else if (results) kind else "before", if (results) kind.ordinal else null) { with(density) { under.calculateTopPadding().toPx() } }.testTag("watch_search"), list, under) {
+        if (typing) { items(offered, { "o:$it" }) { Box(arrives()) { WordsRow(WatchSigns.Seek, added(it, typed), it, null, onAsk = { ask(it) }) { field.setTextAndPlaceCursorAtEnd("$it ") } } }; return@LazyColumn }
         if (!results || feed == null) {
             if (before.isEmpty()) item("none") { ContentEmpty(string(R.string.watch_search_empty), Modifier.padding(horizontal = WatchLook.edge)) }
-            else { val stills = pictures(context); itemsIndexed(before, { _, it -> "r:$it" }) { i, words -> Box(if (i == 0) Modifier.testTag("watch_recent") else Modifier) { WordsRow(WatchSigns.Before, AnnotatedString(words), words, stills[words], onHold = { forgets = words }, onAsk = { ask(words) }) { field.setTextAndPlaceCursorAtEnd("$words ") } } } }
+            else { val stills = pictures(context); itemsIndexed(before, { _, it -> "r:$it" }) { i, words -> Box(arrives().then(if (i == 0) Modifier.testTag("watch_recent") else Modifier)) { WordsRow(WatchSigns.Before, AnnotatedString(words), words, stills[words], onHold = { forgets = words }, onAsk = { ask(words) }) { field.setTextAndPlaceCursorAtEnd("$words ") } } } }
             return@LazyColumn
         }
         correction?.let { fix -> item("correction") { Text(string(if (fix.shown) R.string.showing_results_for_x else R.string.watch_did_you_mean_x, fix.query), color = WatchLook.accent, style = WatchLook.button, modifier = Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(role = Role.Button) { ask(fix.query) }.padding(WatchLook.edge).testTag("watch_correction")) } }

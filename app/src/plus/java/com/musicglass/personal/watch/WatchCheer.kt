@@ -106,9 +106,9 @@ internal fun Modifier.likeBurst(cheer: Cheer): Modifier = drawBehind {
 }
 
 /** Subscribe, and what it becomes: colours run around the button and over it, and the bell rings. */
-@Composable internal fun FollowPill(on: Boolean, wide: Boolean = false, onClick: () -> Unit) {
+@Composable internal fun FollowPill(on: Boolean, wide: Boolean = false, bell: Boolean = false, onClick: () -> Unit) {
     val cheer = rememberCheer(Unit, follows = true); val motion = LocalMotionPolicy.current
-    Box((if (wide) Modifier.fillMaxWidth() else Modifier).heightIn(min = WatchLook.touch).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { uiHaptic(if (on) HapticCue.ToggleOff else HapticCue.ToggleOn); if (!on) cheer.go(); onClick() }.testTag("watch_follow"), contentAlignment = Alignment.Center) {
+    Box((if (wide) Modifier.fillMaxWidth() else Modifier).heightIn(min = WatchLook.touch).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { uiHaptic(if (on) HapticCue.Peek else HapticCue.ToggleOn); if (!on) cheer.go(); onClick() }.testTag("watch_follow"), contentAlignment = Alignment.Center) {
         Row((if (wide) Modifier.fillMaxWidth() else Modifier).drawBehind { val at = cheer.at.value; if (at >= 1f) return@drawBehind
             // A glow of a few soft rings, turning as it fades.
             val lit = swell(at, -.12f, 1f); val turn = at * 2f; val round = size.height / 2; val brush = Brush.linearGradient(FOLLOWED, Offset(size.width * (turn - 1.4f), 0f), Offset(size.width * (turn + .6f), size.height), TileMode.Mirror)
@@ -116,7 +116,7 @@ internal fun Modifier.likeBurst(cheer: Cheer): Modifier = drawBehind {
         }.height(if (wide) WatchLook.pairHigh else WatchLook.chip).clip(CircleShape).background(if (on) WatchLook.pill else WatchLook.chosen).drawBehind { val at = cheer.at.value; if (at >= 1f) return@drawBehind
             val x = size.width * (at * 2.2f - .6f); drawRect(Brush.linearGradient(listOf(Color.Transparent, FOLLOWED[0], FOLLOWED[2], Color.Transparent), Offset(x - size.width * .5f, 0f), Offset(x + size.width * .5f, size.height)), alpha = .85f * (1f - at)) }
             .animateContentSize(GlassMotion.settle(motion)).padding(horizontal = WatchLook.chipEdge), Arrangement.spacedBy(WatchLook.badgePadH, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            if (on) Icon(WatchSigns.Bell, null, tint = White, modifier = Modifier.size(WatchLook.card).graphicsLayer { val at = cheer.at.value; transformOrigin = TransformOrigin(.5f, .1f); rotationZ = if (at >= 1f) 0f else sin(at * 9f * PI).toFloat() * 26f * (1f - at) })
+            if (on) BellSign(bell, Modifier.size(WatchLook.card).graphicsLayer { val at = cheer.at.value; transformOrigin = TransformOrigin(.5f, .1f); rotationZ = if (at >= 1f) 0f else sin(at * 9f * PI).toFloat() * 26f * (1f - at) })
             Text(string(if (on) R.string.watch_subscribed else R.string.watch_subscribe), color = if (on) White else WatchLook.onChosen, style = WatchLook.button, maxLines = 1) }
     }
 }

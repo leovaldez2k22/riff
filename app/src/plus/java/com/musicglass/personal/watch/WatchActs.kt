@@ -42,13 +42,18 @@ import kotlinx.serialization.json.putJsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Says who asks, as YouTube's own site does. Only ever for YouTube itself. */
-internal fun HttpRequestBuilder.signed(account: InnerTube.SessionSnapshot, client: YouTubeClient) {
-    val at = System.currentTimeMillis() / 1000; val site = "https://www.youtube.com"
+internal fun HttpRequestBuilder.signed(account: InnerTube.SessionSnapshot, client: YouTubeClient, page: String? = null) {
+    val at = System.currentTimeMillis() / 1000; val site = hostOf(client)
     val hash = MessageDigest.getInstance("SHA-1").digest("$at ${account.sapisid} $site".toByteArray()).joinToString("") { "%02x".format(it) }
     header("User-Agent", client.userAgent); header("X-YouTube-Client-Name", client.clientId); header("X-YouTube-Client-Version", client.clientVersion)
     header("Origin", site); header("X-Origin", site); header("Referer", "$site/"); header("X-Goog-AuthUser", account.authUser)
+    // Someone who has several channels says which one is meant, or YouTube takes the first.
+    (page ?: account.delegatedSessionId)?.takeIf { it.isNotBlank() }?.let { header("X-Goog-PageId", it) }
     account.visitorData?.let { header("X-Goog-Visitor-Id", it) }; header("Cookie", account.cookie); header("Authorization", "SAPISIDHASH ${at}_$hash")
 }
+
+/** The site [client] belongs to: its requests go there, and are signed for it. */
+internal fun hostOf(client: YouTubeClient) = if (client.clientName == "MWEB") PHONE_HOST else "https://www.youtube.com"
 
 /** Whether Watch may change anything at YouTube. Off in a release until the owner has tried it with an account of their own. */
 internal val watchActs: Boolean get() = BuildConfig.DEBUG || BuildConfig.WATCH_ACTS
@@ -79,10 +84,10 @@ internal class WatchActs(private val session: ProviderSessionManager) {
         return session.innerTube.sessionSnapshot().also { check(!it.cookie.isNullOrBlank() && !it.sapisid.isNullOrBlank()) { string(R.string.sign_in_again) } }
     }
     /** [changes] when something is different at YouTube afterwards: then no answer is not the same as no. */
-    private suspend fun <T> send(path: String, changes: Boolean, fill: JsonObjectBuilder.() -> Unit, read: (JsonElement) -> T): Result<T> = session.providerResult {
+    private suspend fun <T> send(path: String, changes: Boolean, fill: JsonObjectBuilder.() -> Unit, client: YouTubeClient = this.client, read: (JsonElement) -> T): Result<T> = session.providerResult {
         val account = account(); val revision = session.authRevision
         val body = buildJsonObject { put("context", session.json.encodeToJsonElement(client.toContext(account.locale, account.visitorData, account.dataSyncId))); fill() }
-        val response = try { session.http.post("$SITE/youtubei/v1/$path?prettyPrint=false") { signed(account, client); if (path == ASKING) timeout { requestTimeoutMillis = ANSWER_MS; socketTimeoutMillis = ANSWER_MS }; setBody(TextContent(body.toString(), ContentType.Application.Json)) } }
+        val response = try { session.http.post("${hostOf(client)}/youtubei/v1/$path?prettyPrint=false") { signed(account, client); if (path == ASKING) timeout { requestTimeoutMillis = ANSWER_MS; socketTimeoutMillis = ANSWER_MS }; setBody(TextContent(body.toString(), ContentType.Application.Json)) } }
             catch (e: IOException) { throw if (changes) MutationUnconfirmed(string(R.string.watch_not_confirmed)) else e }
         if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
         val root = session.json.parseToJsonElement(response.bodyAsText())
@@ -93,13 +98,19 @@ internal class WatchActs(private val session: ProviderSessionManager) {
     private fun accepted(ok: Boolean) = check(ok) { string(R.string.watch_not_accepted) }
 
     suspend fun rate(videoId: String, to: Rating): Result<Unit> = send(when (to) { Rating.Up -> "like/like"; Rating.Down -> "like/dislike"; Rating.None -> "like/removelike" }, true, { putJsonObject("target") { put("videoId", videoId) } }) {}
-    /** The panel about a video's hype as the account sees it, with the way to give points when it may. */
-    suspend fun hypePanel(params: String): Result<HypePanel> = send(ASKING, false, { put("panelId", HYPE_PANEL); put("params", params) }) { root -> if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "hype panel=" + hypeNames(root).take(20) + " commands=" + root.every("apiUrl").mapNotNull { it.string }.distinct().take(12) + " gives=" + (givesHype(root) != null)); checkNotNull(readHype(root)) { string(R.string.youtube_music_could_not_load_this_content) } }
-    suspend fun hype(give: HypeCommand): Result<Unit> = send(give.path, true, { give.body.forEach { (name, value) -> put(name, value) } }) {}
+    /** The Hype button of a video as the account sees it: YouTube's large site has none, the one for phones does. Null where there is none. */
+    suspend fun hypeOffer(videoId: String): Result<HypeOffer?> = send("next", false, { put("videoId", videoId) }, PHONE_SITE) { root -> readHypeOffer(root).also { if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "hype offer=${it != null} open=${it?.open} asks=${it?.ask != null} gives=${it?.give != null} " + hypeShape(root)) } }
+    /** A panel about a video's hype, with the way to give points when the account may. */
+    suspend fun hypePanel(ask: HypeAsk): Result<HypePanel> = send(ASKING, false, { ask.body.forEach { (name, value) -> put(name, value) } }, if (ask.phone) PHONE_SITE else client) { root ->
+        if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "hype panel phone=${ask.phone} gives=${givesHype(root) != null} asks=${asksHype(root) != null} " + hypeShape(root))
+        checkNotNull(readHype(root, ask.phone)) { string(R.string.youtube_music_could_not_load_this_content) } }
+    /** Gives a video points: with the command YouTube sent, to the site it came from. */
+    suspend fun hype(give: HypeCommand): Result<Unit> = send(give.path, true, { give.body.forEach { (name, value) -> put(name, value) } }, if (give.phone) PHONE_SITE else client) { root ->
+        if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "hype given " + hypeShape(root)); accepted(root.first("actionResult")["status"].string.let { it == null || it == DONE }) }
     suspend fun subscribe(channelId: String, on: Boolean): Result<Unit> = send(if (on) "subscription/subscribe" else "subscription/unsubscribe", true, { putJsonArray("channelIds") { add(channelId) } }) {}
 
     /** The user's lists, and which of them hold [videoId]. */
-    suspend fun lists(videoId: String): Result<List<SaveList>> = send("playlist/get_add_to_playlist", false, { putJsonArray("videoIds") { add(videoId) }; put("excludeWatchLater", false) }, ::readSaveLists)
+    suspend fun lists(videoId: String): Result<List<SaveList>> = send("playlist/get_add_to_playlist", false, { putJsonArray("videoIds") { add(videoId) }; put("excludeWatchLater", false) }, read = ::readSaveLists)
     suspend fun save(listId: String, videoId: String, on: Boolean): Result<Unit> = send("browse/edit_playlist", true, { put("playlistId", listId); putJsonArray("actions") { addJsonObject {
         if (on) { put("action", "ACTION_ADD_VIDEO"); put("addedVideoId", videoId) } else { put("action", "ACTION_REMOVE_VIDEO_BY_VIDEO_ID"); put("removedVideoId", videoId) } } } }) { accepted(it["status"].string == DONE) }
     /** @return the id of the new list. */
@@ -107,8 +118,8 @@ internal class WatchActs(private val session: ProviderSessionManager) {
         checkNotNull(it["playlistId"].string) { string(R.string.watch_not_accepted) } }
 
     /** [params] came with the page of comments. The comment as YouTube shows it, when it sends it back. */
-    suspend fun comment(params: String, text: String): Result<WatchComment?> = send("comment/create_comment", true, { put("createCommentParams", params); put("commentText", text) }, ::written)
-    suspend fun reply(params: String, text: String): Result<WatchComment?> = send("comment/create_comment_reply", true, { put("createReplyParams", params); put("commentText", text) }, ::written)
+    suspend fun comment(params: String, text: String): Result<WatchComment?> = send("comment/create_comment", true, { put("createCommentParams", params); put("commentText", text) }, read = ::written)
+    suspend fun reply(params: String, text: String): Result<WatchComment?> = send("comment/create_comment_reply", true, { put("createReplyParams", params); put("commentText", text) }, read = ::written)
     /** Other words for a comment or a reply of one's own. */
     suspend fun reword(comment: WatchComment, text: String): Result<Unit> = comment.editParams.let { params -> if (params == null) Result.failure(IllegalStateException(string(R.string.watch_not_accepted))) else
         send(if (comment.answer) "comment/update_comment_reply" else "comment/update_comment", true, { put(if (comment.answer) "updateReplyParams" else "updateCommentParams", params); put(if (comment.answer) "replyText" else "commentText", text) }) { root -> accepted(root["actionResult"]["status"].string.let { it == null || it == DONE }) } }
@@ -151,7 +162,7 @@ internal class WatchActs(private val session: ProviderSessionManager) {
         if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
     }.onWatch()
 
-    private companion object { const val SITE = "https://www.youtube.com"; const val DONE = "STATUS_SUCCEEDED"; const val NAME_LONGEST = 150; const val MARKS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" }
+    private companion object { const val DONE = "STATUS_SUCCEEDED"; const val NAME_LONGEST = 150; const val MARKS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" }
 }
 
 internal fun readSaveLists(root: JsonElement): List<SaveList> = root.every("playlistAddToOptionRenderer").mapNotNull { row -> SaveList(row["playlistId"].string ?: return@mapNotNull null, words(row["title"]), row["containsSelectedVideos"].string == "ALL", row["privacy"].string == "PUBLIC") }

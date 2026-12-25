@@ -69,17 +69,16 @@ import kotlinx.coroutines.launch
 
 /** Who wrote something and when, with YouTube's tick behind the name of a channel it has verified. */
 @Composable internal fun TalkName(comment: WatchComment, ink: Color, modifier: Modifier = Modifier) {
-    if (!comment.verified) Text(listOf(comment.author, comment.age).filter { it.isNotBlank() }.joinToString(" · "), color = ink, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
-    else Row(modifier, Arrangement.spacedBy(WatchLook.line), Alignment.CenterVertically) {
-        Text(comment.author, color = ink, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        Icon(WatchSigns.Verified, string(R.string.watch_verified), tint = ink, modifier = Modifier.size(WatchLook.badgeEdge))
+    Row(modifier, Arrangement.spacedBy(WatchLook.line), Alignment.CenterVertically) {
+        JustThere { Text(comment.author, color = ink, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).nameToChannel(comment.authorId, comment.author)) }
+        if (comment.verified) Icon(WatchSigns.Verified, string(R.string.watch_verified), tint = ink, modifier = Modifier.size(WatchLook.badgeEdge))
         if (comment.age.isNotBlank()) Text("· ${comment.age}", color = ink, style = WatchLook.small, maxLines = 1) }
 }
 
-/** The maker of the video liked it: their face with a heart at its lower corner. Where the [face] is not known, the heart alone. */
-@Composable internal fun HeartedBy(face: String?, modifier: Modifier = Modifier) { val said = string(R.string.watch_hearted)
+/** The [maker] of the video liked it: their face, which leads to their channel, with a heart at its lower corner. Where the face is not known, the heart alone. */
+@Composable internal fun HeartedBy(maker: WatchChannel?, modifier: Modifier = Modifier) { val said = string(R.string.watch_hearted); val face = maker?.avatar
     if (face == null) Icon(WatchSigns.Hearted, said, tint = WatchLook.accent, modifier = modifier.size(WatchLook.chipEdge).testTag("watch_hearted"))
-    else Box(modifier.size(WatchLook.heartFace).semantics { contentDescription = said }.testTag("watch_hearted")) { WatchFace(face, "", WatchLook.heartFace)
+    else Box(modifier.size(WatchLook.heartFace).semantics { contentDescription = said }.testTag("watch_hearted")) { WatchFace(face, "", WatchLook.heartFace, Modifier.toChannel(maker.id, maker.name))
         // A dark edge parts the heart from any face.
         Box(Modifier.align(Alignment.BottomEnd).offset(WatchLook.line, WatchLook.line), contentAlignment = Alignment.Center) {
             Icon(WatchSigns.Hearted, null, tint = WatchLook.ground, modifier = Modifier.size(WatchLook.heartMark + WatchLook.badgePadV)); Icon(WatchSigns.Hearted, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.heartMark)) } }

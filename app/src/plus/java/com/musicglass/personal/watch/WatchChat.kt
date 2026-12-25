@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.graphics.luminance
 import kotlinx.coroutines.flow.drop
@@ -9,7 +12,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.navigationBarsPadding
-import com.musicglass.personal.GlassRole
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -61,10 +63,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import coil3.compose.AsyncImage
 import com.musicglass.personal.ContentProblem
 import com.musicglass.personal.HapticCue
-import com.musicglass.personal.PillAction
 import com.musicglass.personal.R
 import com.musicglass.personal.RiffShell
-import com.musicglass.personal.blockTouchesBelow
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 import kotlinx.coroutines.delay
@@ -198,8 +198,8 @@ private const val CHAT_KEPT = 300
             val under = WatchLook.gap + if (writes) RiffShell.none else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             if (feed.lines.isEmpty() && feed.failure != null) ContentProblem(feed.failure?.message, feed::again, Modifier.padding(horizontal = WatchLook.edge))
             else if (feed.lines.isEmpty()) { if (feed.over) Text(string(R.string.watch_chat_over), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(WatchLook.edge)) else TalkWaiting(6) }
-            else LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = under), reverseLayout = true) { items(feed.lines.asReversed(), { it.id }) { Line(it, model, nav) } }
-            if (!atEnd) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = under)) { Box(Modifier.size(WatchLook.touch).clip(CircleShape).background(WatchLook.chosen).clickableRound(string(R.string.watch_chat_newest), "watch_chat_newest") { scope.launch { list.scrollToItem(0) } }, contentAlignment = Alignment.Center) { Icon(WatchSigns.Arrow, null, tint = WatchLook.onChosen) } }
+            else LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = under), reverseLayout = true) { items(feed.lines.asReversed(), { it.id }) { Box(arrives()) { Line(it, model, nav) } } }
+            Pops(!atEnd, Modifier.align(Alignment.BottomCenter).padding(bottom = under)) { Box(Modifier.size(WatchLook.touch).clip(CircleShape).background(WatchLook.chosen).clickableRound(string(R.string.watch_chat_newest), "watch_chat_newest") { scope.launch { list.scrollToItem(0) } }, contentAlignment = Alignment.Center) { Icon(WatchSigns.Arrow, null, tint = WatchLook.onChosen) } }
         }
         feed.pinned?.let { Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.gap).clip(RoundedCornerShape(WatchLook.panelCorner)).background(WatchLook.soft).testTag("watch_chat_pinned")) {
             if (it.said.isNotBlank()) Text(it.said, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = WatchLook.edge).padding(top = WatchLook.headingTop)); Line(it, model, nav, brief = true) } }
@@ -209,20 +209,23 @@ private const val CHAT_KEPT = 300
     }
 }
 @Composable private fun Line(line: ChatLine, model: WatchModel, nav: WatchNav, brief: Boolean = false) { var menu by remember(line.id) { mutableStateOf(false) }
-    if (menu) WrittenMenu(line.author, line.whole, line.authorId?.let { id -> { model.open = false; nav.open(WatchRoute.Channel(id, line.author)) } }) { menu = false }
+    val door = LocalChannelDoor.current; if (menu) WrittenMenu(line.author, line.whole, line.authorId?.let { id -> { door?.open(id, line.author) } }) { menu = false }
     // What was paid for and who became a member stand on a card of their own, as at YouTube.
     val card = if (brief || line.kind == ChatKind.Said || line.kind == ChatKind.Given) null else if (line.kind != ChatKind.Paid) WatchLook.chatJoins else line.tint?.let { Color(it).copy(alpha = 1f) } ?: WatchLook.chatOwner; val ink = if (card != null && card.luminance() > .4f) WatchLook.ground else White
     Row(Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = string(R.string.watch_options), onLongClick = { uiHaptic(HapticCue.Peek); menu = true }) {}.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgePadV * 2).then(if (card == null) Modifier else Modifier.clip(RoundedCornerShape(WatchLook.rowCorner)).background(card).padding(WatchLook.gap)).testTag(if (card == null) "watch_chat_line" else "watch_chat_card:${line.kind.name}"), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-    WatchFace(line.avatar, line.author.removePrefix("@"), WatchLook.menuIcon, if (line.authorId == null) Modifier else Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = line.author, role = Role.Button) { uiHaptic(); model.open = false; nav.open(WatchRoute.Channel(line.authorId, line.author)) })
+    WatchFace(line.avatar, line.author.removePrefix("@"), WatchLook.menuIcon, Modifier.toChannel(line.authorId, line.author))
     val color = when { line.owner -> WatchLook.onChosen; line.moderator -> WatchLook.accent; line.member -> WatchLook.chatMember; else -> WatchLook.dim }
-    if (card != null) { Column(Modifier.weight(1f)) { Text(line.author, color = ink.copy(alpha = .8f), style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (card != null) { Column(Modifier.weight(1f)) { JustThere { Text(line.author, color = ink.copy(alpha = .8f), style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.nameToChannel(line.authorId, line.author)) }
             listOf(line.paid, line.said).filter { it.isNotBlank() }.forEach { Text(it, color = ink, style = WatchLook.button) }; if (line.pieces.isNotEmpty()) ChatWords(line, buildAnnotatedString { pieces(line) }, ink) }
         if (line.sticker != null) AsyncImage(line.sticker, null, Modifier.size(WatchLook.face)); return@Row }
     Column(Modifier.weight(1f)) {
         if (line.paid.isNotBlank()) Text(line.paid, color = WatchLook.ground, style = WatchLook.button, modifier = Modifier.clip(RoundedCornerShape(WatchLook.badgeCorner)).background(WatchLook.chatOwner).padding(horizontal = WatchLook.badgePadH))
-        ChatWords(line, buildAnnotatedString { withStyle(SpanStyle(color = color, background = if (line.owner) WatchLook.chosen else Color.Unspecified)) { append(if (line.owner) "\u00A0${line.author}\u00A0" else line.author) }; append("  "); if (brief && line.pieces.isEmpty()) append(line.paid) else pieces(line) }, if (line.kind == ChatKind.Given) WatchLook.dim else White, brief)
+        ChatWords(line, buildAnnotatedString { named(line, door, SpanStyle(color = color, background = if (line.owner) WatchLook.chosen else Color.Unspecified)); append("  "); if (brief && line.pieces.isEmpty()) append(line.paid) else pieces(line) }, if (line.kind == ChatKind.Given) WatchLook.dim else White, brief)
     }
 } }
+/** The name at the start of a line leads to who wrote it. */
+private fun AnnotatedString.Builder.named(line: ChatLine, door: ChannelDoor?, look: SpanStyle) { val name = if (line.owner) "\u00A0${line.author}\u00A0" else line.author
+    if (door == null || line.authorId == null) withStyle(look) { append(name) } else withLink(LinkAnnotation.Clickable("channel", TextLinkStyles(look)) { uiHaptic(); door.open(line.authorId, line.author) }) { append(name) } }
 private fun AnnotatedString.Builder.pieces(line: ChatLine) = line.pieces.forEach { if (it.picture == null) append(it.text) else appendInlineContent(it.picture, it.text) }
 /** [text] with the channel's own emoji of [line] as pictures in it. */
 @Composable private fun ChatWords(line: ChatLine, text: AnnotatedString, ink: Color, brief: Boolean = false) = Text(text, color = ink, style = WatchLook.body, maxLines = if (brief) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis,

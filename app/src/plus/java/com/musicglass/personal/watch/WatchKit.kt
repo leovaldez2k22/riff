@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.fillMaxSize
@@ -116,12 +119,15 @@ internal fun Modifier.fadesOut(over: Boolean = true): Modifier = if (!over) this
 
 /** Plain words side by side; a white line lies under the chosen one, a hairline under all. The chosen one comes to the middle. */
 @Composable internal fun <T> WordTabs(all: List<T>, chosen: T, tag: String, label: (T) -> String, modifier: Modifier = Modifier, onChoose: (T) -> Unit) {
-    val scroll = rememberScrollState(); val places = remember(all) { HashMap<Int, Pair<Int, Int>>() }; var wide by remember { mutableStateOf(0) }; val at = all.indexOf(chosen); val motion = LocalMotionPolicy.current
-    LaunchedEffect(at, wide) { places[at]?.let { (from, long) -> scroll.animateScrollTo((from + long / 2 - wide / 2).coerceAtLeast(0), GlassMotion.timed(GlassMotion.selectionMs, motion)) } }
-    Row(modifier.fillMaxWidth().onSizeChanged { wide = it.width }.drawBehind { val high = WatchLook.thinLine.toPx(); drawRect(WatchLook.soft, Offset(0f, size.height - high), Size(size.width, high)) }.horizontalScroll(scroll).testTag(tag)) {
-        all.forEachIndexed { i, one -> val on = one == chosen; Box(Modifier.height(WatchLook.touch).onSizeChanged { size -> places[i] = 0 to size.width; var from = 0; for (n in all.indices) { val long = places[n]?.second ?: break; places[n] = from to long; from += long } }
-            .selectable(on, role = Role.Tab, onClick = hapticClick { onChoose(one) }).testTag("$tag:${label(one)}").drawBehind { if (on) { val high = WatchLook.badgePadV.toPx(); val in_ = WatchLook.edge.toPx(); drawRect(White, Offset(in_, size.height - high), Size(size.width - in_ * 2, high)) } }.padding(horizontal = WatchLook.edge), contentAlignment = Alignment.Center) {
-            Text(label(one), color = if (on) White else WatchLook.dim, style = WatchLook.name, maxLines = 1) } } }
+    val scroll = rememberScrollState(); val longs = remember(all) { mutableStateMapOf<Int, Int>() }; var wide by remember { mutableStateOf(0) }; val at = all.indexOf(chosen); val motion = LocalMotionPolicy.current
+    val known = at >= 0 && (0..at).all { it in longs }; val from = if (known) (0 until at).sumOf { longs.getValue(it) } else 0; val long = if (known) longs.getValue(at) else 0
+    LaunchedEffect(from, long, wide) { if (known) scroll.animateScrollTo((from + long / 2 - wide / 2).coerceAtLeast(0), GlassMotion.timed(GlassMotion.selectionMs, motion)) }
+    // The line glides to the word that was chosen; where it first stands it is at once.
+    val line = remember(all) { Animatable(Offset.Unspecified, Offset.VectorConverter) }; LaunchedEffect(from, long, known) { if (known) Offset(from.toFloat(), long.toFloat()).let { if (line.value.isSpecified) line.animateTo(it, GlassMotion.settle(motion)) else line.snapTo(it) } }
+    Row(modifier.fillMaxWidth().onSizeChanged { wide = it.width }.drawBehind { val high = WatchLook.thinLine.toPx(); drawRect(WatchLook.soft, Offset(0f, size.height - high), Size(size.width, high)) }.horizontalScroll(scroll).testTag(tag).drawBehind { val now = line.value; if (now.isSpecified) { val high = WatchLook.badgePadV.toPx(); val in_ = WatchLook.edge.toPx(); val wide_ = (now.y - in_ * 2).coerceAtLeast(0f); drawRect(White, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - now.x - in_ - wide_ else now.x + in_, size.height - high), Size(wide_, high)) } }) {
+        all.forEachIndexed { i, one -> val on = one == chosen; Box(Modifier.height(WatchLook.touch).onSizeChanged { longs[i] = it.width }
+            .selectable(on, role = Role.Tab, onClick = hapticClick { onChoose(one) }).testTag("$tag:${label(one)}").padding(horizontal = WatchLook.edge), contentAlignment = Alignment.Center) {
+            Text(label(one), color = shade(if (on) White else WatchLook.dim), style = WatchLook.name, maxLines = 1) } } }
 }
 
 /** What there is to choose: a black panel that floats a little above the lower edge, over the darkened page. [full]: at its whole height at once. */

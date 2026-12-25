@@ -132,7 +132,7 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
                     PillAction(WatchSigns.Tick, string(R.string.watch_rests_anyway), "watch_rests_anyway") { anyway = true } } }; return@LazyColumn }
                 if (watchFirst(feed)) { if (feed.failure != null && here.isNotEmpty()) { item("kept") { WatchHeading(string(R.string.watch_downloads), "watch_home_kept") { nav.open(WatchRoute.Server("kept")) } }; items(here, { "kept:${it.id}" }) { WatchRow(it, model::play, onMenu) } }; return@LazyColumn }
                 if (videos.isEmpty() && shorts.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
-                @Composable fun card(video: WatchVideo) = WatchCard(video, { nav.show(it, model, preview?.placeOf(it.id, begun.any { old -> old.id == video.id }) ?: 0L) }, onMenu, { it.openChannel(nav) })
+                @Composable fun card(video: WatchVideo) = WatchCard(video, { nav.show(it, model, preview?.placeOf(it.id, begun.any { old -> old.id == video.id }) ?: 0L) }, onMenu)
                 cards(videos.take(beside), beside) { card(it) }
                 fun shortsRow() { if (shorts.isNotEmpty()) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_home_shorts", WatchSigns.ShortsOn) { nav.choose(WatchRoot.Shorts) }
                     LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { LaunchedEffect(it.id) { model.learn(it) }; WatchShortCard(model.named(it), onMenu = onMenu, onOpen = nav::openShort) } } } }
