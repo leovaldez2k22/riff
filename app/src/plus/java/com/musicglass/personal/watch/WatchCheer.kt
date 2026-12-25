@@ -112,7 +112,7 @@ internal fun Modifier.likeBurst(cheer: Cheer): Modifier = drawBehind {
 }
 
 /** Subscribe, and the bell it becomes: colours run around the button and over it, and the bell rings. The word is left to who hears the button instead of seeing it. */
-@Composable internal fun FollowPill(on: Boolean, wide: Boolean = false, bell: Boolean = false, onClick: () -> Unit) {
+@Composable internal fun FollowPill(on: Boolean, wide: Boolean = false, bell: BellTone = BellTone.Quiet, onClick: () -> Unit) {
     val cheer = rememberCheer(Unit, follows = true); val motion = LocalMotionPolicy.current; val said = followedWords(bell)
     Box((if (wide) Modifier.fillMaxWidth() else Modifier).sizeIn(minWidth = WatchLook.touch, minHeight = WatchLook.touch).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { uiHaptic(if (on) HapticCue.Peek else HapticCue.ToggleOn); if (!on) cheer.go(); onClick() }.semantics { if (on) contentDescription = said }.testTag("watch_follow"), contentAlignment = Alignment.Center) {
         Row((if (wide) Modifier.fillMaxWidth() else Modifier).drawBehind { val at = cheer.at.value; if (at >= 1f) return@drawBehind

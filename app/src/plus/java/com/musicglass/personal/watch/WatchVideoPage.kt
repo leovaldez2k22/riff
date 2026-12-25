@@ -274,7 +274,7 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
     Text(string(R.string.watch_collaborators), color = White, style = WatchLook.heading, modifier = Modifier.padding(horizontal = WatchLook.edge).semantics { heading() }); all.forEach { one -> WatchChannelRow(one, onOpen) { FollowButton(one, model) } } } }
 /** Signed out, following is kept on the phone. Signed in it is the account's. Either way a channel that is followed opens the sheet with its bell, from which it is left. */
 @Composable internal fun FollowButton(channel: WatchChannel, model: WatchModel, wide: Boolean = false) {
-    var sheet by remember(channel.id) { mutableStateOf(false) }; val bell = rings(model, channel.id)
+    var sheet by remember(channel.id) { mutableStateOf(false) }; val bell = bellTone(model, channel)
     if (model.signedIn) { val on = model.mine.follows[channel.id] ?: channel.subscribed ?: return
         if (!watchActs) { if (on) BellSign(bell, Modifier.size(WatchLook.card)); return }
         FollowPill(on, wide, bell) { if (on) sheet = true else model.mine.follow(channel, true) }

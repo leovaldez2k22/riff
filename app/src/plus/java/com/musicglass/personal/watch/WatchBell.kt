@@ -90,7 +90,8 @@ internal fun phoneSettings(context: Context) { try { context.startActivity(Inten
     Icon(icon, null, tint = White, modifier = Modifier.size(WatchLook.menuIcon)); Text(label, color = White, style = WatchLook.menu, modifier = Modifier.weight(1f)); if (end != null) Icon(end, null, tint = White, modifier = Modifier.size(WatchLook.menuIcon)) }
 
 /**
- * What the bell on a channel that is followed opens: whether new videos of the channel are told of, and the way to leave it. Where the phone lets
+ * What the bell on a channel that is followed opens: how much YouTube tells of it, for whoever is signed in; whether Riff tells of its new videos
+ * on this phone, which is apart from that; and the way to leave it. Where the phone lets
  * Riff tell nothing, it says so and leads to the phone's own settings. The phone is only asked once someone wants to be told.
  */
 @Composable internal fun BellSheet(channel: WatchChannel, model: WatchModel, onClose: () -> Unit, onLeave: () -> Unit) { val context = LocalContext.current; val bells = WatchBells.get(context); val motion = LocalMotionPolicy.current
@@ -100,18 +101,19 @@ internal fun phoneSettings(context: Context) { try { context.startActivity(Inten
     val asks = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes -> phoneAsked(context); allowed = WatchNews.allowed(context); may = mayAsk(context); if (yes && allowed) ring(true) }
     WatchWideSheet("watch_bell_sheet", onClose) { close ->
         Text(string(R.string.watch_bell_title), color = White, style = WatchLook.heading, modifier = Modifier.padding(horizontal = WatchLook.edge).semantics { heading() })
+        val levels = model.signedIn && watchActs
+        if (levels) { BellLevels(channel, model) { close {} }; WatchHairline(Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap)) }
         AnimatedContent(allowed || may, transitionSpec = { fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion)) }, label = "bell") { choose -> Column(Modifier.fillMaxWidth()) {
-            Text(string(if (choose) R.string.watch_bell_help else R.string.watch_bell_off_help), color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.padding(horizontal = WatchLook.edge).padding(top = WatchLook.badgePadH, bottom = WatchLook.gap))
-            if (!choose) BellRow(WatchSigns.BellOff, string(R.string.watch_bell_disabled), "watch_bell_settings", WatchSigns.Right) { phoneSettings(context) }
-            else { BellRow(WatchSigns.BellRing, string(R.string.watch_bell_all), "watch_bell_all", WatchSigns.Tick.takeIf { on && allowed }, on && allowed) { if (allowed) { ring(true); close {} } else asks.launch(Manifest.permission.POST_NOTIFICATIONS) }
-                BellRow(WatchSigns.BellOff, string(R.string.watch_bell_none), "watch_bell_none", WatchSigns.Tick.takeIf { !on || !allowed }, !on || !allowed) { ring(false); close {} } } } }
+            // YouTube's bell is another one, so this says that it is Riff who tells, and only here.
+            if (choose) BellSwitch(string(R.string.watch_bell_phone), string(if (levels) R.string.watch_bell_phone_too else R.string.watch_bell_help), on && allowed, "watch_bell_phone") { to -> if (!to) ring(false) else if (allowed) ring(true) else asks.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            else { BellHeading(string(R.string.watch_bell_phone), string(R.string.watch_bell_off_help)); BellRow(WatchSigns.BellOff, string(R.string.watch_bell_disabled), "watch_bell_settings", WatchSigns.Right) { phoneSettings(context) } } } }
         WatchHairline(Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap))
         BellRow(WatchSigns.PersonGone, string(R.string.watch_unsubscribe), "watch_unfollow") { close { bells.set(model.owner, channel, false); WatchNews.plan(context); onLeave() } }
     }
 }
 
 /** What a button that shows only the bell is called for whoever cannot see it. */
-@Composable internal fun followedWords(rings: Boolean): String = string(if (rings) R.string.watch_subscribed_rings else R.string.watch_subscribed_quiet)
+@Composable internal fun followedWords(tone: BellTone): String = string(tone.said)
 /** The bell of a channel that is followed, crossed out when nothing is told of it. [spoken] names it where it stands alone; null where its button says it all. */
-@Composable internal fun BellSign(on: Boolean, modifier: Modifier = Modifier, spoken: String? = followedWords(on)) { val motion = LocalMotionPolicy.current
-    AnimatedContent(on, if (spoken == null) modifier else modifier.semantics { contentDescription = spoken }, transitionSpec = { fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion)) }, label = "bell sign") { rings -> Icon(if (rings) WatchSigns.BellRing else WatchSigns.BellOff, null, tint = White) } }
+@Composable internal fun BellSign(tone: BellTone, modifier: Modifier = Modifier, spoken: String? = followedWords(tone)) { val motion = LocalMotionPolicy.current
+    AnimatedContent(tone, if (spoken == null) modifier else modifier.semantics { contentDescription = spoken }, transitionSpec = { fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion)) }, label = "bell sign") { shown -> Icon(shown.icon, null, tint = White) } }

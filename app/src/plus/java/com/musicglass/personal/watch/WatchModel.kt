@@ -495,7 +495,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     private suspend fun made(more: Boolean): Result<WatchPage> = coroutineScope {
         val followed = if (more) emptyList() else withContext(Dispatchers.IO) { runCatching { store.followed(owner) }.getOrDefault(emptyList()) }.takeLast(FOLLOWED_ASKED)
         val asked = topicsChosen.filter { !more || pages[it] != null }
-        val channels = followed.map { channel -> async { catalog.channel(channel.id).map { it.page.videos.take(EACH_CHANNEL) } } }
+        val channels = followed.map { channel -> async { catalog.channel(channel.id).map { found -> found.page.copy(shelves = found.page.shelves.filterNot { it.large }).videos.take(EACH_CHANNEL) } } }
         val subjects = asked.map { subject -> async { catalog.search(subject.words, WatchFilter.Videos, pages[subject].takeIf { more }).map { pages[subject] = it.page.next; it.page.videos } } }
         val answers = (channels + subjects).awaitAll()
         if (answers.isNotEmpty() && answers.all { it.isFailure }) Result.failure(answers.first().exceptionOrNull()!!)
