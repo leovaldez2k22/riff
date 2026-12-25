@@ -1,4 +1,6 @@
-# Handoff: test build 12, paused (25 December 2026)
+# Handoff: test build 12 (25 December 2026)
+
+**Finished on 25 December 2026, in the evening.** The owner said to go on; everything under "How to go on" is done and the rest of this page is a record of the pause. Test build 12 is `artifacts/test-builds/riff-1.0-test-12.apk` in the main checkout, built from `c3870f9f`, SHA-256 `62cb5687af56229a2daa098339beb5bb00e77e2f73b3f1446caf38069d70aaad`, same signer as test build 11, for arm64 and x86_64. **It is not on the owner's phone: ask first.** The five `t12-*` branches are merged and taken away. What was checked and what was not: "State of test build 12" in [watch-fixes-test-12.md](watch-fixes-test-12.md).
 
 Paused on the owner's word ("can you pause all work and write a handoff?"). Go on only when the owner says so.
 

@@ -1,6 +1,6 @@
 # Fixes and features after test build 11 (owner, 25 December 2026)
 
-**Paused on 25 December: start from the [handoff](handoff-test-build-12-2026-12-25.md).** Nothing here is pushed; installing needs the owner's word. The owner's words, shortened:
+**Built on 25 December 2026** as test build 12; see "State of test build 12" at the end. Nothing here is pushed; installing needs the owner's word. The owner's words, shortened:
 
 1. No history shows, neither videos nor searches. Bring over the "Time watched" numbers too, if at all possible.
 2. The locked 2x speed goes away when a video plays again. It stays for that video, however often it repeats, and goes once the user scrolls to another.
@@ -46,3 +46,17 @@ New pages open through `WatchRoute.More(WatchPageKind.…, id, title)`; `WatchMo
 - YouTube may be asked a handful of times, signed out, to learn the shape of an answer. No way around its protection against automated use: when it refuses, stop. Nothing private in code, tests, docs or requests.
 - An unknown answer gives an empty page with plain words, never a crash and never a claim that something worked. Log counts and kinds only (`RiffWatch`), never words, titles or addresses.
 - A few focused tests for the readers and the logic, with invented data, in `app/src/testPlus/java/com/musicglass/personal/watch/`.
+
+## State of test build 12
+
+All points but 5 (hype, on a cooldown until about 1 January 2027) are written and joined.
+
+**Tests.** The focused round of all five parts ran 1,339 tests: 1,330 passed, the rest were mended and passed when run again. After the last changes the touched classes were run again (99 tests, one failure). That one, `WatchScreenTest.signedInTheAiIsAskedOnlyWhenOneTaps`, changed the screen from a background thread, which the app never does; the class now uses Compose's newer rule and passed three times (29 of 29). The whole focused round was not run again after the last changes. Static checks: 0 findings. Riff Lite compiles. No full suite, PR lane, lint or emulator lane: those wait for the last feature.
+
+**Seen on the emulator, signed out:** Explore, a hashtag page, Films, Games, Podcasts, You with History and "Time watched", the signed-out inbox, the lone bell, "Start at" when sharing, cards at the end of a video, the lock. The final file was only started, without a network, and opened Home and You.
+
+**Mended after that and not looked at again on a screen:** the Gaming page (YouTube has cards of its own there), "Hide" on the end screen keeps to a free corner, and full screen shows the thumbnail until a new video has its first picture (it was black).
+
+**Point 4:** growing back from the small player did not lose the picture on the emulator. The gap found and mended was at entering full screen. Whether that is what the owner saw, only the owner can tell.
+
+**Never seen, needs the owner signed in:** history and searches from the account, whether what is watched reaches YouTube, numbers in "Time watched", the inbox's rows, own playlists and editing them, Join, Thanks and shopping. **Never opened on a screen:** the download sheet, the page of a sound, own feeds, chat replay, "Notify me", the report form, a game running, the list of languages. YouTube refused two player questions at the end of the emulator round, so nothing more was asked.
