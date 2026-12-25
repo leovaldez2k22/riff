@@ -87,6 +87,10 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
     suspend fun playlist(id: String): Result<WatchPage> =
         ask({ session.innerTube.browse(client, browseId = if (id.startsWith("VL")) id else "VL$id", setLogin = signedIn) }, ::readPage)
 
+    /** The same page, or what [token] continues, for whoever wants more of it than its videos. */
+    suspend fun <T> playlist(id: String, token: String?, read: (JsonElement) -> T): Result<T> =
+        ask({ session.innerTube.browse(client, browseId = (if (id.startsWith("VL")) id else "VL$id").takeIf { token == null }, continuation = token, setLogin = signedIn) }, read)
+
     /** Everything under a playing video. */
     suspend fun details(videoId: String): Result<WatchDetails> =
         ask({ session.innerTube.next(client, videoId = videoId) }) { root -> if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", partsOf(root)); checkNotNull(readDetails(root, videoId)) { string(R.string.youtube_music_could_not_load_this_content) } }
@@ -137,6 +141,8 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
     suspend fun words(videoId: String): Result<List<WordTrack>> = told(videoId, ::readWordTracks)
     /** How tall its pictures are, by number and as YouTube writes them. */
     suspend fun heights(videoId: String): Result<Map<Int, String>> = told(videoId, ::readHeights)
+    /** How many bytes a download of it is, by the same numbers; 0 is its sound alone. */
+    suspend fun weights(videoId: String): Result<Map<Int, Long>> = told(videoId, ::readWeights)
     private suspend fun <T> told(videoId: String, read: (JsonElement) -> T): Result<T> = ask({ val headset = YouTubeClient.ANDROID_VR_1_65_10
         val body = buildJsonObject { put("context", session.json.encodeToJsonElement(headset.toContext(session.innerTube.locale, session.innerTube.visitorData, null))); put("videoId", videoId); put("contentCheckOk", true); put("racyCheckOk", true) }
         session.http.post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false") { header("User-Agent", headset.userAgent); session.innerTube.visitorData?.let { header("X-Goog-Visitor-Id", it) }; setBody(TextContent(body.toString(), ContentType.Application.Json)) }

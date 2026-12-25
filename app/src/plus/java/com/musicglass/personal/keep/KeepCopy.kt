@@ -52,6 +52,11 @@ internal object KeepCopy {
     /** Whether the last download was to stand outside Riff. */
     fun outside(context: Context) = prefs(context).getBoolean("outside", false)
     fun outside(context: Context, on: Boolean) = prefs(context).edit().putBoolean("outside", on).apply()
+    /** What was downloaded last, so that it stands first the next time: the sound alone or not, and how many lines tall. Null before the first one. */
+    fun sound(context: Context): Boolean? = prefs(context).let { if (it.contains("sound")) it.getBoolean("sound", false) else null }
+    fun sound(context: Context, on: Boolean) = prefs(context).edit().putBoolean("sound", on).apply()
+    fun high(context: Context): Int? = prefs(context).getInt("high", 0).takeIf { it > 0 }
+    fun high(context: Context, lines: Int) = prefs(context).edit().putInt("high", lines).apply()
 
     /**
      * Makes the one file for [one] out of [from]. [begun] is told where it is before the first byte is written, so that a half

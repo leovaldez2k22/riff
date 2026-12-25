@@ -4,8 +4,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.text.format.Formatter
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.semantics.Role
+import com.musicglass.personal.hapticClick
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -84,40 +92,62 @@ internal fun Kept.asKeptVideo() = if (ownServer(media)) copy(id = media).asFilm(
     }
 }
 
+/** What is preselected in the sheet: the sound alone or the video, and how sharp that is. What the settings say of a new download goes before what was chosen last. */
+internal data class KeepChoice(val sound: Boolean, val high: Int) { val lines get() = if (sound) 0 else high }
+internal fun firstChoice(set: Int, lastSound: Boolean?, lastHigh: Int?) = KeepChoice(set == 0 || lastSound == true, if (set > 0) set else lastHigh ?: USUAL_HIGH)
+private const val USUAL_HIGH = 1080
+/** How large a download of at most [high] lines is: a video has no more than it has, and at least its smallest. */
+internal fun weightOf(weights: Map<Int, Long>, high: Int): Long? = if (high == 0) weights[0] else weights.filterKeys { it > 0 }.let { all -> (all.keys.filter { it <= high }.maxOrNull() ?: all.keys.minOrNull())?.let(all::get) }
+
 /** Fetches [video] into Riff, or as a file of its own [outside] it. What is there already is not fetched twice. */
 internal fun keepVideo(context: Context, video: WatchVideo, high: Int, outside: Boolean, model: WatchModel) { val playing = model.playback.state.takeIf { it.mediaId == mediaIdOf(video.id) }?.durationMs ?: 0L; val store = KeepStore.get(context)
-    val one = video.copy(seconds = maxOf(video.seconds, (playing / 1000).toInt())).toKeep(high).let { if (outside) it.outside() else it }; val old = store.of(one.id)?.takeIf { it.state == KeepState.Done }
-    if (old != null && old.high == high) return model.notice(string(R.string.keep_there))
-    if (old != null) Keeping.remove(context, listOf(old.id))
+    val one = video.copy(seconds = maxOf(video.seconds, (playing / 1000).toInt())).toKeep(high).let { if (outside) it.outside() else it }; val old = store.of(one.id)
+    if (old?.state == KeepState.Done && old.high == high) return model.notice(string(R.string.keep_there))
+    // In Riff there is one of each video. What is left of another kind is of no use to this one.
+    if (old != null && (old.state == KeepState.Done || old.high != high)) Keeping.remove(context, listOf(old.id))
     Keeping.add(context, listOf(one)); model.notice(string(if (store.ready(one) == null && Keeping.waitsForWifi(context)) R.string.keep_began_wifi else if (outside) R.string.keep_began_phone else R.string.keep_began, KeepCopy.folderName(context, one.soundOnly))) }
 /** Opens the file of [one] in whatever app plays it, or hands it on. */
 private fun show(context: Context, one: Kept, model: WatchModel, share: Boolean = false) { val at = one.out ?: return
     try { context.startActivity(KeepCopy.intent(context, at, share)) } catch (_: ActivityNotFoundException) { model.notice(string(R.string.keep_no_app)) } catch (_: SecurityException) { model.notice(string(R.string.keep_no_app)) } }
-private fun Kept.sharpness() = if (soundOnly) string(R.string.watch_sound_only) else if (high > 0) WatchPick.KeepQuality.words(high) else ""
+private fun Kept.sharpness() = if (soundOnly) string(R.string.keep_audio_file) else if (high > 0) WatchPick.KeepQuality.words(high) else ""
 
-/** Where [video] is to go, Riff or the phone itself, and in which quality; and what there is of it already. */
+/** Downloading [video]: the whole of it or its sound alone, in Riff or among the phone's files. Everything else is behind "More options"; what was chosen last stands ready. */
 @Composable internal fun WatchKeepSheet(video: WatchVideo, model: WatchModel, onClose: () -> Unit) {
-    val context = LocalContext.current; val motion = LocalMotionPolicy.current; val mine = keptOf(mediaIdOf(video.id)); val server = ownServer(video.id); val fixed = model.choices.pick(WatchPick.KeepQuality)
-    var outside by remember { mutableStateOf(KeepCopy.outside(context)) }; var every by remember { mutableStateOf(fixed < 0) }
+    val context = LocalContext.current; val motion = LocalMotionPolicy.current; val mine = keptOf(mediaIdOf(video.id)); val server = ownServer(video.id)
+    var choice by remember { mutableStateOf(firstChoice(model.choices.pick(WatchPick.KeepQuality), KeepCopy.sound(context), KeepCopy.high(context))) }; var outside by remember { mutableStateOf(KeepCopy.outside(context)) }; var every by remember { mutableStateOf(false) }
+    val weights by produceState(emptyMap<Int, Long>(), video.id) { if (!server) model.catalog.weights(video.id).onSuccess { value = it } }
+    // A server gives a film as it is.
+    val lines = if (server) 0 else choice.lines; val sound = !server && choice.sound
+    fun there(high: Int) = mine.any { it.state == KeepState.Done && it.high == high && it.phone == outside }
+    fun size(high: Int) = if (there(high)) string(R.string.keep_done) else weightOf(weights, high)?.let { string(R.string.keep_about_x, Formatter.formatShortFileSize(context, it)) }.orEmpty()
     LaunchedEffect(Unit) { Keeping.look(context) }
-    WatchPanel(onClose) { Column(Modifier.animateContentSize(GlassMotion.timed(GlassMotion.selectionMs, motion)).verticalScroll(rememberScrollState()).testTag("keep_sheet")) {
-        Text(string(R.string.keep_add), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgePadV))
+    WatchPanel(onClose, full = true) { Column(Modifier.animateContentSize(GlassMotion.timed(GlassMotion.selectionMs, motion)).verticalScroll(rememberScrollState()).testTag("keep_sheet")) {
+        Text(string(R.string.keep_add), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
         mine.forEach { one -> when (one.state) {
             KeepState.Done -> if (one.phone) this@WatchPanel.WatchMenuRow(WatchSigns.Open, string(R.string.keep_open), "keep_open:${one.high}", one.sharpness()) { onClose(); show(context, one, model) }
                 else this@WatchPanel.WatchMenuRow(WatchSigns.Bin, string(R.string.keep_remove_riff), "keep_remove", one.sharpness()) { onClose(); uiHaptic(HapticCue.Confirm); Keeping.remove(context, listOf(one.id)) }
-            KeepState.Failed -> { Text(standing(one).orEmpty(), color = WatchLook.record, style = WatchLook.small, modifier = Modifier.padding(horizontal = WatchLook.card).testTag("keep_why")); this@WatchPanel.WatchMenuRow(WatchSigns.Again, string(R.string.keep_again), "keep_again_yes", one.sharpness()) { onClose(); uiHaptic(HapticCue.Confirm); Keeping.add(context, listOf(one)) } }
+            KeepState.Failed -> { Text(standing(one).orEmpty(), color = WatchLook.record, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card).testTag("keep_why")); this@WatchPanel.WatchMenuRow(WatchSigns.Again, string(R.string.keep_again), "keep_again_yes", one.sharpness()) { onClose(); uiHaptic(HapticCue.Confirm); Keeping.add(context, listOf(one)) } }
             else -> Unit } }
-        if (mine.isNotEmpty()) WatchHairline(Modifier.padding(vertical = WatchLook.gap))
-        WatchChips(listOf(false, true), outside, "keep_place", { string(if (it) R.string.keep_on_phone else R.string.keep_in_riff) }, WatchLook.card) { outside = it; KeepCopy.outside(context, it) }
-        Crossfade(outside, animationSpec = GlassMotion.timed(GlassMotion.selectionMs, motion), label = "keep place") { out -> Text(if (out) string(R.string.keep_on_phone_help, KeepCopy.folderName(context)) else string(R.string.keep_in_riff_help), color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge)) }
-        // A server gives a film as it is.
-        val sizes = if (server) listOf(0) else WatchPick.KeepQuality.answers.filter { it >= 0 && (every || it == fixed) }
-        sizes.forEach { high -> val there = mine.any { it.state == KeepState.Done && it.high == high && it.phone == outside }; val near = outside && mine.any { it.state == KeepState.Done && it.high == high && !it.phone }
-            this@WatchPanel.WatchMenuRow(if (high == 0 && !server) WatchSigns.Ears else WatchSigns.Load, if (server) string(R.string.keep_original) else WatchPick.KeepQuality.words(high), "keep_quality:$high", if (there) string(R.string.keep_done) else if (near) string(R.string.keep_near) else "") { onClose(); uiHaptic(HapticCue.Confirm); keepVideo(context, video, high, outside, model) } }
-        if (!server && !every) this@WatchPanel.WatchMenuRow(WatchSigns.Sliders, string(R.string.keep_other_quality), "keep_quality_more") { uiHaptic(); every = true }
-        else if (!server) Text(string(R.string.watch_keep_up_to), color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.badgePadH))
-        Box(Modifier.padding(WatchLook.gap)) } }
+        if (mine.any { !it.moving && it.state != KeepState.Paused }) WatchHairline(Modifier.padding(vertical = WatchLook.gap))
+        Column(Modifier.padding(horizontal = WatchLook.edge), Arrangement.spacedBy(WatchLook.gap)) {
+            Kind(WatchSigns.Play, string(R.string.keep_video), string(if (server) R.string.keep_original else R.string.keep_video_help), if (server) "" else size(choice.high), !sound, "keep_kind:video") { choice = choice.copy(sound = false) }
+            if (!server) Kind(WatchSigns.Ears, string(R.string.keep_audio), string(R.string.keep_audio_help), size(0), sound, "keep_kind:audio") { choice = choice.copy(sound = true) } }
+        Text(string(R.string.keep_where), color = WatchLook.dim, style = WatchLook.button, modifier = Modifier.padding(horizontal = WatchLook.card).padding(top = WatchLook.inset, bottom = WatchLook.badgePadV))
+        WatchChoiceRow(string(R.string.keep_in_riff), !outside, "keep_place:riff", string(R.string.keep_in_riff_help)) { outside = false }
+        WatchChoiceRow(string(R.string.keep_on_phone), outside, "keep_place:phone", string(R.string.keep_on_phone_help, KeepCopy.folderName(context, sound))) { outside = true }
+        if (!server && !sound) { this@WatchPanel.WatchMenuRow(WatchSigns.Sliders, string(R.string.keep_more), "keep_quality_more", WatchPick.KeepQuality.words(choice.high)) { every = !every }
+            if (every) { Text(string(R.string.keep_how_sharp), color = WatchLook.dim, style = WatchLook.button, modifier = Modifier.padding(horizontal = WatchLook.card).padding(top = WatchLook.gap))
+                WatchPick.KeepQuality.answers.filter { it > 0 }.forEach { high -> WatchChoiceRow(WatchPick.KeepQuality.words(high), high == choice.high, "keep_quality:$high", size(high)) { choice = choice.copy(high = high) } }
+                Text(string(R.string.watch_keep_up_to), color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.badgePadH)) } }
+        if (!outside && mine.any { it.state == KeepState.Done && !it.phone && it.high != lines }) Text(string(R.string.keep_other_goes), color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.badgePadH).testTag("keep_other_goes"))
+        Box(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge).heightIn(min = WatchLook.touch).clip(CircleShape).background(WatchLook.chosen).clickable(role = Role.Button) { uiHaptic(HapticCue.Confirm); onClose()
+            KeepCopy.outside(context, outside); if (!server) { KeepCopy.sound(context, choice.sound); if (!choice.sound) KeepCopy.high(context, choice.high) }; keepVideo(context, video, lines, outside, model) }.testTag("keep_go"), contentAlignment = Alignment.Center) { Text(string(R.string.keep_add), color = WatchLook.onChosen, style = WatchLook.button) } } }
 }
+/** One of the two large choices: what it is, in one line, and how much room it takes. */
+@Composable private fun Kind(icon: ImageVector, name: String, line: String, size: String, chosen: Boolean, tag: String, onClick: () -> Unit) { val shape = RoundedCornerShape(WatchLook.panelCorner)
+    Row(Modifier.fillMaxWidth().clip(shape).background(WatchLook.pill).then(if (chosen) Modifier.border(WatchLook.badgePadV, WatchLook.accent, shape) else Modifier).selectable(chosen, role = Role.RadioButton, onClick = hapticClick(onClick)).heightIn(min = WatchLook.faceSlot).padding(horizontal = WatchLook.inset, vertical = WatchLook.badgeEdge).testTag(tag), Arrangement.spacedBy(WatchLook.inset), Alignment.CenterVertically) {
+        Icon(icon, null, tint = if (chosen) WatchLook.accent else White, modifier = Modifier.size(WatchLook.menuIcon))
+        Column(Modifier.weight(1f), Arrangement.spacedBy(WatchLook.badgePadV)) { Text(name, color = White, style = WatchLook.page); Text(line, color = WatchLook.dim, style = WatchLook.small); if (size.isNotEmpty()) Text(size, color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.testTag("$tag:size")) } } }
 
 /** Everything Watch keeps on the phone: YouTube's videos and films of the user's own server, in Riff or as files of their own. */
 @Composable internal fun WatchKeptScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues) {
@@ -132,6 +162,7 @@ private fun Kept.sharpness() = if (soundOnly) string(R.string.watch_sound_only) 
         item("size") { Text(string(R.string.watch_downloads_size, sizeOf(context, shown)), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap)) }
         items(shown, { it.id }) { one -> Column(arrives()) { WatchRow(one.asKeptVideo(), { if (one.state != KeepState.Done) chosen = one.id else if (one.phone) show(context, one, model) else model.play(it) }, { chosen = one.id })
             Row(Modifier.padding(horizontal = WatchLook.edge), Arrangement.spacedBy(WatchLook.badgePadH), Alignment.CenterVertically) {
+                if (one.soundOnly) Icon(WatchSigns.Ears, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.chipEdge).testTag("watch_kept_audio"))
                 if (one.phone) Icon(WatchSigns.Open, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.chipEdge).testTag("watch_kept_outside"))
                 Text(standing(one, wifi) ?: listOf(if (one.phone) string(R.string.keep_on_phone) else "", one.sharpness(), sizeOf(context, listOf(one))).filter { it.isNotEmpty() }.joinToString(" · "), color = when (one.state) { KeepState.Failed -> WatchLook.record; KeepState.Done, KeepState.Paused -> WatchLook.dim; else -> WatchLook.accent }, style = WatchLook.small, modifier = Modifier.testTag("watch_kept_state")) }
             AnimatedVisibility(one.state == KeepState.Running, enter = expandVertically(GlassMotion.timed(GlassMotion.selectionMs, motion)) + fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = shrinkVertically(GlassMotion.exit(GlassMotion.selectionMs, motion)) + fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) { Far(one) }

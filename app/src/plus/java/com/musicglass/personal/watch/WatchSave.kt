@@ -106,7 +106,7 @@ import kotlinx.coroutines.launch
     Box(Modifier.size(WatchLook.menuIcon).drawBehind { drawCircle(ground) }, contentAlignment = Alignment.Center) { Icon(WatchSigns.Tick, null, tint = WatchLook.onChosen, modifier = Modifier.size(WatchLook.chipEdge).graphicsLayer { alpha = tick.coerceIn(0f, 1f); scaleX = tick; scaleY = tick }) } }
 /** The id YouTube gives Watch later; the phone's own has it too. */
 internal const val LATER = "WL"
-private val PRIVACY = listOf(Triple("PRIVATE", R.string.watch_private_list, R.string.watch_private_list_help), Triple("UNLISTED", R.string.watch_unlisted, R.string.watch_unlisted_help), Triple("PUBLIC", R.string.watch_public, R.string.watch_public_help))
+internal val PRIVACY = listOf(Triple("PRIVATE", R.string.watch_private_list, R.string.watch_private_list_help), Triple("UNLISTED", R.string.watch_unlisted, R.string.watch_unlisted_help), Triple("PUBLIC", R.string.watch_public, R.string.watch_public_help))
 
 @Composable private fun NewList(onClose: () -> Unit, here: Boolean, onCreate: (String, String) -> Unit) = WatchPanel(onClose) {
     var name by remember { mutableStateOf("") }; var privacy by remember { mutableStateOf(PRIVACY.first()) }; val said = string(R.string.watch_list_name); val focus = remember { FocusRequester() }; LaunchedEffect(Unit) { focus.requestFocus() }

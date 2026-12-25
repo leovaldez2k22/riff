@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -124,7 +125,10 @@ internal fun library(found: List<WatchPlaylist>, liked: WatchPlaylist, later: Wa
         WatchMenuRow(WatchSigns.Play, string(R.string.play_all), "watch_list_play") { uiHaptic(HapticCue.Play); with { model.playLine(it, it.first(), one.title) } }
         WatchMenuRow(WatchSigns.Shuffle, string(R.string.shuffle), "watch_list_shuffle") { uiHaptic(HapticCue.Play); with { all -> all.shuffled().let { model.playLine(it, it.first(), one.title) } } }
         WatchMenuRow(WatchSigns.QueueNext, string(R.string.watch_you_next), "watch_list_next") { with { model.queue(it, true) } }
-        WatchMenuRow(WatchSigns.QueueLast, string(R.string.watch_you_last), "watch_list_last") { with { model.queue(it, false) } } } }
+        WatchMenuRow(WatchSigns.QueueLast, string(R.string.watch_you_last), "watch_list_last") { with { model.queue(it, false) } }
+        // Among the lists stand other people's too, and only the page of a list says whose it is.
+        val sure = model.changes(one.id); val own by produceState(sure, one.id) { if (!sure && model.signedIn) model.catalog.playlist(one.id).onSuccess { value = model.changes(one.id, it.own) } }
+        if (own) WatchMenuRow(WatchSigns.Pencil, string(R.string.watch_edit_list), "watch_list_edit") { close(); nav.open(WatchRoute.More(WatchPageKind.EditList, one.id, one.title)) } } }
 }
 /** What YouTube calls the lists that hold songs. */
 private const val MUSIC = "Music"

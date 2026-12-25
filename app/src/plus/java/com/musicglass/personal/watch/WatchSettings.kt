@@ -221,7 +221,7 @@ internal enum class WatchPick(override val key: String, override val group: Watc
         this == WordsSize -> "$answer %"
         this == WordsBehind -> string(listOf(R.string.watch_words_box, R.string.watch_words_shadow, R.string.watch_words_nothing)[answer])
         this == WordsColour -> string(listOf(R.string.watch_words_white, R.string.watch_words_yellow, R.string.watch_words_green, R.string.watch_words_blue)[answer])
-        this == KeepQuality -> when (answer) { -1 -> string(R.string.watch_ask_each); 0 -> string(R.string.watch_sound_only); else -> "${answer}p" }
+        this == KeepQuality -> when (answer) { -1 -> string(R.string.keep_as_last); 0 -> string(R.string.watch_sound_only); else -> "${answer}p" }
         this == Start -> string(when (answer) { 1 -> R.string.watch_side_listen; 2 -> R.string.watch_side_watch; 3 -> R.string.watch_start_ask; else -> R.string.watch_start_left })
         answer == 0 -> string(if (this == ShortParts) R.string.watch_none else R.string.watch_show_all)
         this == Fewer -> "%,d".format(answer)

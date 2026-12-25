@@ -27,7 +27,7 @@ internal const val SHORT_BEGUN_MS = 2_000L
  * What Watch keeps on the phone, apart for each account ([scope], the same key Listen uses): videos watched, channels
  * followed while signed out, and what was hidden. Every call reads or writes a file, so none belongs on the main thread.
  */
-internal class WatchStore(context: Context, name: String? = "watch.db") : SQLiteOpenHelper(context.applicationContext, name, null, 2) {
+internal class WatchStore(context: Context, name: String? = "watch.db") : SQLiteOpenHelper(context.applicationContext, name, null, 3) {
     /** Rises after every change, for screens that show what is kept. */
     var revision by mutableIntStateOf(0)
         private set
@@ -39,10 +39,12 @@ internal class WatchStore(context: Context, name: String? = "watch.db") : SQLite
         db.execSQL("CREATE TABLE hidden(scope TEXT NOT NULL,id TEXT NOT NULL,PRIMARY KEY(scope,id))")
         lists(db)
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) { if (oldVersion < 2) lists(db) }
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) { if (oldVersion < 2) lists(db) else if (oldVersion < 3) ordered(db) }
+    /** Version 3: lists have a description, and their videos an order of the user's own. */
+    private fun ordered(db: SQLiteDatabase) { db.execSQL("ALTER TABLE lists ADD COLUMN about TEXT NOT NULL DEFAULT ''"); db.execSQL("ALTER TABLE saved ADD COLUMN place INTEGER NOT NULL DEFAULT 0") }
     private fun lists(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE lists(scope TEXT NOT NULL,id TEXT NOT NULL,name TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(scope,id))")
-        db.execSQL("CREATE TABLE saved(scope TEXT NOT NULL,list TEXT NOT NULL,id TEXT NOT NULL,title TEXT NOT NULL,channel TEXT NOT NULL,channel_id TEXT,seconds INTEGER NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(scope,list,id))")
+        db.execSQL("CREATE TABLE lists(scope TEXT NOT NULL,id TEXT NOT NULL,name TEXT NOT NULL,at INTEGER NOT NULL,about TEXT NOT NULL DEFAULT '',PRIMARY KEY(scope,id))")
+        db.execSQL("CREATE TABLE saved(scope TEXT NOT NULL,list TEXT NOT NULL,id TEXT NOT NULL,title TEXT NOT NULL,channel TEXT NOT NULL,channel_id TEXT,seconds INTEGER NOT NULL,at INTEGER NOT NULL,place INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(scope,list,id))")
     }
 
     // ---- Lists of someone signed out. Watch later is there without being made.
@@ -53,12 +55,22 @@ internal class WatchStore(context: Context, name: String? = "watch.db") : SQLite
         else writableDatabase.insertWithOnConflict("saved", null, ContentValues().apply { put("scope", scope); put("list", list); put("id", video.id); put("title", video.title.take(200)); put("channel", video.channel.take(120)); put("channel_id", video.channelId); put("seconds", video.seconds); put("at", now) }, SQLiteDatabase.CONFLICT_REPLACE)
         revision++
     }
-    fun inList(scope: String, list: String): List<WatchVideo> = readableDatabase.rawQuery("SELECT id,title,channel,channel_id,seconds FROM saved WHERE scope=? AND list=? ORDER BY at DESC", arrayOf(scope, list)).use { c ->
-        buildList { while (c.moveToNext()) add(WatchVideo(c.getString(0), c.getString(1), c.getString(2), c.getString(3), seconds = c.getInt(4))) } }
+    fun inList(scope: String, list: String): List<WatchVideo> = rows(scope, list).map { it.video }
+    /** In the user's own order, with what was added since on top of it: that has no place yet. */
+    fun rows(scope: String, list: String): List<ListRow> = readableDatabase.rawQuery("SELECT id,title,channel,channel_id,seconds,at FROM saved WHERE scope=? AND list=? ORDER BY $PLACED", arrayOf(scope, list)).use { c ->
+        buildList { while (c.moveToNext()) add(ListRow(WatchVideo(c.getString(0), c.getString(1), c.getString(2), c.getString(3), seconds = c.getInt(4)), at = c.getLong(5))) } }
+    /** A list and what it says of itself; null when there is none of that name. */
+    fun listAbout(scope: String, id: String): Pair<String, String>? = readableDatabase.rawQuery("SELECT name,about FROM lists WHERE scope=? AND id=?", arrayOf(scope, id)).use { c -> if (c.moveToFirst()) c.getString(0) to c.getString(1) else null }
+    fun renameList(scope: String, id: String, name: String) = reword(scope, id, "name", name.trim().take(80))
+    fun describeList(scope: String, id: String, about: String) = reword(scope, id, "about", about.trim().take(ABOUT_LONGEST))
+    private fun reword(scope: String, id: String, column: String, words: String) { writableDatabase.update("lists", ContentValues().apply { put(column, words) }, "scope=? AND id=?", arrayOf(scope, id)); revision++ }
+    /** Puts the videos of a list in the order of [ids]; one that is not named stays on top. */
+    fun orderList(scope: String, list: String, ids: List<String>) { val db = writableDatabase; db.beginTransaction()
+        try { ids.forEachIndexed { at, id -> db.update("saved", ContentValues().apply { put("place", at + 1) }, "scope=? AND list=? AND id=?", arrayOf(scope, list, id)) }; db.setTransactionSuccessful() } finally { db.endTransaction() }; revision++ }
     /** Every list, the newest first, and whether it holds [videoId]. */
     fun savedIn(scope: String, videoId: String): List<SaveList> { val holding = readableDatabase.rawQuery("SELECT list FROM saved WHERE scope=? AND id=?", arrayOf(scope, videoId)).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
         return listOf(SaveList(LATER, "", LATER in holding)) + readableDatabase.rawQuery("SELECT id,name FROM lists WHERE scope=? ORDER BY at DESC", arrayOf(scope)).use { c -> buildList { while (c.moveToNext()) add(SaveList(c.getString(0), c.getString(1), c.getString(0) in holding)) } } }
-    fun lists(scope: String): List<WatchPlaylist> = readableDatabase.rawQuery("SELECT l.id,l.name,(SELECT COUNT(*) FROM saved s WHERE s.scope=l.scope AND s.list=l.id),(SELECT s.id FROM saved s WHERE s.scope=l.scope AND s.list=l.id ORDER BY s.at DESC LIMIT 1) FROM lists l WHERE l.scope=? ORDER BY l.at DESC", arrayOf(scope)).use { c ->
+    fun lists(scope: String): List<WatchPlaylist> = readableDatabase.rawQuery("SELECT l.id,l.name,(SELECT COUNT(*) FROM saved s WHERE s.scope=l.scope AND s.list=l.id),(SELECT s.id FROM saved s WHERE s.scope=l.scope AND s.list=l.id ORDER BY s.$PLACED LIMIT 1) FROM lists l WHERE l.scope=? ORDER BY l.at DESC", arrayOf(scope)).use { c ->
         buildList { while (c.moveToNext()) add(WatchPlaylist(c.getString(0), c.getString(1), count = quantity(R.plurals.watch_n_videos, c.getInt(2)), picture = c.getString(3)?.let { watchPicture(it, large = false) })) } }
 
     /** Names that came after their video began: YouTube lists many Shorts without one. */
@@ -105,7 +117,7 @@ internal class WatchStore(context: Context, name: String? = "watch.db") : SQLite
     fun hidden(scope: String): Set<String> = readableDatabase.rawQuery("SELECT id FROM hidden WHERE scope=?", arrayOf(scope)).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
 
     companion object {
-        private const val KEPT = 500; private const val NAMES = 40
+        private const val KEPT = 500; private const val NAMES = 40; private const val PLACED = "place,at DESC"; private const val ABOUT_LONGEST = 5_000
         @Volatile private var shared: WatchStore? = null
         fun get(context: Context): WatchStore = shared ?: synchronized(this) { shared ?: WatchStore(context).also { shared = it } }
     }

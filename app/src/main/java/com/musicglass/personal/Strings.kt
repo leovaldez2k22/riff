@@ -69,13 +69,15 @@ class RiffApplication : Application() {
  * file is on the test classpath and never in the app. StringResourcesTest holds it to what Android returns.
  */
 internal object DefaultStrings {
+    /** Watch keeps the words of its larger parts apart; an edition without them has no such file. */
+    private val WATCH_PARTS = listOf("history", "player", "places", "channels", "lists")
     private val names: Map<Int, String> by lazy {
         (R.string::class.java.fields.asSequence() + R.plurals::class.java.fields.asSequence()).associate { it.getInt(null) to it.name }
     }
     private val entries: Map<String, Map<String, String>> by lazy {
         val loader = DefaultStrings::class.java.classLoader
         val shared = checkNotNull(loader?.getResourceAsStream("strings.xml")) { "Strings were asked for before the application started" }
-        val streams = listOfNotNull(shared, loader.getResourceAsStream("edition.xml"), loader.getResourceAsStream("watch.xml"), loader.getResourceAsStream("jellyfin.xml"))
+        val streams = listOfNotNull(shared, loader.getResourceAsStream("edition.xml"), loader.getResourceAsStream("watch.xml"), loader.getResourceAsStream("jellyfin.xml")) + WATCH_PARTS.mapNotNull { loader.getResourceAsStream("watch_$it.xml") }
         buildMap {
             for (stream in streams) {
                 val root = stream.use { DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(it).documentElement }

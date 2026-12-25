@@ -201,6 +201,9 @@ internal fun readPage(root: JsonElement?): WatchPage {
                     }
                     name in SHELVES -> visit(value.withoutTitle(), open(words(value["title"] ?: value.at("header").first("title")).ifBlank { if (name == "reelShelfRenderer") "Shorts" else " " }))
                     name == "continuationItemRenderer" -> if (into == null) continuationIn(value)?.let { next = it }
+                    // The newer shape. Straight in the page, and not after the items, it leads to something else than more of them.
+                    name == "continuationItemViewModel" -> if (into == null) value.at("continuationCommand", "innertubeCommand", "continuationCommand", "token").string?.let { next = it }
+                    name == "sectionListRenderer" -> visit(value.withoutOther(), into)
                     else -> visit(value, into)
                 }
             }
@@ -209,8 +212,9 @@ internal fun readPage(root: JsonElement?): WatchPage {
     }
     visit(root, null)
     val seen = HashSet<String>()
-    return WatchPage(shelves.map { (title, items) -> WatchShelf(title.trim(), items.filter { seen.add(it.key) }) }.filter { it.items.isNotEmpty() }, next, readTopics(root), root["metadata"].at("playlistMetadataRenderer")["title"].string.orEmpty(), readListHead(root))
+    return WatchPage(shelves.map { (title, items) -> WatchShelf(title.trim(), items.filter { seen.add(it.key) }) }.filter { it.items.isNotEmpty() }, next, readTopics(root), root["metadata"].at("playlistMetadataRenderer")["title"].string.orEmpty(), readListHead(root), readListFacts(root))
 }
+private fun JsonElement.withoutOther(): JsonElement = (this as? JsonObject)?.let { all -> JsonObject(all + ("contents" to JsonArray(all["contents"].list.filter { it["continuationItemViewModel"] == null }))) } ?: this
 /** Who made a playlist, and what is known of it: "2 videos", "863,676 views". */
 private fun readListHead(root: JsonElement?): WatchListHead? {
     val facts = root["metadata"].at("playlistMetadataRenderer") ?: return null
