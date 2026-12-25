@@ -42,8 +42,8 @@ internal val LocalPageFont = staticCompositionLocalOf<FontFamily?> { null }
 internal fun TextUnit.before(): TextUnit = if (isSpecified) this * RIFF_TYPE_SCALE else this
 
 /** A round button on a page in a cover's colour. */
-@Composable internal fun RoundAction(icon: ImageVector, label: String, tag: String, light: Boolean = false, enabled: Boolean = true, size: Dp = RiffArtist.action, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
-    Box(Modifier.size(size).clip(CircleShape).background(if (light) White else White.copy(alpha = .17f)).combinedClickable(enabled = enabled, role = Role.Button, onLongClick = onHold, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) {
+@Composable internal fun RoundAction(icon: ImageVector, label: String, tag: String, light: Boolean = false, enabled: Boolean = true, size: Dp = RiffArtist.action, onHold: (() -> Unit)? = null, holdWords: String? = null, onClick: () -> Unit) {
+    Box(Modifier.size(size).clip(CircleShape).background(if (light) White else White.copy(alpha = .17f)).combinedClickable(enabled = enabled, role = Role.Button, onLongClickLabel = holdWords, onLongClick = onHold, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) {
         Icon(icon, label, tint = (if (light) Color.Black else White).copy(alpha = if (enabled) 1f else .5f), modifier = Modifier.popsWith(icon))
     }
 }

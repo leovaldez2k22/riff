@@ -300,4 +300,10 @@
     <string name="running_mode_cadence">Matching %1$d steps per minute</string>
     <string name="running_mode_permission_needed">Running mode needs Physical activity access to read your step cadence.</string>
     <string name="running_mode_no_sensor">This phone has no step sensor for Running mode.</string>
+    <!-- Between Listen and Watch with one tap. -->
+    <string name="side_one_tap">Switch with one tap</string>
+    <string name="side_one_tap_help">The icon at the top goes straight to the other side. Hold it to choose.</string>
+    <string name="side_note_title">Switch with one tap?</string>
+    <string name="side_note">The icon at the top can go straight to the other side, without asking. Holding it still lets you choose. It is in Settings too.</string>
+    <string name="settings_keywords_sides">switch listen watch one tap side</string>
 </resources>

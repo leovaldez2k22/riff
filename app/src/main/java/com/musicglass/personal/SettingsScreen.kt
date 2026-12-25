@@ -72,7 +72,7 @@ import kotlinx.coroutines.withContext
         SettingsTile(SettingsSection.Downloads,"downloads",R.string.settings_downloads_and_data,Icons.Rounded.DownloadDone,Sky,R.string.settings_keywords_downloads),
         SettingsTile(SettingsSection.Library,"library",R.string.settings_library_and_privacy,Icons.Rounded.Lock,Coral,R.string.settings_keywords_library),
         SettingsTile(SettingsSection.About,"about",R.string.about,Icons.Rounded.Info,Stone,R.string.settings_keywords_about))
-    fun matches(tile:SettingsTile)=query.isBlank() || listOf(string(tile.title),string(tile.keywords)).any {it.contains(query.trim(),ignoreCase=true)}
+    fun matches(tile:SettingsTile)=query.isBlank() || listOfNotNull(string(tile.title),string(tile.keywords),Edition.lookWords?.takeIf {tile.section==SettingsSection.Look}?.let {string(it)}).any {it.contains(query.trim(),ignoreCase=true)}
     ScreenList(model,bottom) {
         item {BackHeading(string(R.string.back),model::back);ScreenTitle(string(R.string.settings))}
         item {AccountCard(model,provider,Modifier.bentoEnter(0))}
