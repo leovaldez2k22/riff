@@ -86,7 +86,7 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
 
     /** One of the account's lists, or what [token] continues. Topics over Home are tokens too. */
     suspend fun list(list: WatchList, token: String? = null): Result<WatchPage> =
-        ask({ session.innerTube.browse(client, browseId = list.browseId.takeIf { token == null }, continuation = token, setLogin = signedIn) }, ::readPage).onSuccess { page ->
+        ask({ session.innerTube.browse(client, browseId = list.browseId.takeIf { token == null }, continuation = token, setLogin = signedIn) }, { root -> if (list == WatchList.Home && token == null) places.describes = root.first("feedCustomizationFormViewModel") != null; readPage(root) }).onSuccess { page ->
             // A feed YouTube keeps for the account is a topic with a page in place of a token; one with neither is not shown.
             if (list == WatchList.Home && token == null) placeLog { "home topics=${page.topics.size} pages=${page.topics.count { one -> one.token?.let { PlaceRef.ofToken(it) } != null }} lost=${page.topics.count { it.token == null && !it.selected }}" } }
 
@@ -199,7 +199,7 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
     }
     /** What the account searched for before; without it Riff's own earlier searches stand alone. */
     val past = WatchPast(session, PastKeep(session.appContext))
-    suspend fun searched(): List<AskedBefore> = past.read()
+    suspend fun searched(): List<AskedBefore> = past.asked()
     /** The videos of the week that were hyped the most, a shelf for each kind: YouTube's own list of them. */
     suspend fun hypeBoard(): Result<WatchPage> = ask({ session.innerTube.browse(client, browseId = HYPE_BOARD, setLogin = signedIn) }) { root -> readPage(root).let { page -> page.copy(shelves = page.shelves.filter { it.title.isNotBlank() && it.items.any { one -> one is WatchVideo } }) } }
     private companion object { const val FIRST_SHORTS = "CA8%3D"; const val HYPE_BOARD = "FEhype_leaderboard"; const val TIME_WATCHED = "SPtime_watched" }

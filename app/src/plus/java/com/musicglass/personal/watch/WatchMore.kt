@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 
 /** The smaller pages of Watch, each in a file of its own. */
-internal enum class WatchPageKind { Hashtag, Sound, Explore, Place, Films, Games, Game, Feed, Inbox, Join, Shop, EditList, Time }
+internal enum class WatchPageKind { Hashtag, Sound, Explore, Place, Films, Games, Game, Feed, Inbox, Join, Shop, EditList, Time, Clips, Notices }
 
 @Composable internal fun WatchMoreScreen(route: WatchRoute.More, model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) = when (route.page) {
     WatchPageKind.Hashtag -> WatchHashtagScreen(route, model, nav, padding, onMenu)
@@ -19,5 +19,7 @@ internal enum class WatchPageKind { Hashtag, Sound, Explore, Place, Films, Games
     WatchPageKind.Join -> WatchJoinScreen(route, model, nav, padding, onMenu)
     WatchPageKind.Shop -> WatchShopScreen(route, model, nav, padding, onMenu)
     WatchPageKind.EditList -> WatchEditListScreen(route, model, nav, padding, onMenu)
+    WatchPageKind.Clips -> WatchClipsScreen(route, model, nav, padding)
+    WatchPageKind.Notices -> WatchNoticeSettingsScreen(model, nav, padding)
     WatchPageKind.Time -> WatchTimeScreen(route, model, nav, padding, onMenu)
 }

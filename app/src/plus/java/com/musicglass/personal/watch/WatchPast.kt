@@ -72,7 +72,7 @@ internal class WatchPast(private val session: ProviderSessionManager, private va
     /** Nothing of it stays on the phone. YouTube still has its own, and tells them again the next time it is asked. */
     fun wipe() { last = emptyList(); keep?.wipe() }
 
-    suspend fun read(): List<AskedBefore> { val account = account() ?: return emptyList()
+    suspend fun asked(): List<AskedBefore> { val account = account() ?: return emptyList()
         return session.providerResult { turn.withLock { recall(); val revision = session.authRevision; val quiet = nothing?.let { it.first == revision && clock() - it.second < QUIET_MS } == true
             val old = kept?.takeIf { it.revision == revision && (it.keys?.token != null || clock() - it.at < KEEPS_MS) }; var keys = if (old != null) old.keys else fieldKeys(account, revision)
             if (kept?.let { it.revision == revision && it.elsewhere } == true) return@withLock emptyList<AskedBefore>()

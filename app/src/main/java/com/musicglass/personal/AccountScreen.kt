@@ -148,7 +148,7 @@ internal fun AccountFlow(side: AccountSide, onNotice: (String) -> Unit, look: Si
     var connectedName by remember { mutableStateOf("") }
     var connectedEmail by remember { mutableStateOf<String?>(null) }
     var connectedFace by remember { mutableStateOf<String?>(null) }
-    val leaving = remember { Animatable(0f) }
+    val leaving = remember { Animatable(0f) }; val calm = LocalMotionPolicy.current
     val browserOpen = phase in setOf(SignInPhase.Google, SignInPhase.NoLoad, SignInPhase.Checking)
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val callback = picker
@@ -238,7 +238,7 @@ internal fun AccountFlow(side: AccountSide, onNotice: (String) -> Unit, look: Si
         if (provider.signedIn && account.key == currentKey && signedInNow()) { go(SignInPhase.Manage); return }
         if (side.beside?.uses(account) != true) { restart(changeAccount = held, account.email, account); return }
         scope.launch {
-            if (side.take(account)) { uiHaptic(HapticCue.Confirm); status = null; go(SignInPhase.Manage) }
+            if (side.adopts(account)) { uiHaptic(HapticCue.Confirm); status = null; go(SignInPhase.Manage) }
             else restart(changeAccount = held, account.email, account)
         }
     }
@@ -623,7 +623,7 @@ internal fun AccountFlow(side: AccountSide, onNotice: (String) -> Unit, look: Si
             status = string(R.string.signed_out_on_this_phone_reconnect_whenever)
             if (look.leavesMs > 0 && !reduced) { leaving.animateTo(1f, tween(look.leavesMs, easing = LinearEasing)) }
             go(SignInPhase.Welcome)
-            if (leaving.value > 0f) leaving.animateTo(0f, tween(look.leavesMs / 2))
+            if (leaving.value > 0f) leaving.animateTo(0f, GlassMotion.timed(look.leavesMs / 2, calm))
         }
     }
     if (confirmSignOut) {

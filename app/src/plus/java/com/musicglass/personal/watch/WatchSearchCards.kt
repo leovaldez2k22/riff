@@ -36,7 +36,7 @@ import kotlinx.serialization.json.JsonElement
 /** The large card YouTube puts over the results when it is sure who or what is meant. [channel] is null where the card belongs to none. */
 @Immutable internal data class SearchCard(val name: String, val facts: List<String>, val picture: String?, val channel: WatchChannel?, val items: List<WatchItem>, val leads: List<SearchLead>)
 /** What stands around the results of one search. It is kept with them, so that it is there again when the page is. */
-@Immutable internal data class SearchAround(val correction: WatchCorrection? = null, val card: SearchCard? = null, val refine: List<SearchLead> = emptyList()) { val empty get() = correction == null && card == null && refine.isEmpty() }
+@Immutable internal data class SearchAround(val correction: WatchCorrection? = null, val card: SearchCard? = null, val refine: List<SearchLead> = emptyList(), val help: List<HelpPanel> = emptyList()) { val empty get() = correction == null && card == null && refine.isEmpty() && help.isEmpty() }
 
 // ---- reading
 
@@ -52,7 +52,7 @@ internal fun leadOf(title: String, picture: String?, command: JsonElement?): Sea
         id.startsWith("FE") -> SearchLead(name, picture, WatchRoute.More(WatchPageKind.Place, PlaceRef(id, page["params"].string).saved, name)); else -> null }
 }
 
-internal fun readAround(root: JsonElement?): SearchAround = SearchAround(readCorrection(root), readSearchCard(root), readRefinements(root))
+internal fun readAround(root: JsonElement?): SearchAround = SearchAround(readCorrection(root), readSearchCard(root), readRefinements(root), readHelp(root["contents"]))
 
 private fun readCorrection(root: JsonElement?): WatchCorrection? {
     val also = root.first("includingResultsForRenderer"); val shown = root.first("showingResultsForRenderer"); val meant = root.first("didYouMeanRenderer"); val node = also ?: shown ?: meant ?: return null

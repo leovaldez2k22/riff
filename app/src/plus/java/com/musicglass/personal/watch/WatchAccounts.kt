@@ -157,7 +157,7 @@ internal class WatchAccountSide(private val accounts: WatchAccounts, private val
         accounts.remove(account.key); return true
     }
     override val beside get() = accounts.asListen
-    override suspend fun take(account: SavedAccount): Boolean {
+    override suspend fun adopts(account: SavedAccount): Boolean {
         val listen = accounts.base; if (!listen.sessionManager.usable || !usedBy(listen, account)) return false
         accounts.join(); return true
     }

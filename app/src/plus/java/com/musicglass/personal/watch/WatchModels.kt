@@ -259,6 +259,8 @@ internal data class WatchDetails(
     val products: List<WatchProduct> = emptyList(),
     /** Concerts of whoever plays in it. */
     val tickets: WatchTickets? = null,
+    /** What stands under its text, and help for people in need. */
+    val under: WatchUnderText = WatchUnderText(),
 )
 @Immutable internal data class WatchNamed(val title: String, val all: List<WatchNamedOne>)
 @Immutable internal data class WatchNamedOne(val name: String, val about: String, val picture: String?)

@@ -6,4 +6,14 @@
     <string name="watch_including_x">Including results for %1$s</string>
     <string name="watch_search_only_x">Search only for %1$s</string>
     <string name="watch_search_refine">Search for</string>
+    <string name="watch_clips">Clips</string>
+    <string name="watch_clips_signed_out">Sign in to see the clips you made on YouTube.</string>
+    <string name="watch_clips_none">You have made no clips yet</string>
+    <string name="watch_clip_none">YouTube has nothing for this clip</string>
+    <string name="watch_clip_playing">A clip, played in a loop</string>
+    <string name="watch_clip_whole">Whole video</string>
+    <string name="watch_memberships">Memberships</string>
+    <string name="watch_notices_set">YouTube notifications</string>
+    <string name="watch_notices_help">These are your account’s own settings at YouTube. Riff’s reminders are in Riff’s settings.</string>
+    <string name="watch_describe_home">Describe your Home on YouTube</string>
 </resources>

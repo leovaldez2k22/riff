@@ -286,7 +286,16 @@ internal interface WatchOver {
         return true
     }
 
-    fun play(asked: WatchVideo, startMs: Long = 0L) {
+    /** The clip that goes round now; a search of the user's own out of it, or another video, ends it. */
+    var clip by mutableStateOf<ClipPart?>(null); private set
+    private var turning: Job? = null
+    suspend fun playClip(id: String, title: String) { val part = extras.clip(id) ?: run { notice(string(R.string.watch_clip_none)); return }; play(WatchVideo(part.videoId, title.ifBlank { string(R.string.watch_video) }), part.fromMs.coerceAtLeast(1)); clip = part
+        val mine = mediaIdOf(part.videoId); turning = scope.launch { var inside = false; while (true) { delay(CLIP_LOOKS_MS); if (playback.state.mediaId != mine) continue; val at = playback.positionMs
+            if (at in part.fromMs - CLIP_SLACK_MS until part.toMs) inside = true else if (inside && at < part.toMs + CLIP_SLACK_MS && at >= part.toMs) playback.seekTo(part.fromMs) else if (inside) { clip = null; break } } } }
+    /** All of its video, from where it is. */
+    fun wholeVideo() { turning?.cancel(); clip = null }
+
+    fun play(asked: WatchVideo, startMs: Long = 0L) { wholeVideo()
         // The same one again, after it could not be played for instance, keeps its name too.
         callOff(); open = true; val chosen = video?.takeIf { it.id == asked.id } ?: asked
         // The one that plays goes on, and keeps what is known of it: a link names no title. A time asked for is still gone to.
@@ -546,7 +555,7 @@ internal interface WatchOver {
         if (answers.isNotEmpty() && answers.all { it.isFailure }) Result.failure(answers.first().exceptionOrNull()!!)
         else Result.success(WatchPage(listOf(WatchShelf("", interleaved(answers.map { it.getOrDefault(emptyList()) }))), "more".takeIf { pages.values.any { it != null } }))
     }
-    private companion object { const val FOLLOWED_ASKED = 8; const val POSTS_AT_ONCE = 3; const val POSTS_EACH = 5; const val POSTS_TAB = "EgVwb3N0c_IGBAoCSgA%3D"; const val SIZES_COME_MS = 4_000L; const val SOUNDS_COME_MS = 8_000L; const val EACH_CHANNEL = 5; const val CHANNELS_MOST = 12; const val CHANNEL_MS = 600_000L; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val FORGETS_MS = 400L; const val PAGES_KEPT = 24; const val COUNTED = 8; const val NEXT_READY_MS = 8_000L; const val SEARCHED_MS = 5_000L; const val REFUSED_MS = 10_000L }
+    private companion object { const val FOLLOWED_ASKED = 8; const val POSTS_AT_ONCE = 3; const val POSTS_EACH = 5; const val POSTS_TAB = "EgVwb3N0c_IGBAoCSgA%3D"; const val SIZES_COME_MS = 4_000L; const val SOUNDS_COME_MS = 8_000L; const val EACH_CHANNEL = 5; const val CHANNELS_MOST = 12; const val CHANNEL_MS = 600_000L; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val FORGETS_MS = 400L; const val CLIP_LOOKS_MS = 200L; const val CLIP_SLACK_MS = 1_500L; const val PAGES_KEPT = 24; const val COUNTED = 8; const val NEXT_READY_MS = 8_000L; const val SEARCHED_MS = 5_000L; const val REFUSED_MS = 10_000L }
 }
 
 /**

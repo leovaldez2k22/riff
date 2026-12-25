@@ -16,6 +16,8 @@ internal sealed interface WatchLink {
     data class Channel(val id: String) : WatchLink
     /** One of the smaller pages: a hashtag, a sound, a game. */
     data class Page(val route: WatchRoute.More) : WatchLink
+    /** A few seconds of a video, by the id of the clip. */
+    data class Clip(val id: String) : WatchLink
     /** Watch itself, from its own icon. */
     data object Home : WatchLink
 }
@@ -33,9 +35,10 @@ internal fun watchLinkOf(text: String?): WatchLink? {
         null -> pageLinkOf(text)
     }
 }
+private val PLAIN_CLIP = Regex("https?://(?:www\\.|m\\.)?youtube\\.com/clip/[A-Za-z0-9_-]+", RegexOption.IGNORE_CASE)
 private val PAGE = Regex("https?://(?:www\\.|m\\.)?youtube\\.com/([^\\s?#<>\"]+)", RegexOption.IGNORE_CASE)
 /** The addresses of YouTube's smaller pages. A word in one is written in percent signs where it is not plain. */
-private fun pageLinkOf(text: String): WatchLink.Page? {
+private fun pageLinkOf(text: String): WatchLink? { clipIdOf(PLAIN_CLIP.find(text)?.value)?.let { return WatchLink.Clip(it) }
     val parts = PAGE.find(text)?.groupValues?.get(1)?.split('/')?.filter { it.isNotEmpty() }?.map { one -> runCatching { URLDecoder.decode(one, "UTF-8") }.getOrDefault(one) } ?: return null
     val what = parts.getOrNull(1); val route = when (parts.firstOrNull()?.lowercase()) {
         "hashtag" -> what?.let { hashtagRoute(it, shorts = parts.getOrNull(2) == "shorts") }

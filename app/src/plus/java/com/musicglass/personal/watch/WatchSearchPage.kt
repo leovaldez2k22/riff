@@ -188,6 +188,7 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
             else { val stills = pictures(context); itemsIndexed(before, { _, it -> "r:$it" }) { i, words -> Box(arrives().then(if (i == 0) Modifier.testTag("watch_recent") else Modifier)) { WordsRow(WatchSigns.Before, AnnotatedString(words), words, stills[words], onHold = { forgets = words }, onAsk = { ask(words) }) { field.setTextAndPlaceCursorAtEnd("$words ") } } } }
             return@LazyColumn
         }
+        around?.help?.forEachIndexed { at, panel -> item("help:$at") { HelpCard(panel, model) } }
         around?.correction?.let { fix -> item("correction") { CorrectionPart(fix, ::ask) { exact = it } } }
         if (kind == Found.All && !sift.any) around?.card?.let { card -> item("card") { Box(arrives()) { SearchCardPart(card, model, nav, onMenu, ::ask) } } }
         if (kind == Found.All && !sift.any) item("server") { WatchServerFound(asked, nav) }

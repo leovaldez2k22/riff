@@ -93,7 +93,7 @@ import com.musicglass.personal.string
         if (!facts?.line.isNullOrBlank()) item("line") { Text(facts!!.line, color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap)) }
         if (note.isNotBlank()) item("note") { Text(note, color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap).testTag("${tag}_note")) }
         if (facts?.instead == true) item("instead") { Text(string(R.string.watch_place_instead), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap).testTag("${tag}_instead")) }
-        if (topics.size > 1) item("topics") { WatchChips(topics.map { it.title }, topic ?: topics.firstOrNull { it.selected }?.title.orEmpty(), "${tag}_topic", { it }) { name -> topic = name.takeIf { topics.firstOrNull { one -> one.title == name }?.selected != true } } }
+        if (topics.size > 1) item("topics") { WatchChips(topics.map { it.title }, topic ?: topics.firstOrNull { it.selected }?.title.orEmpty(), "${tag}_topic", { it }) { name -> topic = name.takeIf { it != topic && topics.firstOrNull { one -> one.title == name }?.selected != true } } }
         if (watchFirst(feed)) return@LazyColumn
         if (page?.items.isNullOrEmpty() && feed.page?.next == null) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
         page?.shelves.orEmpty().forEachIndexed { at, part ->
@@ -107,13 +107,14 @@ import com.musicglass.personal.string
 
 /** Every place YouTube sorts its videos into, and over them the feeds the user described. */
 @Composable internal fun WatchExploreScreen(route: WatchRoute.More, model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
-    LaunchedEffect(model) { model.catalog.learnGuide() }
+    LaunchedEffect(model) { model.catalog.learnGuide() }; val context = androidx.compose.ui.platform.LocalContext.current
     val guide = model.catalog.places.guide; val places = remember(guide) { placesOf(guide.orEmpty()) }; val own = model.ownFeeds.all
     UnderTop(string(R.string.watch_explore), "watch_explore_title", nav, padding, "watch_explore") {
         items(places.chunked(TILES), { "places:${it.first().tag}" }) { row -> Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap), Arrangement.spacedBy(WatchLook.gap)) {
             row.forEach { one -> PlaceTile(one.title, one.icon, "watch_place:${one.tag}", Modifier.weight(1f)) { nav.open(one.route) } }; repeat(TILES - row.size) { Box(Modifier.weight(1f)) } } }
         item("own") { WatchHeading(string(R.string.watch_feeds), "watch_explore_feeds") }
         items(own, { "own:${it.id}" }) { one -> PlaceTile(one.name, WatchSigns.Star, "watch_explore_own:${one.id}", Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap)) { nav.open(feedRoute(one)) } }
+        if (model.signedIn && model.catalog.places.describes) item("describe") { PlaceTile(string(R.string.watch_describe_home), WatchSigns.Open, "watch_explore_describe", Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap)) { toShop(context, model, "https://www.youtube.com/") } }
         item("new") { PlaceTile(string(R.string.watch_feed_new), WatchSigns.Plus, "watch_explore_new", Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap)) { nav.open(WatchRoute.More(WatchPageKind.Feed)) } }
     }
 }

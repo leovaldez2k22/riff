@@ -94,10 +94,10 @@ internal fun readMembership(root: JsonElement?): Membership? { val offer = root.
 
 /** What is for sale: on a channel's shop, or marked in a video. Only what leads to a page of its own. */
 internal fun readProducts(root: JsonElement?): List<WatchProduct> = root.named { it in PRODUCTS }.mapNotNull { one -> val title = words(one["title"]).trim()
-    val url = (one["navigationEndpoint"] ?: one["onClickCommand"] ?: one["onTap"] ?: one).every("urlEndpoint").firstNotNullOfOrNull { it["url"].string }?.let { if (it.startsWith("//")) "https:$it" else if (it.startsWith("/")) "https://www.youtube.com$it" else it }?.takeIf { it.startsWith("https://") }
+    val url = (one["navigationEndpoint"] ?: one["onClickCommand"] ?: one["onTap"] ?: one["buttonCommand"] ?: one).every("urlEndpoint").firstNotNullOfOrNull { it["url"].string }?.let { if (it.startsWith("//")) "https:$it" else if (it.startsWith("/")) "https://www.youtube.com$it" else it }?.takeIf { it.startsWith("https://") }
     if (title.isEmpty() || url == null) null else WatchProduct(title, words(one["price"]).trim(), listOf("merchantName", "vendorName", "fromMerchantText", "fromVendorText").firstNotNullOfOrNull { words(one[it]).trim().ifBlank { null } }.orEmpty(), url,
         one["thumbnail"].secure() ?: one["image"].secure(), words(one.at("dealsData", "salesData", "originalPrice")).trim(), words(one["priceReplacementText"]).trim()) }.distinctBy { it.url to it.title }
-private val PRODUCTS = setOf("verticalProductCardRenderer", "productListItemRenderer", "productListItemViewModel", "compactProductRenderer")
+private val PRODUCTS = setOf("verticalProductCardRenderer", "productListItemRenderer", "productListItemViewModel", "compactProductRenderer", "merchandiseItemRenderer")
 
 /** The levels behind a channel's button "Join". Asking for them buys nothing. */
 internal suspend fun WatchActs.levels(ask: String): Result<Membership?> = send("ypc/get_offers", false, { put("params", ask) }) { root -> readMembership(root).also { if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "join levels=${it?.levels?.size} perks=${it?.perks?.size} badges=${it?.badges?.size}") } }

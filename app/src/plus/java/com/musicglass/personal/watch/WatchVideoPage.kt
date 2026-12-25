@@ -137,11 +137,13 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
             // Rows that scroll away and come back look as they were left.
             val list = rememberLazyListState(); val place = remember(video.id) { ScrollState(0) }; LaunchedEffect(video.id) { list.scrollToItem(0) }
             feed?.let { LoadsMore(list, it) }
-            // Once the page has been moved, the topics of what comes next stand under the picture, and the list ends below them.
-            val moved by remember(list) { derivedStateOf { list.firstVisibleItemIndex >= CARD_GONE } }; val named = topics.size > 1 && details != null && moved; val stands by animateFloatAsState(if (named) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, motion), label = "topics")
+            // The topics stand over what comes next. Once they reach the picture they stay there, and the list ends below them.
+            val moved by remember(list) { derivedStateOf { list.layoutInfo.visibleItemsInfo.let { seen -> seen.firstOrNull { it.key == TOPICS_ROW }?.let { it.offset <= 0 } ?: (seen.firstOrNull()?.key.let { it != null && it !in OVER_TOPICS }) } } }; val named = topics.size > 1 && details != null && moved; val stands by animateFloatAsState(if (named) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, motion), label = "topics")
             LazyColumn(Modifier.fillMaxSize().padding(top = below).then(moves).drawWithContent { clipRect(top = WatchLook.touch.toPx() * stands) { this@drawWithContent.drawContent() } }.graphicsLayer { alpha = fresh.value; translationY = (1f - fresh.value) * WatchLook.under.toPx() }.testTag("watch_details"), list, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
                 if (own) { serverBelow(film, model.line, video, model) { model.playLine(model.line, it) }; return@LazyColumn }
+                details?.under?.help?.forEachIndexed { at, panel -> item("help:$at") { HelpCard(panel, model) } }
                 item("about") { About(video, details, model) { laid = Laid.About } }
+                if (model.clip?.videoId == video.id) item("clip") { ClipLine(model::wholeVideo) }
                 item("actions") { Actions(video, details, model, nav, place, ask, { laid = Laid.Ask }, onOptions) }
                 val at = model.line.indexOfFirst { it.id == video.id }; if (at >= 0 && model.line.size > 1) item("line") { LineCard(model, at) { laid = Laid.Line } }
                 details?.products?.takeIf { it.isNotEmpty() }?.let { all -> item("products") { Box(arrives()) { ProductShelf(all, model) { nav.open(WatchRoute.More(WatchPageKind.Shop, video.id)) } } } }
@@ -151,6 +153,7 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
                 val rows = next.filter { it !is WatchShort }
                 if (failed != null && details == null) item("failed") { ContentProblem(failed?.message, { tries++ }, Modifier.padding(horizontal = WatchLook.edge)) }
                 else if (details == null) item("waiting") { WatchWaiting(2) }
+                if (topics.size > 1 && details != null) item(TOPICS_ROW) { Box(Modifier.padding(vertical = WatchLook.headingTop).graphicsLayer { alpha = 1f - stands }) { (topic ?: topics.firstOrNull { it.selected } ?: topics.first()).let { chosen -> WatchChips(topics, chosen, "watch_topics_row", { it.title }) { topic = it.takeIf { one -> !one.selected } } } } }
                 items(rows, { it.key }) { Box(arrives()) { WatchAny(it, model, nav, onMenu) } }
                 feed?.let { watchTail(it) }
             }
@@ -158,7 +161,7 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
         }
         // The sheets come up as far as the picture, which plays on over them.
         Box(Modifier.fillMaxSize().padding(top = below).clipToBounds()) {
-            WatchRise(laid == Laid.About, "watch_description", { laid = null }, Modifier.fillMaxSize()) { pulls -> details?.let { AboutSheet(video, it, model, nav, pulls, ask, { laid = Laid.Transcript }, { laid = null }) { seconds -> playback.seekTo(seconds * 1000L) } } }
+            WatchRise(laid == Laid.About, "watch_description", { laid = null }, Modifier.fillMaxSize()) { pulls -> details?.let { AboutSheet(video, it, model, nav, pulls, ask, { laid = Laid.Transcript }, { laid = null }, onMenu) { seconds -> playback.seekTo(seconds * 1000L) } } }
             details?.comments?.let { token -> WatchRise(laid == Laid.Talk, "watch_talk", { laid = null }, Modifier.fillMaxSize()) { pulls -> WatchTalk(token, model, nav, pulls, details, talkPart) { laid = null } } }
             WatchRise(laid == Laid.Transcript, "watch_transcript", { laid = null }, Modifier.fillMaxSize()) { pulls -> TranscriptSheet(video, model, pulls) { laid = null } }
             if (ask != null) WatchRise(laid == Laid.Ask, "watch_ask", { laid = null }, Modifier.fillMaxSize()) { pulls -> AskSheet(ask, model, pulls, { laid = null }) { seconds -> playback.seekTo(seconds * 1000L) } }
@@ -168,8 +171,8 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
         }
     } }
 }
-/** From this row of the page on, the title, the buttons and the card are out of sight. */
-private const val CARD_GONE = 2
+/** The row of topics, and what stands over it on the page. */
+private const val TOPICS_ROW = "topics"; private val OVER_TOPICS = setOf("about", "clip", "actions", "line", "products", "tickets", "chat", "comments", "help:0", "help:1", "failed", "waiting")
 
 /** The list the video was opened from: what it is called, how far along it is, and what comes next. */
 @Composable private fun LineCard(model: WatchModel, at: Int, onOpen: () -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(WatchLook.badgeEdge).testTag("watch_line_card"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
@@ -244,7 +247,7 @@ private val HASH = Regex("(?<!\\S)#[\\p{L}\\p{N}_]+")
     }
 
 /** What its maker wrote, with the numbers in front and the chapters after it. */
-@Composable private fun ColumnScope.AboutSheet(video: WatchVideo, details: WatchDetails, model: WatchModel, nav: WatchNav, pulls: Modifier, ask: VideoAsk?, onTranscript: () -> Unit, onClose: () -> Unit, onSeek: (Int) -> Unit) {
+@Composable private fun ColumnScope.AboutSheet(video: WatchVideo, details: WatchDetails, model: WatchModel, nav: WatchNav, pulls: Modifier, ask: VideoAsk?, onTranscript: () -> Unit, onClose: () -> Unit, onMenu: (WatchVideo) -> Unit, onSeek: (Int) -> Unit) {
     val context = LocalContext.current
     SheetHeading(shownTitle(video.id, video.title), "watch_description_close", pulls, onClose)
     LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watch_description_text"), contentPadding = PaddingValues(start = WatchLook.edge, end = WatchLook.edge, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
@@ -256,9 +259,11 @@ private val HASH = Regex("(?<!\\S)#[\\p{L}\\p{N}_]+")
         if (ask != null && ask.summary.isNotBlank()) item("summary") { SummaryCard(ask.summary, Modifier.padding(bottom = WatchLook.gap)) }
         if (details.description.isNotBlank()) item("text") { Written(details, onSeek) { openWritten(context, it, model.choices.on(WatchSwitch.Straight)) } }
         items(details.notes) { note -> NoteCard(note) { openWritten(context, it, model.choices.on(WatchSwitch.Straight)) } }
-        if (details.chapters.isNotEmpty()) { item("chapters") { SheetPart(string(R.string.watch_chapters)); ChapterCards(video, details.chapters, model, onSeek) } }
+        if (details.chapters.isNotEmpty()) { item("chapters") { SheetPart(string(R.string.watch_chapters)); if (details.under.chapters.isNotEmpty()) Text(details.under.chapters, color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.padding(bottom = WatchLook.gap)); ChapterCards(video, details.chapters, model, onSeek) } }
         if (!video.live) item("transcript") { SheetPart(string(R.string.watch_transcript)); WideOutlined(string(R.string.watch_transcript_show), "watch_transcript_open", onTranscript) }
+        details.under.parts.forEachIndexed { at, part -> item("under:$at") { UnderCards(part, model, nav, onMenu) } }
         details.named.forEach { part -> item("named:${part.title}") { Column(Modifier.padding(top = WatchLook.edge)) { if (part.title.isNotBlank()) Text(part.title, color = White, style = WatchLook.heading, modifier = Modifier.semantics { heading() }); part.all.forEach { NamedRow(it) } } } }
+        items(details.under.rights.size) { at -> details.under.rights[at].let { (name, said) -> RightsRow(name, said) } }
         // The channel comes last, with how many follow it.
         items(makers(video, details), { "maker:${it.id}" }) { one -> Box(Modifier.padding(top = WatchLook.gap)) { WatchChannelRow(one, { nav.open(WatchRoute.Channel(it.id, it.name)) }) { FollowButton(one, model) } } }
     }

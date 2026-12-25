@@ -26,7 +26,7 @@ internal interface AccountSide {
     /** The other side of the app and who it uses; null when there is no other side. */
     val beside: AccountBeside? get() = null
     /** Takes over [account] from the other side when that is signed in with it, so that Google need not be asked. False when it is not, or not well enough. */
-    suspend fun take(account: SavedAccount): Boolean = false
+    suspend fun adopts(account: SavedAccount): Boolean = false
     /** Uses this side's account on the other side too. */
     suspend fun shareWithBeside(): Boolean = false
     /** The two numbers shown once signed in, each told as it arrives; true with a number that is not the whole. */
@@ -77,7 +77,7 @@ internal class ListenAccount(private val context: Context, private val model: Sh
         accounts.remove(account.key); return true
     }
     override val beside get() = Edition.accountBeside(context, provider)
-    override suspend fun take(account: SavedAccount) = beside?.uses(account) == true && Edition.giveListen(context)
+    override suspend fun adopts(account: SavedAccount) = beside?.uses(account) == true && Edition.giveListen(context)
     override suspend fun shareWithBeside(): Boolean { Edition.followListen(context); return true }
     override suspend fun count(first: (Int, Boolean) -> Unit, second: (Int, Boolean) -> Unit) { coroutineScope {
         launch { provider.likedSongsCount { so -> first(so, false) }.onSuccess { first(it.total, !it.complete) } }

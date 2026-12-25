@@ -77,7 +77,7 @@ internal fun readGuide(root: JsonElement?): List<GuidePlace> = root.every("guide
         if (title.isBlank() || id in NOT_PLACES || !id.startsWith("FE") && !id.startsWith("UC")) null
         else GuidePlace(PlaceKind.entries.firstOrNull { kind -> kind.signs.any { sign.startsWith(it) } }, title, PlaceRef(id, to["params"].string)) } }
     .maxByOrNull { all -> all.count { it.kind != null } }?.takeIf { all -> all.count { it.kind != null } >= PLACES_LEAST }.orEmpty()
-private val NOT_PLACES = setOf("FEchannel_memberships"); private const val PLACES_LEAST = 2
+private val NOT_PLACES = setOf(MEMBERSHIPS); private const val PLACES_LEAST = 2
 
 /** A place as Explore draws it. */
 @Immutable internal data class ExplorePlace(val title: String, val icon: ImageVector, val route: WatchRoute.More, val tag: String)
@@ -133,6 +133,11 @@ internal fun readGameChannel(node: JsonElement): WatchChannel? {
     return WatchChannel(id, words(node["title"]).ifBlank { return null }, picture(node["boxArt"]), subscribers = if (viewers.isBlank()) "" else string(R.string.watch_place_viewers_x, viewers))
 }
 private val PLACE_ITEMS: Map<String, (JsonElement) -> WatchItem?> = mapOf("gridMovieRenderer" to ::readFilm, "miniGameCardViewModel" to ::readGame, "videoCardRenderer" to ::readVideoCard, "gameDetailsRenderer" to ::readGameChannel)
+private const val NETWORK = "LOCKUP_CONTENT_TYPE_TV_NETWORK"
+/** A channel one can be a member of, as the page of memberships shows it. */
+internal fun networkChannel(node: JsonElement): WatchChannel? { val meta = node.at("metadata", "lockupMetadataViewModel"); val id = node["contentId"].string?.takeIf { it.startsWith("UC") } ?: channelIdIn(node) ?: return null
+    return if (node["contentType"].string != NETWORK) null else WatchChannel(id, words(meta["title"]).ifBlank { return null }, picture(meta["image"]), subscribers = words(meta["metadata"].first("metadataParts").list.firstOrNull()["text"])) }
+internal const val MEMBERSHIPS = "FEchannel_memberships"
 
 // ---- the small messages YouTube's site asks with
 
@@ -164,6 +169,8 @@ internal fun placeLog(text: () -> String) { if (BuildConfig.DEBUG) android.util.
 @Stable internal class PlacesKept {
     /** Null until YouTube's list was asked for. */
     var guide by mutableStateOf<List<GuidePlace>?>(null)
+    /** Whether YouTube lets this account say in words what its Home should show. */
+    var describes by mutableStateOf(false)
     /** By [PlaceRef.saved]. */
     val facts = mutableStateMapOf<String, PlaceFacts>()
     /** The sound of a Short, by its id; without a name for one that says none. */

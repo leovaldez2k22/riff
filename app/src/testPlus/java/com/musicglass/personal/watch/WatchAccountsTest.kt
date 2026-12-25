@@ -116,7 +116,7 @@ class WatchAccountsTest {
     }
     @Test fun theOtherSidesAccountIsTakenWithoutAskingGoogle() {
         listenIn(); val accounts = start(); val saved = SavedAccounts(context); val side = WatchAccountSide(accounts, onClose = {}, onStart = {}); saved.used("first", "First", null, 1, (accounts.base.accountScope() as AccountScope.Provider).opaqueId); signIn(accounts, "watch-person", "1")
-        assertTrue(runBlocking { side.take(saved.all().single()) }); assertSame(accounts.base, accounts.provider)
+        assertTrue(runBlocking { side.adopts(saved.all().single()) }); assertSame(accounts.base, accounts.provider)
     }
     @Test fun cookiesOfSomebodyElseSendNothingInAnyonesName() {
         listenIn(); val accounts = start(); signIn(accounts, "watch-person", "1"); cookies.setCookie("https://music.youtube.com", "SAPISID=stranger"); val again = start()

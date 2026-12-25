@@ -36,6 +36,7 @@
     {"file": "WatchListening.kt", "contains": "playback.seekTo((playback.positionMs + seconds * 1000L)", "reason": "Read once, when a button is pressed."},
     {"file": "WatchListening.kt", "contains": "derivedStateOf { (playback.positionMs / 1000).toInt() }", "reason": "Inside derivedStateOf: the line and its clock change once a second."},
     {"file": "WatchStage.kt", "contains": "playback.seekTo((playback.positionMs + seconds * 1000L)", "reason": "Read once, when a button is pressed."},
+    {"file": "WatchStage.kt", "contains": "WatchEndings.of(video.id)?.over(playback.positionMs)", "reason": "In a derivedStateOf that changes only when something over the end of the video comes or goes."},
     {"file": "WatchStage.kt", "contains": "playback.seekTo((playback.positionMs + by)", "reason": "Read once, when the user skips."},
     {"file": "WatchStage.kt", "contains": "val at: Float get() = moves.morph.position.value", "reason": "How far the video has grown: read only in graphicsLayer, layout, snapshotFlow, derivedStateOf and gestures, never while composing."},
     {"file": "WatchStage.kt", "contains": "TimePane({ playback.positionMs }", "reason": "Handed on as a function: TimePane reads it in derivedStateOf, once a second."},

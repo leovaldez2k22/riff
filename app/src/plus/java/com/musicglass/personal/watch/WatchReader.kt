@@ -110,6 +110,7 @@ private fun lockup(node: JsonElement): WatchItem? {
     val channelId = channelIdIn(meta["image"]) ?: channelIdIn(meta["metadata"])
     val badges = node["contentImage"].every("thumbnailBadgeViewModel")
     when (node["contentType"].string) {
+        "LOCKUP_CONTENT_TYPE_TV_NETWORK" -> return networkChannel(node)
         "LOCKUP_CONTENT_TYPE_VIDEO", "LOCKUP_CONTENT_TYPE_EPISODE" -> {
             if (!isVideoId(id)) return null
             val live = badges.any { it["badgeStyle"].string == "THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE" }
@@ -192,7 +193,7 @@ private const val FEATURED = "channelVideoPlayerRenderer"; private const val FEA
 /** A single thing of the kind [name], for lists that are read elsewhere; and the way on behind what stands at the end of one. */
 internal fun readSeenItem(name: String, node: JsonElement): WatchItem? = ITEMS[name]?.invoke(node)
 internal fun tokenAfter(more: JsonElement?): String? = tokenOf(more)
-private val SHELVES = setOf("shelfRenderer", "richShelfRenderer", "reelShelfRenderer", "gridShelfViewModel", "horizontalCardListRenderer")
+private val SHELVES = setOf("shelfRenderer", "richShelfRenderer", "reelShelfRenderer", "gridShelfViewModel", "horizontalCardListRenderer", "horizontalShelfViewModel")
 /** Never looked into: paid places, menus, and the parts of an answer that are not the page. */
 private val PASSED = setOf("adSlotRenderer", "promotedVideoRenderer", "promotedSparklesWebRenderer", "statementBannerRenderer", "brandVideoShelfRenderer", "brandVideoSingletonRenderer",
     "menu", "topbar", "header", "frameworkUpdates", "responseContext", "engagementPanels", "overlay", "searchSubMenuRenderer", "chipCloudChipRenderer",
@@ -221,7 +222,7 @@ internal fun readPageWith(root: JsonElement?, also: Map<String, (JsonElement) ->
                     }
                     name == FEATURED -> readFeatured(value)?.let { open("", large = true) += it }
                     name == FEATURED_LIVE -> visit(value.withoutTitle(), open(words(value["title"]), large = true))
-                    name in SHELVES -> visit(value.withoutTitle(), open(words(value["title"] ?: value.at("header").first("title")).ifBlank { if (name == "reelShelfRenderer") "Shorts" else " " }))
+                    name in SHELVES -> visit(value.withoutTitle(), open(words(value["title"] ?: value.at("header").first("title") ?: value.at("header").first("headline")).ifBlank { if (name == "reelShelfRenderer") "Shorts" else " " }))
                     name == "continuationItemRenderer" -> if (into == null) continuationIn(value)?.let { next = it }
                     // The newer shape. Straight in the page, and not after the items, it leads to something else than more of them.
                     name == "continuationItemViewModel" -> if (into == null) value.at("continuationCommand", "innertubeCommand", "continuationCommand", "token").string?.let { next = it }
@@ -246,7 +247,9 @@ private fun readListHead(root: JsonElement?): WatchListHead? {
 }
 private fun JsonElement.withoutTitle(): JsonElement = (this as? JsonObject)?.let { JsonObject(it - "title") } ?: this
 
-internal fun readTopics(root: JsonElement?): List<WatchTopic> = readOrders(root["contents"]).ifEmpty { readChips(root) }.ifEmpty { readOrders(root["header"]) }
+internal fun readTopics(root: JsonElement?): List<WatchTopic> = readOrders(root["contents"]).ifEmpty { readChips(root) }.ifEmpty { readOrders(root["header"]) }.ifEmpty { readShelfChips(root) }
+/** Chips that stand in the page itself, as over the videos for members. */
+private fun readShelfChips(root: JsonElement?): List<WatchTopic> = root["contents"].first("chipsShelfViewModel")["contents"].list.mapNotNull { it["chipViewModel"] }.mapNotNull { chip -> val token = chip["tapCommand"].first("continuationCommand")["token"].string; val title = words(chip["text"]).ifBlank { chip["text"].string.orEmpty() }; if (token == null || title.isBlank()) null else WatchTopic(title, token, chip["selected"].string == "true") }
 private fun readChips(root: JsonElement?): List<WatchTopic> = (root.first("feedFilterChipBarRenderer") ?: root.first("chipCloudRenderer")).let { bar ->
     bar["contents"].list.mapNotNull { it["chipCloudChipRenderer"] }.mapNotNull { chip ->
         val title = words(chip["text"]); if (title.isBlank()) null
@@ -319,7 +322,7 @@ internal fun readDetails(root: JsonElement?, id: String): WatchDetails? {
         first["superTitleLink"]["runs"].list.firstOrNull { it.first("showEngagementPanelEndpoint").first("tag").string.orEmpty().contains("hype") }["text"].string.orEmpty().trim(), readNamed(root), readNotes(root),
         hypeGive = givesHype(root), hypeParams = first["superTitleLink"]["runs"].list.firstNotNullOfOrNull { run -> run.first("showEngagementPanelEndpoint")?.takeIf { it["identifier"]["tag"].string == HYPE_PANEL }["globalConfiguration"]["params"].string },
         cheer = root.at("frameworkUpdates", "entityBatchUpdate", "mutations").list.firstNotNullOfOrNull { it["payload"]["likeButtonAnimationEntity"]["animationDarkUrl"].string },
-        replay = token.takeIf { replays }, waits = waits, report = asksReport(first["videoActions"]), joins = readJoin(second), thanks = offersThanks(first["videoActions"]), products = readProducts(root["engagementPanels"]), tickets = root["contents"].first("ticketShelfRenderer")?.let(::readTickets))
+        replay = token.takeIf { replays }, waits = waits, report = asksReport(first["videoActions"]), joins = readJoin(second), thanks = offersThanks(first["videoActions"]), products = (readProducts(root["engagementPanels"]) + readProducts(root["contents"]["twoColumnWatchNextResults"]["results"])).distinctBy { it.url to it.title }, tickets = root["contents"].first("ticketShelfRenderer")?.let(::readTickets), under = readUnderText(root))
 }
 private fun readNamed(root: JsonElement?): List<WatchNamed> = root["engagementPanels"].every("structuredDescriptionContentRenderer").flatMap { it["items"].list }.mapNotNull { part ->
     val all = part.every("videoAttributeViewModel").mapNotNull { one -> val name = words(one["title"]); if (name.isBlank()) null else WatchNamedOne(name, listOf(words(one["subtitle"]), words(one["secondarySubtitle"])).filter { it.isNotBlank() }.joinToString(" · "), one["image"]["sources"].list.lastOrNull()["url"].string?.let { if (it.startsWith("//")) "https:$it" else it }?.takeIf { it.startsWith("https://") }) }.distinct()

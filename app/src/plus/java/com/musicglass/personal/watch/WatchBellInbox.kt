@@ -52,6 +52,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.Icon
 
 /*
  * What YouTube told the account: new videos, answers to its comments and the like. Asking for the list is what marks it as
@@ -62,12 +64,13 @@ import kotlinx.serialization.json.put
 @Immutable internal data class Told(val id: String, val text: String, val age: String = "", val face: String? = null, val picture: String? = null, val unread: Boolean = false, val videoId: String? = null, val talk: Boolean = false, val short: Boolean = false, val channelId: String? = null, val playlistId: String? = null, val choices: List<ToldChoice> = emptyList())
 @Immutable internal data class ToldChoice(val title: String, val command: SiteCommand, val quiet: Boolean)
 @Immutable internal data class ToldPart(val title: String, val all: List<Told>)
-@Immutable internal data class ToldPage(val parts: List<ToldPart>, val next: String? = null) { val all get() = parts.flatMap { it.all } }
+@Immutable internal data class ToldPage(val parts: List<ToldPart>, val next: String? = null, /** What YouTube says where it has nothing to tell. */ val notice: Pair<String, String>? = null) { val all get() = parts.flatMap { it.all } }
 
 internal fun readTold(root: JsonElement?): ToldPage { val seen = HashSet<String>()
     fun part(title: String, node: JsonElement?) = ToldPart(title, node.every("notificationRenderer").mapNotNull(::readOne).filter { seen.add(it.id) })
     val parts = root.every("multiPageMenuNotificationSectionRenderer").map { part(words(it["title"]), it["items"]) }.ifEmpty { listOf(part("", root)) }.filter { it.all.isNotEmpty() }
-    return ToldPage(parts, root.first("getNotificationMenuEndpoint")["ctoken"].string ?: root.every("continuationItemRenderer").firstNotNullOfOrNull { it.first("continuationCommand")["token"].string }) }
+    return ToldPage(parts, root.first("getNotificationMenuEndpoint")["ctoken"].string ?: root.every("continuationItemRenderer").firstNotNullOfOrNull { it.first("continuationCommand")["token"].string },
+        root.first("backgroundPromoRenderer")?.let { words(it["title"]).trim() to words(it["bodyText"]).trim() }?.takeIf { it.first.isNotEmpty() || it.second.isNotEmpty() }) }
 private fun readOne(node: JsonElement): Told? { val text = words(node["shortMessage"]).trim().ifBlank { return null }; val to = node["navigationEndpoint"]; val browse = to.first("browseEndpoint")["browseId"].string
     val videoId = to.first("videoId").string?.takeIf(::isVideoId)
     return Told(node["notificationId"].string ?: "$text|${words(node["sentTimeText"])}", text, words(node["sentTimeText"]), picture(node["thumbnail"]), picture(node["videoThumbnail"]), node["read"].string == "false", videoId,
@@ -109,14 +112,16 @@ internal suspend fun WatchActs.unseen(): Result<Int> = send("notification/get_un
         one.channelId != null -> nav.open(WatchRoute.Channel(one.channelId, "")); one.playlistId != null -> nav.open(WatchRoute.Playlist(one.playlistId, string(R.string.watch_playlist)))
         else -> model.notice(string(R.string.watch_inbox_nowhere)) } }
     val waits = WatchReminders.get(context).all.filter { it.owner == model.owner && !it.told }.sortedBy { it.startsAt }
-    UnderTop(string(R.string.watch_inbox), "watch_inbox_title", nav, padding, "watch_inbox") {
+    UnderTop(string(R.string.watch_inbox), "watch_inbox_title", nav, padding, "watch_inbox", actions = { if (signed) WatchRound(WatchSigns.Gear, string(R.string.watch_notices_set), "watch_inbox_settings") { nav.open(WatchRoute.More(WatchPageKind.Notices)) } }) {
         if (waits.isNotEmpty()) { item("reminders") { WatchHeading(string(R.string.watch_reminders), "watch_inbox_reminders") }
             items(waits, { "r:${it.id}" }) { one -> Box(arrives()) { WatchRow(WatchVideo(one.id, one.title, one.channel, upcoming = true, startsAt = one.startsAt, premiere = one.premiere), model::play, onMenu) } } }
         if (!signed) { item("signed_out") { ContentEmpty(string(if (waits.isEmpty()) R.string.watch_inbox_signed_out_none else R.string.watch_inbox_signed_out), Modifier.padding(horizontal = WatchLook.edge)) }; return@UnderTop }
         if (failed != null) { item("failed") { ContentProblem(failed?.message, { tries++ }, Modifier.padding(horizontal = WatchLook.edge)) }; return@UnderTop }
         val shown = page; if (shown == null) { item("waiting") { WatchRowsWaiting() }; return@UnderTop }
         val parts = shown.parts.map { it.copy(all = it.all.filter { one -> one.id !in gone }) }.filter { it.all.isNotEmpty() }
-        if (parts.isEmpty()) item("none") { ContentEmpty(string(R.string.watch_inbox_none), Modifier.padding(horizontal = WatchLook.edge)) }
+        if (parts.isEmpty() && shown.notice != null) item("notice") { Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.touch).testTag("watch_inbox_notice"), Arrangement.spacedBy(WatchLook.gap), Alignment.CenterHorizontally) { Icon(WatchSigns.Bell, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.touch))
+            if (shown.notice.first.isNotEmpty()) Text(shown.notice.first, color = White, style = WatchLook.heading, textAlign = TextAlign.Center); if (shown.notice.second.isNotEmpty()) Text(shown.notice.second, color = WatchLook.dim, style = WatchLook.body, textAlign = TextAlign.Center) } }
+        else if (parts.isEmpty()) item("none") { ContentEmpty(string(R.string.watch_inbox_none), Modifier.padding(horizontal = WatchLook.edge)) }
         parts.forEachIndexed { at, part -> if (part.title.isNotBlank()) item("part:$at") { WatchHeading(part.title, "watch_inbox_part") }
             items(part.all, { "t:${it.id}" }) { one -> Box(arrives()) { ToldRow(one, one.unread && one.id !in opened, { menu = one }) { open(one) } } } }
         shown.next?.let { token -> item("more") { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Blue(string(R.string.watch_more), "watch_inbox_more") { if (!more) { more = true
