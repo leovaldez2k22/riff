@@ -72,7 +72,7 @@ internal class TopBars(private val list: LazyListState) : NestedScrollConnection
 @Composable internal fun WatchMainBar(model: WatchModel, nav: WatchNav, tag: String, onListen: () -> Unit) = Row(Modifier.fillMaxWidth().height(WatchLook.bar).padding(start = WatchLook.edge, end = WatchLook.badgePadV), verticalAlignment = Alignment.CenterVertically) {
     Row(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }.testTag(tag), Arrangement.spacedBy(WatchLook.headingTop), Alignment.CenterVertically) {
         Icon(rememberVectorPainter(WatchSigns.Riff), null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.markWide, WatchLook.menuIcon).clipToBounds()); Text(string(R.string.watch_name), color = White, style = WatchLook.mark, maxLines = 1) }
-    WatchCast(model); WatchToListen("watch_listen", onListen); WatchRound(WatchSigns.Seek, string(R.string.search), "watch_bar_search") { nav.choose(WatchRoot.Search) }
+    WatchInboxBell(model, nav, "watch_inbox_open"); WatchCast(model); WatchToListen("watch_listen", onListen); WatchRound(WatchSigns.Seek, string(R.string.search), "watch_bar_search") { nav.choose(WatchRoot.Search) }
 }
 /** Where the sound and the picture go. */
 @Composable internal fun WatchCast(model: WatchModel) = Box(Modifier.size(WatchLook.touch), contentAlignment = Alignment.Center) { FullScreenAudioControls(model.notice, { model.playback.state.playing }, brief = true, sign = WatchSigns.Cast, ground = Modifier) }

@@ -80,6 +80,8 @@ internal object WatchSigns {
     val Cast by sign("Cast", flat("M2 8.2V5a1 1 0 0 1 1-1h18a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-7M1 11a10 10 0 0 1 10 10M1 15a6 6 0 0 1 6 6"), full("M1 18a3 3 0 0 1 3 3H1z"))
     val QueueNext by sign("QueueNext", sharp("M3 18V6h3.4M16 6h5M9 12h12M9 18h12"), full("M6.2 2.4v7.2L12.8 6z"))
     val QueueLast by sign("QueueLast", sharp("M3 6v12h3.4M16 18h5M9 12h12M9 6h12"), full("M6.2 14.4v7.2l6.6-3.6z"))
+    val Flag by sign("Flag", line("M5 22V3M5 4c4-2.5 8 2.5 14 0v10c-6 2.5-10-2.5-14 0"))
+    val Bag by sign("Bag", line("M5 8h14l1 13H4zM8.5 11V7a3.5 3.5 0 0 1 7 0v4"))
     val List by sign("List", line("M4 6h16M4 12h16M4 18h9"), full("M16 14.9v7.2l6.3-3.6z"))
     val Lines by sign("Lines", line("M4 6h16M4 10h10M4 14h16M4 18h10"))
     val Clock by sign("Clock", line(RING), line(CLOCK))

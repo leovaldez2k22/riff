@@ -55,7 +55,6 @@
     <string name="watch_more">…more</string>
     <string name="watch_chapters">Chapters</string>
     <string name="watch_subscribe">Subscribe</string>
-    <string name="watch_subscribed">Subscribed</string>
     <string name="watch_likes">Likes</string>
     <string name="watch_likes_x">%1$s likes</string>
     <string name="watch_sound_only">Sound only</string>
@@ -649,7 +648,7 @@
     <string name="watch_news_live_x">%1$s is live</string>
     <plurals name="watch_news_count"><item quantity="one">%1$d new video</item><item quantity="other">%1$d new videos</item></plurals>
     <string name="watch_set_news">Notifications for new videos</string>
-    <string name="watch_set_news_help">For channels whose bell is on. Tap Subscribed on a channel to choose</string>
+    <string name="watch_set_news_help">For channels whose bell is on. Tap the bell on a channel to choose</string>
     <string name="watch_picture_large">See it large</string>
     <string name="watch_picture_x">Picture %1$d of %2$d</string>
 </resources>

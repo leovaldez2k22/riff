@@ -114,15 +114,20 @@ internal class WatchExtras(private val sponsorBlock: HttpUrl = "https://sponsor.
     /** One of YouTube's drawings that move, as text; from its own place for them and nowhere else. */
     suspend fun drawing(address: String): String? { val url = address.toHttpUrlOrNull()?.takeIf { it.isHttps && it.host == DRAWINGS && it.encodedPath.endsWith(".json") } ?: return null
         return try { runInterruptible(Dispatchers.IO) { client.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.peekBody(DRAWING_LARGEST).string() else null } } } catch (e: CancellationException) { throw e } catch (_: IOException) { null } }
-    private suspend fun post(path: String, name: String, version: String, agent: String, fill: JsonObjectBuilder.() -> Unit): JsonElement? = try { runInterruptible(Dispatchers.IO) {
+    /** Asks YouTube's site without anyone's name. Null when it does not answer. */
+    internal suspend fun web(path: String, fill: JsonObjectBuilder.() -> Unit): JsonElement? = YouTubeClient.WEB.let { web -> post(path, web.clientName, web.clientVersion, web.userAgent, fill) }
+    /** The form for reporting a video. It comes with the whole page for YouTube's phone app, which is long: only the form is read out of it. */
+    suspend fun reportForm(videoId: String): JsonElement? = said("next", "IOS", IOS_VERSION, IOS_AGENT, PHONE_LARGEST, client.newBuilder().callTimeout(25, TimeUnit.SECONDS).build()) { put("videoId", videoId) }?.let { cutOut(it, "reportFormModalRenderer") }?.let { try { Json.parseToJsonElement(it) } catch (_: IllegalArgumentException) { null } }
+    private suspend fun post(path: String, name: String, version: String, agent: String, fill: JsonObjectBuilder.() -> Unit): JsonElement? = said(path, name, version, agent, LARGEST, client, fill)?.let { try { Json.parseToJsonElement(it) } catch (_: IllegalArgumentException) { null } }
+    private suspend fun said(path: String, name: String, version: String, agent: String, most: Long, by: OkHttpClient, fill: JsonObjectBuilder.() -> Unit): String? = try { runInterruptible(Dispatchers.IO) {
         val body = buildJsonObject { putJsonObject("context") { putJsonObject("client") { put("clientName", name); put("clientVersion", version); put("hl", java.util.Locale.getDefault().language) } }; fill() }
-        client.newCall(Request.Builder().url(youTube.newBuilder().addPathSegments("youtubei/v1/$path").addQueryParameter("prettyPrint", "false").build()).header("User-Agent", agent).post(body.toString().toRequestBody("application/json".toMediaType())).build()).execute().use { answer ->
-            if (answer.isSuccessful) Json.parseToJsonElement(answer.peekBody(LARGEST).string()) else null } } }
+        by.newCall(Request.Builder().url(youTube.newBuilder().addPathSegments("youtubei/v1/$path").addQueryParameter("prettyPrint", "false").build()).header("User-Agent", agent).post(body.toString().toRequestBody("application/json".toMediaType())).build()).execute().use { answer ->
+            if (answer.isSuccessful) answer.peekBody(most).string() else null } } }
         catch (e: CancellationException) { throw e } catch (_: IOException) { null } catch (_: IllegalArgumentException) { null }
 
     private suspend fun ask(url: HttpUrl): JsonElement? = try { runInterruptible(Dispatchers.IO) { client.newCall(Request.Builder().url(url).build()).execute().use { answer ->
         if (answer.isSuccessful) Json.parseToJsonElement(answer.peekBody(LARGEST).string()) else null } } }
         catch (e: CancellationException) { throw e } catch (_: IOException) { null } catch (_: IllegalArgumentException) { null }
-    companion object { private const val LARGEST = 4L * 1024 * 1024; private const val DRAWING_LARGEST = 1024L * 1024; private const val LISTED = 15; private const val DRAWINGS = "www.gstatic.com"; private const val IOS_VERSION = "20.51.3"; private const val IOS_AGENT = "com.google.ios.youtube/20.51.3 (iPhone16,2; U; CPU iOS 18_1 like Mac OS X;)"; val shared by lazy { WatchExtras() } }
+    companion object { private const val LARGEST = 4L * 1024 * 1024; private const val PHONE_LARGEST = 16L * 1024 * 1024; private const val DRAWING_LARGEST = 1024L * 1024; private const val LISTED = 15; private const val DRAWINGS = "www.gstatic.com"; private const val IOS_VERSION = "20.51.3"; private const val IOS_AGENT = "com.google.ios.youtube/20.51.3 (iPhone16,2; U; CPU iOS 18_1 like Mac OS X;)"; val shared by lazy { WatchExtras() } }
 }
 internal fun prefixOf(videoId: String) = MessageDigest.getInstance("SHA-256").digest(videoId.toByteArray()).take(2).joinToString("") { "%02x".format(it) }

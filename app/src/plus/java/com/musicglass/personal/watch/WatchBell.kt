@@ -54,7 +54,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.musicglass.personal.GlassMotion
 import com.musicglass.personal.LocalMotionPolicy
@@ -69,10 +68,12 @@ import kotlinx.coroutines.launch
 
 private fun activityOf(context: Context): Activity? = generateSequence(context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()
 private fun asked(context: Context) = context.getSharedPreferences("watch_bells", Context.MODE_PRIVATE)
+/** Written down that the phone was asked, whatever was answered. */
+internal fun phoneAsked(context: Context) = asked(context).edit().putBoolean("asked", true).apply()
 /** Whether the phone would still ask: it has not been asked for Watch, or said no only once. */
-private fun mayAsk(context: Context): Boolean = Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+internal fun mayAsk(context: Context): Boolean = Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
     (!asked(context).getBoolean("asked", false) || activityOf(context)?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true)
-private fun phoneSettings(context: Context) { try { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) { } }
+internal fun phoneSettings(context: Context) { try { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) { } }
 
 /** A black sheet over the whole width, with a grab bar and room above its heading, as YouTube's. [content] is given the way to close it. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,18 +86,18 @@ private fun phoneSettings(context: Context) { try { context.startActivity(Intent
             content { then -> scope.launch { state.hide() }.invokeOnCompletion { onClose(); then() } } } } }
 
 /** One line of that sheet: a sign, a word, and at the end a tick or an arrow. */
-@Composable private fun BellRow(icon: ImageVector, label: String, tag: String, end: ImageVector? = null, chosen: Boolean? = null, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.menuRow).clickable(role = if (chosen == null) Role.Button else Role.RadioButton) { uiHaptic(); onClick() }.semantics { if (chosen != null) selected = chosen }.padding(horizontal = WatchLook.edge).testTag(tag), Arrangement.spacedBy(WatchLook.under), Alignment.CenterVertically) {
+@Composable internal fun BellRow(icon: ImageVector, label: String, tag: String, end: ImageVector? = null, chosen: Boolean? = null, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.menuRow).clickable(role = if (chosen == null) Role.Button else Role.RadioButton) { uiHaptic(); onClick() }.semantics { if (chosen != null) selected = chosen }.padding(horizontal = WatchLook.edge).testTag(tag), Arrangement.spacedBy(WatchLook.under), Alignment.CenterVertically) {
     Icon(icon, null, tint = White, modifier = Modifier.size(WatchLook.menuIcon)); Text(label, color = White, style = WatchLook.menu, modifier = Modifier.weight(1f)); if (end != null) Icon(end, null, tint = White, modifier = Modifier.size(WatchLook.menuIcon)) }
 
 /**
- * What the Subscribed button opens: whether new videos of the channel are told of, and the way to leave it. Where the phone lets
+ * What the bell on a channel that is followed opens: whether new videos of the channel are told of, and the way to leave it. Where the phone lets
  * Riff tell nothing, it says so and leads to the phone's own settings. The phone is only asked once someone wants to be told.
  */
 @Composable internal fun BellSheet(channel: WatchChannel, model: WatchModel, onClose: () -> Unit, onLeave: () -> Unit) { val context = LocalContext.current; val bells = WatchBells.get(context); val motion = LocalMotionPolicy.current
     var allowed by remember { mutableStateOf(WatchNews.allowed(context)) }; var may by remember { mutableStateOf(mayAsk(context)) }; LifecycleResumeEffect(Unit) { allowed = WatchNews.allowed(context); may = mayAsk(context); onPauseOrDispose { } }
     val on = bells.rings(model.owner, channel.id) && model.choices.on(WatchSwitch.News)
     fun ring(to: Boolean) { bells.set(model.owner, channel, to); if (to) model.choices.set(WatchSwitch.News, true); WatchNews.plan(context) }
-    val asks = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes -> asked(context).edit().putBoolean("asked", true).apply(); allowed = WatchNews.allowed(context); may = mayAsk(context); if (yes && allowed) ring(true) }
+    val asks = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes -> phoneAsked(context); allowed = WatchNews.allowed(context); may = mayAsk(context); if (yes && allowed) ring(true) }
     WatchWideSheet("watch_bell_sheet", onClose) { close ->
         Text(string(R.string.watch_bell_title), color = White, style = WatchLook.heading, modifier = Modifier.padding(horizontal = WatchLook.edge).semantics { heading() })
         AnimatedContent(allowed || may, transitionSpec = { fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion)) }, label = "bell") { choose -> Column(Modifier.fillMaxWidth()) {
@@ -109,6 +110,8 @@ private fun phoneSettings(context: Context) { try { context.startActivity(Intent
     }
 }
 
-/** The bell a Subscribed button shows, with what it means for whoever cannot see it. */
-@Composable internal fun BellSign(on: Boolean, modifier: Modifier = Modifier) { val motion = LocalMotionPolicy.current; val said = string(if (on) R.string.watch_bell_all else R.string.watch_bell_none); val name = string(R.string.watch_bell_title)
-    AnimatedContent(on, modifier.semantics { contentDescription = name; stateDescription = said }, transitionSpec = { fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion)) }, label = "bell sign") { rings -> Icon(if (rings) WatchSigns.BellRing else WatchSigns.BellOff, null, tint = White) } }
+/** What a button that shows only the bell is called for whoever cannot see it. */
+@Composable internal fun followedWords(rings: Boolean): String = string(if (rings) R.string.watch_subscribed_rings else R.string.watch_subscribed_quiet)
+/** The bell of a channel that is followed, crossed out when nothing is told of it. [spoken] names it where it stands alone; null where its button says it all. */
+@Composable internal fun BellSign(on: Boolean, modifier: Modifier = Modifier, spoken: String? = followedWords(on)) { val motion = LocalMotionPolicy.current
+    AnimatedContent(on, if (spoken == null) modifier else modifier.semantics { contentDescription = spoken }, transitionSpec = { fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion)) }, label = "bell sign") { rings -> Icon(if (rings) WatchSigns.BellRing else WatchSigns.BellOff, null, tint = White) } }

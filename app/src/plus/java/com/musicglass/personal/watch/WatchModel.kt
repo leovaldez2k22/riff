@@ -106,6 +106,17 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     val signedIn = provider.signedIn
     /** The video being put in a list. */
     var saving by mutableStateOf<WatchVideo?>(null)
+    /** What is being reported, and the video to be reminded of once the phone allows it. */
+    var reporting by mutableStateOf<Reporting?>(null)
+    var reminding by mutableStateOf<WatchVideo?>(null)
+    /** Reminders set or taken back just now, by video: the lists were read before that. */
+    val reminded = mutableStateMapOf<String, Boolean>()
+    /** What the account was told and has not seen, by YouTube's count. */
+    val told = ToldCount()
+    /** The comments are wanted as soon as the video's page has them. */
+    var asksTalk by mutableStateOf(false)
+    /** Work that goes on when the page it was begun on is left. */
+    fun inBackground(work: suspend () -> Unit) { scope.launch { work() } }
     /** The video whose quality is asked for before it is downloaded. */
     var keeping by mutableStateOf<WatchVideo?>(null)
     /** The options of the video that plays, open at one of their pages. */

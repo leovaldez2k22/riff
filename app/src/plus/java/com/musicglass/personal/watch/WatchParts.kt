@@ -220,7 +220,7 @@ internal fun LazyListScope.cards(videos: List<WatchVideo>, beside: Int, card: @C
             if (video.channel.isNotBlank() && !own) WatchLiveFace(video.avatar, video.channel, WatchLook.avatar, video.live, Modifier.toChannel(video.channelId, video.channel))
             Column(Modifier.weight(1f)) {
                 Text(shownTitle(video.id, video.title), color = White, style = WatchLook.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Facts(video, !own, Modifier.padding(top = WatchLook.badgePadH))
+                Facts(video, !own, Modifier.padding(top = WatchLook.badgePadH)); if (video.upcoming) RemindPill(video)
             }
             WatchDots("watch_dots:${video.id}") { onMenu(video) }
         }
@@ -240,7 +240,7 @@ internal enum class RowKind { Plain, Close, Seen }
             Text(shownTitle(video.id, video.title), color = White, style = if (close) WatchLook.rowName else WatchLook.name, maxLines = if (kind == RowKind.Seen || own && !close) 3 else 2, overflow = TextOverflow.Ellipsis)
             if ((!own || close) && video.channel.isNotBlank()) ChannelName(video, Modifier.padding(top = WatchLook.badgePadH))
             if (close) { val facts = listOf(cardViews(video.views, video.live || video.upcoming), shortAge(whenOf(video))).filter { it.isNotBlank() }.joinToString(" · "); if (facts.isNotEmpty()) Text(facts, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis); Labels(video) }
-            else Facts(video, false, Modifier.padding(top = WatchLook.badgePadH))
+            else Facts(video, false, Modifier.padding(top = WatchLook.badgePadH)); if (video.upcoming) RemindPill(video)
         }
         WatchDots("watch_dots:${video.id}", upright = kind == RowKind.Seen) { onMenu(video) }
     }
