@@ -363,23 +363,19 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
     /** Stream retained occurrence facts once; no list of 100,000 plays or per-day lists is materialized. */
     private fun retainedHabits(scopes:List<String>,period:EncorePeriod):RetainedHabits {
         val (from,to)=range(period)
-        val args=(scopes+from.toString()+to.toString()).toTypedArray()
-        val session=db.read("SELECT played_at,listened_ms FROM encore_plays WHERE ${scopeIn(scopes)} AND listened_ms>=5000 AND played_at>=? AND played_at<? ORDER BY played_at",args){cursor->
-            var count=0;var time=0L;var lastEnd=0L;var best=0 to 0L
+        // One pass over the plays. Which songs are episodes, and which are files on this PC, is looked up once instead of for every play.
+        return db.read("""SELECT started_ms,listened_ms,completed,(scope,track_id) IN(SELECT scope,id FROM track WHERE source_kind='local' AND ${scopeIn(scopes)})
+            FROM history_occurrence WHERE ${scopeIn(scopes)} AND listened_ms>=5000 AND started_ms>=? AND started_ms<?
+            AND (scope,track_id) NOT IN(SELECT scope,id FROM track WHERE is_episode=1 AND ${scopeIn(scopes)}) ORDER BY started_ms""".trimIndent(),
+            (scopes+scopes+from.toString()+to.toString()+scopes).toTypedArray()){cursor->
+            var count=0;var time=0L;var lastEnd=0L;var best=0 to 0L;var ended=0;var device=0
             while(cursor.moveToNext()){
-                val at=cursor.getLong(0);val heard=cursor.getLong(1)
+                val at=cursor.getLong(0);val heard=cursor.getLong(1);ended+=cursor.getInt(2);device+=cursor.getInt(3)
                 if(count==0||at-lastEnd>ENCORE_SESSION_GAP_MS){count=0;time=0}
                 count++;time+=heard;lastEnd=maxOf(lastEnd,at+heard)
                 if(count>best.first||(count==best.first&&time>best.second))best=count to time
-            };best
-        }
-        // Aggregate numeric occurrence facts before joining metadata; do not project a source string per play.
-        return db.read("""SELECT SUM(p.finished),SUM(p.finished),SUM(CASE WHEN t.source_kind='local' THEN p.plays ELSE 0 END)
-            FROM (SELECT scope,track_id,COUNT(*) AS plays,SUM(completed) AS finished FROM history_occurrence
-                WHERE ${scopeIn(scopes)} AND listened_ms>=5000 AND started_ms>=? AND started_ms<? GROUP BY scope,track_id) p
-            JOIN track t ON t.scope=p.scope AND t.id=p.track_id WHERE t.is_episode=0""".trimIndent(),args){cursor->
-            check(cursor.moveToFirst());val ended=cursor.getInt(1);val device=cursor.getInt(2)
-            RetainedHabits(session,if(ended==0)null else cursor.getInt(0).toFloat()/ended,if(device>0)mapOf("device" to device)else emptyMap())
+            }
+            RetainedHabits(best,if(ended==0)null else 1f,if(device>0)mapOf("device" to device)else emptyMap())
         }
     }
 

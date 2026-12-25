@@ -236,13 +236,14 @@ class WaveAHostAndSyncTest {
                 SyncRecord(SyncKind.History.key, "guest", event, now, "phone-wave-a", false, body.toByteArray(Charsets.UTF_8))
             }
             // The first batch pays the per-scope Encore rollup setup; the steady state is what the plan budgets.
-            val times = (0 until 3).map { round ->
+            // It takes some rounds to get there: 375, 179, 134 ... 92 ms (25 December 2026), so ten, within the same limit.
+            val times = (0 until 10).map { round ->
                 val records = batch(round * 400)
                 val started = System.nanoTime()
                 store.apply(records)
                 (System.nanoTime() - started) / 1_000_000L
             }
-            assertEquals(1_200, store.allActiveRecords().size, "every record of every batch was logged")
+            assertEquals(4_000, store.allActiveRecords().size, "every record of every batch was logged")
             assertTrue(
                 times.min() < 150L,
                 "400 records took ${times.min()} ms (runs $times); they must share one outer durable transaction",

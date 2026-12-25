@@ -597,7 +597,7 @@ The replies and notes are in `C:\Users\DELL\AppData\Local\Temp\claude\s\31862894
 - **Tilted covers on Podcasts (P12):** whether it costs anything can only be seen in the open app, so it was left alone.
 - **Rows sliding in playlists (part of P14):** it would clash with dragging a song to a new place.
 - **One set of sizes and colours (P18):** only the unused ones are gone. The many near-equal ones remain.
-- **The full test suites and the pull request check** were not run; you wanted them after all features are final.
+- **The pull request check** (`verify.py --lane pr`) was not run. The full Windows suites were, see below.
 
 ### Speed, measured without a window
 
@@ -612,6 +612,15 @@ The replies and notes are in `C:\Users\DELL\AppData\Local\Temp\claude\s\31862894
 | Search, signed out, until YouTube's results are read | – | 826 ms in the middle of 10, slowest 2.1 s |
 
 The new features did not make these pages slower to draw. Whether Riff feels faster is **not proven**: the start in the real window (7.1 s before), the full player and a playlist for 60 seconds, dragging in a large Library, and scrolling long pages all need the open app.
+
+### Full Windows tests, 25 December
+
+All 2,206 tests of the app and 147 of the library, without sound and internet, with phone sync only inside this computer. In the last full run all but two passed. Those two depended on timing in the test itself; both were put right and passed again (36 of 36 and 3 of 3 times). Nothing in the app changed after that run.
+
+- **Fixed in the app:** Encore's first opening with 100,000 plays. It took 314 to 337 ms and may take 300; before this work it was 323 to 359. Now 245 to 284 ms on a cool laptop. Right after heavy work it was still over (334 and 343 ms), so this limit is **not safely met**.
+- **Fixed in the app:** a command sent to the sound mixer just as it closes got no answer for 35 seconds. In the tests this hung Riff after the audio device went away. In the real app the window does not wait for it. 1,091 tries without a hang since.
+- **Fixed in the tests:** five checks expected the old words, the two old silence switches, or bars that move with every picture. Two more depended on luck in their timing. The one for saving 400 synced records now runs ten rounds instead of three, with the same limit of 150 ms: it settles at 86 to 112 ms.
+- **Not run:** the tests that play sound, those of the native audio part and file formats (their tools and sample files are not on this laptop), and announcing Riff on the Wi-Fi network.
 
 ### What needs you
 

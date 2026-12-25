@@ -12,7 +12,6 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.Density
 import java.io.File
 import kotlinx.coroutines.yield
@@ -20,8 +19,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 internal fun checkPlaybackSilenceSetting(
-    label: String,
-    expected: DesktopCommand,
+    choice: Int,
+    expected: List<DesktopCommand>,
     screenshot: File,
     apply: (DesktopSettings, DesktopCommand) -> DesktopSettings,
 ) = withOffscreenUi { ui ->
@@ -51,10 +50,9 @@ internal fun checkPlaybackSilenceSetting(
     }
     fun descendants(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::descendants)
     fun nodes() = scene.semanticsOwners.flatMap { descendants(it.rootSemanticsNode) }
-    fun setting() = nodes().single { node ->
-        node.config.getOrNull(SemanticsProperties.ToggleableState) != null &&
-            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label }
-    }
+    // One choice since 25 December 2026: off, between songs, everywhere.
+    fun setting(at: Int) = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "settings_skip_silence_$at" }
+    fun chosen() = (0..2).single { setting(it).config.getOrNull(SemanticsProperties.Selected) == true }
     fun click(node: SemanticsNode) {
         val bounds = node.boundsInRoot
         assertTrue(bounds.width > 0 && bounds.height > 0, "Control is visible: " + node.config)
@@ -66,11 +64,11 @@ internal fun checkPlaybackSilenceSetting(
         click(nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "settings_tile:" + SettingsTile.Playback.label })
         render()
         assertEquals(SettingsSection.Playback, section)
-        assertEquals(ToggleableState.Off, setting().config[SemanticsProperties.ToggleableState])
-        click(setting())
+        assertEquals(0, chosen())
+        click(setting(choice))
         render()
-        assertEquals(listOf(expected), sent)
-        assertEquals(ToggleableState.On, setting().config[SemanticsProperties.ToggleableState])
+        assertEquals(expected, sent)
+        assertEquals(choice, chosen())
         screenshot.parentFile.mkdirs()
         scene.render(frame * 16_000_000L).use { image ->
             image.encodeToData()!!.use { screenshot.writeBytes(it.bytes) }

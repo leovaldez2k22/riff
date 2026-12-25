@@ -8,8 +8,8 @@ import kotlin.test.*
 class SilenceSettingsTest {
     @Test fun actualPlaybackControlStartsOffAndDispatchesItsDurablePreference() =
         checkPlaybackSilenceSetting(
-            "Skip silence at the end of songs",
-            DesktopCommand.SetSkipEndSilence(true),
+            1,
+            listOf(DesktopCommand.SetSkipEndSilence(true)),
             File("../artifacts/desktop/phase7-silence/settings-on.png"),
         ) { state, command -> state.copy(skipEndSilence = assertIs<DesktopCommand.SetSkipEndSilence>(command).enabled) }
 

@@ -108,7 +108,8 @@ class HomeParityTest {
         assertEquals("First",shown(),"The shown feed stays while the new one is fetched")
         release.countDown();waitFor{shown()=="Second"}
         assertEquals(false,(host.state.value.homeFeed as PageState.Ready).cached)
-        fail.set(true);host.refreshHomeOnReturn(System.currentTimeMillis()+31*60_000L);waitFor{calls.get()==3};Thread.sleep(200)
+        // The feed is shown a moment before its fetch has ended, and a return in that moment is rightly left alone: ask again.
+        fail.set(true);waitFor{host.refreshHomeOnReturn(System.currentTimeMillis()+31*60_000L);calls.get()>=3};Thread.sleep(200)
         assertEquals("Second",shown(),"A failed refresh keeps the shown feed");assertEquals(false,(host.state.value.homeFeed as PageState.Ready).cached)
     }
     @Test fun podcastsAndRadioRefreshInPlaceWhenWindowReturnsAfterHalfAnHour() {

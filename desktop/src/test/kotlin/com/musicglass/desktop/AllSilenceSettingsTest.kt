@@ -8,10 +8,13 @@ import kotlin.test.*
 class AllSilenceSettingsTest {
     @Test fun actualPlaybackControlStartsOffAndDispatchesItsDurablePreference() =
         checkPlaybackSilenceSetting(
-            "Skip all silence",
-            DesktopCommand.SetSkipAllSilence(true),
+            2,
+            listOf(DesktopCommand.SetSkipEndSilence(true), DesktopCommand.SetSkipAllSilence(true)),
             File("../artifacts/desktop/r2-29-silence/settings-on.png"),
-        ) { state, command -> state.copy(skipAllSilence = assertIs<DesktopCommand.SetSkipAllSilence>(command).enabled) }
+        ) { state, command ->
+            if (command is DesktopCommand.SetSkipEndSilence) state.copy(skipEndSilence = command.enabled)
+            else state.copy(skipAllSilence = assertIs<DesktopCommand.SetSkipAllSilence>(command).enabled)
+        }
 
     @Test fun hostToggleIsOneCommandWithoutLoadingOrMovingTheQueue(){
         val root=kotlin.io.path.createTempDirectory("riff-silence-host-").toFile()

@@ -9,6 +9,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.yield
 import org.junit.Rule
 import kotlin.test.*
@@ -30,14 +31,17 @@ class PlayingBarsTest {
                 var frame = 0L
                 suspend fun draw() { Snapshot.sendApplyNotifications(); yield(); scene.render(++frame * 16_666_667).close() }
                 repeat(40) { draw() } // past the settling
-                repeat(30) { draw(); if (scene.hasInvalidations()) asked++ }
+                // Twelve steps a second of real time since 25 December 2026, not one for every frame.
+                val end = System.nanoTime() + 1_000_000_000L
+                while (System.nanoTime() < end) { delay(5); Snapshot.sendApplyNotifications(); yield(); if (scene.hasInvalidations()) { asked++; draw() } }
             } finally { scene.close() }
         }
         return asked
     }
 
     @Test fun theBarsMoveOnlyWhileTheSongIsHeardAndSeen() {
-        assertTrue(frames { it.copy(playWhenReady = true) } >= 28, "they move while it plays")
+        val moved = frames { it.copy(playWhenReady = true) }
+        assertTrue(moved in 4..14, "they move while it plays, about twelve times a second: $moved")
         assertEquals(0, frames { it.copy(playWhenReady = false) }, "and rest while it is paused")
         assertEquals(0, frames { it.copy(playWhenReady = true, playerOpen = true) }, "and under the full player")
     }

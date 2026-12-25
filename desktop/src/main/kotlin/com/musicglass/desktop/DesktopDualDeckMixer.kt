@@ -826,7 +826,15 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
         check(running) { "Audio engine closed" }
         val done = CompletableFuture<T>()
         check(commands.offer({ try { done.complete(action()) } catch (t: Exception) { done.completeExceptionally(t) } }, 2, TimeUnit.SECONDS)) { "Audio command queue full" }
-        return done.get(35, TimeUnit.SECONDS)
+        // A command that arrives as the mixer closes is never run: say so, instead of waiting out the 35 seconds for it.
+        val until = System.nanoTime() + 35_000_000_000
+        while (true) {
+            try { return done.get(200, TimeUnit.MILLISECONDS) }
+            catch (waiting: java.util.concurrent.TimeoutException) {
+                if (!thread.isAlive && !done.isDone) error("Audio engine closed")
+                if (System.nanoTime() > until) throw waiting
+            }
+        }
     }
     private fun open(entry: String): BufferedAudioDeck {
         val deck=deck(entry)

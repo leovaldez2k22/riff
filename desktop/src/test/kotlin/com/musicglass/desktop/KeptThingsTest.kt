@@ -125,7 +125,7 @@ class KeptThingsTest {
         val before = host.snapshot.queueEntries.size
         host.dispatch(DesktopCommand.AddTracksToQueue(listOf(song(1).song(Scopes.GUEST), song(2).song(Scopes.GUEST).copy(available = false))))
         assertEquals(before + 1, host.until { it.queueEntries.size > before }.queueEntries.size)
-        assertTrue(host.snapshot.notificationMessage.orEmpty().startsWith("1 of 2 added"))
+        assertTrue(host.until { it.notificationMessage != null }.notificationMessage.orEmpty().startsWith("Playing next; 1 skipped"))
     }
 
     /** O4: Back to an album shows its songs from the first moment, not an empty page. */

@@ -32,7 +32,8 @@ class AccountWriteHostTest {
     override fun close(){host.close()}
  }
  @Test fun optimisticLikeSuccessAndFailedUnlikeRestoreTheConfirmedState():Unit=runBlocking{
-    Fixture().use{f->f.host.dispatch(DesktopCommand.PlayTrack(song));f.signIn();waitFor{f.host.snapshot.accountLikes["fx000000001"]==false};val entered=CompletableDeferred<Unit>();val release=CompletableDeferred<Unit>();f.fake.beforeRate={entered.complete(Unit);release.await()}
+    // The notice that the one song has nothing after it comes at its own time, and took the place of the like's answer.
+    Fixture().use{f->f.host.dispatch(DesktopCommand.PlayTrack(song));waitFor{f.host.snapshot.notificationMessage==NO_MORE_RECOMMENDATIONS};f.signIn();waitFor{f.host.snapshot.accountLikes["fx000000001"]==false};val entered=CompletableDeferred<Unit>();val release=CompletableDeferred<Unit>();f.fake.beforeRate={entered.complete(Unit);release.await()}
         f.act(AccountWriteAction.Like(song,true,f.token()));assertEquals(true,f.host.snapshot.accountLikes["fx000000001"]);assertTrue(f.host.snapshot.isCurrentTrackSaved);entered.await();assertTrue(f.fake.ratings.isEmpty())
         release.complete(Unit);waitFor{f.host.snapshot.notificationMessage=="Liked on YouTube Music"};assertEquals(true,f.fake.ratings["fx000000001"])
         val rejectedEntered=CompletableDeferred<Unit>();val rejectedRelease=CompletableDeferred<Unit>();f.fake.beforeRate={rejectedEntered.complete(Unit);rejectedRelease.await()};f.fake.rejectLikes=true

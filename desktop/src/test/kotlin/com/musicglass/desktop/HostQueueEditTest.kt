@@ -144,7 +144,7 @@ class HostQueueEditTest {
         rig.host.dispatch(DesktopCommand.PlayCollection(FixtureTracks.all.take(3), 1))
         rig.await("the collection to play") { rig.host.snapshot.queueEntries.size == 3 && rig.anchor().currentEntryId == rig.host.snapshot.queueEntries[1].queueId && rig.anchor().contentPositionMs > 300 }
         assertEquals(1, rig.count(AudioCommand.LoadQueue::class.java))
-        assertTrue(rig.host.snapshot.notificationMessage in setOf(null, REMOVED_FROM_QUEUE), "no error notice; a removal's Undo notice is Feature 26")
+        assertEquals(QUEUE_REPLACED, rig.host.snapshot.notificationMessage, "no error notice; the replaced queue can be taken back")
     }
 
     @Test
