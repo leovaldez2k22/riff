@@ -95,12 +95,12 @@ internal fun clock(seconds: Int): String = if (seconds < 3600) "%d:%02d".format(
 internal fun watchLine(video: WatchVideo, channel: Boolean = true): String = listOf(video.channel.takeIf { channel }.orEmpty(), video.views, ageOrStart(video)).filter { it.isNotBlank() }.joinToString(" · ")
 
 /** A plain sign on the page, as large to the finger as any button. */
-@Composable internal fun WatchRound(icon: ImageVector, label: String, tag: String, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, onClick: () -> Unit) =
-    Box(modifier.size(WatchLook.touch).clip(CircleShape).combinedClickable(role = Role.Button, onLongClick = onHold, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, label, tint = White, modifier = Modifier.size(WatchLook.menuIcon)) }
+@Composable internal fun WatchRound(icon: ImageVector, label: String, tag: String, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, holdWords: String? = null, onClick: () -> Unit) =
+    Box(modifier.size(WatchLook.touch).clip(CircleShape).combinedClickable(role = Role.Button, onLongClickLabel = holdWords, onLongClick = onHold, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, label, tint = White, modifier = Modifier.size(WatchLook.menuIcon)) }
 
-/** To Listen: a tap asks "Listen or Watch?", holding goes there at once. */
+/** To Listen: a tap asks "Listen or Watch?" and holding goes there at once, or the other way round where the user chose one tap. */
 @Composable internal fun WatchToListen(tag: String, onListen: () -> Unit) { val other = LocalOtherSide.current; if (LocalWatchChoices.current?.onlySide == AppSide.Watch) return
-    WatchRound(WatchSigns.Swap, string(R.string.watch_go_to_listen), tag, onHold = { uiHaptic(); onListen() }) { if (other == null) onListen() else other.choose(onListen) } }
+    WatchRound(WatchSigns.Swap, string(R.string.watch_go_to_listen), tag, onHold = { uiHaptic(); if (other == null) onListen() else other.hold(onListen) }, holdWords = other?.holdWords()) { if (other == null) onListen() else other.tap(onListen) } }
 
 /** The bar over a page: the way back, what it is, and what can be done with it. Without [onBack] it is the name over a tab. */
 @Composable internal fun WatchTop(title: String, tag: String, onBack: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {

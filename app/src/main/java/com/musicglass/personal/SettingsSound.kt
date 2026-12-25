@@ -326,11 +326,11 @@ import kotlin.math.sin
                         Icons.Rounded.SlowMotionVideo, "settings_calm_transitions", m) })
             },
             {
-                BentoPair(
+                Column(verticalArrangement = Arrangement.spacedBy(RiffSettings.tileGap)) { Edition.SideSwitchTile(); BentoPair(
                     { m -> BentoToggle(string(R.string.reduce_motion), preferences.reduceMotion, preferences::updateReduceMotion,
                         Icons.Rounded.MotionPhotosOff, "settings_reduce_motion", m) },
                     { m -> BentoToggle(string(R.string.high_contrast_controls), preferences.solidControls, preferences::updateSolidControls,
-                        Icons.Rounded.Contrast, "settings_solid_controls", m) })
+                        Icons.Rounded.Contrast, "settings_solid_controls", m) }) }
             },
             {
                 val statsUi = Edition.statsUi

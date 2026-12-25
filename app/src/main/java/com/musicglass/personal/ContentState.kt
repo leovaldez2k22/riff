@@ -58,10 +58,10 @@ internal fun ContentProblem(message: String?, onRetry: () -> Unit, modifier: Mod
     Column(modifier.fillMaxWidth().heightIn(min = RiffSpace.listRow).padding(vertical = RiffSpace.item)
         .semantics { liveRegion = LiveRegionMode.Polite }.testTag("content_problem"),
         verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
-        Text(message?.takeIf(String::isNotBlank) ?: ProviderFault.Unknown.message, color = White, fontSize = RiffType.message,
+        Text(message?.takeIf(String::isNotBlank) ?: ProviderFault.Unknown.message, color = White, fontSize = RiffType.message.here(),
             modifier = Modifier.testTag("content_problem_message"))
         val downloads = LocalOpenDownloads.current.takeIf { kind == ProblemKind.Offline }
-        if (downloads != null) Text(string(R.string.your_downloads_still_play), color = Muted, fontSize = RiffType.body)
+        if (downloads != null) Text(string(R.string.your_downloads_still_play), color = Muted, fontSize = RiffType.body.here())
         Row {
             TextButton(onClick = { uiHaptic(); if (kind == ProblemKind.SessionExpired) onSignIn?.invoke() else onRetry() },
                 modifier = Modifier.heightIn(min = RiffSpace.touch).testTag("content_problem_action")) {
@@ -95,7 +95,7 @@ internal fun EmptyState(icon: ImageVector, title: String, body: String? = null, 
 /** Nothing to show, and nothing went wrong. */
 @Composable
 internal fun ContentEmpty(message: String, modifier: Modifier = Modifier) {
-    Text(message, color = Muted, fontSize = RiffType.body,
+    Text(message, color = Muted, fontSize = RiffType.body.here(),
         modifier = modifier.fillMaxWidth().heightIn(min = RiffSpace.touch).padding(vertical = RiffSpace.item).testTag("content_empty"))
 }
 

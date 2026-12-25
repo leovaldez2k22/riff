@@ -182,7 +182,7 @@ internal fun privacyOutcome(action: PrivacyAction, result: DataActionResult, ret
                     Icons.Rounded.History, "settings_history")
                 SettingsDivider()
                 Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                    Text(string(R.string.keep_history_for), color = White, fontSize = 15.sp)
+                    Text(string(R.string.keep_history_for), color = White, fontSize = 15.sp.larger())
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf<Int?>(30, 90, 365, null).forEach { days ->
                             FilterChip(retention == days, { uiHaptic(); chooseRetention(days) }, { Text(retentionLabel(days)) },
@@ -205,7 +205,7 @@ internal fun privacyOutcome(action: PrivacyAction, result: DataActionResult, ret
                 SettingsDivider()
                 if (verified) SettingsLinkRow(string(R.string.clear_history_of_x, owner), found?.let { quantity(R.plurals.n_plays, it.accountPlays) }, Icons.Rounded.History,
                     "privacy_clear_account_history") { ask(PrivacyAction.ClearAccountHistory, found?.accountPlays ?: 0) }
-                else Text(string(R.string.riff_could_not_verify_this_account_so_2), color = Muted, fontSize = 13.sp,
+                else Text(string(R.string.riff_could_not_verify_this_account_so_2), color = Muted, fontSize = 13.sp.larger(),
                     modifier = Modifier.padding(vertical = 12.dp).testTag("privacy_unverified"))
                 SettingsDivider()
                 SettingsLinkRow(string(R.string.clear_history_of_audio_on_this_phone), found?.let { quantity(R.plurals.n_plays, it.devicePlays) }, Icons.Rounded.PhoneAndroid,

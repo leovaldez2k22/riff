@@ -40,7 +40,7 @@ internal class EncoreTopStyle(val sort: EncoreSort, val compared: Boolean, val o
 
 /** Words side by side in one line grow with the size of text only as far as they all fit. */
 @Composable internal fun TextStyle.upTo(most: Float): TextStyle { val by = most / LocalDensity.current.fontScale; return if (by >= 1f) this else copy(fontSize = fontSize * by, lineHeight = if (lineHeight.isSpecified) lineHeight * by else lineHeight) }
-internal const val SHORT_WORDS = 1.3f
+internal const val SHORT_WORDS = 1.15f
 
 /** A numeral stands behind its cover, as tall as it whatever the size of text. */
 @Composable private fun Numeral(place: Int, style: TextStyle, modifier: Modifier) {

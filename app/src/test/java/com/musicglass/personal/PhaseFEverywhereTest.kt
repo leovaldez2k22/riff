@@ -131,20 +131,20 @@ class PhaseFEverywhereTest {
         assertEquals(12_000_000L, parsed.facts?.number)
     }
 
-    // ---- 2.2: All text styles scaled by 0.88
+    // ---- 2.2: All text styles scaled by 0.88, then a tenth larger on whole sizes
 
-    @Test fun allTextStylesAreScaledByZeroPointEightEight() {
+    @Test fun allTextStylesAreScaledAndThenGrownOnce() {
         assertEquals(0.88f, RIFF_TYPE_SCALE, 0.0001f)
-        assertEquals(34f * 0.88f, RiffText.largeTitle.fontSize.value, 0.05f)
-        assertEquals(15f * 0.88f, RiffText.body.fontSize.value, 0.05f)
-        assertEquals(13f * 0.88f, RiffText.subtitle.fontSize.value, 0.05f)
-        assertEquals(34f * 0.88f, RiffType.screenTitle.value, 0.05f)
-        assertEquals(14f * 0.88f, RiffType.body.value, 0.05f)
-        assertEquals(34f * 0.88f, RiffSearch.title.fontSize.value, 0.05f)
-        assertEquals(44f * 0.88f, RiffArtist.name.fontSize.value, 0.05f)
-        assertEquals(26f * 0.88f, RiffEncorePage.title.fontSize.value, 0.05f)
-        assertEquals(17f * 0.88f, RiffFullPlayer.title.fontSize.value, 0.05f)
-        assertEquals(16f * 0.88f, GlassTypography.bodyLarge.fontSize.value, 0.05f)
+        assertEquals(33f, RiffText.largeTitle.fontSize.value, 0.05f)
+        assertEquals(15f, RiffText.body.fontSize.value, 0.05f)
+        assertEquals(13f, RiffText.subtitle.fontSize.value, 0.05f)
+        assertEquals(33f, RiffType.screenTitle.value, 0.05f)
+        assertEquals(14f, RiffType.body.value, 0.05f)
+        assertEquals(33f, RiffSearch.title.fontSize.value, 0.05f)
+        assertEquals(43f, RiffArtist.name.fontSize.value, 0.05f)
+        assertEquals(26f, RiffEncorePage.title.fontSize.value, 0.05f)
+        assertEquals(17f, RiffFullPlayer.title.fontSize.value, 0.05f)
+        assertEquals(16f, GlassTypography.bodyLarge.fontSize.value, 0.05f)
     }
 
     // ---- 1.6: Wrapped plays a different top song per category

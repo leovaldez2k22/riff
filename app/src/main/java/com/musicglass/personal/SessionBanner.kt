@@ -44,7 +44,7 @@ internal fun SessionExpiredBanner(onSignIn: () -> Unit, onDismiss: () -> Unit, m
         .padding(start = 18.dp, end = 2.dp)
         .semantics(mergeDescendants = false) { liveRegion = LiveRegionMode.Polite }.testTag("session_expired_banner"),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(string(R.string.session_expired), color = White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+        Text(string(R.string.session_expired), color = White, fontSize = 14.sp.larger(), fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         // Weighted (not filling) so the fixed-size dismiss button is measured first and keeps its 48 dp
         // touch target at large font scales; the label ellipsizes instead (ComponentUiTest).

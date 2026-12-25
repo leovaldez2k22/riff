@@ -481,7 +481,7 @@ private const val LOCKED_LINE_PX = 3f
         .padding(horizontal = RiffSpace.rowGap).testTag("fs_go_live"),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.chipGap)) {
         Box(Modifier.size(RiffFullPlayer.liveDot).clip(CircleShape).background(RiffFullPlayer.pink))
-        Text(string(R.string.fs_go_live), color = Color.Black, style = RiffArtist.title.here(), maxLines = 1)
+        Text(string(R.string.fs_go_live), color = Color.Black, style = RiffFullPlayer.action.here(RiffFullPlayer.actionKept), maxLines = 1)
     }
 }
 
@@ -514,7 +514,7 @@ private const val LOCKED_LINE_PX = 3f
         .padding(horizontal = RiffSpace.block).semantics { contentDescription = unlockText }.testTag("fs_unlock"),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
         Icon(Icons.Rounded.LockOpen, null, tint = White, modifier = Modifier.size(RiffSpace.icon))
-        Text(unlockText, color = White, style = RiffArtist.title.here())
+        Text(unlockText, color = White, style = RiffFullPlayer.action.here(RiffFullPlayer.actionKept))
     }
 }
 

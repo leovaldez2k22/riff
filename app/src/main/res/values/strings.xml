@@ -1571,6 +1571,9 @@
     <string name="start_radio">Start radio</string>
     <string name="search_everything">Search everything</string>
     <string name="go_to_watch">Go to Watch</string>
+    <!-- What holding the icon between Listen and Watch does, said by a screen reader. -->
+    <string name="side_hold_choose">Choose Listen or Watch</string>
+    <string name="side_hold_straight">Switch at once</string>
     <string name="showing_results_for_x">Showing results for “%1$s”</string>
     <string name="search_x_instead">Search for “%1$s” instead</string>
     <string name="a_line_you_remember">A line you remember</string>

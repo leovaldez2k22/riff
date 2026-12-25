@@ -68,8 +68,8 @@ class ContrastTest {
     }
 
     @Test fun aSpeedDialTitleReadsOverAWhiteCover() {
-        // The title is 11 sp with 8 dp below it: its top edge is about 22 dp up a 42 dp scrim.
-        val top = 1f - 22f / SPEED_DIAL_SCRIM_DP
+        // The title is 13 sp with 8 dp below it: its top edge is about 25 dp up a 46 dp scrim.
+        val top = 1f - 25f / SPEED_DIAL_SCRIM_DP
         for (fraction in listOf(top, (top + 1f) / 2f, 1f - 8f / SPEED_DIAL_SCRIM_DP))
             atLeast(RiffContrast.text, White, at(speedDialScrim, fraction).compositeOver(white), "a tile title at $fraction")
     }

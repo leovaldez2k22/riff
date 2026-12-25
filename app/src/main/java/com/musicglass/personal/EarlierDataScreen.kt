@@ -119,11 +119,11 @@ private enum class EarlierAction { ImportPlays, DeletePlays, RestoreQueue, Delet
             SettingsSection(string(R.string.listening_history)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
                     Text(quantity(R.plurals.n_youtube_music_plays_were_saved_in, found.providerPlays),
-                        color = Muted, fontSize = 13.sp, modifier = Modifier.testTag("earlier_history_summary"))
+                        color = Muted, fontSize = 13.sp.larger(), modifier = Modifier.testTag("earlier_history_summary"))
                     when {
                         found.providerPlays == 0 -> Unit
-                        !verified -> Text(VERIFY_TO_SAVE_NOTICE, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-                        preview.alreadyImported -> Text(string(R.string.already_imported_into_the_history_of_x, ownerLabel), color = Muted, fontSize = 12.sp,
+                        !verified -> Text(VERIFY_TO_SAVE_NOTICE, color = Muted, fontSize = 12.sp.larger(), modifier = Modifier.padding(top = 8.dp))
+                        preview.alreadyImported -> Text(string(R.string.already_imported_into_the_history_of_x, ownerLabel), color = Muted, fontSize = 12.sp.larger(),
                             modifier = Modifier.padding(top = 8.dp).testTag("earlier_imported"))
                         else -> TextButton({ uiHaptic(); asking = EarlierAction.ImportPlays }, modifier = Modifier.testTag("earlier_import")) {
                             Text(string(R.string.import_into_the_history_of_x, ownerLabel), color = Pink)
@@ -139,10 +139,10 @@ private enum class EarlierAction { ImportPlays, DeletePlays, RestoreQueue, Delet
             SettingsSection(string(R.string.searches)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
                     Text(quantity(R.plurals.n_recent_searches_were_saved_in_one, found.searches),
-                        color = Muted, fontSize = 13.sp, modifier = Modifier.testTag("earlier_search_summary"))
+                        color = Muted, fontSize = 13.sp.larger(), modifier = Modifier.testTag("earlier_search_summary"))
                     if (verified) TextButton({ uiHaptic(); asking = EarlierAction.ImportSearches }, modifier = Modifier.testTag("earlier_import_searches")) {
                         Text(string(R.string.import_for_x, ownerLabel), color = Pink)
-                    } else Text(VERIFY_TO_SAVE_NOTICE, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                    } else Text(VERIFY_TO_SAVE_NOTICE, color = Muted, fontSize = 12.sp.larger(), modifier = Modifier.padding(top = 8.dp))
                     TextButton({ uiHaptic(); asking = EarlierAction.DeleteSearches }, modifier = Modifier.testTag("earlier_delete_searches")) {
                         Text(string(R.string.delete_earlier_searches), color = Muted)
                     }
@@ -153,10 +153,10 @@ private enum class EarlierAction { ImportPlays, DeletePlays, RestoreQueue, Delet
             SettingsSection(string(R.string.queue)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
                     Text(quantity(R.plurals.a_queue_of_n_songs_was_saved, found.queueItems),
-                        color = Muted, fontSize = 13.sp, modifier = Modifier.testTag("earlier_queue_summary"))
+                        color = Muted, fontSize = 13.sp.larger(), modifier = Modifier.testTag("earlier_queue_summary"))
                     if (verified) TextButton({ uiHaptic(); asking = EarlierAction.RestoreQueue }, modifier = Modifier.testTag("earlier_restore_queue")) {
                         Text(string(R.string.restore_it_paused), color = Pink)
-                    } else Text(VERIFY_TO_SAVE_NOTICE, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                    } else Text(VERIFY_TO_SAVE_NOTICE, color = Muted, fontSize = 12.sp.larger(), modifier = Modifier.padding(top = 8.dp))
                     TextButton({ uiHaptic(); asking = EarlierAction.DeleteQueue }, modifier = Modifier.testTag("earlier_delete_queue")) {
                         Text(string(R.string.delete_earlier_queue), color = Muted)
                     }

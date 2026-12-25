@@ -57,12 +57,12 @@ internal fun <T> collectionView(rows:List<T>,query:String,sort:CollectionSort,ti
 @Composable internal fun CollectionTools(label:String,query:String,onQuery:(String)->Unit,sort:CollectionSort,onSort:(CollectionSort)->Unit,hasDates:Boolean,playlist:Boolean=false,serverSorts:Set<CollectionSort> = emptySet(),busy:Boolean=false) {
     var expanded by remember {mutableStateOf(false)}
     Column(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(query,onQuery,singleLine=true,shape=RoundedCornerShape(24.dp),label={Text(string(R.string.search_x, label),fontSize=13.sp)},
-            textStyle=LocalTextStyle.current.copy(fontSize=14.sp,color=White),leadingIcon={Icon(Icons.Rounded.Search,null,tint=White.copy(alpha=.65f))},
+        OutlinedTextField(query,onQuery,singleLine=true,shape=RoundedCornerShape(24.dp),label={Text(string(R.string.search_x, label),fontSize=13.sp.larger())},
+            textStyle=LocalTextStyle.current.copy(fontSize=14.sp.larger(),color=White),leadingIcon={Icon(Icons.Rounded.Search,null,tint=White.copy(alpha=.65f))},
             trailingIcon={if(query.isNotEmpty()) IconButton({onQuery("")}) {Icon(Icons.Rounded.Close,string(R.string.clear_search),tint=White)}},
             modifier=Modifier.fillMaxWidth().testTag("collection_search"))
         Box {
-            FilterChip(true,{uiHaptic();expanded=true},label={Text(sort.label,fontSize=12.sp)},leadingIcon={Icon(Icons.Rounded.Sort,null,modifier=Modifier.size(16.dp))},modifier=Modifier.testTag("collection_sort"))
+            FilterChip(true,{uiHaptic();expanded=true},label={Text(sort.label,fontSize=12.sp.larger())},leadingIcon={Icon(Icons.Rounded.Sort,null,modifier=Modifier.size(16.dp))},modifier=Modifier.testTag("collection_sort"))
             SongActionMenu(expanded,{expanded=false}) {
                 val options=if(playlist) listOf(CollectionSort.TopVoted,CollectionSort.Original,CollectionSort.Newest,CollectionSort.Oldest,CollectionSort.Title,CollectionSort.Artist,CollectionSort.Album)
                     else CollectionSort.entries.filterNot {it in setOf(CollectionSort.TopVoted,CollectionSort.Album)}

@@ -75,7 +75,7 @@ internal class SeekNudge {
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Icon(if (nudge.forward) Icons.Rounded.FastForward else Icons.Rounded.FastRewind, null, tint = White,
                     modifier = Modifier.size(30.dp))
-                Text(string(R.string.x_seconds_short, "${if (nudge.forward) "+" else "−"}${nudge.seconds}"), color = White, fontSize = 14.sp,
+                Text(string(R.string.x_seconds_short, "${if (nudge.forward) "+" else "−"}${nudge.seconds}"), color = White, fontSize = 14.sp.larger(),
                     fontWeight = FontWeight.SemiBold)
             }
         }

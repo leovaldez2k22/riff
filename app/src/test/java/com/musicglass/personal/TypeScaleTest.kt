@@ -2,6 +2,8 @@ package com.musicglass.personal
 
 import java.io.File
 import java.nio.ByteBuffer
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,12 +34,24 @@ class TypeScaleTest {
         val styles = listOf(RiffText.largeTitle, RiffText.sectionHeading, RiffText.headline, RiffText.rowTitle, RiffText.body,
             RiffText.subtitle, RiffText.settingsRow, RiffText.settingsHelp)
         styles.forEach { style ->
-            val display = style.fontSize.value >= 20f * RIFF_TYPE_SCALE - .05f
+            val display = style.fontSize.value >= 20f
             assertEquals("${style.fontSize}", if (display) InterDisplayFamily else InterFamily, style.fontFamily)
             assertTrue("${style.fontSize} is tracked in", style.letterSpacing.value < 0f)
         }
-        assertEquals(-.9f * RIFF_TYPE_SCALE, RiffText.largeTitle.letterSpacing.value, .01f)
-        assertEquals(34f * RIFF_TYPE_SCALE, RiffText.largeTitle.fontSize.value, .01f)
+        assertEquals(-.9f * RIFF_TYPE_SCALE * LISTEN_GROWTH, RiffText.largeTitle.letterSpacing.value, .01f)
+        assertEquals(33f, RiffText.largeTitle.fontSize.value, .01f)
+    }
+
+    /** Listen's words are a tenth larger, on whole sizes; the space between letters grows with them unrounded. */
+    @Test fun listensWordsAreATenthLargerOnWholeSizes() {
+        listOf(14f to 16f, 15f to 17f, 17f to 19f, 10f to 11f, 20f to 22f, 13f to 15f).forEach { (was, now) -> assertEquals("$was", now, was.sp.larger().value, 0f) }
+        assertEquals(-.55f, (-.5f).sp.larger().value, .001f)
+        assertEquals(.55f, .5f.sp.larger().value, .001f)
+        assertEquals(TextUnit.Unspecified, TextUnit.Unspecified.larger())
+        // Once only: what the scale drew at 12.32 is 14, not 14 grown again.
+        assertEquals(14f, 14.sp.scaled().value, 0f)
+        // What Watch borrows is as it was: whole sizes come back exactly.
+        (8..30).forEach { size -> assertEquals("$size", size * RIFF_TYPE_SCALE, size.sp.scaled().before().value, .01f) }
     }
 
     @Test fun globalTypographyUsesBundledSfProDisplayOtfFonts() {

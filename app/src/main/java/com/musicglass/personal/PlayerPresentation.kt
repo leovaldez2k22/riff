@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.ui.input.key.*
 import androidx.compose.runtime.Composable
@@ -62,7 +63,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp as lerpFloat
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -204,7 +204,7 @@ internal fun MiniPlayerContents(playback: PlaybackGateway, onOpen: () -> Unit,
         songTransition.SongContentFade(Modifier.weight(1f).clickable(onClick = { uiHaptic(HapticCue.PlayerOpen); onOpen() })
             .padding(start = textStart).semantics { contentDescription = string(R.string.open_player_x, state.title) }) {
             song->Column {
-            Text(song.title, color = White, fontSize = miniTitleSize(LocalDensity.current.fontScale),
+            Text(song.title, color = White, style = miniTitleStyle(LocalDensity.current.fontScale),
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.onGloballyPositioned {
                     if(song.mediaId==state.mediaId) onElementBounds("title", it.unclippedBoundsInRoot()) })
@@ -212,13 +212,13 @@ internal fun MiniPlayerContents(playback: PlaybackGateway, onOpen: () -> Unit,
                 // The mini player fits about 20 characters here (checked on a 1080 px phone); the
                 // full sentence goes to TalkBack.
                 Text(string(R.string.stopped_unexpectedly), color = Pink,
-                    fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = miniArtistStyle(LocalDensity.current.fontScale), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("mini_crash_notice")
                         .semantics { liveRegion = LiveRegionMode.Polite
                             contentDescription = string(R.string.playback_stopped_unexpectedly_tap_play_to_co) })
             else if (song.mediaId == state.mediaId && status != null) status?.let { shown ->
                 // 5.6.1: loading, reconnecting or failed, said where the listener is looking; TalkBack reads it once.
-                Text(shown.text, color = if (shown.failed) Pink else Muted, fontSize = MINI_ARTIST_SIZE,
+                Text(shown.text, color = if (shown.failed) Pink else Muted, style = miniArtistStyle(LocalDensity.current.fontScale),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.arrives().testTag("mini_status").semantics { liveRegion = LiveRegionMode.Polite }
                         .onGloballyPositioned { onElementBounds("artist", it.unclippedBoundsInRoot()) })
@@ -226,7 +226,7 @@ internal fun MiniPlayerContents(playback: PlaybackGateway, onOpen: () -> Unit,
             else if (LocalDensity.current.fontScale < 1.8f) {
                 val laptopName = if (playback is LaptopPlayer) wifiSyncLink?.connected?.name else null
                 val subtitle = laptopName?.let { string(R.string.wifi_sync_continued_on, it) } ?: playerArtistLabel(song.artist)
-                Text(subtitle, color = if (laptopName == null) Muted else Pink, fontSize = MINI_ARTIST_SIZE,
+                Text(subtitle, color = if (laptopName == null) Muted else Pink, style = miniArtistStyle(LocalDensity.current.fontScale),
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.onGloballyPositioned {
                         if(song.mediaId==state.mediaId) onElementBounds("artist", it.unclippedBoundsInRoot()) })
             }
@@ -316,9 +316,10 @@ internal fun morphBorderAlpha(p: Float) = .10f * p * (1f - p) * 4f
 /** How much of the real mini player shows at [p]: all of it at rest, none once its copies are drawn. */
 internal fun miniPlayerAlpha(p: Float): Float = if (p > MORPH_SHOWN) 0f else 1f
 
-/** The mini player's title and artist sizes; the morph's copies start in exactly these (Q18-055). */
-internal fun miniTitleSize(fontScale: Float) = if (fontScale >= 1.6f) 12.sp else 14.sp
-internal val MINI_ARTIST_SIZE = 11.sp
+/** The mini player's title and artist as they are written there; the morph's copies start in exactly these (Q18-055). */
+@Composable internal fun miniTitleStyle(fontScale: Float) = LocalTextStyle.current.merge(if (fontScale >= MINI_SMALL_FROM) RiffChromeCollapse.miniTitleSmall else RiffChromeCollapse.miniTitle)
+@Composable internal fun miniArtistStyle(fontScale: Float) = LocalTextStyle.current.merge(if (fontScale >= MINI_SMALL_FROM) RiffChromeCollapse.miniArtistSmall else RiffChromeCollapse.miniArtist)
+internal const val MINI_SMALL_FROM = 1.6f
 
 /**
  * Q18-055 (Q18-001 again): how far the flying title and artist have turned from the mini player's look into the
@@ -521,26 +522,26 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
                     ?: (fullWidth - 120.dp) }
                 val miniTextWidth = { name: String, fallback: androidx.compose.ui.unit.Dp ->
                     miniElementBounds[name]?.let { with(measure) { it.width.toDp() } } ?: fallback }
-                val miniTitle = miniTitleSize(measure.fontScale)
+                val miniTitle = miniTitleStyle(measure.fontScale); val miniArtist = miniArtistStyle(measure.fontScale)
                 val titleLine = remember { MorphLine() }; val artistLine = remember { MorphLine() }
                 // The mini player's own title and artist, drawn as it draws them, growing towards the player's size.
-                Text(state.title, color = White, fontSize = miniTitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(state.title, color = White, style = miniTitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     onTextLayout = { titleLine.small = it.firstBaseline },
                     modifier = titleSpot
                         .width(miniTextWidth("title", miniWidth * .6f)).graphicsLayer {
                             val t = tNow()
                             alpha = morphCopyAlpha(pNow()) * (1f - morphRestyle(t))
-                            scaleX = 1f + (RiffPlayer.title.value / miniTitle.value - 1f) * t; scaleY = scaleX
+                            scaleX = 1f + (RiffPlayer.title.value / miniTitle.fontSize.value - 1f) * t; scaleY = scaleX
                             translationY = titleLine.shift(titleLine.small, scaleX, t)
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
                         }.testTag("morph_mini_title"))
                 if (measure.fontScale < 1.8f) Text(playerArtistLabel(state.artist), color = Muted,
-                    fontSize = MINI_ARTIST_SIZE, maxLines = 1, onTextLayout = { artistLine.small = it.firstBaseline },
+                    style = miniArtist, maxLines = 1, onTextLayout = { artistLine.small = it.firstBaseline },
                     modifier = artistSpot
                         .width(miniTextWidth("artist", miniWidth * .6f)).graphicsLayer {
                             val t = tNow()
                             alpha = morphCopyAlpha(pNow()) * (1f - morphRestyle(t))
-                            scaleX = 1f + (RiffPlayer.artist.value / MINI_ARTIST_SIZE.value - 1f) * t; scaleY = scaleX
+                            scaleX = 1f + (RiffPlayer.artist.value / miniArtist.fontSize.value - 1f) * t; scaleY = scaleX
                             translationY = artistLine.shift(artistLine.small, scaleX, t)
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
                         })
@@ -552,7 +553,7 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
                         .width(fullTextWidth("title")).graphicsLayer {
                             val t = tNow()
                             alpha = morphCopyAlpha(pNow()) * morphRestyle(t)
-                            val start=miniTitle.value/RiffPlayer.title.value
+                            val start=miniTitle.fontSize.value/RiffPlayer.title.value
                             scaleX=start+(1f-start)*t;scaleY=scaleX
                             translationY=titleLine.shift(titleLine.large,scaleX,t)
                             transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0f,0f)
@@ -563,7 +564,7 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
                     modifier = artistSpot
                         .width(fullTextWidth("artist")).graphicsLayer {
                             val t = tNow()
-                            scaleX=MINI_ARTIST_SIZE.value/RiffPlayer.artist.value*(1f-t)+t;scaleY=scaleX
+                            scaleX=miniArtist.fontSize.value/RiffPlayer.artist.value*(1f-t)+t;scaleY=scaleX
                             if(measure.fontScale<1.8f) translationY=artistLine.shift(artistLine.large,scaleX,t)
                             transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0f,0f)
                             alpha = if (measure.fontScale >= 1.8f && !miniElementBounds.containsKey("artist"))

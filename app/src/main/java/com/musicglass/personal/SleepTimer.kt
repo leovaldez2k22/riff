@@ -71,7 +71,7 @@ internal fun sleepTickDelay(left:Long,stepMs:Long):Long=((left-1)%stepMs+1).coer
     val now=sleepTimerNow(deadline,1_000)
     Row(Modifier.fillMaxWidth().testTag("player_sleep_countdown").clickable(onClick=onClick),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
         Icon(Icons.Rounded.Bedtime,null,tint=Muted,modifier=Modifier.size(13.dp));Spacer(Modifier.width(5.dp))
-        Text(string(R.string.sleep_in_x, sleepCountdown(deadline,now)),color=Muted,fontSize=11.sp,maxLines=1)
+        Text(string(R.string.sleep_in_x, sleepCountdown(deadline,now)),color=Muted,fontSize=11.sp.larger(),maxLines=1)
     }
 }
 /** A scrollbar that stays, and the edge a row can scroll past fading out: a list that scrolls has to look like one. */

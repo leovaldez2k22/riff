@@ -144,6 +144,11 @@ internal interface EditionFeatures {
     /** Phase 2 & 6.1 (Riff+): Night mode, Vocal clarity, and 3D sound tiles on Sound settings; empty in Riff. */
     @androidx.compose.runtime.Composable
     fun SoundExtras() = Unit
+    /** Look and feel: whether one tap on the icon switches between Listen and Watch; nothing where there is one side. */
+    @androidx.compose.runtime.Composable
+    fun SideSwitchTile() = Unit
+    /** More words the search in Settings finds Look and feel by. */
+    val lookWords: Int? get() = null
     /** Phase 6.2 (Riff+): Running mode tile on Playback settings; empty in Riff. */
     @androidx.compose.runtime.Composable
     fun PlaybackExtras() = Unit
@@ -174,12 +179,18 @@ internal interface EditionFeatures {
 
 /** The other side of the app, Listen's or Watch's; null where the edition has one side only. */
 internal val LocalOtherSide = androidx.compose.runtime.staticCompositionLocalOf<OtherSide?> { null }
-/** [choose] asks which side first, [straight] goes there at once. */
-internal class OtherSide(private val open: (cross: () -> Unit) -> Unit, private val cross: () -> Unit) {
-    fun choose(cross: () -> Unit = this.cross) = open(cross)
+/**
+ * [open] asks which side first, [swift] goes there at once with a short crossing, [cross] goes there as it always does. [atOnce]: the
+ * user chose that one tap on the icon switches; holding it asks then, and holding goes straight there otherwise.
+ */
+internal class OtherSide(private val open: (cross: () -> Unit) -> Unit, private val swift: (cross: () -> Unit) -> Unit, val atOnce: () -> Boolean, private val cross: () -> Unit) {
+    fun tap(cross: () -> Unit = this.cross) = if (atOnce()) swift(cross) else open(cross)
+    fun hold(cross: () -> Unit = this.cross) = if (atOnce()) open(cross) else cross()
+    /** What holding the icon does, for a screen reader. */
+    fun holdWords(): String = string(if (atOnce()) R.string.side_hold_choose else R.string.side_hold_straight)
     fun straight() = cross()
     /** The same way, with something to do before leaving. */
-    fun after(first: () -> Unit) = OtherSide(open) { first(); cross() }
+    fun after(first: () -> Unit) = OtherSide(open, swift, atOnce) { first(); cross() }
 }
 
 /** The 16 startup animation variants matching Riff's 16 launcher icon designs. */

@@ -26,15 +26,24 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.isSpecified
 
 /** The font of a page that does not use Riff's own; null for Riff's own. The shared parts that name their font take it with [here]. */
 internal val LocalPageFont = staticCompositionLocalOf<FontFamily?> { null }
-/** This style in the font of the page it stands on. */
-@Composable internal fun TextStyle.here(): TextStyle = LocalPageFont.current?.let { copy(fontFamily = it, letterSpacing = TextUnit.Unspecified) } ?: this
+/**
+ * This style in the font of the page it stands on. Watch's words did not grow with Listen's: a size there is the one it was, which for
+ * every whole size up to 30 is [RIFF_TYPE_SCALE] of the one Listen shows. [kept] says it for a style of another size.
+ */
+@Composable internal fun TextStyle.here(kept: TextStyle? = null): TextStyle = LocalPageFont.current?.let { font ->
+    (kept ?: copy(fontSize = fontSize.before(), lineHeight = lineHeight.before())).copy(fontFamily = font, letterSpacing = TextUnit.Unspecified) } ?: this
+/** The same for a part that names a size alone. */
+@Composable internal fun TextUnit.here(): TextUnit = if (LocalPageFont.current != null) before() else this
+/** The size [scaled] was given its tenth on. */
+internal fun TextUnit.before(): TextUnit = if (isSpecified) this * RIFF_TYPE_SCALE else this
 
 /** A round button on a page in a cover's colour. */
-@Composable internal fun RoundAction(icon: ImageVector, label: String, tag: String, light: Boolean = false, enabled: Boolean = true, size: Dp = RiffArtist.action, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
-    Box(Modifier.size(size).clip(CircleShape).background(if (light) White else White.copy(alpha = .17f)).combinedClickable(enabled = enabled, role = Role.Button, onLongClick = onHold, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) {
+@Composable internal fun RoundAction(icon: ImageVector, label: String, tag: String, light: Boolean = false, enabled: Boolean = true, size: Dp = RiffArtist.action, onHold: (() -> Unit)? = null, holdWords: String? = null, onClick: () -> Unit) {
+    Box(Modifier.size(size).clip(CircleShape).background(if (light) White else White.copy(alpha = .17f)).combinedClickable(enabled = enabled, role = Role.Button, onLongClickLabel = holdWords, onLongClick = onHold, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) {
         Icon(icon, label, tint = (if (light) Color.Black else White).copy(alpha = if (enabled) 1f else .5f), modifier = Modifier.popsWith(icon))
     }
 }

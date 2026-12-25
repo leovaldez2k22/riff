@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
@@ -422,7 +423,7 @@ internal fun NavItem(tab: LiquidTab, selected: Boolean, showLabel: Boolean,
 @Composable internal fun NavFace(tab: LiquidTab, tint: Color?, showLabel: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(if (tint == null) tab.icon else tab.chosen, contentDescription = null, tint = tint ?: White, modifier = Modifier.size(23.dp))
-        if (showLabel) Text(tab.label(), color = tint ?: if(LocalAccessibilitySettings.current.solidControls) White else Muted, fontSize = 10.sp, fontFamily = LocalPageFont.current, maxLines = 1)
+        if (showLabel) Text(tab.label(), color = tint ?: if(LocalAccessibilitySettings.current.solidControls) White else Muted, fontSize = if (LocalPageFont.current == null) RiffShell.tabName else RiffShell.tabNameKept, lineHeight = if (LocalPageFont.current == null) RiffShell.tabLine else TextUnit.Unspecified, fontFamily = LocalPageFont.current, maxLines = 1)
     }
 }
 

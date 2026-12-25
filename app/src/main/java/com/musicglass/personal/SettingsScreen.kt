@@ -72,7 +72,7 @@ import kotlinx.coroutines.withContext
         SettingsTile(SettingsSection.Downloads,"downloads",R.string.settings_downloads_and_data,Icons.Rounded.DownloadDone,Sky,R.string.settings_keywords_downloads),
         SettingsTile(SettingsSection.Library,"library",R.string.settings_library_and_privacy,Icons.Rounded.Lock,Coral,R.string.settings_keywords_library),
         SettingsTile(SettingsSection.About,"about",R.string.about,Icons.Rounded.Info,Stone,R.string.settings_keywords_about))
-    fun matches(tile:SettingsTile)=query.isBlank() || listOf(string(tile.title),string(tile.keywords)).any {it.contains(query.trim(),ignoreCase=true)}
+    fun matches(tile:SettingsTile)=query.isBlank() || listOfNotNull(string(tile.title),string(tile.keywords),Edition.lookWords?.takeIf {tile.section==SettingsSection.Look}?.let {string(it)}).any {it.contains(query.trim(),ignoreCase=true)}
     ScreenList(model,bottom) {
         item {BackHeading(string(R.string.back),model::back);ScreenTitle(string(R.string.settings))}
         item {AccountCard(model,provider,Modifier.bentoEnter(0))}
@@ -140,7 +140,7 @@ private class SettingsTile(val section:SettingsSection,val id:String,val title:I
         .toggleable(on,role=Role.Switch,onValueChange=hapticToggle(onChange)).testTag(tag).padding(vertical=RiffSpace.item),
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
         QuickIcon(icon,on,ink)
-        Text(label,color=ink,fontSize=RiffType.detail,fontWeight=FontWeight.SemiBold,maxLines=1,modifier=Modifier.padding(top=RiffSpace.tight))
+        Text(label,color=ink,fontSize=RiffType.detail.here(),fontWeight=FontWeight.SemiBold,maxLines=1,modifier=Modifier.padding(top=RiffSpace.tight))
     }
 }
 
@@ -166,9 +166,9 @@ private class SettingsTile(val section:SettingsSection,val id:String,val title:I
         horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
         Icon(Icons.Rounded.Search,null,tint=Muted,modifier=Modifier.size(RiffSettings.badgeIcon))
         Box(Modifier.weight(1f)) {
-            if(query.isEmpty()) Text(string(R.string.settings_search),color=Muted,fontSize=RiffType.body)
+            if(query.isEmpty()) Text(string(R.string.settings_search),color=Muted,fontSize=RiffType.body.here())
             androidx.compose.foundation.text.BasicTextField(query,onQuery,singleLine=true,
-                textStyle=androidx.compose.ui.text.TextStyle(color=White,fontSize=RiffType.body),
+                textStyle=androidx.compose.ui.text.TextStyle(color=White,fontSize=RiffType.body.here()),
                 cursorBrush=androidx.compose.ui.graphics.SolidColor(cursor),
                 modifier=Modifier.fillMaxWidth().testTag("settings_search").semantics {contentDescription=string(R.string.settings_search)})
         }

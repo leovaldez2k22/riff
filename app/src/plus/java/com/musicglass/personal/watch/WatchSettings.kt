@@ -52,7 +52,7 @@ private val LAYOUT: Map<WatchGroup, List<SettingPart>> by lazy { mapOf(
     // A switch for news of uploads belongs here, as a part of its own at the end.
     WatchGroup.Rest to listOf(SettingPart(null, WatchMore.Watched), SettingPart(R.string.watch_part_break, WatchPick.Rest, WatchPick.Break), SettingPart(R.string.watch_part_bed, WatchSwitch.Bed, WatchPick.BedFrom, WatchPick.BedTo, WatchSwitch.BedWaits)),
     WatchGroup.Privacy to listOf(SettingPart(R.string.history, WatchSwitch.Private, WatchSwitch.PauseHistory, WatchPick.KeepHistory), SettingPart(R.string.watch_part_links, WatchSwitch.Straight, WatchSwitch.Links)),
-    WatchGroup.Sides to listOf(SettingPart(R.string.watch_part_opening, WatchPick.Start, WatchPick.Show, WatchSwitch.SecondIcon), SettingPart(R.string.watch_part_switching, WatchSwitch.Meteors, WatchSwitch.MeteorsBrief)),
+    WatchGroup.Sides to listOf(SettingPart(R.string.watch_part_opening, WatchPick.Start, WatchPick.Show, WatchSwitch.SecondIcon), SettingPart(R.string.watch_part_switching, WatchSwitch.OneTap, WatchSwitch.Meteors, WatchSwitch.MeteorsBrief)),
     WatchGroup.Advanced to listOf(SettingPart(R.string.watch_part_wont, WatchPick.Client, WatchPick.Codec, WatchPick.Ahead), SettingPart(null, WatchSwitch.Facts))) }
 
 /** Watch's switches, with what they are until the user says otherwise. */
@@ -136,6 +136,7 @@ internal enum class WatchSwitch(override val key: String, override val group: Wa
     Links("open_links", WatchGroup.Privacy, R.string.watch_set_links, true, R.string.watch_set_links_help),
     Facts("facts", WatchGroup.Advanced, R.string.watch_set_facts, false),
     SecondIcon("second_icon", WatchGroup.Sides, R.string.watch_set_icon, false, R.string.watch_set_icon_help),
+    OneTap("one_tap", WatchGroup.Sides, R.string.side_one_tap, false, R.string.side_one_tap_help),
     Meteors("meteors", WatchGroup.Sides, R.string.watch_set_meteors, true, R.string.watch_set_meteors_help),
     MeteorsBrief("meteors_brief", WatchGroup.Sides, R.string.watch_set_meteors_brief, false, needs = Meteors),
 }

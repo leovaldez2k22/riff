@@ -106,12 +106,16 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     var asking by remember { mutableStateOf(if (!asked && asksFirst(context, choices)) (!context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).getBoolean("side_asked", false)).let { SideQuestion(null, it, it && upright && !policy.reduced) } else null) }
     SideEffect { asked = true; ListenShows.now = shown == AppSide.Listen && asking == null }
     var quietly by remember { mutableStateOf(false) }
+    /** One tap on the icon: there at once, with the page that is left going off to its own side. */
+    var swiftly by remember { mutableStateOf(false) }; var note by rememberSaveable { mutableStateOf(false) }
     fun go(to: AppSide) { side = to; if (choices.onlySide.let { it == null || it == to }) saveSide(context, to); if (quietly && to == AppSide.Listen) SharedLinkInbox.shortcut.value = AppShortcut.Settings }
     // Watch puts Listen's queue back before it crosses.
     val quiet: () -> Unit = { quietly = true }
     /** Between the two settings pages: the page that is left, over the one being put together. */
     var veil by remember { mutableStateOf<Bitmap?>(null) }; val veiled = remember { Animatable(1f) }
-    val ask: (() -> Unit) -> Unit = { cross -> if (asking == null && crossing == null) asking = SideQuestion(cross, false, false) }
+    val ask: (() -> Unit) -> Unit = { cross -> if (asking == null && crossing == null) { swiftly = false; note = false; countChooser(context); asking = SideQuestion(cross, false, false) } }
+    val swift: (() -> Unit) -> Unit = { cross -> if (asking == null && crossing == null && veil == null) { swiftly = true; cross() } }
+    val atOnce = { choices.on(WatchSwitch.OneTap) }
     val intro: ((() -> Unit) -> Unit)? = if (!upright || policy.reduced) null else { cross -> if (asking == null && crossing == null) asking = SideQuestion(cross, false, true) }
     /** The page as it stands on the screen. Null when this phone will not say. */
     suspend fun picture(): Bitmap? { taking = true; repeat(2) { withFrameNanos {} }
@@ -119,20 +123,23 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     LaunchedEffect(side) {
         if (shown == side) { if (seen.value < 1f) seen.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, policy)); return@LaunchedEffect }
         // The shower is made for a screen held upright, and leaves out who asked for less motion.
-        val chosen = asking?.motion?.won != null; val showers = !quietly && !policy.reduced && choices.on(WatchSwitch.Meteors) && window.height > window.width
+        note = false
+        val chosen = asking?.motion?.won != null; val quick = swiftly && !chosen; val showers = !quietly && !quick && !policy.reduced && choices.on(WatchSwitch.Meteors) && window.height > window.width
         val old = if (chosen || !showers) null else picture()
         val shower = if (!showers || (old == null && !chosen)) null else MeteorCrossing(old, back = side == AppSide.Listen, meteorLength(context, choices), settings.lightEffects)
         crossing = shower
         try {
-            if (quietly) picture()?.let { left -> veiled.snapTo(1f); veil = left; shown = side; repeat(2) { withFrameNanos {} }; delay(SETTLES_MS); if (!policy.reduced) veiled.animateTo(0f, GlassMotion.timed(GlassMotion.screenMs, policy)); return@LaunchedEffect }
+            if (quietly || quick) picture()?.let { left -> veiled.snapTo(1f); veil = left; shown = side; repeat(2) { withFrameNanos {} }; delay(if (quick) SWIFT_SETTLES_MS else SETTLES_MS); if (!policy.reduced) veiled.animateTo(0f, GlassMotion.timed(GlassMotion.screenMs, policy)); return@LaunchedEffect }
             if (shower == null || withTimeoutOrNull(if (chosen) BEGINS_COVERED_MS else BEGINS_MS) { shower.begun.await() } != true) {
                 crossing = null; if (chosen) { shown = side; repeat(2) { withFrameNanos {} }; covered = false; return@LaunchedEffect }; if (!policy.reduced) seen.animateTo(0f, GlassMotion.timed(GlassMotion.selectionMs, policy)); shown = side
                 seen.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, policy)); return@LaunchedEffect
             }
             if (chosen) { delay(METEOR_COMES_MS.toLong()); covered = true }
             shown = side; repeat(2) { withFrameNanos {} }; shower.built = true; delay(SETTLES_MS); shower.land(picture()); shower.over.await()
-        } finally { crossing = null; quietly = false; veil = null }
+        } finally { crossing = null; quietly = false; swiftly = false; veil = null }
     }
+    // Once, after the chooser has been used from the icon, and never over it or a crossing.
+    LaunchedEffect(asking == null, crossing == null, shown == side) { if (asking == null && crossing == null && shown == side && oneTapNoteDue(context, choices)) { oneTapNoteSaid(context); note = true } }
     // A YouTube Music link, an app shortcut or a pairing code belongs to Listen, whichever side is open.
     LaunchedEffect(Unit) {
         combine(SharedLinkInbox.pending, SharedLinkInbox.shortcut, SharedLinkInbox.syncPair) { a, b, c -> a != null || b != null || c != null }.collect { if (it && side == AppSide.Watch) go(AppSide.Listen) }
@@ -141,10 +148,11 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     Box(Modifier.fillMaxSize().background(Ink).onSizeChanged { window = it }) {
         Box(Modifier.fillMaxSize().graphicsLayer { val behind = asking?.motion?.takeIf { it.won == null }?.open ?: 0f; alpha = seen.value * (1 - .55f * behind); val far = if (policy.reduced) 0f else 1 - seen.value; val near = 1 - PLAIN_SHRINKS * far; scaleX = (1 - .16f * behind) * near; scaleY = scaleX; translationX = size.width * PLAIN_MOVES * far * (if (shown == AppSide.Watch) 1 else -1) }.drawWithContent { if (taking) { page.record { this@drawWithContent.drawContent() }; drawLayer(page) } else drawContent() }) {
             CompositionLocalProvider(LocalStartCovered provides (asking != null || crossing != null)) { kept.SaveableStateProvider(shown.name) {
-                if (shown == AppSide.Listen) CompositionLocalProvider(LocalOtherSide provides if (choices.onlySide == AppSide.Listen) null else OtherSide(ask) { go(AppSide.Watch) }) { listen() } else CompositionLocalProvider(LocalOtherSide provides OtherSide(ask) { go(AppSide.Listen) }, LocalIntro provides intro, LocalQuietly provides quiet) { watch { go(AppSide.Listen) } }
+                if (shown == AppSide.Listen) CompositionLocalProvider(LocalOtherSide provides if (choices.onlySide == AppSide.Listen) null else OtherSide(ask, swift, atOnce) { go(AppSide.Watch) }) { listen() } else CompositionLocalProvider(LocalOtherSide provides OtherSide(ask, swift, atOnce) { go(AppSide.Listen) }, LocalIntro provides intro, LocalQuietly provides quiet) { watch { go(AppSide.Listen) } }
             } }
         }
-        veil?.let { left -> Image(remember(left) { left.asImageBitmap() }, null, Modifier.fillMaxSize().graphicsLayer { alpha = veiled.value; scaleX = 1 + VEIL_GROWS * (1 - veiled.value); scaleY = scaleX }.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.clearAndSetSemantics {}, contentScale = ContentScale.FillBounds) }
+        veil?.let { left -> Image(remember(left) { left.asImageBitmap() }, null, Modifier.fillMaxSize().graphicsLayer { alpha = veiled.value; val far = 1 - veiled.value; if (swiftly) translationX = size.width * PLAIN_MOVES * far * (if (side == AppSide.Watch) -1 else 1) else { scaleX = 1 + VEIL_GROWS * far; scaleY = scaleX } }.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.clearAndSetSemantics {}, contentScale = ContentScale.FillBounds) }
+        SideNote(note, shown == AppSide.Listen, policy, { note = false; choices.set(WatchSwitch.OneTap, true) }) { note = false }
         crossing?.let { now -> key(now) { AndroidView({ MeteorView(it, now) }, Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.clearAndSetSemantics {}.testTag("meteors")) } }
         asking?.let { question -> key(question) { SideChooser(side.takeIf { question.cross != null }, policy.reduced, settings.lightEffects, question.motion, last = last.takeIf { question.first }, onLast = { last = it },
             onChosen = { to -> saveAsked(context, choices, last); covered = null; if (to == side) false else { question.cross?.invoke() ?: go(to); withTimeoutOrNull(CROSSES_MS) { snapshotFlow { covered }.filterNotNull().first() } == true } }) { asking = null } } }
@@ -160,3 +168,5 @@ private const val BEGINS_MS = 700L
 private const val BEGINS_COVERED_MS = 2_500L
 /** What the new page gets to put itself together before its picture is taken; the sky covers it meanwhile. */
 private const val SETTLES_MS = 320L
+/** One tap is to be felt at once, so the new page gets less. */
+private const val SWIFT_SETTLES_MS = 120L

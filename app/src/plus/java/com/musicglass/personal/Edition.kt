@@ -123,6 +123,9 @@ internal object Edition : EditionFeatures {
         SpatialAudioTile()
     }
     @androidx.compose.runtime.Composable
+    override fun SideSwitchTile() = com.musicglass.personal.watch.OneTapTile()
+    override val lookWords get() = R.string.settings_keywords_sides
+    @androidx.compose.runtime.Composable
     override fun PlaybackExtras() {
         RunningModeTile()
     }
