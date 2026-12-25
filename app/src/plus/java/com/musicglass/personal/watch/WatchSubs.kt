@@ -144,7 +144,7 @@ internal fun writersOf(videos: List<WatchVideo>, followed: List<WatchChannel>): 
 private const val PAIR = 2; private const val SHORTS_AFTER = 2; private const val ALMOST = 90
 /** The names YouTube gives these tabs of a channel. */
 internal const val POSTS_TITLE = "Posts"; internal const val SHORTS_TITLE = "Shorts"
-private const val SHORTS_TAB = "EgZzaG9ydHPyBgUKA5oBAA%3D%3D"; private const val SHORTS_MARK = "EgZzaG9ydH"
+internal const val SHORTS_TAB = "EgZzaG9ydHPyBgUKA5oBAA%3D%3D"; private const val SHORTS_MARK = "EgZzaG9ydH"
 
 /** Blue words that lead somewhere, without a ground. */
 @Composable internal fun Blue(words: String, tag: String, onClick: () -> Unit) = Box(Modifier.heightIn(min = WatchLook.touch).clip(RoundedCornerShape(WatchLook.chipCorner)).clickable(role = Role.Button) { uiHaptic(); onClick() }.padding(horizontal = WatchLook.edge).testTag(tag), contentAlignment = Alignment.Center) { Text(words, color = WatchLook.accent, style = WatchLook.button, maxLines = 1) }
@@ -177,7 +177,7 @@ internal fun amid(videos: List<WatchVideo>, posts: List<WatchPost>, most: Long):
     return buildList { videos.forEach { video -> if (!video.live && !video.upcoming) while (left.isNotEmpty() && ageOf(left.first().age) <= ageOf(video.age)) add(left.removeAt(0)); add(video) }; addAll(left) } }
 /** A channel's Videos tab is newest first; one without it is shown as it opens. */
 private suspend fun ofChannel(model: WatchModel, id: String): Result<WatchPage> = model.catalog.channel(id, VIDEOS_TAB).map { it.page }
-private const val VIDEOS_TAB = "EgZ2aWRlb3PyBgQKAjoA"
+internal const val VIDEOS_TAB = "EgZ2aWRlb3PyBgQKAjoA"
 /** Signed out there is no list of everyone's newest, so each channel is asked, and their videos are put in order of age. */
 private suspend fun newest(model: WatchModel, channels: List<WatchChannel>): Result<WatchPage> = coroutineScope {
     val answers = channels.takeLast(MOST_ASKED).map { async { ofChannel(model, it.id) } }.awaitAll()

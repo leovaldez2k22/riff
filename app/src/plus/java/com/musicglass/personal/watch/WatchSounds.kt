@@ -69,16 +69,16 @@ internal fun readSoundPage(root: JsonElement?): Pair<WatchPage, SoundFacts?> {
 /** The answer is a large one, so it is asked for only for a Short that is looked at for a moment, and once. */
 private suspend fun WatchCatalog.sound(id: String): Result<ShortSound> = from("reel/reel_item_watch", ::readShortSound) { put("disablePlayerResponse", true); putJsonObject("playerRequest") { put("videoId", id) }; put("params", "CA8%3D") }
 @Composable internal fun rememberSound(id: String, here: Boolean, model: WatchModel): ShortSound? { val known = model.catalog.places.sounds
-    LaunchedEffect(id, here) { if (here && id !in known) { delay(SOUND_RESTS_MS); model.catalog.sound(id).onSuccess { known[id] = it } } }
+    LaunchedEffect(id, here) { if (here && id !in known) { delay(SOUND_RESTS_MS); model.catalog.sound(id).onSuccess { found -> known[id] = found; placeLog { "sound named=${found.name.isNotEmpty()} cover=${found.cover != null}" } } } }
     return known[id]?.takeIf { it.name.isNotEmpty() } }
 private const val SOUND_RESTS_MS = 1_200L
 
 /** The page of the sound that the Short [id] has. Its first answer may only say where its list is; that is asked for right away. */
 private suspend fun WatchCatalog.soundPage(id: String, token: String?): Result<WatchPage> {
-    if (token != null) return from("browse", ::readSoundPage) { put("continuation", token) }.map { it.first }
+    if (token != null) return from("browse", ::readSoundPage) { put("continuation", token) }.map { it.first }.onSuccess { more -> placeLog { "sound more: ${countsOf(more)}" } }
     val ref = soundRef(id); var (page, facts) = from("browse", ::readSoundPage, WatchPage() to null) { put("browseId", ref.browseId); put("params", ref.params) }.getOrElse { return Result.failure(it) }
     val next = page.next; if (page.items.isEmpty() && next != null) { val more = from("browse", ::readSoundPage) { put("continuation", next) }.getOrElse { return Result.failure(it) }; page = more.first; facts = more.second ?: facts }
-    facts?.let { places.soundPages[id] = it }; return Result.success(page)
+    placeLog { "sound page: ${countsOf(page)} named=${facts != null} song=${facts?.video != null}" }; facts?.let { places.soundPages[id] = it }; return Result.success(page)
 }
 
 /** What a Short sounds like, on the picture; a tap opens the page of that sound. */

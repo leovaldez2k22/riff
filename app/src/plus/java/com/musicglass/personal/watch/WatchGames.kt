@@ -44,11 +44,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.musicglass.personal.ContentEmpty
+import com.musicglass.personal.KeepStatusBarAway
 import com.musicglass.personal.PillAction
 import com.musicglass.personal.R
 import com.musicglass.personal.StrictWebViewClient
 import com.musicglass.personal.httpsAddressOn
 import com.musicglass.personal.openWebPage
+import com.musicglass.personal.statusBarAway
 import com.musicglass.personal.string
 import kotlinx.coroutines.delay
 
@@ -63,12 +65,21 @@ private val YOUTUBE = listOf("youtube.com")
 
 /** Where an address that the game's page wants to open may go. */
 internal enum class GameWay { Here, Outside, Nowhere }
-/** The page itself stays with YouTube; elsewhere leads only a tap, and then to the browser. What a page holds in frames, as every game does, is its own affair as long as it is a web page. */
+/**
+ * The page itself stays with YouTube; elsewhere leads only a tap, and then to the browser. What a page holds in frames, as
+ * every game does, is its own affair as long as it is a web page. Riff is signed in with the same cookies, so nobody signs out
+ * or changes the account from here: that would sign Riff out as well.
+ */
 internal fun gameWay(url: String, whole: Boolean, tapped: Boolean): GameWay = when {
     !whole -> if (url.startsWith("https://") || url.startsWith("about:") || url.startsWith("blob:")) GameWay.Here else GameWay.Nowhere
-    httpsAddressOn(url, YOUTUBE) != null -> GameWay.Here
+    httpsAddressOn(url, YOUTUBE) != null -> if (changesAccount(url, tapped)) GameWay.Nowhere else GameWay.Here
     tapped && url.startsWith("https://") -> GameWay.Outside
     else -> GameWay.Nowhere }
+
+/** YouTube's site may itself go past its sign-in while it opens, which a tap may not. */
+private fun changesAccount(url: String, tapped: Boolean): Boolean = httpsAddressOn(url, YOUTUBE)?.pathSegments.orEmpty().firstOrNull()?.lowercase().let { it == "logout" || tapped && it == "signin" }
+/** What Riff has a page of its own for, and a better one. */
+private fun shownByRiff(url: String?): WatchLink? = watchLinkOf(url)?.takeIf { it !is WatchLink.Page }
 
 private enum class GameState { Loading, There, Failed }
 
@@ -79,16 +90,17 @@ private enum class GameState { Loading, There, Failed }
     var turn by remember(id) { mutableIntStateOf(0) }; var state by remember(id, turn) { mutableStateOf(GameState.Loading) }
     LaunchedEffect(id) { if (model.playback.state.wantsPlayback) model.playback.pause() }
     LaunchedEffect(id, turn, state) { if (state == GameState.Loading) { delay(GAME_WAITS_MS); state = GameState.Failed } }
-    fun outside() { if (!openAtYouTube(context, gameAddress(id))) model.notice(string(R.string.watch_on_youtube_none)) }
-    Dialog(nav::back, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    LaunchedEffect(state, turn) { placeLog { "game $state turn=$turn" } }; val away = statusBarAway()
+    fun outside() { if (!openAtYouTube(context, gameAddress(id))) model.notice(string(R.string.watch_places_on_youtube_none)) }
+    Dialog(nav::back, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { KeepStatusBarAway(away)
         Column(Modifier.fillMaxSize().background(WatchLook.ground).systemBarsPadding().testTag("watch_game")) {
-            WatchTop(title, "watch_game_title", nav::back) { WatchRound(WatchSigns.Again, string(R.string.watch_game_again), "watch_game_again") { turn++ }; WatchRound(WatchSigns.Open, string(R.string.watch_on_youtube), "watch_game_outside") { outside() } }
+            WatchTop(title, "watch_game_title", nav::back) { WatchRound(WatchSigns.Again, string(R.string.watch_game_again), "watch_game_again") { turn++ }; WatchRound(WatchSigns.Open, string(R.string.watch_places_on_youtube), "watch_game_outside") { outside() } }
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 if (state != GameState.Failed) key(id, turn) { GameView(id, { if (state != GameState.Failed) state = it }) { link -> nav.back(); WatchInbox.value = link } }
                 if (state == GameState.Loading) Box(Modifier.fillMaxSize().background(WatchLook.ground).testTag("watch_game_waits")) { WatchWaiting(1) }
                 if (state == GameState.Failed) Column(Modifier.align(Alignment.Center).fillMaxWidth().padding(WatchLook.inset).semantics { liveRegion = LiveRegionMode.Polite }.testTag("watch_game_failed"), Arrangement.spacedBy(WatchLook.edge), Alignment.CenterHorizontally) {
                     Text(string(R.string.watch_game_failed), color = White, style = WatchLook.name); Text(string(R.string.watch_game_failed_help), color = WatchLook.dim, style = WatchLook.body)
-                    PillAction(WatchSigns.Again, string(R.string.try_again), "watch_game_retry", light = true) { turn++ }; PillAction(WatchSigns.Open, string(R.string.watch_on_youtube), "watch_game_open") { outside() } }
+                    PillAction(WatchSigns.Again, string(R.string.try_again), "watch_game_retry", light = true) { turn++ }; PillAction(WatchSigns.Open, string(R.string.watch_places_on_youtube), "watch_game_open") { outside() } }
             }
         }
     }
@@ -111,19 +123,24 @@ private const val GAME_WAITS_MS = 30_000L
 @SuppressLint("SetJavaScriptEnabled")
 private fun gameWindow(context: Context, id: String, onState: (GameState) -> Unit, onLeave: (WatchLink) -> Unit): WebView = WebView(context).apply {
     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); setBackgroundColor(android.graphics.Color.BLACK); keepScreenOn = true
-    settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.allowFileAccess = false; settings.allowContentAccess = false
+    settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.allowFileAccess = false; settings.allowContentAccess = false; settings.setGeolocationEnabled(false)
+    // There is only this window: a page that asks for another one gets it here, and so past [gameWay].
+    settings.setSupportMultipleWindows(false); settings.javaScriptCanOpenWindowsAutomatically = false
     CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
-    webViewClient = object : StrictWebViewClient() { private var broke = false
+    webViewClient = object : StrictWebViewClient() { private var broke = false; private var left = false
+        private fun leaves(link: WatchLink) { if (!left) { left = true; onLeave(link) } }
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean { val url = request.url.toString()
             return when (gameWay(url, request.isForMainFrame, request.hasGesture())) {
-                GameWay.Here -> { val link = if (request.isForMainFrame && request.hasGesture()) watchLinkOf(url)?.takeIf { it !is WatchLink.Page } else null; if (link != null) onLeave(link); link != null }
+                GameWay.Here -> { val link = if (request.isForMainFrame && request.hasGesture()) shownByRiff(url) else null; if (link != null) leaves(link); link != null }
                 GameWay.Outside -> { openWebPage(view.context, url); true }
                 GameWay.Nowhere -> true } }
+        // YouTube's site changes its pages without loading anew, and then this alone tells of it.
+        override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) { shownByRiff(url)?.let { leaves(it) } }
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { broke = false }
         override fun onPageFinished(view: WebView, url: String?) { if (!broke && url != "about:blank") onState(GameState.There) }
-        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) { if (request.isForMainFrame) { broke = true; onState(GameState.Failed) } }
-        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) { if (request.isForMainFrame && response.statusCode >= 400) { broke = true; onState(GameState.Failed) } }
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) { if (request.isForMainFrame) { placeLog { "game error=${error.errorCode}" }; broke = true; onState(GameState.Failed) } }
+        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) { if (request.isForMainFrame && response.statusCode >= 400) { placeLog { "game status=${response.statusCode}" }; broke = true; onState(GameState.Failed) } }
         // Without an answer here Android would end Riff together with the game.
-        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean { broke = true; onState(GameState.Failed); return true } }
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean { placeLog { "game window gone crashed=${detail.didCrash()}" }; broke = true; onState(GameState.Failed); return true } }
     loadUrl(gameAddress(id))
 }

@@ -56,7 +56,7 @@ class WatchOwnFeedsTest {
     }
     @Test fun aFeedThatFindsNothingStopsAsking() = runBlocking {
         var asked = 0; val mixer = FeedMixer(FeedPlan(listOf("tea"), longest = 10), { emptySet() }) { listOf(FeedSource { asked++; page("n$asked", video("a", seconds = 99)) }) }
-        var token = mixer.load(null).getOrThrow().next; var pages = 1; while (token != null) { token = mixer.load(token).getOrThrow().next; pages++ }; assertEquals(3, pages); assertEquals(6, asked)
+        var token = mixer.load(null).getOrThrow().next; var pages = 1; while (token != null) { token = mixer.load(token).getOrThrow().next; pages++ }; assertEquals(2, pages); assertEquals(4, asked)
     }
     @Test fun oneSearchThatFailsDoesNotEndTheFeed() = runBlocking {
         val half = FeedMixer(FeedPlan(listOf("tea")), { emptySet() }) { listOf(FeedSource { Result.failure(IOException("away")) }, FeedSource { page(null, video("a")) }) }.load(null).getOrThrow(); assertEquals(1, half.videos.size); assertTrue(half.next != null)

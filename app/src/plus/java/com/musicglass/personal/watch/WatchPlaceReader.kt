@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.musicglass.personal.BuildConfig
 import com.musicglass.personal.R
 import com.musicglass.personal.string
 import java.io.ByteArrayOutputStream
@@ -142,6 +143,13 @@ private val MARKS = setOf(Character.NON_SPACING_MARK.toInt(), Character.COMBININ
 /** The page of the sound that the Short [id] has. */
 internal fun soundRef(id: String): PlaceRef { val name = id.toByteArray(); return PlaceRef("FEsfv_audio_pivot", Wire().piece(94, Wire().piece(1, Wire().piece(2, Wire().piece(1, name).piece(2, name).bytes).bytes).bytes).letters) }
 
+// ---- what a test build says of these answers: how many of what, never which
+
+private fun kindOf(item: WatchItem): String = when (item) { is WatchVideo -> "videos"; is WatchShort -> "shorts"; is WatchChannel -> "channels"; is WatchPost -> "posts"
+    is WatchPlaylist -> if (item.id.startsWith(HASHTAG_ID)) "hashtags" else if (item.id.startsWith(FILM_ID)) "films" else if (item.id.startsWith(GAME_ID)) "games" else "lists" }
+internal fun countsOf(page: WatchPage): String = "shelves=${page.shelves.size}" + page.items.groupingBy { kindOf(it) }.eachCount().map { (kind, many) -> " $kind=$many" }.sorted().joinToString("") + " topics=${page.topics.size} more=${page.next != null}"
+internal fun placeLog(text: () -> String) { if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", text()) }
+
 /** What was learnt of these pages while Watch is open. */
 @Stable internal class PlacesKept {
     /** Null until YouTube's list was asked for. */
@@ -154,16 +162,18 @@ internal fun soundRef(id: String): PlaceRef { val name = id.toByteArray(); retur
 }
 
 /** Asked once; without an answer the places stand where they were last known to be. */
-internal suspend fun WatchCatalog.learnGuide() { if (places.guide == null) from("guide", ::readGuide) {}.onSuccess { places.guide = it } }
+internal suspend fun WatchCatalog.learnGuide() { if (places.guide == null) from("guide", ::readGuide) {}.onSuccess { found -> places.guide = found; placeLog { "guide places=${found.count { it.kind != null }} others=${found.count { it.kind == null }}" } }.onFailure { placeLog { "guide failed" } } }
 
 private const val SOUGHT = "search:"
 /** A place, or what [token] continues. One that YouTube does not have here is searched for, once its kind has words for that. */
 internal suspend fun WatchCatalog.place(ref: PlaceRef, token: String? = null): Result<WatchPage> {
     val words = PlaceKind.named(ref.kind)?.words.orEmpty()
     if (token != null && token.startsWith(SOUGHT)) return sought(words, token.removePrefix(SOUGHT))
-    if (token != null) return from("browse", { readPageWith(it, PLACE_ITEMS) }) { put("continuation", token) }
+    val name = PlaceKind.named(ref.kind)?.name ?: if (ref.browseId == HASHTAG_PAGE) "Hashtag" else "other"
+    if (token != null) return from("browse", { readPageWith(it, PLACE_ITEMS) }) { put("continuation", token) }.onSuccess { more -> placeLog { "place $name more: ${countsOf(more)}" } }
     val answer = from("browse", ::readPlace, WatchPage() to PlaceFacts()) { put("browseId", ref.browseId); ref.params?.let { put("params", it) } }
-    val (page, facts) = answer.getOrElse { return Result.failure(it) }
+    val (page, facts) = answer.getOrElse { placeLog { "place $name failed" }; return Result.failure(it) }
+    placeLog { "place $name: ${countsOf(page)} tabs=${facts.tabs.size} all=${facts.all.size}" }
     if (page.items.isNotEmpty() || page.next != null || words.isEmpty()) { places.facts[ref.saved] = facts; return Result.success(page) }
     return sought(words, null).onSuccess { places.facts[ref.saved] = PlaceFacts(instead = true) }
 }

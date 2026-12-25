@@ -114,7 +114,7 @@ internal fun Modifier.fadesOut(over: Boolean = true): Modifier = if (!over) this
     val ends = if (layoutDirection == LayoutDirection.Rtl) Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = 0f, endX = wide) else Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = size.width - wide, endX = size.width)
     drawRect(ends, blendMode = BlendMode.DstIn) }
 /** One line that fades out where it is longer than its place. */
-@Composable internal fun FadingLine(text: String, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier, color: Color = White) = FadingLine(remember(text) { androidx.compose.ui.text.AnnotatedString(text) }, style, modifier, color)
+@Composable internal fun FadingLine(text: String, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier, color: Color = White) { FadingLine(remember(text) { androidx.compose.ui.text.AnnotatedString(text) }, style, modifier, color) }
 @Composable internal fun FadingLine(text: androidx.compose.ui.text.AnnotatedString, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier, color: Color = White) { var over by remember(text) { mutableStateOf(false) }
     Text(text, modifier.fadesOut(over), color = color, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, onTextLayout = { over = it.hasVisualOverflow }) }
 

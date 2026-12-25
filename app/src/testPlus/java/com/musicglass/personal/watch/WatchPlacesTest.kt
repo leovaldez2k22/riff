@@ -67,9 +67,16 @@ class WatchPlacesTest {
         val tile = readPage(json("""{"contents":[{"hashtagTileRenderer":{"hashtag":{"simpleText":"#tea"},"hashtagInfoText":{"simpleText":"4K videos"}}}]}""")).items.single() as WatchPlaylist
         assertEquals("hashtag:tea", tile.id); assertTrue(tile.special); assertFalse(tile.upright); assertFalse(WatchPlaylist("PLx", "Mine").special)
     }
+    @Test fun whatATestBuildSaysOfAnAnswerHoldsNumbersAndNoWords() {
+        val page = WatchPage(listOf(WatchShelf("Secret shelf", listOf(WatchVideo("aaaaaaaaaaa", "Secret"), WatchPlaylist("hashtag:secret", "#secret"), WatchPlaylist("film:bbbbbbbbbbb", "Secret"))), WatchShelf("", listOf(WatchVideo("ccccccccccc", "Secret")))), "secret", listOf(WatchTopic("Secret", "secret")))
+        assertEquals("shelves=2 films=1 hashtags=1 videos=2 topics=1 more=true", countsOf(page)); assertEquals("shelves=0 topics=0 more=false", countsOf(WatchPage()))
+    }
     @Test fun aGameStaysWithYouTube() {
         assertEquals(GameWay.Here, gameWay("https://m.youtube.com/playables/x", whole = true, tapped = false)); assertEquals(GameWay.Nowhere, gameWay("https://ads.example/x", whole = true, tapped = false)); assertEquals(GameWay.Outside, gameWay("https://ads.example/x", whole = true, tapped = true))
         assertEquals(GameWay.Nowhere, gameWay("intent://x#Intent;end", whole = true, tapped = true)); assertEquals(GameWay.Here, gameWay("https://game.example/x", whole = false, tapped = false)); assertEquals(GameWay.Nowhere, gameWay("file:///x", whole = false, tapped = false)); assertEquals(GameWay.Nowhere, gameWay("https://youtube.com.example/x", whole = true, tapped = false))
+        // The window has the cookies Riff is signed in with.
+        listOf("https://www.youtube.com/logout", "https://m.youtube.com/logout?x=1").forEach { assertEquals(GameWay.Nowhere, gameWay(it, whole = true, tapped = false)); assertEquals(GameWay.Nowhere, gameWay(it, whole = true, tapped = true)) }
+        assertEquals(GameWay.Nowhere, gameWay("https://www.youtube.com/signin?authuser=1", whole = true, tapped = true)); assertEquals(GameWay.Here, gameWay("https://www.youtube.com/signin?next=x", whole = true, tapped = false))
         assertTrue(isGameId("Ugkxabcdefghijkl")); assertFalse(isGameId("../watch?v=1")); assertFalse(isGameId(""))
     }
     @Test fun theSoundOfAShortAndThePageOfIt() {

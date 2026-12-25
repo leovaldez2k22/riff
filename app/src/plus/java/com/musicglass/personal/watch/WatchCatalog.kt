@@ -62,7 +62,9 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
 
     /** One of the account's lists, or what [token] continues. Topics over Home are tokens too. */
     suspend fun list(list: WatchList, token: String? = null): Result<WatchPage> =
-        ask({ session.innerTube.browse(client, browseId = list.browseId.takeIf { token == null }, continuation = token, setLogin = signedIn) }, ::readPage)
+        ask({ session.innerTube.browse(client, browseId = list.browseId.takeIf { token == null }, continuation = token, setLogin = signedIn) }, ::readPage).onSuccess { page ->
+            // A feed YouTube keeps for the account is a topic with a page in place of a token; one with neither is not shown.
+            if (list == WatchList.Home && token == null) placeLog { "home topics=${page.topics.size} pages=${page.topics.count { one -> one.token?.let { PlaceRef.ofToken(it) } != null }} lost=${page.topics.count { it.token == null && !it.selected }}" } }
 
     suspend fun search(query: String, filter: WatchFilter = WatchFilter.All, token: String? = null, sift: SearchSift = SearchSift()): Result<WatchSearch> =
         ask({ session.innerTube.search(client, query = query.trim().take(100).takeIf { token == null }, params = (sift.params ?: filter.params)?.takeIf { token == null }, continuation = token, setLogin = signedIn) }, ::readSearch)

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -55,6 +56,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.addJsonObject
@@ -89,11 +92,13 @@ internal fun feedRoute(feed: OwnFeed) = WatchRoute.More(WatchPageKind.Feed, feed
 internal class FeedSource(val keeps: (WatchVideo) -> Boolean = { true }, val load: suspend (String?) -> Result<WatchPage>)
 /**
  * Mixes [sources] into one list, one of each in turn, without what [plan] leaves out and what is [seen]. A page asks every
- * source once; only when nothing of it fits is each asked once more. After a few pages with nothing the feed ends.
+ * source once; only when nothing of it fits is each asked once more. After two pages in a row with nothing the feed ends.
  */
 internal class FeedMixer(private val plan: FeedPlan, private val seen: suspend () -> Set<String>, private val sources: suspend () -> List<FeedSource>) {
-    private var open: List<Pair<FeedSource, String?>>? = null; private var pages = 0; private var empty = 0
-    suspend fun load(token: String?): Result<WatchPage> { if (token == null) { open = null; empty = 0 }
+    private var open: List<Pair<FeedSource, String?>>? = null; private var pages = 0; private var empty = 0; private val turn = Mutex()
+    /** One at a time: a pull to refresh can come while more is on its way. */
+    suspend fun load(token: String?): Result<WatchPage> = turn.withLock { draw(token) }
+    private suspend fun draw(token: String?): Result<WatchPage> { if (token == null) { open = null; empty = 0 }
         val gone = seen(); var found = emptyList<WatchItem>(); var failed: Throwable? = null; var rounds = 0
         while (found.isEmpty() && rounds++ < ROUNDS) { val now = open ?: sources().map { it to null }; if (now.isEmpty()) break
             val answers = coroutineScope { now.map { (source, next) -> async { source.load(next) } }.awaitAll() }
@@ -102,6 +107,7 @@ internal class FeedMixer(private val plan: FeedPlan, private val seen: suspend (
             // What failed is asked for again with the next page.
             open = now.mapIndexedNotNull { i, (source, next) -> answers[i].fold({ page -> page.next?.takeIf { it != next }?.let { source to it } }, { source to next }) }
         }
+        placeLog { "feed subjects=${plan.subjects.size} followed=${plan.followed} goOn=${open?.size} found=${found.size} failed=${failed != null}" }
         if (failed != null && found.isEmpty()) return Result.failure(failed)
         empty = if (found.isEmpty()) empty + 1 else 0; val more = !open.isNullOrEmpty() && empty < EMPTY_MOST
         return Result.success(WatchPage(listOf(WatchShelf("", found)).filter { it.items.isNotEmpty() }, if (more) "more:${++pages}" else null))
@@ -110,7 +116,7 @@ internal class FeedMixer(private val plan: FeedPlan, private val seen: suspend (
         plan.shorts -> when { item is WatchShort -> item.takeUnless { plan.leavesOut(it.title, "") || !source.keeps(it.asVideo()) }; item is WatchVideo && item.short -> WatchShort(item.id, item.title, item.views, item.channelId).takeUnless { plan.leavesOut(it.title, item.channel) || !source.keeps(item) }; else -> null }
         item is WatchVideo -> item.takeIf { plan.keeps(it) && source.keeps(it) && it.watched == 0 }
         else -> null }
-    private companion object { const val ROUNDS = 2; const val EMPTY_MOST = 3 }
+    private companion object { const val ROUNDS = 2; const val EMPTY_MOST = 2 }
 }
 
 private const val CHANNELS_ASKED = 6; private const val FOLLOWED_PAGES = 3
@@ -121,7 +127,7 @@ private suspend fun WatchModel.sourcesOf(plan: FeedPlan): List<FeedSource> {
     val sought = if (plan.shorts) emptyList() else plan.subjects
     val spoken = { video: WatchVideo -> plan.subjects.isEmpty() || plan.subjects.any { speaksOf(video.title, it) } }
     if (!signedIn) { val here = withContext(Dispatchers.IO) { runCatching { store.followed(owner) }.getOrDefault(emptyList()) }; val ids = here.mapTo(HashSet()) { it.id }; if (ids.isEmpty()) return emptyList()
-        return sought.map { subject -> searchFor(plan, subject) { it.channelId in ids } } + here.takeLast(CHANNELS_ASKED).map { channel -> FeedSource(spoken) { token -> if (token != null) catalog.more(token) else catalog.channel(channel.id).map { it.page.copy(next = null) } } } }
+        return sought.map { subject -> searchFor(plan, subject) { it.channelId in ids } } + here.takeLast(CHANNELS_ASKED).map { channel -> FeedSource(spoken) { token -> if (token != null) catalog.more(token) else catalog.channel(channel.id, if (plan.shorts) SHORTS_TAB else VIDEOS_TAB).map { it.page.copy(next = null) } } } }
     val ids = HashSet<String>(); if (sought.isNotEmpty()) { var next: String? = null; for (i in 0 until FOLLOWED_PAGES) { val page = catalog.list(WatchList.Channels, next).getOrNull() ?: break; trulyFollowed(page.items.filterIsInstance<WatchChannel>(), mine.follows).mapTo(ids) { it.id }; next = page.next ?: break } }
     return sought.map { subject -> searchFor(plan, subject) { it.channelId in ids } } + FeedSource(spoken) { token -> catalog.list(WatchList.Subscriptions, token) }
 }
@@ -136,7 +142,7 @@ private fun WatchModel.own(feed: OwnFeed): WatchFeed { val plan = feedPlanOf(fee
 /** The chips over Home: the way to Explore, the user's own feeds, YouTube's topics, and a way to describe another feed. */
 @Composable internal fun HomeChips(model: WatchModel, nav: WatchNav, topics: List<String>, topic: String?, onChoose: (String?) -> Unit) { val all = string(R.string.all); val words = if (topics.isEmpty()) emptyList() else (listOf(all) + topics).distinct()
     LazyRow(Modifier.fillMaxWidth().testTag("watch_topic"), contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-        item("explore") { val name = string(R.string.watch_explore); Box(Modifier.heightIn(min = WatchLook.touch).clickable(role = Role.Button, onClick = hapticClick { nav.open(WatchRoute.More(WatchPageKind.Explore)) }).semantics { contentDescription = name }.testTag("watch_home_explore"), contentAlignment = Alignment.Center) {
+        item("explore") { val name = string(R.string.watch_explore); Box(Modifier.sizeIn(minWidth = WatchLook.touch, minHeight = WatchLook.touch).clickable(role = Role.Button, onClick = hapticClick { nav.open(WatchRoute.More(WatchPageKind.Explore)) }).semantics { contentDescription = name }.testTag("watch_home_explore"), contentAlignment = Alignment.Center) {
             Box(Modifier.heightIn(min = WatchLook.chip).clip(RoundedCornerShape(WatchLook.chipCorner)).background(WatchLook.pill).padding(horizontal = WatchLook.gap, vertical = WatchLook.dot), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Explore, null, tint = White, modifier = Modifier.size(WatchLook.menuIcon)) } } }
         items(model.ownFeeds.all, { "own:${it.id}" }) { one -> WatchChip(one.name, false, "watch_own:${one.id}") { nav.open(feedRoute(one)) } }
         items(words, { "topic:$it" }) { one -> WatchChip(one, one == (topic ?: all), "watch_topic:$one") { onChoose(one.takeIf { it != all }) } }
@@ -152,7 +158,7 @@ private fun WatchModel.own(feed: OwnFeed): WatchFeed { val plan = feedPlanOf(fee
     if (editing) { FeedEditor(feed, model, nav, padding, { editing = false }) { made -> feeds.put(made); editing = false }; return }
     FeedList(feed, model, nav, padding, onMenu) { menu = true }
     if (menu) WatchFloatingMenu(feed.name, { menu = false }) { close -> val at = feeds.all.indexOf(feed)
-        WatchMenuRow(WatchSigns.Pencil, string(R.string.watch_feed_edit), "watch_feed_edit") { close(); editing = true }
+        WatchMenuRow(WatchSigns.Pencil, string(R.string.watch_feed_edit), "watch_feed_edit") { menu = false; editing = true }
         if (at > 0) WatchMenuRow(WatchSigns.Up, string(R.string.watch_feed_earlier), "watch_feed_earlier") { close(); feeds.move(feed.id, -1) }
         if (at < feeds.all.lastIndex) WatchMenuRow(WatchSigns.Down, string(R.string.watch_feed_later), "watch_feed_later") { close(); feeds.move(feed.id, 1) }
         WatchMenuRow(WatchSigns.Bin, string(R.string.watch_feed_delete), "watch_feed_delete") { close(); sure = true } }

@@ -79,7 +79,9 @@ import com.musicglass.personal.string
     val way = topic?.let { name -> whole.page?.topics?.firstOrNull { it.title == name }?.token }
     val feed = if (way == null) whole else remember(model, ref, topic) { model.feed("place:${ref.saved}:$topic") { token -> model.catalog.place(ref, token ?: way) } }
     LaunchedEffect(whole) { whole.start() }; LaunchedEffect(feed) { feed.start() }
-    val list = rememberLazyListState(); LoadsMore(list, feed); LaunchedEffect(feed) { if (tab != null || topic != null) list.scrollToItem(0) }
+    val list = rememberLazyListState(); LoadsMore(list, feed)
+    // Another word over the page begins at its top; coming back to the page does not.
+    val shown = "${ref.saved}:${topic.orEmpty()}"; var was by rememberSaveable { mutableStateOf(shown) }; LaunchedEffect(shown) { if (was != shown) { was = shown; list.scrollToItem(0) } }
     val hidden = model.kept(emptySet()) { hidden(model.owner) }
     // Whoever opens the Shorts of a hashtag wants to see them; only a phone without any Shorts goes without.
     val sieve = model.choices.sieve(WatchIn.Search).copy(shorts = !model.choices.on(WatchSwitch.ShowShorts)); val page = remember(feed.page, hidden, sieve) { feed.page?.without(hidden)?.sifted(sieve) }

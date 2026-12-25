@@ -13,8 +13,8 @@
     <string name="watch_sound">Sound</string>
     <string name="watch_sound_open">Shorts with this sound</string>
 
-    <string name="watch_on_youtube">Open on YouTube</string>
-    <string name="watch_on_youtube_none">No browser or YouTube app to open this with</string>
+    <string name="watch_places_on_youtube">Open on YouTube</string>
+    <string name="watch_places_on_youtube_none">No browser or YouTube app to open this with</string>
     <string name="watch_films_help">These are YouTube’s own films. Riff can’t play them and takes no payment. Tap one for its trailer or its page on YouTube.</string>
     <string name="watch_film_help">Riff can’t play this film: YouTube protects it. You can rent, buy or watch it on YouTube’s own page.</string>
     <string name="watch_film_trailer">Watch the trailer</string>

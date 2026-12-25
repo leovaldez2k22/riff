@@ -93,7 +93,7 @@ private fun gameRoute(one: WatchPlaylist) = WatchRoute.More(WatchPageKind.Game, 
     Text(string(R.string.watch_film_help), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap))
     WatchMenuRow(WatchSigns.Play, string(if (looks) R.string.watch_film_looks else R.string.watch_film_trailer), "watch_film_trailer") { if (!looks) { looks = true; scope.launch { val found = model.catalog.trailer(id, film.title); looks = false
         found.fold({ if (it == null) model.notice(string(R.string.watch_film_no_trailer)) else { onClose(); model.play(it) } }, { model.notice(it.message.orEmpty()) }) } } }
-    WatchMenuRow(WatchSigns.Open, string(R.string.watch_on_youtube), "watch_film_open") { if (!openAtYouTube(context, "https://www.youtube.com/watch?v=$id")) model.notice(string(R.string.watch_on_youtube_none)); onClose() }
+    WatchMenuRow(WatchSigns.Open, string(R.string.watch_places_on_youtube), "watch_film_open") { if (!openAtYouTube(context, "https://www.youtube.com/watch?v=$id")) model.notice(string(R.string.watch_places_on_youtube_none)); onClose() }
     Box(Modifier.padding(WatchLook.gap))
 }
 
@@ -104,8 +104,8 @@ internal fun trailerAmong(found: List<WatchVideo>, title: String): WatchVideo? =
 private const val TRAILER_LONGEST = 360
 /** The trailer of a film; null when there is none that is surely its own. */
 private suspend fun WatchCatalog.trailer(id: String, title: String): Result<WatchVideo?> {
-    from("player", ::readTrailer) { put("videoId", id) }.getOrNull()?.firstOrNull()?.let { return Result.success(WatchVideo(it, title)) }
-    return search("$title official trailer", WatchFilter.Videos).map { trailerAmong(it.page.videos, title) }
+    from("player", ::readTrailer) { put("videoId", id) }.getOrNull()?.firstOrNull()?.let { placeLog { "trailer told" }; return Result.success(WatchVideo(it, title)) }
+    return search("$title official trailer", WatchFilter.Videos).map { trailerAmong(it.page.videos, title) }.onSuccess { found -> placeLog { "trailer sought found=${found != null}" } }
 }
 
 private const val YOUTUBE_APP = "com.google.android.youtube"
