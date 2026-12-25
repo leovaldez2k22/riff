@@ -145,30 +145,6 @@ private const val SHELF_ROWS = 4
 }
 @Composable private fun Disc(icon: ImageVector, label: String, tag: String, size: Dp = WatchLook.touch, light: Boolean = false, onClick: () -> Unit) = Box(Modifier.size(size).clip(CircleShape).background(if (light) WatchLook.chosen else WatchLook.pill).clickable(role = Role.Button, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, label, tint = if (light) WatchLook.onChosen else White, modifier = Modifier.size(if (light) WatchLook.bigPlayIcon else WatchLook.menuIcon)) }
 
-/** What was watched in Riff on this phone, newest first and by day. */
-@Composable internal fun WatchHistoryScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
-    val withShorts = model.choices.shortsIn(WatchIn.History); val places = model.kept(null as List<WatchPlace>?) { places(model.owner) }?.filter { withShorts || it.lengthMs == 0L || it.lengthMs > SHORT_MS }; var asking by remember { mutableStateOf(false) }; var sought by rememberSaveable { mutableStateOf<String?>(null) }
-    val zone = remember { java.time.ZoneId.systemDefault() }; val today = java.time.LocalDate.now(zone); val list = rememberLazyListState(); val gone by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 0 } }; var part by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    fun WatchPlace.brief() = lengthMs in 1..SHORT_MS
-    UnderBars(list, padding, stays = true, bars = { WatchTop(if (gone) string(R.string.history) else "", "watch_history_title", nav::back) { if (!places.isNullOrEmpty()) WatchRound(WatchSigns.Bin, string(R.string.watch_clear_history), "watch_history_clear") { asking = true } } }) { under -> LazyColumn(Modifier.fillMaxSize().testTag("watch_history"), list, under) {
-        item("name") { Text(string(R.string.history), color = White, style = WatchLook.title, modifier = Modifier.padding(horizontal = WatchLook.inset, vertical = WatchLook.gap).semantics { heading() }) }
-        if (places == null) return@LazyColumn
-        if (places.isEmpty()) { item("empty") { ContentEmpty(string(R.string.watch_history_empty), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
-        item("find") { val name = string(R.string.watch_find_history); val words = sought.orEmpty()
-            Row(Modifier.fillMaxWidth().padding(bottom = WatchLook.inset).heightIn(min = WatchLook.touch).background(WatchLook.pill).padding(horizontal = WatchLook.inset), Arrangement.spacedBy(WatchLook.inset), Alignment.CenterVertically) { Icon(WatchSigns.Seek, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.menuIcon))
-                BasicTextField(words, { sought = it }, Modifier.weight(1f).semantics { contentDescription = name }.testTag("watch_history_field"), textStyle = WatchLook.name.copy(color = White, fontWeight = FontWeight.Normal), cursorBrush = SolidColor(WatchLook.accent), singleLine = true) { field -> Box(Modifier.heightIn(min = WatchLook.touch), contentAlignment = Alignment.CenterStart) { if (words.isEmpty()) Text(name, color = WatchLook.dim, style = WatchLook.name, fontWeight = FontWeight.Normal, maxLines = 1); field() } } } }
-        if (withShorts && places.any { it.brief() }) item("kinds") { WatchChips(listOf(null, false, true), part, "watch_history_kind", { string(if (it == null) R.string.all else if (it) R.string.watch_shorts else R.string.watch_only_videos) }) { part = it } }
-        val fits = sought.orEmpty().trim().split(' ').filter { it.isNotBlank() }.let { words -> places.filter { one -> (part == null || one.brief() == part) && words.all { one.video.title.contains(it, ignoreCase = true) || one.video.channel.contains(it, ignoreCase = true) } } }
-        if (fits.isEmpty()) item("none") { ContentEmpty(string(R.string.watch_history_none), Modifier.padding(horizontal = WatchLook.edge)) }
-        fits.groupBy { java.time.Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() }.forEach { (day, those) -> item("day:$day") { Box(arrives()) { WatchHeading(dayName(day, today), "watch_history_day") } }
-            // The day's Shorts lie beside each other, over its videos.
-            val brief = those.filter { it.brief() }; if (brief.isNotEmpty()) item("shorts:$day") { LazyRow(Modifier.padding(bottom = WatchLook.gap), contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { items(brief, { it.video.key }) { one -> WatchShortCard(WatchShort(one.video.id, one.video.title, channelId = one.video.channelId), Modifier.size(WatchLook.seenShortWide, WatchLook.seenShortHigh), onMenu, onOpen = nav::openShort) } } }
-            items(those.filter { !it.brief() }, { it.video.key }) { Box(arrives()) { WatchRow(it.video, model::play, onMenu, kind = RowKind.Seen) } } }
-    } }
-    if (asking) WatchPanel({ asking = false }) { Text(string(R.string.watch_clear_history_ask), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap))
-        WatchMenuRow(WatchSigns.Bin, string(R.string.watch_clear_history), "watch_history_clear_yes") { asking = false; model.change { clear(model.owner) } }; Box(Modifier.padding(WatchLook.gap)) }
-}
-
 /** Today, Yesterday, the day of the week for a week, and after that the date. */
 internal fun dayName(day: java.time.LocalDate, today: java.time.LocalDate): String = when (val ago = java.time.temporal.ChronoUnit.DAYS.between(day, today)) {
     in Long.MIN_VALUE..0L -> string(R.string.watch_day_today); 1L -> string(R.string.watch_day_yesterday)

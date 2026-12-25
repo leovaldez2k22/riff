@@ -91,7 +91,7 @@ class WatchCatalogTest {
     @Test fun earlierSearchesAreAskedForInTheAccountsNameAndAreMissedQuietly() = runBlocking {
         val own = """window.google.ac.h(["",[["Sails",35,[39],{"du":"/complete/deleteitems?delq=sails"}],["boats",0,[512]]]])"""
         var (catalog, w) = watch(signedIn = true) { ProviderWorld.Reply(own) }; assertEquals(listOf("Sails"), catalog.searched().map { it.words }); val asked = w.calls.last()
-        assertEquals("suggestqueries-clients6.youtube.com", asked.host); assertEquals("", asked.query["q"]); assertTrue(asked.says("Authorization").orEmpty().startsWith("SAPISIDHASH ")); assertTrue(!asked.says("Cookie").isNullOrBlank()); w.close()
+        assertEquals("www.youtube.com", asked.host); assertEquals("", asked.query["q"]); assertTrue(asked.says("Authorization").orEmpty().startsWith("SAPISIDHASH ")); assertTrue(!asked.says("Cookie").isNullOrBlank()); w.close()
         watch(signedIn = true) { ProviderWorld.Reply("<html>", 403) }.let { (c, other) -> assertEquals(emptyList<AskedBefore>(), c.searched()); other.close() }
         watch(signedIn = true) { ProviderWorld.Reply("not a list") }.let { (c, other) -> assertEquals(emptyList<AskedBefore>(), c.searched()); other.close() }
         watch { error("asked") }.let { (c, other) -> assertEquals(emptyList<AskedBefore>(), c.searched()); assertTrue(other.calls.isEmpty()) }

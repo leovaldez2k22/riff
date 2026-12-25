@@ -516,7 +516,7 @@ class MusicPlaybackService : MediaLibraryService() {
         saveJob=serviceScope.launch {while(isActive){delay(5000);persistence.save(player);sources.longSongs.follow(player)
             val now=android.os.SystemClock.elapsedRealtime();val delta=(now-lastListenTick).coerceIn(0,5000);lastListenTick=now
             recordHistory(player)
-            Edition.ownTick(this@MusicPlaybackService,player.currentMediaItem,player.currentPosition,player.isPlaying)
+            Edition.ownTick(this@MusicPlaybackService,player.currentMediaItem,player.currentPosition,player.isPlaying,if(player.isCurrentMediaItemLive) 0L else player.duration.coerceAtLeast(0),player.playbackParameters.speed)
             scrobbler.tick(delta,player.isPlaying,player.currentPosition) {scrobblePlay(player.currentMediaItem,player.duration.coerceAtLeast(0),offline.currentScope)}
             if(player.isPlaying) encore.heard(delta)
             if(player.isPlaying && sleepSongs.onLastSong) rearmSleepSong()

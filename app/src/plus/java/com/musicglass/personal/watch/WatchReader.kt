@@ -177,6 +177,9 @@ private val ITEMS: Map<String, (JsonElement) -> WatchItem?> = mapOf(
     "videoRenderer" to ::renderedVideo, "gridVideoRenderer" to ::renderedVideo, "compactVideoRenderer" to ::renderedVideo, "playlistVideoRenderer" to ::renderedVideo,
     "lockupViewModel" to ::lockup, "shortsLockupViewModel" to ::short, "reelItemRenderer" to ::short,
     "channelRenderer" to ::channelCard, "gridChannelRenderer" to ::channelCard, "playlistRenderer" to ::playlistCard, "gridPlaylistRenderer" to ::playlistCard, "backstagePostRenderer" to ::post, "hashtagTileRenderer" to ::hashtagTile)
+/** A single thing of the kind [name], for lists that are read elsewhere; and the way on behind what stands at the end of one. */
+internal fun readSeenItem(name: String, node: JsonElement): WatchItem? = ITEMS[name]?.invoke(node)
+internal fun tokenAfter(more: JsonElement?): String? = tokenOf(more)
 private val SHELVES = setOf("shelfRenderer", "richShelfRenderer", "reelShelfRenderer", "gridShelfViewModel", "horizontalCardListRenderer")
 /** Never looked into: paid places, menus, and the parts of an answer that are not the page. */
 private val PASSED = setOf("adSlotRenderer", "promotedVideoRenderer", "promotedSparklesWebRenderer", "statementBannerRenderer", "brandVideoShelfRenderer", "brandVideoSingletonRenderer",
@@ -408,8 +411,8 @@ internal data class AskedBefore(val words: String, val forget: String? = null)
 /** Of the lines only those that are the account's own: each says so by its kind, or by the address it is deleted with. The others are what is asked for everywhere. */
 internal fun readSearched(json: kotlinx.serialization.json.Json, script: String): List<AskedBefore> = suggested(json, script).mapNotNull { line ->
     val words = line.firstOrNull().string?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null; val forget = line.firstNotNullOfOrNull { it["du"].string }?.takeIf { it.isNotBlank() }
-    if (forget == null && (line.getOrNull(2).list + listOfNotNull(line.getOrNull(1))).none { it.string == OWN_LINE }) null else AskedBefore(words, forget) }.distinctBy { it.words.lowercase() }
-private const val OWN_LINE = "35"
+    if (forget == null && line.getOrNull(1).string != OWN_LINE && line.getOrNull(2).list.none { it.string == OWN_LINE || it.string == OWN_SIGN }) null else AskedBefore(words, forget) }.distinctBy { it.words.lowercase() }
+private const val OWN_LINE = "35"; private const val OWN_SIGN = "39"
 
 /** Who of those that are followed is live now, from the list at the side of YouTube's site. */
 internal fun readLiveNow(root: JsonElement?): Map<String, Boolean> = root.every("guideEntryRenderer").mapNotNull { one -> channelIdIn(one["navigationEndpoint"])?.let { it to (one["badges"]["liveBroadcasting"].string == "true") } }.toMap()

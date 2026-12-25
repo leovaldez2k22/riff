@@ -97,6 +97,13 @@ internal class WatchStore(context: Context, name: String? = "watch.db") : SQLite
     fun forget(scope: String, id: String) { writableDatabase.delete("watched", "scope=? AND id=?", arrayOf(scope, id)); revision++ }
     /** What was watched before [at] and not again since. */
     fun forgetBefore(scope: String, at: Long) { if (writableDatabase.delete("watched", "scope=? AND at<?", arrayOf(scope, "$at")) > 0) revision++ }
+    /** Moves what [from] saw since [since] to [to]. Where both know a video, the later time counts. How many went over. */
+    fun move(from: String, to: String, since: Long): Int { val db = writableDatabase; var moved = 0; val those = arrayOf(from, "$since"); if (from == to) return 0
+        db.beginTransaction(); try {
+            db.execSQL("DELETE FROM watched WHERE scope=? AND at>=? AND EXISTS(SELECT 1 FROM watched n WHERE n.scope=? AND n.id=watched.id AND n.at>=watched.at)", arrayOf<Any>(from, since, to))
+            db.execSQL("DELETE FROM watched WHERE scope=? AND id IN (SELECT id FROM watched WHERE scope=? AND at>=?)", arrayOf<Any>(to, from, since))
+            moved = db.update("watched", ContentValues().apply { put("scope", to) }, "scope=? AND at>=?", those); db.setTransactionSuccessful() } finally { db.endTransaction() }
+        if (moved > 0) revision++; return moved }
     fun clear(scope: String) { writableDatabase.delete("watched", "scope=?", arrayOf(scope)); revision++ }
 
     fun follow(scope: String, channel: WatchChannel, now: Long) {

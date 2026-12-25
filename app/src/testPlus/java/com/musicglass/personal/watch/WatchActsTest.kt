@@ -69,9 +69,9 @@ class WatchActsTest {
     }
     @Test fun historyIsToldOnlyToYouTube() = runBlocking {
         fun player(host: String) = """{"playbackTracking":{"videostatsPlaybackUrl":{"baseUrl":"https://$host/api/stats/playback?docid=a"},"videostatsWatchtimeUrl":{"baseUrl":"https://$host/api/stats/watchtime?docid=a"}}}"""
-        var acts = acts { call -> ProviderWorld.Reply(if (call.endpoint == "player") player("s.youtube.com") else "") }; val ticket = acts.began("dQw4w9WgXcQ").getOrThrow(); assertEquals("s.youtube.com", last.host); assertEquals(ticket.mark, last.query["cpn"])
-        assertTrue(acts.left(ticket, 90, 200).isSuccess); assertEquals("90", last.query["et"]); assertTrue(last.endpoint.endsWith("watchtime")); world!!.close()
-        acts = acts { ProviderWorld.Reply(player("youtube.com.example.org")) }; assertTrue(acts.began("dQw4w9WgXcQ").isFailure); assertEquals(1, world!!.calls.size)
+        var acts = acts { call -> ProviderWorld.Reply(if (call.endpoint == "player") player("s.youtube.com") else "") }; val ticket = acts.ticket("dQw4w9WgXcQ", 20_801).getOrThrow(); assertTrue(acts.begun(ticket, 10_000).isSuccess); assertEquals("www.youtube.com", last.host); assertEquals(ticket.mark, last.query["cpn"])
+        assertTrue(acts.went(ticket, SeenPart(30_000, 90_000), 200_000, last = false).isSuccess); assertEquals("30.000", last.query["st"]); assertEquals("90.000", last.query["et"]); assertNull(last.query["final"]); assertTrue(last.endpoint.endsWith("watchtime")); world!!.close()
+        acts = acts { ProviderWorld.Reply(player("youtube.com.example.org")) }; assertTrue(acts.ticket("dQw4w9WgXcQ", 20_801).isFailure); assertEquals(1, world!!.calls.size)
     }
     @Test fun whatYouTubeRefusesIsTakenBackOnTheScreen() { fun wait(what: () -> Boolean) { val end = System.nanoTime() + 5_000_000_000; while (!what() && System.nanoTime() < end) Thread.sleep(10); assertTrue(what()) }
         var answer = done; val said = java.util.concurrent.CopyOnWriteArrayList<String>(); val acts = acts { ProviderWorld.Reply(answer, if (answer == done) 200 else 500) }; val mine = WatchMine(acts, CoroutineScope(Dispatchers.Unconfined)) { said += it }
@@ -105,7 +105,7 @@ class WatchActsTest {
         val acts = acts { ProviderWorld.Reply(done) }; kotlinx.coroutines.coroutineScope { val mine = acts.votesOf(this); mine.vote(poll(quiz = true), 1); mine.vote(poll(quiz = true), 0); assertEquals(1, mine.poll(poll(quiz = true))!!.chosen) }; assertEquals(1, world!!.calls.size)
     }
     @Test fun aSearchIsForgottenOnlyAtYouTube() = runBlocking {
-        val acts = acts { ProviderWorld.Reply("") }; assertTrue(acts.forgetSearch("/complete/deleteitems?delq=sails").isSuccess); assertEquals("suggestqueries-clients6.youtube.com", last.host); assertEquals("sails", last.query["delq"])
+        val acts = acts { ProviderWorld.Reply("") }; assertTrue(acts.forgetSearch("/complete/deleteitems?delq=sails").isSuccess); assertEquals("www.youtube.com", last.host); assertEquals("sails", last.query["delq"])
         assertTrue(acts.forgetSearch("https://youtube.com.example.org/complete/deleteitems?delq=sails").isFailure); assertTrue(acts.forgetSearch("http://www.youtube.com/x").isFailure); assertEquals(1, world!!.calls.size)
     }
 }

@@ -200,7 +200,7 @@ internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetti
                 part.rows.forEach { which -> val usable = which.needs?.let(choices::on) != false; when (which) {
                     is WatchSwitch -> SetTurn(string(which.label), which.help?.let { string(it) }, choices.on(which), usable, "watch_set:${which.key}", lit(which.key)) { set(which, it) }
                     is WatchPick -> SetLine(string(which.label), which.words(choices.pick(which)), usable, "watch_pick:${which.key}", lit(which.key), WatchLook.accent, which.help?.let { string(it) }) { asks = SetQuestion(string(which.label), which.answers.map { it to which.words(it) }, choices.pick(which)) { choices.set(which, it) } }
-                    is WatchMore -> MoreRow(which, model, lit(which.key)) { asks = it } } } } } } }
+                    is WatchMore -> MoreRow(which, model, lit(which.key), { nav.open(WatchRoute.More(WatchPageKind.Time)) }) { asks = it } } } } } } }
         when (group) {
             WatchGroup.Skipping -> { item("parts") { SetHeading(string(R.string.watch_set_each_part), "watch_set_each_part")
                 SetCard { PartKind.entries.forEach { kind -> Row(Modifier.fillMaxWidth().usable(choices.on(WatchSwitch.Parts)).heightIn(min = WatchLook.setRow).clickable(choices.on(WatchSwitch.Parts), role = Role.Button) { uiHaptic(); asked = kind }.padding(horizontal = SetLook.edge, vertical = WatchLook.badgeRise).testTag("watch_part:${kind.key}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {

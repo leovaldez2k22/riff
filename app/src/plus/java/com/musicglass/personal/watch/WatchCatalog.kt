@@ -24,7 +24,9 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.content.TextContent
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
@@ -59,6 +61,28 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
         check(revision == session.authRevision) { string(R.string.account_changed_while_loading) }
         read(root)
     }.onWatch()
+
+    /**
+     * What the account watched, by day, or what [token] continues. The library asks first, as for every list; when that brings
+     * nothing, YouTube's site is asked directly. The log says which of them answered what.
+     */
+    suspend fun history(token: String? = null): Result<PastPage> {
+        fun read(from: String, root: JsonElement) = readPast(root).also { if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "history from=$from more=${token != null} ${pastShape(root, it)}") }
+        fun Result<PastPage>.told(from: String) = onFailure { if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "history from=$from failed ${it.javaClass.simpleName}") }
+        val first = ask({ session.innerTube.browse(client, browseId = WatchList.History.browseId.takeIf { token == null }, continuation = token, setLogin = signedIn) }) { read("library", it) }.told("library")
+        if (!signedIn || first.getOrNull()?.days?.isNotEmpty() == true) return first
+        val second = session.providerResult { read("site", site("browse") { if (token == null) put("browseId", WatchList.History.browseId) else put("continuation", token) }) }.onWatch().told("site")
+        return if (first.isFailure || second.getOrNull()?.days?.isNotEmpty() == true) second else first
+    }
+    /** What YouTube's own search finds in that history. */
+    suspend fun historyOf(seek: PastSeek, words: String, token: String? = null): Result<PastPage> = session.providerResult {
+        val root = site("browse") { if (token != null) put("continuation", token) else { put("browseId", seek.browseId); seek.params?.let { put("params", it) }; put("query", words.trim().take(100)) } }
+        readPast(root).also { if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "history searched ${pastShape(root, it)}") } }.onWatch()
+    /** YouTube's page of how long was watched. It is made for its apps, so each of them is asked until one is told something. */
+    suspend fun timeWatched(): TimeSpent? { if (!signedIn) return null
+        for (app in listOf(client, PHONE_SITE, ANDROID_APP)) { val told = session.providerResult { val root = siteAs(app, "browse", true) { put("browseId", TIME_WATCHED) }; readTimeWatched(root).also { if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "time from=${app.clientName} read=${it != null} ${timeShape(root)}") } }
+                .onFailure { if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "time from=${app.clientName} failed ${it.javaClass.simpleName}") }.getOrNull(); if (told != null) return told }
+        return null }
 
     /** One of the account's lists, or what [token] continues. Topics over Home are tokens too. */
     suspend fun list(list: WatchList, token: String? = null): Result<WatchPage> =
@@ -117,10 +141,13 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
     suspend fun searchIn(id: String, words: String): Result<WatchPage> = session.providerResult { readPage(site("browse") { put("browseId", id); put("params", IN_CHANNEL); put("query", words.trim().take(100)) }.at("contents")) }.onWatch()
 
     /** Asks YouTube's site itself, as the account that is signed in. */
-    internal suspend fun site(what: String, fill: JsonObjectBuilder.() -> Unit): JsonElement {
+    internal suspend fun site(what: String, fill: JsonObjectBuilder.() -> Unit): JsonElement = siteAs(client, what, false, fill)
+    /** The same as one of YouTube's other apps; [english] for an answer whose words are read and not shown. */
+    private suspend fun siteAs(client: YouTubeClient, what: String, english: Boolean, fill: JsonObjectBuilder.() -> Unit): JsonElement {
         val revision = session.authRevision; val account = if (signedIn) session.innerTube.sessionSnapshot().takeIf { !it.cookie.isNullOrBlank() && !it.sapisid.isNullOrBlank() } else null
-        val body = buildJsonObject { put("context", session.json.encodeToJsonElement(client.toContext(session.innerTube.locale, account?.visitorData ?: session.innerTube.visitorData, account?.dataSyncId))); fill() }
-        val response = session.http.post("https://www.youtube.com/youtubei/v1/$what?prettyPrint=false") { if (account != null) signed(account, client); setBody(TextContent(body.toString(), ContentType.Application.Json)) }
+        val who = session.json.encodeToJsonElement(client.toContext(session.innerTube.locale, account?.visitorData ?: session.innerTube.visitorData, account?.dataSyncId))
+        val body = buildJsonObject { put("context", if (english) who.inEnglish() else who); fill() }
+        val response = session.http.post("${hostOf(client)}/youtubei/v1/$what?prettyPrint=false") { if (account != null) signed(account, client); setBody(TextContent(body.toString(), ContentType.Application.Json)) }
         if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
         val root = session.json.parseToJsonElement(response.bodyAsText()); providerEnvelopeError(root)?.let { throw it }
         check(revision == session.authRevision) { string(R.string.account_changed_while_loading) }; return root
@@ -174,7 +201,7 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
     suspend fun searched(): List<AskedBefore> = past.read()
     /** The videos of the week that were hyped the most, a shelf for each kind: YouTube's own list of them. */
     suspend fun hypeBoard(): Result<WatchPage> = ask({ session.innerTube.browse(client, browseId = HYPE_BOARD, setLogin = signedIn) }) { root -> readPage(root).let { page -> page.copy(shelves = page.shelves.filter { it.title.isNotBlank() && it.items.any { one -> one is WatchVideo } }) } }
-    private companion object { const val FIRST_SHORTS = "CA8%3D"; const val HYPE_BOARD = "FEhype_leaderboard" }
+    private companion object { const val FIRST_SHORTS = "CA8%3D"; const val HYPE_BOARD = "FEhype_leaderboard"; const val TIME_WATCHED = "SPtime_watched" }
 }
 
 /** Before a token of a post's comments, which are asked for elsewhere than a video's; and before what only names the post. */
@@ -185,6 +212,10 @@ private const val ASKS_AGAIN_MS = 400L
 internal fun refused(e: Throwable): Boolean = e.message.orEmpty().startsWith("Content-Length mismatch")
 /** Whether an answer was lost on its way, and not refused: then the same question may well be answered. */
 internal fun brokeOff(e: Exception): Boolean = e !is CancellationException && e !is ProviderHttpException && !refused(e) && (e is IOException || e is SerializationException)
+
+/** YouTube's app for Android. It is only asked for pages its sites do not have. */
+private val ANDROID_APP: YouTubeClient by lazy { YouTubeClient.WEB.copy(clientName = "ANDROID", clientId = "3", clientVersion = "20.10.38", userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip") }
+private fun JsonElement.inEnglish(): JsonElement { val all = this as? JsonObject ?: return this; val app = all["client"] as? JsonObject ?: return this; return JsonObject(all + ("client" to JsonObject(app + ("hl" to JsonPrimitive("en"))))) }
 
 /** Where YouTube's search field gets its words. */
 internal const val SUGGESTS = "https://suggestqueries-clients6.youtube.com"

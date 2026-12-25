@@ -23,7 +23,6 @@ import com.musicglass.personal.PlaybackStatus
 import com.musicglass.personal.ProviderTrack
 import com.musicglass.personal.R
 import com.musicglass.personal.VideoQuality
-import com.musicglass.personal.historyEnabled
 import com.musicglass.personal.jellyfin.GroupPlayer
 import com.musicglass.personal.jellyfin.JellyfinAccounts
 import com.musicglass.personal.jellyfin.JellyfinId
@@ -137,7 +136,16 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     /** The player's chapter was tapped: its page shows them. */
     var asksParts by mutableStateOf(false)
     var tuned by mutableStateOf<WatchVideo?>(null)
-    val owner: String = provider.storageScopeKey()
+    private val born = provider.authRevision
+    @Volatile private var ownerLast = provider.storageScopeKey()
+    /** Whose entries on this phone are shown and changed: the key the player writes them under, which may be known only a moment after the sign-in. Once another account is signed in this one no longer follows. */
+    val owner: String get() { provider.storageRevision; provider.sessionState; provider.accountProfile; if (provider.authRevision == born) ownerLast = provider.storageScopeKey(); return ownerLast }
+    /** What the account watched, as YouTube has it, and what was looked for in it. */
+    val past = PastFeed(scope) { token -> catalog.history(token) }
+    var sought by mutableStateOf<PastFeed?>(null)
+    fun pastOf(seek: PastSeek, words: String) = PastFeed(scope) { token -> catalog.historyOf(seek, words, token) }
+    /** How long was watched, as last found out and when. */
+    var spent: Pair<Long, TimeSpent>? = null
     val choices = WatchChoices(context)
     /** The feeds the user described themself. */
     val ownFeeds = OwnFeeds(context, owner)
@@ -458,13 +466,13 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     /** Told to YouTube once the way back has gone from the screen; cancelled when it was taken. */
     fun refuse(video: WatchVideo): Job? = video.refuse?.takeIf { signedIn && watchActs }?.let { token -> scope.launch { delay(REFUSED_MS); acts.notWanted(token) } }
 
-    /** Adds what is watched to the account's own history, after ten seconds of it and again with how far it went. */
-    suspend fun tellHistory() { if (!signedIn || !watchActs) return
-        snapshotFlow { playback.state.mediaId.takeIf { playback.state.watch && !playback.state.live } }.distinctUntilChanged().collectLatest { media -> val id = media?.removePrefix("yt:")?.takeIf(::isVideoId) ?: return@collectLatest
-            val begun = if (id == shortId) SHORT_BEGUN_MS else WATCH_BEGUN_MS; var played = 0; while (played < begun / 1000) { delay(1_000); if (playback.state.playing) played++ }
-            if (!historyEnabled(context) || !keepsHistory(context) || !choices.on(WatchSwitch.KeepCounts) && withContext(Dispatchers.IO) { KeepStore.get(context).media(media) != null }) return@collectLatest
-            val ticket = acts.began(id).getOrNull() ?: return@collectLatest; var at = 0L; var length = 0L
-            try { while (true) { if (playback.state.mediaId == media) { at = playback.positionMs; length = playback.state.durationMs }; delay(1_000) } } finally { if (at > 0 && length > 0) apart.launch { acts.left(ticket, (at / 1000).toInt(), (length / 1000).toInt()) } } } }
+    /** Tells [WatchTold] every second where the video is while Watch is open; the player's service does it when it is not. What was watched before the account was known is given to it. */
+    suspend fun tellHistory() { val report = if (signedIn && watchActs) WatchTold.of(context, provider.sessionManager) else null; var settled: String? = null
+        while (true) { val now = owner; if (now != settled && provider.authRevision == born) { settled = now; withContext(Dispatchers.IO) { runCatching { store.settle(prefs, now, signInMark(provider.sessionManager), System.currentTimeMillis()) } }.let { if (com.musicglass.personal.BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "history owner=${ownerKind(now)} moved=${it.getOrNull()}") } }
+            if (!playback.state.watch) snapshotFlow { playback.state.watch || owner != settled }.first { it }
+            val state = playback.state; val id = state.mediaId.removePrefix("yt:")
+            if (report != null && state.watch && !state.live && isVideoId(id)) report.tick(id, playback.currentPositionMs(), state.durationMs, state.playing, state.speed, android.os.SystemClock.elapsedRealtime(), short = id == shortId, why = WatchTold.untold(context, provider.sessionManager))
+            delay(1_000) } }
 
     fun change(what: WatchStore.() -> Unit) { scope.launch(Dispatchers.IO) { runCatching { store.what() } } }
 
