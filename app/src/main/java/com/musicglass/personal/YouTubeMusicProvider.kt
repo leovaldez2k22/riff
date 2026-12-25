@@ -69,14 +69,16 @@ internal data class ProviderStream(
  * Owned by AppContainer for the life of the process; closed only by tests.
  */
 internal class YouTubeMusicProvider(context: Context,
-    private val dependencies: RuntimeDependencies = AppContainer.get(context).runtime) : StreamResolver, ProviderSession, ProviderCatalogReader, ProviderMutations, AutoCloseable {
+    private val dependencies: RuntimeDependencies = AppContainer.get(context).runtime,
+    /** Where this one keeps who is signed in; another name makes it the provider of the app's other side. */
+    store: String = "provider_session", beside: () -> ProviderSessionManager? = { Edition.providerBeside()?.sessionManager }) : StreamResolver, ProviderSession, ProviderCatalogReader, ProviderMutations, AutoCloseable {
     companion object {
         fun checkExistingFeedWindow() {AppContainer.existing()?.existingProvider()?.checkFeedWindow()}
         fun checkExistingSession() {AppContainer.existing()?.existingProvider()?.checkSessionIfDue()}
         fun shared(context:Context):YouTubeMusicProvider=AppContainer.get(context).provider
     }
     /** Also what Watch reads YouTube through, so both sides have one sign-in and one guard over it. */
-    internal val sessionManager = ProviderSessionManager(context, dependencies)
+    internal val sessionManager = ProviderSessionManager(context, dependencies, store, beside)
     /** For what is kept on the phone beside the account. */
     internal val appContext get() = sessionManager.appContext
     private val catalog = ProviderCatalogRepository(sessionManager)
@@ -102,7 +104,7 @@ internal class YouTubeMusicProvider(context: Context,
     fun signInCandidate(visitor:String?,syncId:String?,accountIndex:String?)=sessionManager.signInCandidate(visitor,syncId,accountIndex)
     suspend fun verifySignIn(candidate:WebSignInCandidate)=sessionManager.verifySignIn(candidate)
     fun commitSignIn(verified:VerifiedSignIn)=sessionManager.commitSignIn(verified)
-    fun signOut()=sessionManager.signOut()
+    fun signOut(keepsCookies:Boolean=false)=sessionManager.signOut(keepsCookies)
     suspend fun sessionAccounts()=sessionManager.sessionAccounts()
     override fun accountScope()=sessionManager.accountScope()
     fun signInScope(verified:VerifiedSignIn)=sessionManager.signInScope(verified)
@@ -187,11 +189,11 @@ internal class YouTubeMusicProvider(context: Context,
     // ---- streams
     internal val cipherIsolated get() = streams.cipherIsolated
     suspend fun resolve(videoId:String,live:Boolean=false,excludedProfiles:Set<String> = emptySet(),video:Boolean=false,download:Boolean=false,maxVideoHeight:Int=effectiveVideoSize(PlaybackModes.quality,false).second)=
-        streams.resolve(videoId,live,excludedProfiles,video,download,maxVideoHeight)
-    override suspend fun resolve(request:StreamRequest)=streams.resolve(request)
-    suspend fun invalidateAttestation()=streams.invalidateAttestation()
-    fun invalidateStream(videoId:String)=streams.invalidateStream(videoId)
-    fun refuseClient(profile:String)=streams.refuseClient(profile)
+        Edition.streamsOf(this,videoId).streams.resolve(videoId,live,excludedProfiles,video,download,maxVideoHeight)
+    override suspend fun resolve(request:StreamRequest)=Edition.streamsOf(this,request.videoId).streams.resolve(request)
+    suspend fun invalidateAttestation() {streams.invalidateAttestation();Edition.providerBeside()?.takeIf {it!==this}?.streams?.invalidateAttestation()}
+    fun invalidateStream(videoId:String)=Edition.streamsOf(this,videoId).streams.invalidateStream(videoId)
+    fun refuseClient(profile:String) {streams.refuseClient(profile);Edition.providerBeside()?.takeIf {it!==this}?.streams?.refuseClient(profile)}
     fun streamQualityName()=streams.streamQualityName()
     /** The app is on the screen again: get the next song ready to start quickly ([ProviderStreamResolver.warmUp]). */
     /** The playback service's part in coming back to the screen; null while there is no service. */

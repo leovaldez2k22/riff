@@ -77,6 +77,22 @@ internal fun AccountScreen(model: ShellModel, provider: YouTubeMusicProvider,
     collections: LocalCollections, playback: PlaybackGateway, onNotice: (String) -> Unit,
     sessions: SessionCoordinator = AppContainer.get(LocalContext.current).sessions) {
     val context = LocalContext.current
+    AccountFlow(remember(model, provider, sessions) { ListenAccount(context, model, provider, sessions, onNotice) }, onNotice) { status, back, change, reconnect, verify, signOut ->
+        ManageAccount(provider, collections, status, onBack = back, onChange = change, onReconnect = reconnect, onVerify = verify,
+            onImported = { onNotice(string(R.string.older_app_saved_tracks_imported_to_this)) }, onSignOut = signOut, beside = Edition.accountBeside(context))
+    }
+}
+
+/** What an account's own page is given: what to say, and what its buttons do. */
+internal typealias AccountManager = @Composable (status: String?, onBack: () -> Unit, onChange: () -> Unit, onReconnect: () -> Unit, onVerify: () -> Unit, onSignOut: () -> Unit) -> Unit
+
+/** The sign-in of one [side] of the app, from its welcome to Google's page and back. [manage] is the page of the account in use. */
+@Composable
+internal fun AccountFlow(side: AccountSide, onNotice: (String) -> Unit, look: SignInLook = ListenSignIn, manage: AccountManager) {
+    val context = LocalContext.current
+    val provider by remember(side) { derivedStateOf { side.provider } }
+    /** Whom the sign-in under way is for; the account in use stays until it has succeeded. */
+    var entering by remember(side) { mutableStateOf(side.provider) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     val attempt = remember { SignInAttempt() }
@@ -103,8 +119,9 @@ internal fun AccountScreen(model: ShellModel, provider: YouTubeMusicProvider,
     // Q18-110: Google's own account page was drawn in this attempt, so what is reached is the owner's own choice.
     var sawGooglePage by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<SavedAccount?>(null) }
     var status by remember { mutableStateOf(if (provider.sessionState == SessionState.Expired)
-        string(R.string.your_session_has_expired_reconnect_your_yout) else null) }
+        string(look.words.expired) else null) }
     var web by remember { mutableStateOf<WebView?>(null) }
     var pageLoading by remember { mutableStateOf(false) }
     var pageShown by remember { mutableStateOf(false) }
@@ -129,6 +146,8 @@ internal fun AccountScreen(model: ShellModel, provider: YouTubeMusicProvider,
     var counting by remember { mutableStateOf<Job?>(null) }
     var connectedName by remember { mutableStateOf("") }
     var connectedEmail by remember { mutableStateOf<String?>(null) }
+    var connectedFace by remember { mutableStateOf<String?>(null) }
+    val leaving = remember { Animatable(0f) }
     val browserOpen = phase in setOf(SignInPhase.Google, SignInPhase.NoLoad, SignInPhase.Checking)
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val callback = picker
@@ -174,6 +193,7 @@ internal fun AccountScreen(model: ShellModel, provider: YouTubeMusicProvider,
         lastPageIndex = null
         val straight = directSwitchAccount(direct, provider.signedIn)
         directScope = straight?.scope
+        entering = side.target()
         selectedAccountIndex = straight?.index
         choseOnGoogle = email != null || straight != null
         pageLoading = true; pageShown = false; mainFrameFailed = false; onMusic = false
@@ -204,13 +224,10 @@ internal fun AccountScreen(model: ShellModel, provider: YouTubeMusicProvider,
     /** Q18-038: counts Liked music and the playlists while the animation plays; an account change drops them. */
     fun startCounting() {
         counting?.cancel(); likedCount = null; playlistCount = null
-        counting = scope.launch {
-            launch { provider.likedSongsCount { so -> likedCount = so to false }.onSuccess { likedCount = it.total to !it.complete } }
-            launch { provider.scanLibraryPlaylists().onSuccess { playlistCount = it.size to (it.size >= LIBRARY_PLAYLIST_SCAN_LIMIT) } }
-        }
+        counting = scope.launch { side.count({ n, part -> likedCount = n to part }, { n, part -> playlistCount = n to part }) }
     }
 
-    fun leave() { closeBrowser(); counting?.cancel(); model.back() }
+    fun leave() { closeBrowser(); counting?.cancel(); side.close() }
 
     fun verify(view: WebView, token: Int) {
         if (!attempt.accepts(token) || verification?.isActive == true) return
@@ -245,7 +262,7 @@ internal fun AccountScreen(model: ShellModel, provider: YouTubeMusicProvider,
                     val pageIndex = data?.optString("a")
                     if (directScope != null) lastPageIndex = pageIndex
                     if (signInAccountMatches(selectedAccountIndex, pageIndex)) {
-                        candidate = provider.signInCandidate(data?.optString("v"), data?.optString("d"), pageIndex)
+                        candidate = entering.signInCandidate(data?.optString("v"), data?.optString("d"), pageIndex)
                     }
                     if (candidate == null) delay(200)
                 }
@@ -253,22 +270,19 @@ internal fun AccountScreen(model: ShellModel, provider: YouTubeMusicProvider,
                     ?: return@withTimeoutOrNull Result.failure<VerifiedSignIn>(IllegalStateException(
                         string(R.string.could_not_confirm_the_selected_youtube_music)))
                 stepFound = true
-                provider.verifySignIn(readyCandidate)
+                entering.verifySignIn(readyCandidate)
             }
             if (!attempt.accepts(token) || navigation != verifyNavigation) return@launch
-            // The coordinator stops the outgoing account's playback and transfers before the commit.
             val verified = outcome?.getOrNull()
             // Q18-087: a direct switch that reached another account, or none, commits nothing and goes to Google's page.
-            if (directScope != null && (verified == null || !directSwitchLanded(directScope, provider.signInScope(verified)))) {
+            if (directScope != null && (verified == null || !directSwitchLanded(directScope, entering.signInScope(verified)))) {
                 timeline.cancel(); directFailed(); return@launch
             }
             // Q18-110: whatever the route, an account picked from the list is committed only if it is the one reached.
-            if (verified != null && !sawGooglePage && !pickedAccountReached(pickedScope, pickedEmail, provider.signInScope(verified), verified.profile?.email)) {
+            if (verified != null && !sawGooglePage && !pickedAccountReached(pickedScope, pickedEmail, entering.signInScope(verified), verified.profile?.email)) {
                 timeline.cancel(); pickedScope = null; reachedAnotherAccount(); return@launch
             }
-            val switched = verified?.let {
-                sessions.transition("sign_in", provider.signInScope(it)) { provider.commitSignIn(it) }
-            }
+            val switched = verified?.let { side.enter(entering, it) }
             if (switched is SessionTransition.Committed && verified != null) {
                 directScope = null
                 startCounting()
@@ -276,6 +290,7 @@ internal fun AccountScreen(model: ShellModel, provider: YouTubeMusicProvider,
                 val profile = verified.profile
                 connectedName = profile?.name.orEmpty()
                 connectedEmail = profile?.email ?: profile?.handle
+                connectedFace = profile?.artworkUrl
                 val committedScope = (provider.accountScope() as? AccountScope.Provider)?.opaqueId
                 (profile?.email ?: committedScope ?: provider.accountScopeKey() ?: profile?.name?.takeIf { it.isNotBlank() })?.let {
                     accounts.used(it, profile?.name.orEmpty(), profile?.email, System.currentTimeMillis(), committedScope,
@@ -366,9 +381,9 @@ internal fun AccountScreen(model: ShellModel, provider: YouTubeMusicProvider,
 
     // Feature 2: the sign-in cards are glass over this backdrop.
     val signInBackdrop = rememberRiffBackdrop()
-    CompositionLocalProvider(LocalSignInBackdrop provides signInBackdrop, LocalRiffBackdrop provides signInBackdrop, LocalPageBackdrop provides signInBackdrop) {
+    CompositionLocalProvider(LocalSignInLook provides look, LocalSignInBackdrop provides signInBackdrop, LocalRiffBackdrop provides signInBackdrop, LocalPageBackdrop provides signInBackdrop) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
-        SignInBackdrop(brightness.value, Modifier.riffBackdropSource(signInBackdrop))
+        look.backdrop(brightness.value, Modifier.riffBackdropSource(signInBackdrop))
         val width = maxWidth
         if (browserOpen) key(generation) {
             val token = generation
@@ -509,13 +524,10 @@ internal fun AccountScreen(model: ShellModel, provider: YouTubeMusicProvider,
                     (fadeOut(tween((d * .35f).toInt())) + slideOutVertically(tween((d * .4f).toInt())) { it / 10 })
             }, label = "sign-in screen") { shownPhase ->
                 when (shownPhase) {
-                    SignInPhase.Manage -> ManageAccount(provider, collections, status, onBack = ::back,
-                        onChange = { status = null; go(SignInPhase.Welcome) },
-                        onReconnect = { restart(changeAccount = false, provider.accountProfile?.email) },
-                        onVerify = { restart(changeAccount = false) },
-                        onImported = { onNotice(string(R.string.older_app_saved_tracks_imported_to_this)) },
-                        // Q18-086: signing out clears Google's whole web session, so it asks first.
-                        onSignOut = { confirmSignOut = true })
+                    SignInPhase.Manage -> manage(status, ::back, { status = null; go(SignInPhase.Welcome) },
+                        { restart(changeAccount = false, provider.accountProfile?.email) }, { restart(changeAccount = false) },
+                        // Q18-086: signing out can clear Google's whole web session, so it asks first.
+                        { confirmSignOut = true })
                     SignInPhase.Welcome -> WelcomeScreen(saved, currentKey.takeIf { provider.signedIn }, nowMs, status,
                         onClose = ::leave,
                         onPick = { account ->
@@ -523,15 +535,15 @@ internal fun AccountScreen(model: ShellModel, provider: YouTubeMusicProvider,
                             else restart(changeAccount = provider.signedIn, account.email, account)
                         },
                         onSeeAll = { go(SignInPhase.AllAccounts) },
-                        onAnother = { restart(changeAccount = provider.signedIn || saved.isNotEmpty()) })
+                        onAnother = { restart(changeAccount = provider.signedIn || saved.isNotEmpty()) }, beside = side.beside)
                     SignInPhase.AllAccounts -> AllAccountsScreen(saved, currentKey.takeIf { provider.signedIn }, nowMs,
                         onBack = { go(SignInPhase.Welcome) },
                         onPick = { account ->
                             if (provider.signedIn && account.key == currentKey && signedInNow()) go(SignInPhase.Manage)
                             else restart(changeAccount = provider.signedIn, account.email, account)
                         },
-                        onRemove = { accounts.remove(it.key) },
-                        onAdd = { restart(changeAccount = true) })
+                        onRemove = { removing = it },
+                        onAdd = { restart(changeAccount = true) }, beside = side.beside)
                     SignInPhase.Google -> GoogleFrame(host, phase == SignInPhase.NoLoad, onMusic && !pageLoading,
                         onBack = ::back, onClose = { stopSheet = true },
                         onContinue = { web?.let { verify(it, generation) } },
@@ -546,12 +558,10 @@ internal fun AccountScreen(model: ShellModel, provider: YouTubeMusicProvider,
                         onRetry = { checkFailed = null; web?.let { verify(it, generation) } ?: restart(changingAccount, pickedEmail) },
                         onStartOver = { closeBrowser(); go(SignInPhase.Welcome) })
                     SignInPhase.Connected -> ConnectedScreen(connectedName, connectedEmail, likedCount, playlistCount, reduced,
-                        onStart = {
-                            uiHaptic(HapticCue.Confirm)
-                            onNotice(string(R.string.youtube_music_account_connected))
-                            model.resetRoot("Home"); model.select("Home")
-                        },
-                        onAnother = { restart(changeAccount = true) })
+                        onStart = { uiHaptic(HapticCue.Confirm); side.start() },
+                        onAnother = { restart(changeAccount = true) },
+                        beside = side.beside?.takeIf { it.scope != (provider.accountScope() as? AccountScope.Provider)?.opaqueId },
+                        onShare = { scope.launch { if (side.shareWithBeside()) uiHaptic(HapticCue.Confirm) else onNotice(string(R.string.could_not_switch_accounts_safely_nothing_was)) } })
                     SignInPhase.NoLoad -> Unit
                 }
             }
@@ -567,11 +577,10 @@ internal fun AccountScreen(model: ShellModel, provider: YouTubeMusicProvider,
         val ringTarget = if (phase != SignInPhase.Checking) 0f else maxOf(ticks, 1) / SIGN_IN_CHECKING_STEPS.toFloat()
         val ring by animateFloatAsState(ringTarget, if (reduced) snap() else tween(900), label = "record ring")
         Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
-            RiffRecord(Modifier.offset { IntOffset((x - size / 2).roundToPx(), (y - size / 2).roundToPx()) }.size(size)
-                .graphicsLayer { scaleX = grow.value; scaleY = grow.value },
-                spinning = (phase == SignInPhase.Google && pageLoading) || (phase == SignInPhase.Checking && checkFailed == null),
-                ring = if (phase == SignInPhase.Checking) ring else null, grey = grey,
-                glow = glow.value, aura = aura.value, noSignal = phase == SignInPhase.NoLoad)
+            look.emblem(SignInMoment((phase == SignInPhase.Google && pageLoading) || (phase == SignInPhase.Checking && checkFailed == null),
+                if (phase == SignInPhase.Checking) ring else null, grey, glow.value, aura.value, phase == SignInPhase.NoLoad, leaving.value,
+                when (phase) { SignInPhase.Connected -> connectedFace; SignInPhase.Manage -> provider.accountProfile?.artworkUrl; else -> null }),
+                Modifier.offset { IntOffset((x - size / 2).roundToPx(), (y - size / 2).roundToPx()) }.size(size).graphicsLayer { scaleX = grow.value; scaleY = grow.value })
         }
 
         // 3: Stop signing in? A glass sheet over the dimmed page.
@@ -580,27 +589,38 @@ internal fun AccountScreen(model: ShellModel, provider: YouTubeMusicProvider,
     }
     }
 
-    // Q18-086: Google's web session holds every account signed in through Riff; signing out ends all of them.
+    // Q18-086: Google's web session holds every account signed in through Riff; with one side, signing out ends all of them.
+    val beside = side.beside
+    fun signOut(everywhere: Boolean) {
+        confirmSignOut = false
+        scope.launch {
+            if (!side.leave(everywhere)) { onNotice(string(R.string.could_not_sign_out_safely_try_again)); return@launch }
+            // Two sides share the list, and it outlives a sign-out so that either can come back to an account.
+            if (beside == null) accounts.clear()
+            status = string(R.string.signed_out_on_this_phone_reconnect_whenever)
+            if (look.leavesMs > 0 && !reduced) { leaving.animateTo(1f, tween(look.leavesMs, easing = LinearEasing)) }
+            go(SignInPhase.Welcome)
+            if (leaving.value > 0f) leaving.animateTo(0f, tween(look.leavesMs / 2))
+        }
+    }
     if (confirmSignOut) FrostedAlertDialog(onDismissRequest = { confirmSignOut = false },
-        title = { Text(string(R.string.sign_out_all_title)) },
-        text = { Text(string(R.string.sign_out_all_body), modifier = Modifier.testTag("sign_out_prompt")) },
+        title = { Text(string(if (beside?.signedIn == true) R.string.sign_out_one_title else R.string.sign_out_all_title)) },
+        text = { Text(if (beside?.signedIn == true) string(R.string.sign_out_one_body, string(beside.here), string(beside.label)) else string(R.string.sign_out_all_body), modifier = Modifier.testTag("sign_out_prompt")) },
         confirmButton = {
-            TextButton(onClick = {
-                confirmSignOut = false
-                scope.launch {
-                    val leaving = provider.storageScopeKey()
-                    val result = sessions.transition("sign_out", AccountScope.Guest) { provider.signOut(); true }
-                    if (result is SessionTransition.Committed) {
-                        // Cache reduction, rule 6: the account's cached songs go with it.
-                        if (leaving != UNVERIFIED_SCOPE_KEY && leaving != DEVICE_LOCAL_SCOPE_KEY) cleanCacheLater(context, "account") { CacheRules.ofScope(it, leaving) }
-                        accounts.clear()
-                        status = string(R.string.signed_out_on_this_phone_reconnect_whenever)
-                        go(SignInPhase.Welcome)
-                    } else onNotice(string(R.string.could_not_sign_out_safely_try_again))
-                }
-            }, modifier = Modifier.testTag("confirm_sign_out")) { Text(string(R.string.sign_out), color = Pink) }
+            if (beside?.signedIn == true) TextButton(onClick = { signOut(true) }, modifier = Modifier.testTag("sign_out_both")) { Text(string(R.string.sign_out_both), color = look.accent) }
+            TextButton(onClick = { signOut(beside?.signedIn != true) }, modifier = Modifier.testTag("confirm_sign_out")) {
+                Text(if (beside?.signedIn == true) string(R.string.sign_out_only, string(beside.here)) else string(R.string.sign_out), color = look.accent) }
         },
         dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text(string(R.string.cancel)) } })
+    // Off the list at once when nothing uses it; an account in use is signed out with it, so that is asked first.
+    removing?.let { account ->
+        val used = provider.signedIn && usedBy(provider, account) || beside?.uses(account) == true
+        fun gone() { removing = null; scope.launch { if (!side.remove(account, accounts)) onNotice(string(R.string.could_not_sign_out_safely_try_again)) } }
+        if (beside == null || !used) SideEffect { gone() } else FrostedAlertDialog(onDismissRequest = { removing = null },
+            title = { Text(string(R.string.signin_remove_title)) }, text = { Text(string(R.string.signin_remove_body), modifier = Modifier.testTag("remove_prompt")) },
+            confirmButton = { TextButton(onClick = ::gone, modifier = Modifier.testTag("confirm_remove")) { Text(string(R.string.signin_remove_from_phone), color = look.accent) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(string(R.string.cancel)) } })
+    }
 }
 
 internal val SIGN_IN_FOOTER_HEIGHT: Dp = RiffSignIn.footer

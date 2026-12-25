@@ -5,6 +5,18 @@ import android.content.Context
 /** The capabilities supplied by the installed edition. Shared playback owns no model runtime. */
 internal interface EditionFeatures {
     val plus: Boolean
+    /** The provider of the app's other side while it has an account of its own; both use one set of Google's cookies. */
+    fun providerBeside(): YouTubeMusicProvider? = null
+    /** Who gives the streams of [videoId] when [asked] is asked for them: a side with its own account plays with that one. */
+    fun streamsOf(asked: YouTubeMusicProvider, videoId: String): YouTubeMusicProvider = asked
+    /** The app's other side and its account; null in an edition with one side. */
+    fun accountBeside(context: Context): AccountBeside? = null
+    /** Listen's account is about to change or go: the other side keeps the one it had. */
+    fun accountChanges(context: Context) = Unit
+    fun accountChanged(context: Context) = Unit
+    fun signOutBeside(context: Context) = Unit
+    /** The other side uses Listen's account from now on, whoever that is. */
+    fun followListen(context: Context) = Unit
     /** 1.0: Listen and Watch, one at a time. An edition without Watch is [listen] alone. */
     @androidx.compose.runtime.Composable
     fun Sides(listen: @androidx.compose.runtime.Composable () -> Unit) = listen()

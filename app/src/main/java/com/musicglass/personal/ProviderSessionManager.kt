@@ -34,7 +34,11 @@ private const val COOKIE_IDENTITY = "cookie_identity"
  * The catalog, library and stream parts send their requests through [innerTube] and wrap them in
  * [providerResult]; none of them reads a cookie or builds an account header.
  */
-internal class ProviderSessionManager(context: Context, internal val dependencies: RuntimeDependencies) : ProviderSession {
+internal class ProviderSessionManager(context: Context, internal val dependencies: RuntimeDependencies, private val store: String = "provider_session",
+    /** The session of the app's other side, when that side has an account of its own. Both live on one set of Google's cookies. */
+    private val beside: () -> ProviderSessionManager? = { null }) : ProviderSession {
+    /** Not the first session of this process: what is done once for the whole app is left to that one. */
+    internal val second get() = store != "provider_session"
     internal val appContext = context.applicationContext
     /** Background work for the provider as a whole. Cancelled by [close]. */
     internal val scope = CoroutineScope(SupervisorJob() + dependencies.dispatchers.io)
@@ -44,7 +48,7 @@ internal class ProviderSessionManager(context: Context, internal val dependencie
     fun onReset(listener: () -> Unit) { resetListeners += listener }
     internal val playbackEvents = PlaybackEventLog(context)
     private val sessionPrefs = context.applicationContext.getSharedPreferences(
-        "provider_session", Context.MODE_PRIVATE)
+        store, Context.MODE_PRIVATE)
     override var signedIn by mutableStateOf(false)
         private set
     /** Whether Google still accepts the saved sign-in (W5); signedIn only means cookies exist. */
@@ -152,8 +156,53 @@ internal class ProviderSessionManager(context: Context, internal val dependencie
         if (committed != null && cookieIdentityDigest(current) != committed) { detachFromChangedCookies(); return@synchronized }
         if (signedIn && !simulatedExpiry) innerTube.replaceSession(cookie = current, visitorData = visitorData,
             dataSyncId = dataSyncId, authUser = authUser, useLoginForBrowse = true)
+        beside()?.takeCookies(current)
         playbackEvents.append("cookies_rotated count=${changed.size}")
     }
+    /** The other side's session was given fresher cookies of the same sign-in. */
+    private fun takeCookies(current: String) {
+        if (signedIn && !simulatedExpiry && !detached && cookieIdentityDigest(current) == sessionPrefs.getString(COOKIE_IDENTITY, null))
+            innerTube.replaceSession(cookie = current, visitorData = visitorData, dataSyncId = dataSyncId, authUser = authUser, useLoginForBrowse = true)
+    }
+    /**
+     * The other side signed in, which can give the shared sign-in new cookies and move the accounts' positions. This account
+     * stays only when Google's own list still holds it; then its position is taken from there. Otherwise nothing more is sent
+     * for it and it asks to sign in again. True when this session goes on.
+     */
+    suspend fun rejoin(): Boolean {
+        if (!signedIn) return false
+        val current = CookieManager.getInstance().getCookie("https://music.youtube.com")
+        val identity = cookieIdentityDigest(current)
+        val mine = (accountScope() as? AccountScope.Provider)?.opaqueId
+        val born = authRevision
+        val list = sessionAccounts()
+        val found = list.firstOrNull { it.signedIn && it.scope != null && it.scope == mine }
+        return withContext(dependencies.dispatchers.main) {
+            if (authRevision != born) return@withContext signedIn && !detached
+            val same = identity != null && identity == sessionPrefs.getString(COOKIE_IDENTITY, null)
+            playbackEvents.append("session_rejoin same=$same listed=${list.size} found=${found != null}")
+            when {
+                identity == null -> { detachFromChangedCookies(); false }
+                found != null -> {
+                    val moved = found.index != authUser || !same || detached
+                    if (moved) { sessionPrefs.edit().putString("account", found.index).putString(COOKIE_IDENTITY, identity).apply(); refreshAccount() }
+                    true
+                }
+                // A channel beside the account is not on Google's list; with the cookies unchanged nothing speaks against it.
+                same && !detached -> true
+                else -> { detachFromChangedCookies(); false }
+            }
+        }
+    }
+    /** Takes over who [from] is signed in as, so that this side stays with that account when the other one leaves it. */
+    fun copyFrom(from: ProviderSessionManager): Boolean {
+        val profile = from.accountProfile; val state = from.sessionState
+        sessionPrefs.edit().clear().putString("visitor", from.visitorData).putString("sync", from.dataSyncId).putString("account", from.authUser)
+            .putString(COOKIE_IDENTITY, from.sessionPrefs.getString(COOKIE_IDENTITY, null)).putBoolean("signed_out", !from.signedIn).apply()
+        return refreshAccount().also { if (it) { accountProfile = profile; if (state == SessionState.Valid) sessionState = state } }
+    }
+    /** Signed out by the user, rather than never signed in. */
+    val leftOnPurpose get() = !signedIn && sessionPrefs.getBoolean("signed_out", false)
     /** What Watch adds to a question about a video, or for more of its comments, before it is sent; nobody else uses it. */
     @Volatile var watchNext:NextRequestEdit?=null
     init {
@@ -244,7 +293,8 @@ internal class ProviderSessionManager(context: Context, internal val dependencie
         return true
     }
 
-    fun signOut() {
+    /** [keepsCookies]: the other side is still signed in with them, so only this side forgets who it was. */
+    fun signOut(keepsCookies: Boolean = false) {
         visitorData = null
         dataSyncId = null
         authUser = "0"
@@ -257,7 +307,7 @@ internal class ProviderSessionManager(context: Context, internal val dependencie
         resetListeners.forEach { it() }
         authRevision++;publishSession()
         sessionChecks.reset();sessionState=SessionState.SignedOut
-        CookieManager.getInstance().removeAllCookies {
+        if (!keepsCookies) CookieManager.getInstance().removeAllCookies {
             CookieManager.getInstance().flush()
         }
     }
