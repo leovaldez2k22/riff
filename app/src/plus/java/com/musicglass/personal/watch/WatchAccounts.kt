@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
  *
  * Listen's session is the one the app always had and is never written to by Watch, except where the owner gives Listen an account.
  */
-@Stable internal class WatchAccounts private constructor(private val app: Context, private val container: AppContainer) {
+@Stable internal class WatchAccounts internal constructor(private val app: Context, private val container: AppContainer) {
     private val prefs = app.getSharedPreferences("watch_account", Context.MODE_PRIVATE)
     /** Whether Watch goes its own way. */
     var apart by mutableStateOf(prefs.getBoolean(APART, false)); private set
