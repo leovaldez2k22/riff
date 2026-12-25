@@ -7,7 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
@@ -133,7 +133,7 @@ internal fun OnDeviceScreen(model: ShellModel, bottom: androidx.compose.ui.unit.
                     else string(R.string.no_audio_files_match_this_search))
             }
             items(results, key = { it.id }) { track ->
-                Row(Modifier.fillMaxWidth().height(64.dp)
+                Row(Modifier.fillMaxWidth().heightIn(min = RiffOwnFiles.row)
                     .then(lively())
                     .motionClickable { SongTaps.tapped("local:${track.id}"); playback.playLocal(track) }
                     .testTag("local_track_${track.id}"),

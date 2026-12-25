@@ -166,10 +166,9 @@ import kotlinx.coroutines.launch
                 }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(24.dp),
                     horizontalAlignment=Alignment.CenterHorizontally) {
-                    Text(shownTitle,color=White,fontSize=28.sp.larger(),
-                        fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,
+                    Text(shownTitle,color=White,style=LocalTextStyle.current.merge(RiffCollection.title),textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,
                         modifier=Modifier.fillMaxWidth())
-                    if(data.artistName.isNotBlank()) Text(data.artistName,color=White.copy(alpha=.8f),fontSize=22.sp.larger(),
+                    if(data.artistName.isNotBlank()) Text(data.artistName,color=White.copy(alpha=.8f),style=LocalTextStyle.current.merge(RiffCollection.artist),
                         textAlign=TextAlign.Center,
                         modifier=Modifier.padding(top=6.dp).then(if(data.artistId!=null) Modifier.clickable { uiHaptic(); model.openCollection(data.artistId,data.artistName)} else Modifier))
                     if(data.subtitle.isNotBlank() && data.subtitle.length<200) Text(data.subtitle,color=White.copy(alpha=.76f),

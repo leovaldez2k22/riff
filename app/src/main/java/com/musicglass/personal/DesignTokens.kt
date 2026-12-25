@@ -305,6 +305,7 @@ internal object RiffShell {
     /** A tab's name; Watch keeps the smaller one. */
     val tabName = 10.sp.larger()
     val tabNameKept = 10.sp
+    val tabLine = 19.sp
 
     /** The rail's width, and the room it leaves at the start of the screens with [railEdge] on each side. */
     val rail = 80.dp

@@ -127,6 +127,9 @@ internal fun playerClock(ms: Long): String {
 }
 
 // Feature 34: times at 55 % in figures of one width, the quality streams ask for between them. Built once.
+/** What the player's controls need under the cover, in dp, and the least window in which they stand there without scrolling. */
+private const val PLAYER_CONTROLS_LEAST = 345f
+private const val PLAYER_STANDS_FROM = 760f
 private val ClockStyle = TextStyle(fontFamily = InterFamily, fontSize = RiffPlayer.time, fontFeatureSettings = RiffText.TABULAR)
 
 @Composable
@@ -276,11 +279,11 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     val heroHeight = (viewportHeight / 2f).dp
     val fontScale = LocalDensity.current.fontScale
     val controlHeight = (viewportHeight.dp - navigationInset -
-        heroHeight - 10.dp).coerceAtLeast((330f * fontScale.coerceIn(1f, 2f)).dp)
+        heroHeight - 10.dp).coerceAtLeast((PLAYER_CONTROLS_LEAST * fontScale.coerceIn(1f, 2f)).dp)
     // Turned sideways the player is laid out like the desktop's: the cover on the left, the controls on the right,
     // with no page to scroll (owner, 10 December 2026).
     val wide = LocalWindowInfo.current.containerSize.let { it.width > it.height }
-    val allowScroll = !wide && (viewportHeight < 730f || fontScale >= 1.3f)
+    val allowScroll = !wide && (viewportHeight < PLAYER_STANDS_FROM || fontScale >= 1.3f)
     val scrollState = rememberScrollState()
     // Q18-079: the open queue locks the player's scrolling, so it opens at the top, wherever Open queue was pressed.
     LaunchedEffect(queueOpen) { if (queueOpen) scrollState.scrollTo(0) }

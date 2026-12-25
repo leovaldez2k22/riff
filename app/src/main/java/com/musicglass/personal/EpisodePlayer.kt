@@ -228,14 +228,14 @@ private val HEADINGS = listOf("chapters", "timestamps", "time stamps", "timecode
     val miniShowRect = miniElements["artist"]
     val titleLine = remember { MorphLine() }
     if (miniTitleRect != null && fullTitle != null) {
-        val miniSize = miniTitleSize(density.fontScale)
+        val miniTitle = miniTitleStyle(density.fontScale); val miniSize = miniTitle.fontSize
         val fromX = miniTitleRect.left - area.left; val fromY = miniTitleRect.top - area.top
         val toX = fullTitle.left - area.left; val toY = fullTitle.top - area.top
         val spot = Modifier.absoluteOffset {
             val t = morphTravel(progress())
             IntOffset((fromX + (toX - fromX) * t).roundToInt(), (fromY + (toY - fromY) * t).roundToInt())
         }
-        Text(title, color = White, fontSize = miniSize, maxLines = 1, overflow = TextOverflow.Ellipsis, onTextLayout = { titleLine.small = it.firstBaseline },
+        Text(title, color = White, style = miniTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, onTextLayout = { titleLine.small = it.firstBaseline },
             modifier = spot.width(with(density) { miniTitleRect.width.toDp() }).graphicsLayer {
                 val p = progress(); val t = morphTravel(p)
                 alpha = morphCopyAlpha(p) * (1f - morphRestyle(t))
@@ -262,7 +262,7 @@ private val HEADINGS = listOf("chapters", "timestamps", "time stamps", "timecode
             modifier = spot.width(with(density) { fullShow.width.toDp() }).graphicsLayer {
                 val p = progress(); val t = morphTravel(p)
                 alpha = morphFaintCopyAlpha(p)
-                val start = MINI_ARTIST_SIZE.value / RiffArtist.title.fontSize.value
+                val start = RiffChromeCollapse.miniArtist.fontSize.value / RiffArtist.title.fontSize.value
                 val s = start + (1f - start) * t
                 scaleX = s; scaleY = s; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
             })

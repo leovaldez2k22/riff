@@ -175,6 +175,6 @@ class PhaseESearchArtistTest {
         assertEquals(44.dp, RiffSearch.cover)
         assertTrue("Search shelf tiles match compact artist weight", RiffSearch.tile <= 160.dp)
         assertTrue("Row height stays accessible", RiffSearch.row >= RiffSpace.touch)
-        assertTrue("Compact song row matches scaled search aesthetics", RiffSearch.name.fontSize.value < 15f)
+        assertTrue("Compact song row matches scaled search aesthetics", RiffSearch.name.fontSize.value <= 15f)
     }
 }

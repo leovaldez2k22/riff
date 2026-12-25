@@ -13,9 +13,9 @@ internal object PlayerBottom {
     val icon = 30.dp
     /** One line for the three icons and one under it for the device's name, so a name never moves an icon. */
     val iconLine = 44.dp
-    val nameLine = 20.dp
+    val nameLine = 28.dp
     val row = 72.dp
-    val name = 14.sp.scaled()
+    val name = TextStyle(fontFamily = InterFamily, fontSize = 14.sp.scaled(), lineHeight = 17.sp.scaled())
     /** The middle column's share beside 1 for each side: room for a longer name. */
     const val MIDDLE = 1.45f
 }
@@ -214,6 +214,8 @@ internal object RiffHome {
     val head = TextStyle(fontFamily = InterDisplayFamily, fontSize = 25.sp.scaled(), lineHeight = 28.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1).sp.scaled())
     val line = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp.scaled(), lineHeight = 19.sp.scaled())
     val name = TextStyle(fontFamily = InterFamily, fontSize = 20.sp.scaled(), lineHeight = 24.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp.scaled())
+    /** On a speed dial tile's cover, over its shade ([SPEED_DIAL_SCRIM_DP]). */
+    val dialName = TextStyle(fontFamily = InterFamily, fontSize = 11.sp.larger(), lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
     val moodTitle = TextStyle(fontFamily = InterFamily, fontSize = 18.sp.scaled(), lineHeight = 21.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp.scaled())
 }
 
@@ -647,4 +649,18 @@ internal object RiffChromeCollapse {
     val miniCompactTextStart = 8.dp
     val miniActionTouch = 48.dp
     val activeIconSize = 23.dp
+    /** The mini player's two lines, and smaller ones where the phone's text is large: close enough for both to stand in [miniExpandedHeight]. */
+    val miniTitle = TextStyle(fontSize = 14.sp.larger(), lineHeight = 22.sp)
+    val miniArtist = TextStyle(fontSize = 11.sp.larger(), lineHeight = 19.sp)
+    val miniTitleSmall = TextStyle(fontSize = 12.sp.larger(), lineHeight = 17.sp)
+    val miniArtistSmall = TextStyle(fontSize = 11.sp.larger(), lineHeight = 16.sp)
+}
+
+/** The songs kept on the phone itself. */
+internal object RiffOwnFiles { val row = 64.dp; val play = 48.dp }
+
+/** An album's or a playlist's own page: its name and its artist over the picture. */
+internal object RiffCollection {
+    val title = TextStyle(fontSize = 28.sp.larger(), lineHeight = 34.sp.larger(), fontWeight = FontWeight.SemiBold)
+    val artist = TextStyle(fontSize = 22.sp.larger(), lineHeight = 27.sp.larger())
 }
