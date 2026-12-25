@@ -27,29 +27,31 @@ import kotlinx.serialization.json.putJsonObject
 internal data class ReplayLine(val at: Long, val line: ChatLine)
 internal data class ReplayPin(val at: Long, val line: ChatLine?)
 /** One piece of a replay. [next] brings the one after it; null at the end of the video. */
-internal data class ReplayPart(val lines: List<ReplayLine>, val pins: List<ReplayPin> = emptyList(), val gone: Set<String> = emptySet(), val next: String? = null, val sorts: List<WatchTopic> = emptyList())
+internal data class ReplayPart(val lines: List<ReplayLine>, val pins: List<ReplayPin> = emptyList(), val gone: Set<String> = emptySet(), val next: String? = null, val sorts: List<WatchTopic> = emptyList(), val news: List<ReplayNews> = emptyList())
+/** What came beside the lines, and when. */
+internal data class ReplayNews(val at: Long, val more: ChatMore)
 
 internal fun readReplay(root: JsonElement?): ReplayPart? { val chat = root.at("continuationContents", "liveChatContinuation") ?: return null
-    val lines = ArrayList<ReplayLine>(); val pins = ArrayList<ReplayPin>(); val gone = HashSet<String>()
-    chat["actions"].list.mapNotNull { it["replayChatItemAction"] }.forEach { said -> val at = said["videoOffsetTimeMsec"].string?.toLongOrNull() ?: 0L
+    val lines = ArrayList<ReplayLine>(); val pins = ArrayList<ReplayPin>(); val gone = HashSet<String>(); val news = ArrayList<ReplayNews>()
+    chat["actions"].list.mapNotNull { it["replayChatItemAction"] }.forEach { said -> val at = said["videoOffsetTimeMsec"].string?.toLongOrNull() ?: 0L; readChatMore(null, said).let { if (it.ticks.isNotEmpty() || it.poll != null || it.pollUpdate != null || it.pollEnds != null) news += ReplayNews(at, it) }
         said["actions"].list.forEach { action -> action["addChatItemAction"]["item"]?.let(::readLine)?.let { lines += ReplayLine(at, it) }
             action["addBannerToLiveChatCommand"]?.let { banner -> readLine(banner)?.let { pins += ReplayPin(at, it.copy(said = words(banner.first("liveChatBannerHeaderRenderer")["text"]))) } }
             if (action["removeBannerForLiveChatCommand"] != null) pins += ReplayPin(at, null)
             TAKEN_BACK.forEach { name -> (action[name]["targetItemId"] ?: action[name]["externalChannelId"]).string?.let(gone::add) } } }
     val sorts = chat["header"].first("sortFilterSubMenuRenderer")["subMenuItems"].list.mapNotNull { item -> item.first("reloadContinuationData")["continuation"].string?.let { WatchTopic(words(item["title"]), it, item["selected"].string == "true") } }
-    return ReplayPart(lines, pins, gone, chat["continuations"].list.firstNotNullOfOrNull { it["liveChatReplayContinuationData"] }["continuation"].string, sorts) }
+    return ReplayPart(lines, pins, gone, chat["continuations"].list.firstNotNullOfOrNull { it["liveChatReplayContinuationData"] }["continuation"].string, sorts, news) }
 private val TAKEN_BACK = listOf("markChatItemAsDeletedAction", "removeChatItemAction", "markChatItemsByAuthorAsDeletedAction", "removeChatItemByAuthorAction")
 
 /** The pieces that are there, joined: what was said from [from] to [until], in order. */
-internal class ReplayTape { private val lines = ArrayList<ReplayLine>(); private val known = HashSet<String>(); private val pins = ArrayList<ReplayPin>()
+internal class ReplayTape { private val lines = ArrayList<ReplayLine>(); private val known = HashSet<String>(); private val pins = ArrayList<ReplayPin>(); private val news = ArrayList<ReplayNews>()
     /** Nothing is there yet while [from] lies past [until]. */
     var from = Long.MAX_VALUE; private set
     var until = -1L; private set
     private var ends = false
     /** Begins anew around [place], with the piece that was asked for there. */
-    fun start(place: Long, part: ReplayPart) { lines.clear(); known.clear(); pins.clear(); from = minOf(place, part.lines.firstOrNull { it.at > 0 }?.at ?: place); until = place; add(part, place) }
+    fun start(place: Long, part: ReplayPart) { lines.clear(); known.clear(); pins.clear(); news.clear(); from = minOf(place, part.lines.firstOrNull { it.at > 0 }?.at ?: place); until = place; add(part, place) }
     /** The piece that follows, asked for at [asked]. */
-    fun add(part: ReplayPart, asked: Long) { part.lines.forEach { if (known.add(it.line.id)) lines += it }; lines.sortBy { it.at }; pins += part.pins; pins.sortBy { it.at }
+    fun add(part: ReplayPart, asked: Long) { part.lines.forEach { if (known.add(it.line.id)) lines += it }; lines.sortBy { it.at }; pins += part.pins; pins.sortBy { it.at }; news += part.news; news.sortBy { it.at }; if (news.size > NEWS_KEPT) news.subList(0, news.size - NEWS_KEPT).clear()
         if (part.gone.isNotEmpty()) lines.removeAll { it.line.id in part.gone || it.line.authorId in part.gone }
         until = maxOf(until, asked, part.lines.maxOfOrNull { it.at } ?: 0L); ends = part.next == null
         // Hours of a busy chat would fill the phone: the oldest go, and are asked for again when the video goes back to them.
@@ -59,7 +61,10 @@ internal class ReplayTape { private val lines = ArrayList<ReplayLine>(); private
     /** The newest messages at [place], oldest first, as many as a chat holds. */
     fun at(place: Long): List<ChatLine> { val end = lines.binarySearch { if (it.at <= place) -1 else 1 }.let { -it - 1 }; return lines.subList((end - SHOWN).coerceAtLeast(0), end).map { it.line } }
     fun pinned(place: Long): ChatLine? = pins.lastOrNull { it.at <= place }?.line
-    private companion object { const val KEPT = 3_000; const val SHOWN = 300; const val NEAR_MS = 30_000L }
+    /** The paid messages that still had time left then, each with what is left of it, and the poll that ran. */
+    fun ticks(place: Long): List<Pair<ChatTick, Long>> = news.filter { it.at <= place }.flatMap { one -> one.more.ticks.filter { one.at + it.leftMs > place }.map { it to one.at + it.leftMs - place } }.distinctBy { it.first.id }.takeLast(TICKS)
+    fun poll(place: Long): ChatPoll? { var now: ChatPoll? = null; news.forEach { one -> if (one.at > place) return now; if (one.more.pollEnds != null) now = null; one.more.poll?.let { now = it }; one.more.pollUpdate?.let { new -> if (new.id == now?.id) now = now?.copy(choices = new.choices) } }; return now }
+    private companion object { const val NEWS_KEPT = 400; const val TICKS = 40; const val KEPT = 3_000; const val SHOWN = 300; const val NEAR_MS = 30_000L }
 }
 
 /** Keeps [shown], which the chat's page draws, at the place the video is at. [ask] brings the piece that a token names, around a place. */
@@ -77,7 +82,8 @@ internal class ReplayTape { private val lines = ArrayList<ReplayLine>(); private
         else next?.takeIf { tape.until - place < AHEAD_MS && (thin < 0 || place < thin || place - thin >= BACK_MS) }?.let { on -> val from = tape.until; val part = ask(on, (from - BACK_MS).coerceAtLeast(0)).getOrElse { return false }
             // A piece without anything in it still leads on; the place it was asked for moves with the video.
             tape.add(part, maxOf(from, place)); next = part.next?.takeIf { it != on }; thin = if (tape.until - place < AHEAD_MS) place else -1L }
-        tape.at(place).let { shown.show(it, tape.pinned(place), quiet = it.isEmpty()) }; return true }
+        tape.at(place).let { shown.show(it, tape.pinned(place), quiet = it.isEmpty()) }
+        val clock = chatClock(); shown.more.show(tape.ticks(place).map { (tick, left) -> TickNow(tick, clock + left) }, tape.poll(place)); return true }
     /** Runs until its caller is stopped. [place] says where the video is, or less than nothing while it is not there. */
     suspend fun follow(place: () -> Long) { while (true) { val now = place(); if (now >= 0 && !step(now)) { if (shown.lines.isEmpty()) return; delay(AGAIN_MS) }; delay(LOOK_MS) } }
     private companion object { const val AHEAD_MS = 20_000L; const val BACK_MS = 5_000L; const val LOOK_MS = 500L; const val AGAIN_MS = 6_000L }

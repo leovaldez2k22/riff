@@ -45,7 +45,7 @@ private val LAYOUT: Map<WatchGroup, List<SettingPart>> by lazy { mapOf(
     WatchGroup.Shorts to listOf(SettingPart(null, WatchSwitch.ShowShorts, WatchSwitch.ShortsNotHome, WatchSwitch.ShortsNotSubs, WatchSwitch.ShortsNotSearch, WatchSwitch.ShortsNotChannels, WatchSwitch.ShortsNotHistory),
         SettingPart(R.string.watch_part_watching, WatchSwitch.ShortsDouble, WatchSwitch.ShortsGoOn, WatchSwitch.ShortsDark, WatchSwitch.ShortsSpeed, WatchPick.ShortsWifi, WatchPick.ShortsMobile), SettingPart(R.string.watch_part_screen, WatchSwitch.ShortsNoSubscribe, WatchSwitch.ShortsNumbers)),
     WatchGroup.Words to listOf(SettingPart(null, WatchSwitch.WordsQuiet, WatchPick.WordsLanguage, WatchPick.WordsAuto, WatchPick.WordsSecond), SettingPart(R.string.watch_part_look, WatchPick.WordsSize, WatchPick.WordsBehind, WatchPick.WordsColour, WatchSwitch.WordsWhole, WatchSwitch.WordsFloat)),
-    WatchGroup.Comments to listOf(SettingPart(R.string.watch_comments, WatchSwitch.Comments, WatchSwitch.CommentsBrief, WatchSwitch.CommentsTimed), SettingPart(R.string.watch_part_chat, WatchSwitch.ChatAll, WatchSwitch.ChatAuto)),
+    WatchGroup.Comments to listOf(SettingPart(R.string.watch_comments, WatchSwitch.Comments, WatchSwitch.CommentsBrief, WatchSwitch.CommentsTimed), SettingPart(R.string.watch_part_chat, WatchSwitch.ChatAll, WatchSwitch.ChatAuto, WatchSwitch.ChatReactions)),
     WatchGroup.Likes to listOf(SettingPart(R.string.watch_part_dislikes, WatchSwitch.Dislikes, WatchSwitch.DislikesPart, WatchSwitch.LikesGuessed), SettingPart(R.string.watch_part_calmer, WatchSwitch.ViewerTitles, WatchSwitch.RealPictures, WatchSwitch.Calm)),
     // What Watch keeps in its caches belongs here, as a part of its own after this one.
     WatchGroup.Downloads to listOf(SettingPart(null, WatchPick.KeepQuality, WatchSwitch.KeepUntilSeen, WatchSwitch.KeepCounts)),
@@ -120,6 +120,7 @@ internal enum class WatchSwitch(override val key: String, override val group: Wa
     ShortsNumbers("shorts_numbers", WatchGroup.Shorts, R.string.watch_set_shorts_numbers, true, needs = ShowShorts),
     Comments("comments", WatchGroup.Comments, R.string.watch_set_comments, true),
     ChatAuto("chat_auto", WatchGroup.Comments, R.string.watch_set_chat_auto, true),
+    ChatReactions("chat_reactions", WatchGroup.Comments, R.string.watch_set_chat_reactions, true, R.string.watch_set_chat_reactions_help),
     ChatAll("chat_all", WatchGroup.Comments, R.string.watch_set_chat_all, false),
     CommentsBrief("comments_brief", WatchGroup.Comments, R.string.watch_set_comments_brief, true, needs = Comments),
     CommentsTimed("comments_timed", WatchGroup.Comments, R.string.watch_set_comments_timed, false, R.string.watch_set_comments_timed_help, CommentsBrief),

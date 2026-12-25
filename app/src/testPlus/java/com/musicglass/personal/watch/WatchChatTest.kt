@@ -15,7 +15,7 @@ class WatchChatTest {
     private fun line(id: String, author: String = "UC$id") = ChatLine(id, "@$id", author, null, listOf(ChatPiece(id)))
 
     @Test fun linesKeepWhoWroteThemAndTheChannelsOwnPictures() {
-        val part = checkNotNull(readChat(answer)); assertEquals(listOf("one", "two", "four"), part.lines.map { it.id })
+        val part = checkNotNull(readChat(answer)); assertEquals(listOf("one", "two", "four"), part.lines.filter { it.kind != ChatKind.Notice }.map { it.id }); assertEquals("what YouTube says to everyone", 1, part.lines.count { it.kind == ChatKind.Notice })
         val bo = part.lines[1]; assertTrue(bo.member); assertEquals(listOf(null, "https://yt3.ggpht.com/wave=w48", null), bo.pieces.map { it.picture }); assertEquals("nice :wave:🎉", bo.words)
         assertEquals("€5.00", part.lines[2].paid); assertTrue(part.lines[2].moderator); assertTrue(checkNotNull(part.pinned).owner)
         assertEquals("NEXT", part.next); assertEquals(6_000L, part.waitMs); assertEquals(listOf("TOP", "ALL"), part.sorts.map { it.token }); assertNull(readChat(Json.parseToJsonElement("{}")))

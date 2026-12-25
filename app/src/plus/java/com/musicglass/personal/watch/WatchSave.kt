@@ -80,6 +80,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import com.musicglass.personal.RiffBackHandler
 
 /** Watch later, the user's lists, and a new one. Signed out they are kept on the phone. */
 @Composable internal fun WatchSaveSheet(video: WatchVideo, model: WatchModel, onClose: () -> Unit) {
@@ -127,7 +129,9 @@ private val FACES = listOf("❤️", "😂", "😍", "🔥", "👏")
  * Where a comment or a message is written, under the list. [to] is who is answered. What was typed stays when it could
  * not be sent. Signed out it says so instead.
  */
-@Composable internal fun WriteBar(hint: String, signedIn: Boolean, tag: String, to: String? = null, onNobody: () -> Unit = {}, edit: Pair<String, String>? = null, moment: (() -> String)? = null, faces: Boolean = true, onSend: suspend (String) -> Boolean) {
+@Composable internal fun WriteBar(hint: String, signedIn: Boolean, tag: String, to: String? = null, onNobody: () -> Unit = {}, edit: Pair<String, String>? = null, moment: (() -> String)? = null, faces: Boolean = true,
+    /** Everything there is to pick from, in the place of the few faces, opened by a button; and what else stands beside the field. */
+    picker: (@Composable (pick: (String) -> Unit) -> Unit)? = null, beside: @Composable () -> Unit = {}, onSend: suspend (String) -> Boolean) {
     val scope = rememberCoroutineScope(); var typed by remember { mutableStateOf(TextFieldValue("")) }; var busy by remember { mutableStateOf(false) }; var here by remember { mutableStateOf(false) }; val focus = remember { FocusRequester() }
     LaunchedEffect(to) { if (to != null) focus.requestFocus() }
     // The words of one's own comment come back to be changed; put away, they leave the field.
@@ -136,13 +140,16 @@ private val FACES = listOf("❤️", "😂", "😍", "🔥", "👏")
     Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().testTag(tag)) { WatchHairline()
         if (!signedIn) { Text(hint, color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge)); return@Column }
         if (to != null || edit != null) Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) { Text(if (to == null) string(R.string.watch_editing) else string(R.string.watch_replying_to_x, to), color = WatchLook.accent, style = WatchLook.small, modifier = Modifier.weight(1f)); Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.cancel), "${tag}_nobody", onNobody), contentAlignment = Alignment.Center) { Icon(WatchSigns.Close, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.card)) } }
-        if (here && faces) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), verticalAlignment = Alignment.CenterVertically) {
+        var picks by remember { mutableStateOf(false) }; val keys = LocalSoftwareKeyboardController.current; if (picker != null) RiffBackHandler(picks, LocalMotionPolicy.current.reduced) { picks = false }
+        if (picker != null) { if (picks) picker(::insert) } else if (here && faces) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), verticalAlignment = Alignment.CenterVertically) {
             FACES.forEach { face -> Box(Modifier.size(WatchLook.touch).clickableRound(face, "${tag}_face:$face") { insert(face) }, contentAlignment = Alignment.Center) { Text(face, style = WatchLook.heading) } }
             if (moment != null) Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); insert(moment() + " ") }.testTag("${tag}_moment"), contentAlignment = Alignment.Center) { Text(string(R.string.watch_add_moment), color = WatchLook.accent, style = WatchLook.button, modifier = Modifier.padding(horizontal = WatchLook.gap)) } }
         Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.gap, top = WatchLook.gap, bottom = WatchLook.gap), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).clip(RoundedCornerShape(WatchLook.pairHigh / 2)).background(WatchLook.soft).heightIn(min = WatchLook.pairHigh).padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeRise), contentAlignment = Alignment.CenterStart) {
                 BasicTextField(typed, { if (!busy) typed = it }, Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { here = it.isFocused }.semantics { contentDescription = hint }.testTag("${tag}_field"), textStyle = WatchLook.body.copy(color = White), cursorBrush = SolidColor(WatchLook.accent), maxLines = 5,
                     keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)) { field -> if (typed.text.isEmpty()) Text(hint, color = WatchLook.dim, style = WatchLook.body); field() } }
+            if (picker != null) Box(Modifier.size(WatchLook.touch).clickableRound(string(if (picks) R.string.watch_chat_keys else R.string.watch_chat_emoji), "${tag}_picker") { picks = !picks; if (picks) keys?.hide() else { focus.requestFocus(); keys?.show() } }, contentAlignment = Alignment.Center) { if (picks) Icon(WatchSigns.Words, null, tint = White) else Text(FACES.first(), style = WatchLook.heading) }
+            if (typed.text.isEmpty()) beside()
             val ready = typed.text.isNotBlank() && !busy
             Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(ready, onClickLabel = string(R.string.watch_send), role = Role.Button) { uiHaptic(HapticCue.Confirm); busy = true; scope.launch { try { if (onSend(typed.text.trim())) typed = TextFieldValue("") } finally { busy = false } } }.testTag("${tag}_send"), contentAlignment = Alignment.Center) {
                 if (busy) CircularProgressIndicator(Modifier.size(WatchLook.card), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV) else Icon(WatchSigns.Send, string(R.string.watch_send), tint = if (ready) WatchLook.accent else WatchLook.dim) } }

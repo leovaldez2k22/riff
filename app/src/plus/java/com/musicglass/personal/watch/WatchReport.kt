@@ -49,7 +49,7 @@ import kotlinx.serialization.json.put
 /** A reason: either it has [kinds] to choose from, or YouTube wants to be asked for those with [ask], or [action] sends it. */
 @Immutable internal data class ReportReason(val title: String, val action: String? = null, val ask: ReportAsk? = null, val kinds: List<ReportReason> = emptyList())
 @Immutable internal data class ReportForm(val title: String, val reasons: List<ReportReason>)
-internal enum class ReportWhat { Video, Short, Comment, Channel }
+internal enum class ReportWhat { Video, Short, Comment, Channel, Chat }
 /** Something that is to be reported: [name] says which one, [page] is where it stands at YouTube, and [videoId] is there for a video and a Short. */
 @Immutable internal data class Reporting(val what: ReportWhat, val name: String, val page: String, val videoId: String? = null, val ask: ReportAsk? = null)
 
@@ -125,7 +125,7 @@ internal fun WatchModel.report(comment: WatchComment) { val under = if (shortTal
         Row(Modifier.fillMaxWidth().padding(end = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) {
             if (steps.mayGoBack) WatchRound(WatchSigns.Back, string(R.string.back), "watch_report_back") { steps.back() }
             Column(Modifier.weight(1f).padding(start = if (steps.mayGoBack) WatchLook.badgePadV else WatchLook.edge)) {
-                Text(string(when (of.what) { ReportWhat.Video -> R.string.watch_report_video; ReportWhat.Short -> R.string.watch_report_short; ReportWhat.Comment -> R.string.watch_report_comment; ReportWhat.Channel -> R.string.watch_report_channel }), color = White, style = WatchLook.heading, modifier = Modifier.semantics { heading() })
+                Text(string(when (of.what) { ReportWhat.Video -> R.string.watch_report_video; ReportWhat.Short -> R.string.watch_report_short; ReportWhat.Comment -> R.string.watch_report_comment; ReportWhat.Channel -> R.string.watch_report_channel; ReportWhat.Chat -> R.string.watch_report_chat }), color = White, style = WatchLook.heading, modifier = Modifier.semantics { heading() })
                 Text(of.name, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) } }
         val outcome = steps.outcome; val stage = when { outcome != null -> "said"; steps.waits -> "waits"; steps.missing -> "missing"; steps.chosen != null -> "sure"; else -> "form:${steps.forms.size}" }
         AnimatedContent(stage, Modifier.fillMaxWidth(), transitionSpec = { fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith fadeOut(GlassMotion.exit(GlassMotion.pressMs, motion)) }, label = "report") { now ->

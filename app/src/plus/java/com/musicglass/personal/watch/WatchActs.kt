@@ -132,7 +132,7 @@ internal class WatchActs(private val session: ProviderSessionManager) {
 
     /** The chat as the account sees it: with it comes what is needed to write in it. */
     suspend fun chat(token: String): Result<ChatPart> = send("live_chat/get_live_chat", false, { put("continuation", token) }) { readChat(it) ?: ChatPart(emptyList(), emptySet(), null, 0) }
-    suspend fun say(params: String, text: String): Result<ChatLine?> = send("live_chat/send_message", true, { put("params", params); put("clientMessageId", UUID.randomUUID().toString()); putJsonObject("richMessage") { putJsonArray("textSegments") { addJsonObject { put("text", text) } } } }) { root ->
+    suspend fun say(params: String, text: String, faces: ChatFaces? = null): Result<ChatLine?> = send("live_chat/send_message", true, { put("params", params); put("clientMessageId", UUID.randomUUID().toString()); putJsonObject("richMessage") { putJsonArray("textSegments") { chatSegments(text, faces) } } }) { root ->
         // Slow mode, members only and the like are said in the answer.
         words(root.first("liveChatTextActionsErrorMessageRenderer")["errorMessage"]).takeIf { it.isNotBlank() }?.let { error(it) }
         root["actions"].list.firstNotNullOfOrNull { it["addChatItemAction"]["item"]?.let(::readLine) } }

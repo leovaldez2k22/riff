@@ -153,6 +153,8 @@ internal object GlassMotion {
     const val discMs = 3_600
     /** Watch's sign-in: a light crosses the page, one runs round the edge of the screen in its middle, that screen turns over to a face, and it goes out like an old television. */
     const val trailsMs = 11_000; const val edgeRunMs = 2_800; const val screenTurnMs = 900; const val screenOffMs = 950
+    /** A reaction on its way up beside a live chat. */
+    const val reactionRiseMs = 3_200
     const val staggerMs = 35
     /** And no tile waits longer than this, however far down the page. */
     const val staggerMaxMs = 280

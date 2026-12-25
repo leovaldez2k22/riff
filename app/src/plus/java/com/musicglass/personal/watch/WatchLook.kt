@@ -196,6 +196,8 @@ internal object WatchLook {
     /** A picture in a comment, on its longer side, and the player of a voice reply. */
     val talkPicture = 240.dp
     val thinLine = 1.dp
+    /** All the emoji to write with, and the strip at the side in which reactions rise. */
+    val facesHigh = 260.dp; val waveWide = 96.dp
     /** The lights that cross the page of the sign-in, and the finer ones between them. */
     val trail = 6.dp
     val trailThin = 2.5.dp

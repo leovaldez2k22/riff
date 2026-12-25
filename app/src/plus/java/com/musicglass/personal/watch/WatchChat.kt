@@ -70,6 +70,10 @@ import com.musicglass.personal.uiHaptic
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.LocalContext
 
 /** A piece of a message: words, or a picture of the channel's own with its name. */
 @Immutable internal data class ChatPiece(val text: String, val picture: String? = null)
@@ -79,15 +83,19 @@ import kotlinx.serialization.json.JsonElement
     /** What YouTube says of it itself: "Welcome to the club", "Sent 5 gift memberships", or over a pinned one who pinned it. */
     val said: String = "", val sticker: String? = null,
     /** The colour YouTube gives to so much money. */
-    val tint: Int? = null) { val words get() = pieces.joinToString("") { it.text }; val whole get() = listOf(paid, said, words).filter { it.isNotBlank() }.joinToString(" ") }
-/** Something written, paid for, a new or a long-standing member, memberships given to others, or one of those that was received. */
-internal enum class ChatKind { Said, Paid, Member, Gives, Given }
+    val tint: Int? = null,
+    /** Opens what YouTube offers to do about it, for whoever is signed in; and the writer's place among those with the most points. */
+    val menu: String? = null, val rank: String = "",
+    /** Where a notice leads, by the words of its button. */
+    val leads: Pair<String, String>? = null) { val words get() = pieces.joinToString("") { it.text }; val whole get() = listOf(paid, said, words).filter { it.isNotBlank() }.joinToString(" ") }
+/** Something written, paid for, a new or a long-standing member, memberships given to others, one of those that was received, or a word of YouTube itself. */
+internal enum class ChatKind { Said, Paid, Member, Gives, Given, Notice }
 /** What one answer brings: new lines, the ids that were taken back, and when to ask for more. */
 internal data class ChatPart(val lines: List<ChatLine>, val gone: Set<String>, val next: String?, val waitMs: Long, val sorts: List<WatchTopic> = emptyList(), val pinned: ChatLine? = null, val write: String? = null,
     /** Why this account may not write: members only, for one. */
     val shut: String = "",
     /** What was pinned is no longer. */
-    val unpins: Boolean = false)
+    val unpins: Boolean = false, val unpinned: Set<String> = emptySet(), val more: ChatMore = ChatMore())
 /** How many watch now, "4,857 watching now", and when and with what to ask again. */
 internal data class Viewers(val words: String, val next: String?, val waitMs: Long)
 internal fun readViewers(root: JsonElement?): Viewers { val more = root["continuation"]["timedContinuationData"]
@@ -95,19 +103,24 @@ internal fun readViewers(root: JsonElement?): Viewers { val more = root["continu
 
 internal fun readChat(root: JsonElement?): ChatPart? {
     val chat = root.at("continuationContents", "liveChatContinuation") ?: return null
-    val gone = HashSet<String>(); val lines = ArrayList<ChatLine>(); var pinned: ChatLine? = null; var unpins = false
+    val gone = HashSet<String>(); val lines = ArrayList<ChatLine>(); var pinned: ChatLine? = null; var unpins = false; val unpinned = HashSet<String>(); val banners = HashSet<String>(); var pin: String? = null
     chat["actions"].list.forEach { action ->
-        action["addChatItemAction"]["item"]?.let(::readLine)?.let(lines::add); action["addBannerToLiveChatCommand"]?.let { banner -> readLine(banner)?.let { pinned = it.copy(said = words(banner.first("liveChatBannerHeaderRenderer")["text"])); unpins = false } }; if (action["removeBannerForLiveChatCommand"] != null) { pinned = null; unpins = true }
+        action["addChatItemAction"]["item"]?.let(::readLine)?.let(lines::add); action["addBannerToLiveChatCommand"]?.let { banner -> val id = banner.first("liveChatBannerRenderer")["actionId"].string; val line = readLine(banner); if (line != null) { pinned = line.copy(said = words(banner.first("liveChatBannerHeaderRenderer")["text"])); pin = id; unpins = false } else id?.let(banners::add) }
+        // What is taken down may be another banner than the pinned message; only where it names none of those is it that one.
+        action["removeBannerForLiveChatCommand"]?.let { down -> val id = down["targetActionId"].string; if (id == null || !banners.remove(id)) { if (id == null || pin == null || pin == id) pinned = null; unpins = true; unpinned += id.orEmpty() } }
         listOf("markChatItemAsDeletedAction", "removeChatItemAction").forEach { name -> action[name]["targetItemId"].string?.let(gone::add) }
         listOf("markChatItemsByAuthorAsDeletedAction", "removeChatItemByAuthorAction").forEach { name -> action[name]["externalChannelId"].string?.let(gone::add) }
     }
     val more = chat["continuations"].list.firstNotNullOfOrNull { it["invalidationContinuationData"] ?: it["timedContinuationData"] ?: it["reloadContinuationData"] }
     val sorts = chat["header"].first("sortFilterSubMenuRenderer")["subMenuItems"].list.mapNotNull { item -> item.first("continuation")?.let { it["reloadContinuationData"]["continuation"].string ?: it.string }?.let { WatchTopic(words(item["title"]), it, item["selected"].string == "true") } }
     return ChatPart(lines.filter { it.id !in gone && it.authorId !in gone }, gone, more["continuation"].string, (more["timeoutMs"].string?.toLongOrNull() ?: CHAT_WAIT_MS).coerceIn(CHAT_SOONEST_MS, CHAT_WAIT_MS), sorts, pinned, chat["actionPanel"].first("sendLiveChatMessageEndpoint")["params"].string,
-        words(chat["actionPanel"].first("liveChatRestrictedParticipationRenderer")["message"]), unpins)
+        words(chat["actionPanel"].first("liveChatRestrictedParticipationRenderer")["message"]), unpins, unpinned, readChatMore(root, chat))
 }
 internal fun readLine(node: JsonElement): ChatLine? {
     node.first("giftMessageViewModel")?.let { gift -> return ChatLine(gift["id"].string ?: return null, words(gift["authorName"]).trim(), null, picture(gift["authorAvatar"]), emptyList(), kind = ChatKind.Paid, said = words(gift["text"]), sticker = picture(gift["giftImage"])) }
+    // Slow mode, members only and the like, and what YouTube says to everyone in a chat.
+    (node.first("liveChatViewerEngagementMessageRenderer") ?: node.first("liveChatModeChangeMessageRenderer"))?.let { told -> val said = listOf(words(told["message"]), words(told["text"]), words(told["subtext"])).filter { it.isNotBlank() }.joinToString("\n"); val button = told["actionButton"].first("buttonRenderer") ?: told["actionButton"].first("buttonViewModel"); val url = button.first("urlEndpoint")["url"].string?.takeIf { it.startsWith("https://") }
+        return ChatLine(told["id"].string ?: return null, "", null, null, emptyList(), kind = ChatKind.Notice, said = said.ifBlank { return null }, leads = url?.let { words(button["text"] ?: button["title"]).ifBlank { it } to it }) }
     val paid = node.first("liveChatPaidMessageRenderer") ?: node.first("liveChatPaidStickerRenderer"); val joins = node.first("liveChatMembershipItemRenderer"); val gives = node.first("liveChatSponsorshipsGiftPurchaseAnnouncementRenderer"); val given = node.first("liveChatSponsorshipsGiftRedemptionAnnouncementRenderer")
     val line = node.first("liveChatTextMessageRenderer") ?: paid ?: joins ?: gives ?: given ?: return null; val who = gives["header"]["liveChatSponsorshipsHeaderRenderer"] ?: line
     val pieces = line["message"]["runs"].list.mapNotNull { run -> run["text"].string?.let { ChatPiece(it) } ?: run["emoji"]?.let { emoji ->
@@ -117,7 +130,8 @@ internal fun readLine(node: JsonElement): ChatLine? {
     val badges = who["authorBadges"].list.map { it["liveChatAuthorBadgeRenderer"] }; val icons = badges.mapNotNull { it.at("icon", "iconType").string }; val amount = words(line["purchaseAmountText"])
     if (pieces.isEmpty() && amount.isBlank() && said.isBlank()) return null
     return ChatLine(line["id"].string ?: return null, words(who["authorName"]), line["authorExternalChannelId"].string, picture(who["authorPhoto"]), pieces, "OWNER" in icons, "MODERATOR" in icons, badges.any { it["customThumbnail"] != null }, amount,
-        if (paid != null) ChatKind.Paid else if (joins != null) ChatKind.Member else if (gives != null) ChatKind.Gives else if (given != null) ChatKind.Given else ChatKind.Said, said, sticker, (paid["headerBackgroundColor"] ?: paid["moneyChipBackgroundColor"]).string?.toLongOrNull()?.toInt())
+        if (paid != null) ChatKind.Paid else if (joins != null) ChatKind.Member else if (gives != null) ChatKind.Gives else if (given != null) ChatKind.Given else ChatKind.Said, said, sticker, (paid["headerBackgroundColor"] ?: paid["moneyChipBackgroundColor"]).string?.toLongOrNull()?.toInt(),
+        (line["contextMenuEndpoint"] ?: who["contextMenuEndpoint"]).first("liveChatItemContextMenuEndpoint")["params"].string, line["beforeContentButtons"].list.map { it["buttonViewModel"] }.firstOrNull { it["iconName"].string.orEmpty().startsWith("CROWN") }?.let { words(it["title"]).ifBlank { it["title"].string.orEmpty() } }.orEmpty())
 }
 private const val CHAT_WAIT_MS = 6_000L
 private const val CHAT_SOONEST_MS = 1_000L
@@ -135,6 +149,9 @@ private const val CHAT_KEPT = 300
 @Stable internal class ChatFeed(private val token: String, private val all: Boolean = false, own: String? = null, val replay: Boolean = false, private val ask: suspend (String) -> Result<ChatPart>) {
     var tries by mutableStateOf(0); private set
     fun again() { failure = null; tries++ }
+    val more = ChatExtras()
+    /** Everything somebody wrote goes, once they are blocked. */
+    fun without(authorId: String) { lines = lines.filter { it.authorId != authorId } }
     var lines by mutableStateOf(emptyList<ChatLine>()); private set
     var pinned by mutableStateOf<ChatLine?>(null); private set
     var sorts by mutableStateOf(emptyList<WatchTopic>()); private set
@@ -149,8 +166,9 @@ private const val CHAT_KEPT = 300
     fun choose(sort: WatchTopic) { val to = sort.token ?: return; if (to == from) return; from = to; next = to; lines = emptyList(); over = false; failure = null }
     fun take(part: ChatPart) {
         val known = lines.mapTo(HashSet()) { it.id }
-        lines = (lines.filter { it.id !in part.gone && it.authorId !in part.gone } + part.lines.filter { known.add(it.id) }).takeLast(CHAT_KEPT)
-        if (part.sorts.isNotEmpty() && sorts.isEmpty()) { sorts = part.sorts; if (all) part.sorts.getOrNull(1)?.let(::choose) }; if (part.unpins) pinned = null; part.pinned?.let { pinned = it }; part.write?.let { write = it; shut = "" }; part.shut.takeIf { it.isNotBlank() }?.let { shut = it }; failure = null
+        val swaps = part.more.swaps; val old = if (swaps.isEmpty()) lines else lines.map { swaps[it.id] ?: it }; val late = swaps.filterKeys { it !in known }.values
+        lines = (old.filter { it.id !in part.gone && it.authorId !in part.gone } + (part.lines + late).filter { known.add(it.id) && it.id !in part.gone }).distinctBy { it.id }.takeLast(CHAT_KEPT); more.take(part.more, part.waitMs, part.gone)
+        if (part.sorts.isNotEmpty() && sorts.isEmpty()) { sorts = part.sorts; if (all) part.sorts.getOrNull(1)?.let(::choose) }; if (part.unpins && (part.unpinned.isEmpty() || part.unpinned.any { !more.unpins(it) })) pinned = null; part.pinned?.let { pinned = it }; part.write?.let { write = it; shut = "" }; part.shut.takeIf { it.isNotBlank() }?.let { shut = it }; failure = null
     }
     /** Nothing had been said yet at this place of a replay. */
     var quiet by mutableStateOf(false); private set
@@ -194,27 +212,38 @@ private const val CHAT_KEPT = 300
             Column(Modifier.weight(1f)) { Text(string(if (feed.replay) R.string.watch_chat_replay else R.string.watch_live_chat), color = White, style = WatchLook.heading, modifier = Modifier.semantics { heading() })
                 Row(horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), verticalAlignment = Alignment.CenterVertically) { if (chosen != null) Text(chosen.title, color = WatchLook.dim, style = WatchLook.small, maxLines = 1)
                     if (watched.any(Char::isDigit)) { Icon(WatchSigns.Person, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.chipEdge)); Text(watched.substringBefore(' '), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, modifier = Modifier.semantics { contentDescription = watched }.testTag("watch_chat_watching")) } } }
+            feed.more.board?.takeIf { model.signedIn && watchActs && !feed.replay }?.let { board -> var opens by remember { mutableStateOf(false) }; WatchRound(WatchSigns.Star, string(R.string.watch_chat_board), "watch_chat_board_open") { opens = true }; if (opens) ChatBoardSheet(board, pageOf(model), model) { opens = false } }
+            if (feed.more.offers.isNotEmpty() && !feed.replay) { var opens by remember { mutableStateOf(false) }; WatchRound(WatchSigns.Thanks, string(R.string.watch_chat_support), "watch_chat_support") { opens = true }; if (opens) ChatShop(feed.more.offers, pageOf(model), model) { opens = false } }
             if (feed.sorts.size > 1) Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.watch_chat_filter), "watch_chat_sort") { sifts = true }, contentAlignment = Alignment.Center) { Icon(WatchSigns.Sliders, null, tint = White) }
             Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.close), "watch_chat_close", onClose), contentAlignment = Alignment.Center) { Icon(WatchSigns.Close, null, tint = White) }
         }
         if (sifts) WatchPanel({ sifts = false }) { Text(string(R.string.watch_chat_filter), color = White, style = WatchLook.heading, modifier = Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap))
             feed.sorts.forEachIndexed { i, one -> WatchChoiceRow(one.title, one == chosen, "watch_chat_sort:$i", string(if (i == 0) R.string.watch_chat_top_help else R.string.watch_chat_all_help)) { feed.choose(one); sifts = false } }; Box(Modifier.size(WatchLook.gap)) }
+        ChatOver(feed, model, nav)
         Box(Modifier.weight(1f)) {
             val under = WatchLook.gap + if (writes) RiffShell.none else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             if (feed.lines.isEmpty() && feed.failure != null) ContentProblem(feed.failure?.message, feed::again, Modifier.padding(horizontal = WatchLook.edge))
             else if (feed.lines.isEmpty()) { if (feed.over || feed.quiet) Text(string(if (feed.quiet) R.string.watch_chat_replay_quiet else R.string.watch_chat_over), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(WatchLook.edge)) else TalkWaiting(6) }
-            else LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = under), reverseLayout = true) { items(feed.lines.asReversed(), { it.id }) { Box(arrives()) { Line(it, model, nav) } } }
+            else LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = under), reverseLayout = true) { items(feed.lines.asReversed(), { it.id }) { Box(arrives()) { Line(it, model, nav, feed = feed) } } }
+            ChatWaves(feed.more, model.choices.on(WatchSwitch.ChatReactions) && !feed.replay, Modifier.align(Alignment.BottomEnd).fillMaxHeight().width(WatchLook.waveWide).padding(bottom = under))
             Pops(!atEnd, Modifier.align(Alignment.BottomCenter).padding(bottom = under)) { Box(Modifier.size(WatchLook.touch).clip(CircleShape).background(WatchLook.chosen).clickableRound(string(R.string.watch_chat_newest), "watch_chat_newest") { scope.launch { list.scrollToItem(0) } }, contentAlignment = Alignment.Center) { Icon(WatchSigns.Arrow, null, tint = WatchLook.onChosen) } }
         }
         feed.pinned?.let { Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.gap).clip(RoundedCornerShape(WatchLook.panelCorner)).background(WatchLook.soft).testTag("watch_chat_pinned")) {
             if (it.said.isNotBlank()) Text(it.said, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = WatchLook.edge).padding(top = WatchLook.headingTop)); Line(it, model, nav, brief = true) } }
         if (writes && feed.shut.isNotBlank() && model.signedIn) Text(feed.shut, color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge).testTag("watch_chat_shut"))
-        else if (writes) WriteBar(string(if (model.signedIn) R.string.watch_chat_as_you else R.string.watch_sign_in_chat), model.signedIn, "watch_chat_write") { text -> val params = feed.write ?: return@WriteBar false
-            model.acts.say(params, text).onSuccess { it?.let(feed::add); list.scrollToItem(0) }.onFailure { model.notice(it.message.orEmpty()) }.isSuccess }
+        else if (writes) WriteBar(string(if (model.signedIn) R.string.watch_chat_as_you else R.string.watch_sign_in_chat), model.signedIn, "watch_chat_write", picker = feed.more.faces?.let { faces -> { pick -> ChatFacePicker(faces, { model.notice(string(R.string.watch_chat_members_only)) }, pick) } }, beside = { if (feed.more.smiles.isNotEmpty()) ChatSmiles(feed.more, model) }) { text -> val params = feed.write ?: return@WriteBar false
+            model.acts.say(params, text, feed.more.faces).onSuccess { it?.let(feed::add); list.scrollToItem(0) }.onFailure { model.notice(it.message.orEmpty()) }.isSuccess }
     }
 }
-@Composable private fun Line(line: ChatLine, model: WatchModel, nav: WatchNav, brief: Boolean = false) { var menu by remember(line.id) { mutableStateOf(false) }
-    val door = LocalChannelDoor.current; if (menu) WrittenMenu(line.author, line.whole, line.authorId?.let { id -> { door?.open(id, line.author) } }) { menu = false }
+/** One line by itself, as a tap on a paid message shows it. */
+@Composable internal fun ChatLineRow(line: ChatLine, model: WatchModel, nav: WatchNav) = Line(line, model, nav)
+private fun pageOf(model: WatchModel) = model.video?.let { "https://www.youtube.com/watch?v=${it.id}" } ?: "https://www.youtube.com/"
+/** What YouTube says to everyone: how fast one may write, or who may. */
+@Composable private fun Notice(line: ChatLine, model: WatchModel) { val context = LocalContext.current; Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.badgePadH).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.soft).padding(horizontal = WatchLook.badgeEdge, vertical = WatchLook.gap).testTag("watch_chat_notice")) { Text(line.said, color = WatchLook.dim, style = WatchLook.small)
+    line.leads?.let { (words, url) -> Box(Modifier.heightIn(min = WatchLook.touch).clickable(role = Role.Button) { uiHaptic(); toShop(context, model, url) }, contentAlignment = Alignment.CenterStart) { Text(words, color = WatchLook.accent, style = WatchLook.button) } } } }
+@Composable private fun Line(line: ChatLine, model: WatchModel, nav: WatchNav, brief: Boolean = false, feed: ChatFeed? = null) { if (line.kind == ChatKind.Notice) { Notice(line, model); return }; var menu by remember(line.id) { mutableStateOf(false) }; var sure by remember(line.id) { mutableStateOf<ChatDeed?>(null) }
+    val door = LocalChannelDoor.current; if (menu) WrittenMenu(line.author, line.whole, line.authorId?.let { id -> { door?.open(id, line.author) } }, more = { close -> if (feed != null && !feed.replay) ChatDeeds(line, model, close) { sure = it } }) { menu = false }
+    sure?.let { deed -> if (feed != null) ChatSure(deed, line, feed, model) { sure = null } }
     // What was paid for and who became a member stand on a card of their own, as at YouTube.
     val card = if (brief || line.kind == ChatKind.Said || line.kind == ChatKind.Given) null else if (line.kind != ChatKind.Paid) WatchLook.chatJoins else line.tint?.let { Color(it).copy(alpha = 1f) } ?: WatchLook.chatOwner; val ink = if (card != null && card.luminance() > .4f) WatchLook.ground else White
     Row(Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = string(R.string.watch_options), onLongClick = { uiHaptic(HapticCue.Peek); menu = true }) {}.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgePadV * 2).then(if (card == null) Modifier else Modifier.clip(RoundedCornerShape(WatchLook.rowCorner)).background(card).padding(WatchLook.gap)).testTag(if (card == null) "watch_chat_line" else "watch_chat_card:${line.kind.name}"), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
@@ -225,7 +254,7 @@ private const val CHAT_KEPT = 300
         if (line.sticker != null) AsyncImage(line.sticker, null, Modifier.size(WatchLook.face)); return@Row }
     Column(Modifier.weight(1f)) {
         if (line.paid.isNotBlank()) Text(line.paid, color = WatchLook.ground, style = WatchLook.button, modifier = Modifier.clip(RoundedCornerShape(WatchLook.badgeCorner)).background(WatchLook.chatOwner).padding(horizontal = WatchLook.badgePadH))
-        ChatWords(line, buildAnnotatedString { named(line, door, SpanStyle(color = color, background = if (line.owner) WatchLook.chosen else Color.Unspecified)); append("  "); if (brief && line.pieces.isEmpty()) append(line.paid) else pieces(line) }, if (line.kind == ChatKind.Given) WatchLook.dim else White, brief)
+        ChatWords(line, buildAnnotatedString { if (line.rank.isNotBlank()) withStyle(SpanStyle(color = WatchLook.ground, background = WatchLook.chatOwner)) { append("\u00A0${line.rank}\u00A0") }; if (line.rank.isNotBlank()) append(" "); named(line, door, SpanStyle(color = color, background = if (line.owner) WatchLook.chosen else Color.Unspecified)); append("  "); if (brief && line.pieces.isEmpty()) append(line.paid) else pieces(line) }, if (line.kind == ChatKind.Given) WatchLook.dim else White, brief)
     }
 } }
 /** The name at the start of a line leads to who wrote it. */
@@ -240,6 +269,6 @@ private fun AnnotatedString.Builder.pieces(line: ChatLine) = line.pieces.forEach
 @Composable internal fun ChatPreview(feed: ChatFeed, onOpen: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(vertical = WatchLook.chipEdge).testTag("watch_chat_preview")) {
         Text(string(if (feed.replay) R.string.watch_chat_replay else R.string.watch_live_chat), color = White, style = WatchLook.button, modifier = Modifier.padding(horizontal = WatchLook.chipEdge))
-        val last = if (feed.replay) string(R.string.watch_chat_replay_help) else feed.lines.lastOrNull()?.let { it.author + "  " + it.whole }; if (last != null) Text(last, color = Color.White.copy(alpha = .8f), style = WatchLook.small, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = WatchLook.chipEdge).padding(top = WatchLook.gap))
+        val last = if (feed.replay) string(R.string.watch_chat_replay_help) else feed.lines.lastOrNull()?.let { (it.author + "  " + it.whole).trim() }; if (last != null) Text(last, color = Color.White.copy(alpha = .8f), style = WatchLook.small, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = WatchLook.chipEdge).padding(top = WatchLook.gap))
     }
 }

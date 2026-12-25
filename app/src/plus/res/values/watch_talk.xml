@@ -17,4 +17,22 @@
     <string name="watch_member">Member</string>
     <string name="watch_set_comments_timed">Comments at their moment</string>
     <string name="watch_set_comments_timed_help">While a video plays, the comment card shows what somebody wrote about that moment.</string>
+    <string name="watch_chat_paid_show">Show the message</string>
+    <string name="watch_chat_poll">Poll</string>
+    <string name="watch_chat_summary">Chat summary</string>
+    <string name="watch_chat_support">Support this channel</string>
+    <string name="watch_chat_support_help">Super Chat, stickers and gifts are bought at YouTube. Riff opens the stream there.</string>
+    <string name="watch_chat_board">Top fans</string>
+    <string name="watch_chat_points_x">You have %1$s points</string>
+    <string name="watch_chat_board_none">YouTube shows this list only in its own app.</string>
+    <string name="watch_chat_sure_x">This is about %1$s and is done in your account.</string>
+    <string name="watch_chat_find_emoji">Find an emoji</string>
+    <string name="watch_chat_emoji">Emoji</string>
+    <string name="watch_chat_keys">Keyboard</string>
+    <string name="watch_chat_members_only">This emoji is for members of the channel</string>
+    <string name="watch_chat_members_only_x">%1$s, for members only</string>
+    <string name="watch_chat_react">React</string>
+    <string name="watch_report_chat">Report message</string>
+    <string name="watch_set_chat_reactions">Reactions in live chat</string>
+    <string name="watch_set_chat_reactions_help">Emoji that others send rise at the side of a live chat.</string>
 </resources>
