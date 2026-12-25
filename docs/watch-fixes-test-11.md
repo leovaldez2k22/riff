@@ -26,7 +26,7 @@ The owner's words, shortened. Nothing here is pushed; installing needs the owner
 
 ## State (25 December 2026)
 
-Every part is merged into `feature/riff-1.0`. "Written" means that nobody has seen it on a screen yet; the emulator check below says what has.
+Every part is merged into `feature/riff-1.0`. It is in test build 11 (`artifacts/test-builds/riff-1.0-test-11.apk`), which ran on the emulator; it is not on the owner's phone yet.
 
 | Points | Where |
 |---|---|
@@ -53,6 +53,8 @@ Point 11: only innertubex was raised, 0.13.2 to 0.14.0 (owner, 25 December); its
 - A finger that rested before it let the miniplayer go does not throw it: it goes to the nearest corner.
 
 ### What the emulator showed (25 December 2026)
+
+Seen working: 1, 2 (the sheet and the background check), 3 (1080p, 18 minutes: 24 s to fetch, 13 s to save; sound only with title, artist and cover; a file deleted elsewhere leaves the list), 4, 5, 7, 8, 9 (the pages), 10, 13, 14, 16, 17 (an episode, and a station's page), 18, 19, 20, 21. Not looked at closely: 12, and the pause and stop buttons in the download notification.
 
 - **innertubex 0.14.0 played nothing at first.** Its questions without an account go through a client of its own that asks for packed answers, and Riff's own filter read the packed bytes as text. Riff's hooks now sit in the shared engine (`OriginalAudioTransport`), where both clients pass. Its maintainers have a newer, unreleased repair for visitors YouTube refuses.
 - **The white window (21)** came from Riff never telling Android where the picture is, so Android laid a plain light sheet over the change. `WatchStage.stands` was not observed, so the place was always empty.
