@@ -1,6 +1,8 @@
 package com.musicglass.personal.watch
 
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import androidx.compose.runtime.mutableStateMapOf
 import kotlinx.coroutines.sync.Semaphore
@@ -61,21 +63,24 @@ internal class ViewerTitles(private val extras: WatchExtras) {
     companion object { private const val MOST = 2_000; val shared by lazy { ViewerTitles(WatchExtras.shared) } }
 }
 
+/** An answer of another shape than these services give counts as none. */
+private inline fun <T> orNull(read: () -> T): T? = try { read() } catch (_: IllegalArgumentException) { null }
+
 /** Two public services that know more of a video than YouTube tells. No sign-in, no cookies, nothing about the user; without them the video just plays. */
 internal class WatchExtras(private val sponsorBlock: HttpUrl = "https://sponsor.ajay.app/".toHttpUrl(), private val dislikes: HttpUrl = "https://returnyoutubedislikeapi.com/".toHttpUrl(), private val youTube: HttpUrl = "https://www.youtube.com/".toHttpUrl(),
     private val client: OkHttpClient = artworkHttpClient.newBuilder().apply { interceptors().clear() }.cookieJar(CookieJar.NO_COOKIES).followRedirects(false).callTimeout(8, TimeUnit.SECONDS).build()) {
     fun partsAddress(videoId: String): HttpUrl = sponsorBlock.newBuilder().addPathSegments("api/skipSegments/${prefixOf(videoId)}")
         .addQueryParameter("categories", PartKind.entries.joinToString(",", "[", "]") { "\"${it.key}\"" }).addQueryParameter("actionTypes", "[\"skip\",\"poi\"]").build()
     /** Null when the service did not answer. */
-    suspend fun parts(videoId: String): List<VideoPart>? = ask(partsAddress(videoId))?.let { readParts(it, videoId) }
+    suspend fun parts(videoId: String): List<VideoPart>? = ask(partsAddress(videoId))?.let { said -> orNull { readParts(said, videoId) } }
     /** Thanks whoever marked [part]: SponsorBlock counts how often a part was passed over. It hears of no video and no user. */
     suspend fun passed(part: VideoPart) { if (!PART_ID.matches(part.id)) return
         val url = sponsorBlock.newBuilder().addPathSegments("api/viewedVideoSponsorTime").addQueryParameter("UUID", part.id).build()
         try { runInterruptible(Dispatchers.IO) { client.newCall(Request.Builder().url(url).post(ByteArray(0).toRequestBody()).build()).execute().close() } } catch (e: CancellationException) { throw e } catch (_: IOException) { } }
     /** A title viewers wrote, "" when there is none and null when the service did not answer. */
-    suspend fun title(videoId: String): String? = ask(sponsorBlock.newBuilder().addPathSegments("api/branding/${prefixOf(videoId)}").build())?.let { readTitle(it, videoId) }
-    suspend fun votes(videoId: String): VideoVotes? { val all = ask(dislikes.newBuilder().addPathSegment("votes").addQueryParameter("videoId", videoId).build())?.jsonObject ?: return null
-        fun count(name: String) = all[name]?.jsonPrimitive?.longOrNull?.takeIf { it >= 0 }
+    suspend fun title(videoId: String): String? = ask(sponsorBlock.newBuilder().addPathSegments("api/branding/${prefixOf(videoId)}").build())?.let { said -> orNull { readTitle(said, videoId) } }
+    suspend fun votes(videoId: String): VideoVotes? { val all = ask(dislikes.newBuilder().addPathSegment("votes").addQueryParameter("videoId", videoId).build()) as? JsonObject ?: return null
+        fun count(name: String) = (all[name] as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 }
         return VideoVotes(count("likes") ?: 0, count("dislikes") ?: return null) }
 
     /** Live chat is read without an account. The library has no request for it. */

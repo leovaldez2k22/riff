@@ -36,13 +36,13 @@ class WatchHeldScreenTest {
     @Test fun theKeptSpeedOutlastsEveryRepeatAndEndsWithTheVideo() {
         val noted = NotedPlayer(); noted.state = PlaybackUiState(mediaId = "yt:aaaaaaaaaaa", watch = true, playing = true, wantsPlayback = true); val player = SpeedPlayer(noted); val hold = FastHold(); PlaybackModes.watchSpeed = 1.25f; player.setPlaybackSpeed(1.25f)
         compose.setContent { FastWhile(hold, player, 2f) }
-        fun keep() { compose.runOnIdle { hold.press(); hold.moved(1f); hold.lift() }; compose.waitUntil(WAIT_MS) { noted.state.speed == 2f } }
+        fun keep() { compose.runOnIdle { hold.press(); hold.moved(1f); hold.lift() }; compose.waitUntil(WAIT_MS) { compose.waitForIdle(); noted.state.speed == 2f } }
         keep(); assertTrue(hold.locked); assertEquals("What begins anew begins fast", 2f, PlaybackModes.watchSpeed, 0f)
-        repeat(3) { compose.runOnIdle { noted.state = noted.state.copy(speed = 1.25f) }; compose.waitUntil(WAIT_MS) { noted.state.speed == 2f }; assertTrue(hold.locked) }
+        repeat(3) { compose.runOnIdle { noted.state = noted.state.copy(speed = 1.25f) }; compose.waitUntil(WAIT_MS) { compose.waitForIdle(); noted.state.speed == 2f }; assertTrue(hold.locked) }
         // Between two streams of the same video the player holds nothing.
-        compose.runOnIdle { noted.state = noted.state.copy(mediaId = "", speed = 1f) }; compose.waitForIdle(); compose.runOnIdle { noted.state = noted.state.copy(mediaId = "yt:aaaaaaaaaaa") }; compose.waitUntil(WAIT_MS) { noted.state.speed == 2f }; assertTrue(hold.locked)
-        compose.runOnIdle { hold.end() }; compose.waitUntil(WAIT_MS) { noted.state.speed == 1.25f }; assertEquals(1.25f, PlaybackModes.watchSpeed, 0f)
-        keep(); compose.runOnIdle { PlaybackModes.watchSpeed = 1f; noted.state = noted.state.copy(mediaId = "yt:bbbbbbbbbbb", speed = 1f) }; compose.waitUntil(WAIT_MS) { !hold.on }; compose.waitForIdle(); assertFalse(hold.locked); assertEquals("The next one keeps its own", 1f, noted.state.speed, 0f)
+        compose.runOnIdle { noted.state = noted.state.copy(mediaId = "", speed = 1f) }; compose.waitForIdle(); compose.runOnIdle { noted.state = noted.state.copy(mediaId = "yt:aaaaaaaaaaa") }; compose.waitUntil(WAIT_MS) { compose.waitForIdle(); noted.state.speed == 2f }; assertTrue(hold.locked)
+        compose.runOnIdle { hold.end() }; compose.waitUntil(WAIT_MS) { compose.waitForIdle(); noted.state.speed == 1.25f }; assertEquals(1.25f, PlaybackModes.watchSpeed, 0f)
+        keep(); compose.runOnIdle { PlaybackModes.watchSpeed = 1f; noted.state = noted.state.copy(mediaId = "yt:bbbbbbbbbbb", speed = 1f) }; compose.waitUntil(WAIT_MS) { compose.waitForIdle(); !hold.on }; compose.waitForIdle(); assertFalse(hold.locked); assertEquals("The next one keeps its own", 1f, noted.state.speed, 0f)
         keep(); compose.runOnIdle { hold.leaves(); player.setPlaybackSpeed(1.5f) }; compose.waitForIdle(); assertEquals("A speed that is picked holds", 1.5f, noted.state.speed, 0f)
     }
 

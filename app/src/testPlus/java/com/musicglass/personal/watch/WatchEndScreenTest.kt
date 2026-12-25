@@ -70,7 +70,7 @@ class WatchEndScreenTest {
         w.route = { call -> when (call.endpoint) { "search" -> ProviderWorld.Reply(fixture("search")); "next" -> ProviderWorld.Reply(fixture(if (call.continuation == null) "next" else "comments")); else -> ProviderWorld.Reply("{}", 404) } }
         repeat(8) { (w.runtime.resolver as ScriptedResolver).enqueue().complete(Result.success(fixtureStream())) }
         compose.setContent { WatchScreen(w.provider, player, AccessibilitySettings(context), store, outside) {} }
-        waitFor("watch_card:*"); compose.onAllNodes(some("watch_card:*")).onFirst().performClick(); waitFor("watch_picture"); compose.waitUntil(5_000) { player.noted.played != null }
+        waitFor("watch_card:*"); compose.onAllNodes(some("watch_card:*")).onFirst().performClick(); waitFor("watch_picture"); compose.waitUntil(5_000) { compose.waitForIdle(); player.noted.played != null }
         return player.noted.played!!.videoId
     }
     private fun ends(id: String) = WatchEndings.learn(id, WatchEnding(listOf(EndElement(EndGoal.Video(NEXT), "Knots", "9 views", null, .1f, .25f, .3f, 16f / 9f, 585_000, 600_000))))
@@ -82,7 +82,7 @@ class WatchEndScreenTest {
         // The controls go by themselves, and it is there again.
         waitFor(TILE); goTo(300_000); waitGone(TILE)
     }
-    @Test fun aTapOnAVideoPlaysIt() { ends(open()); goTo(590_000); waitFor(TILE); compose.onNodeWithTag(TILE).performClick(); compose.waitUntil(20_000) { player.noted.played?.videoId == NEXT } }
+    @Test fun aTapOnAVideoPlaysIt() { ends(open()); goTo(590_000); waitFor(TILE); compose.onNodeWithTag(TILE).performClick(); compose.waitUntil(20_000) { compose.waitForIdle(); player.noted.played?.videoId == NEXT } }
     @Test fun putAwayItStaysAwayForThisVideo() {
         ends(open()); goTo(590_000); waitFor("watch_end_hide"); compose.onNodeWithTag("watch_end_hide").performClick(); waitGone(TILE); goTo(300_000); compose.waitForIdle(); goTo(591_000); compose.waitForIdle(); assertEquals(0, count(TILE))
     }

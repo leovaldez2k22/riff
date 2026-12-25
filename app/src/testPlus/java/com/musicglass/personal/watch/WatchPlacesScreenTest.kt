@@ -70,7 +70,7 @@ class WatchPlacesScreenTest {
     @Test fun exploreLeadsToAPlaceWithItsShelvesAndItsOtherWords() {
         show(); explore(); PlaceKind.entries.forEach { assertEquals(it.name, 1, count("watch_place:${it.name}")) }
         tap("watch_place:Gaming"); waitFor("watch_shelf"); waitFor("watch_place_tabs:Live"); compose.waitUntil(10_000) { count("watch_place_title") == 1 }; compose.onNodeWithTag("watch_place_title", useUnmergedTree = true).assertTextContains(com.musicglass.personal.string(PlaceKind.Gaming.label))
-        tap("watch_place_tabs:Live"); compose.waitUntil(10_000) { world!!.calls.any { it.field("browseId") == "UCgaming" && it.field("params") == "two" } }
+        tap("watch_place_tabs:Live"); compose.waitUntil(10_000) { compose.waitForIdle(); world!!.calls.any { it.field("browseId") == "UCgaming" && it.field("params") == "two" } }
         tap("watch_back"); waitFor("watch_explore")
     }
     @Test fun aPlaceYouTubeDoesNotHaveHereIsSearchedForAndSaysSo() {
@@ -84,7 +84,7 @@ class WatchPlacesScreenTest {
     @Test fun aLinkToAHashtagOpensItsPageWithItsShorts() {
         show(); waitFor("watch_home_explore"); compose.runOnIdle { WatchInbox.value = watchLinkOf("https://www.youtube.com/hashtag/tea") }
         waitFor("watch_hashtag_page"); compose.onNodeWithTag("watch_hashtag_page_title", useUnmergedTree = true).assertTextContains("#tea"); tap("watch_hashtag_page_tabs:Shorts")
-        compose.waitUntil(10_000) { world!!.calls.any { it.field("browseId") == HASHTAG_PAGE && it.field("params") == hashtagRef("tea", shorts = true).params } }
+        compose.waitUntil(10_000) { compose.waitForIdle(); world!!.calls.any { it.field("browseId") == HASHTAG_PAGE && it.field("params") == hashtagRef("tea", shorts = true).params } }
     }
     @Test fun aFeedIsDescribedChangedAndDeleted() {
         show(); tap("watch_home_explore"); tap("watch_explore_new"); waitFor("watch_feed_editor"); compose.onNodeWithTag("watch_feed_save").assertIsNotEnabled()
@@ -97,7 +97,7 @@ class WatchPlacesScreenTest {
     }
     @Test fun feedsStandOverHomeInTheOrderTheyArePutIn() {
         show(OwnFeed("one", "Boats", "boats"), OwnFeed("two", "Tea", "tea")); waitFor("watch_own:two"); tap("watch_own:one"); waitFor("watch_feed"); tap("watch_feed_more"); waitFor("watch_feed_later"); assertEquals("It is the first already", 0, count("watch_feed_earlier"))
-        tap("watch_feed_later"); compose.waitUntil(10_000) { kept().map { it.id } == listOf("two", "one") }; tap("watch_back"); waitFor("watch_home_explore"); assertFalse(count("watch_own:one") == 0)
+        tap("watch_feed_later"); compose.waitUntil(10_000) { compose.waitForIdle(); kept().map { it.id } == listOf("two", "one") }; tap("watch_back"); waitFor("watch_home_explore"); assertFalse(count("watch_own:one") == 0)
     }
     @Test fun thereIsRoomForEightFeedsAndNoMore() {
         show(*Array(OwnFeeds.MOST) { OwnFeed("$it", "F$it", "tea $it") }); waitFor("watch_own:0"); compose.onNodeWithTag("watch_topic").performScrollToNode(hasTestTag("watch_topic:Space")); compose.waitForIdle(); assertEquals(0, count("watch_home_new_feed"))

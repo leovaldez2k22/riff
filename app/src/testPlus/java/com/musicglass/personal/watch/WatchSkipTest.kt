@@ -69,4 +69,8 @@ class WatchSkipTest {
         asked.clear(); extras.passed(sponsor); assertTrue("A part of the server's own is not told of", asked.isEmpty())
         extras.passed(sponsor.copy(id = "0123456789abcdef0123")); assertEquals("POST /api/viewedVideoSponsorTime?UUID=0123456789abcdef0123", asked.single().run { "$method ${url.encodedPath}?${url.encodedQuery}" })
     }
+
+    @Test fun anAnswerOfAnotherShapeCountsAsNone() = runBlocking { for (body in listOf("[]", "{}", "[1]", "7", """{"dislikes":{},"dQw4w9WgXcQ":[]}""")) {
+        val extras = WatchExtras(client = OkHttpClient.Builder().addInterceptor { chain -> Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("").body(body.toResponseBody()).build() }.build())
+        assertNull(body, extras.votes("dQw4w9WgXcQ")); assertTrue(body, extras.parts("dQw4w9WgXcQ").orEmpty().isEmpty()); assertTrue(body, extras.title("dQw4w9WgXcQ").orEmpty().isEmpty()) } }
 }
