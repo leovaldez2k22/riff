@@ -33,4 +33,4 @@ Only the first changes what Riff does without anyone touching a setting. They we
 - Focused tests: 160 of Watch, the settings and the player, and 19 shared ones in Riff Lite, all passed. Static checks: 0 findings. The full checks wait until all features are final.
 - On the emulator (Android 12, signed out): a film played on at volume 0; with the setting on it paused and went on from the same place; turning the phone opened full screen, and did not with that setting off.
 - Not tried: Bluetooth with real headphones.
-- The file is `riff-1.0-test-17.apk` under `artifacts/test-builds` in the main checkout, for 64-bit ARM only. Not installed yet: ask first.
+- The file is `riff-1.0-test-17.apk` under `artifacts/test-builds` in the main checkout, for 64-bit ARM only. On the owner's phone since 26 December, 17:33.
