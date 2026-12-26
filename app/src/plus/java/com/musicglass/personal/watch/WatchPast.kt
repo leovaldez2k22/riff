@@ -25,8 +25,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 internal val PHONE_SITE: YouTubeClient by lazy { YouTubeClient.MWEB.copy(clientVersion = "2.20261222.00.00", userAgent = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36") }
 internal const val PHONE_HOST = "https://m.youtube.com"
 
-/** What YouTube's page hands its own search field: [token] says whose earlier searches it may show, [index] which of the accounts in the browser. [page] is a channel that is not the account's first, [sync] whichever it speaks for. */
-internal data class FieldKeys(val token: String?, val visitor: String?, val index: String?, val page: String?, val sync: String? = null)
+/** What YouTube's page hands its own search field: [token] says whose earlier searches it may show, [index] which of the accounts in the browser. [page] is a channel that is not the account's first, [sync] whichever it speaks for. [bare]: YouTube only named the right account
+ * once it was not told whom it had last shown its pages to. */
+internal data class FieldKeys(val token: String?, val visitor: String?, val index: String?, val page: String?, val sync: String? = null, val bare: Boolean = false)
 /** The part of a page of YouTube's that is meant for its search field; null while [html] does not hold all of it yet. */
 internal fun readFieldKeys(json: Json, html: CharSequence, after: Int = 0): FieldKeys? {
     val at = html.indexOf(FIELD_KEYS, after); if (at < 0) return null
@@ -47,13 +48,20 @@ private val PAGE_OF = Regex("\"DELEGATED_SESSION_ID\":\"(\\d+)\""); private val 
  * the phone ([keep]) with the searches it brought, and asked for anew only once it brings nothing any more. Then the places
  * YouTube's fields ask are asked, one after the other until one of them answers. The first is asked with the cookies alone, as
  * a browser does; the others are signed.
+ *
+ * Several Google accounts may be signed in here at once, and YouTube then likes to answer for the one it saw last. So every
+ * question names the account, and nothing is shown or even asked for before a page has said that it is this account's own.
  */
 internal class WatchPast(private val session: ProviderSessionManager, private val keep: PastKeep? = null, private val clock: () -> Long = System::currentTimeMillis) {
     private enum class Way(val host: String, val phone: Boolean, val signs: Boolean) { Plain(SITE, false, false), Site(SITE, false, true), Field(SUGGESTS, false, true), Phone(PHONE_HOST, true, true) }
-    /** [elsewhere]: YouTube's pages speak for another channel than the one signed in here, so none of its searches may be shown. */
-    private class Kept(val revision: Int, val at: Long, val keys: FieldKeys?, val elsewhere: Boolean)
+    /** How a page is asked for, until one is the account's own. [bare]: without YouTube's note of whom it saw last. [named]: the account is a channel beside its owner's first. The phone's page is the smaller one. */
+    private enum class Look(val address: String, val phone: Boolean, val bare: Boolean = false, val named: Boolean = false) { Site("$SITE/account", false), Phone("$PHONE_HOST/", true), PhoneBare("$PHONE_HOST/", true, bare = true), SiteBare("$SITE/account", false, bare = true), PhoneNamed("$PHONE_HOST/", true, bare = true, named = true) }
+    /** Without [keys] no page was this account's own, so nobody's searches may be shown. */
+    private class Kept(val revision: Int, val at: Long, val keys: FieldKeys?)
     /** As last read, on this phone also from the time before; the search field shows them as they come. */
     var last: List<AskedBefore> by mutableStateOf(emptyList()); private set
+    /** YouTube could not be brought to tell this account's searches; whoever looks at them should know that some are missing. */
+    var missing by mutableStateOf(false); private set
     @Volatile private var kept: Kept? = null
     /** When all of them had nothing: for a while only the first is asked then. */
     @Volatile private var nothing: Pair<Int, Long>? = null
@@ -65,30 +73,31 @@ internal class WatchPast(private val session: ProviderSessionManager, private va
     private fun account() = if (session.signedIn) session.innerTube.sessionSnapshot().takeIf { !it.cookie.isNullOrBlank() && !it.sapisid.isNullOrBlank() } else null
 
     /** What the phone kept of this account's searches is there again, without asking anyone. */
-    fun recall() { val revision = session.authRevision; if (recalled == revision) return; if (recalled >= 0) last = emptyList(); recalled = revision; val store = keep ?: return; store.guards(session)
+    fun recall() { val revision = session.authRevision; if (recalled == revision) return; if (recalled >= 0) { last = emptyList(); missing = false }; recalled = revision; val store = keep ?: return; store.guards(session)
         val held = store.of(searchesMark(session)) ?: return; if (revision != session.authRevision) return
-        if (kept?.revision != revision && held.keys != null) kept = Kept(revision, held.at, held.keys, false); if (last.isEmpty()) last = held.lines }
+        if (kept?.revision != revision && held.keys != null) kept = Kept(revision, held.at, held.keys); if (last.isEmpty()) last = held.lines }
     private fun remember(revision: Int) { if (revision == session.authRevision && revision == recalled) keep?.keep(searchesMark(session), PastHeld(kept?.takeIf { it.revision == revision }?.keys, kept?.at ?: 0L, last)) }
     /** Nothing of it stays on the phone. YouTube still has its own, and tells them again the next time it is asked. */
-    fun wipe() { last = emptyList(); keep?.wipe() }
+    fun wipe() { last = emptyList(); keep?.wipe(searchesMark(session)) }
 
-    suspend fun asked(): List<AskedBefore> { val account = account() ?: return emptyList()
-        return session.providerResult { turn.withLock { recall(); val revision = session.authRevision; val quiet = nothing?.let { it.first == revision && clock() - it.second < QUIET_MS } == true
-            val old = kept?.takeIf { it.revision == revision && (it.keys?.token != null || clock() - it.at < KEEPS_MS) }; var keys = if (old != null) old.keys else fieldKeys(account, revision)
-            if (kept?.let { it.revision == revision && it.elsewhere } == true) return@withLock emptyList<AskedBefore>()
+    /** [again]: the user asks, so nothing that went wrong a moment ago holds it up. */
+    suspend fun asked(again: Boolean = false): List<AskedBefore> { val account = account() ?: return emptyList()
+        return session.providerResult { turn.withLock { recall(); val revision = session.authRevision; if (again) { nothing = null; if (kept?.keys == null) kept = null }
+            val quiet = nothing?.let { it.first == revision && clock() - it.second < QUIET_MS } == true
+            val old = kept?.takeIf { it.revision == revision && (it.keys != null || clock() - it.at < KEEPS_MS) }; var keys = if (old != null) old.keys else fieldKeys(account, revision)
             var heard = false
-            suspend fun around(): List<AskedBefore> { for (way in Way.entries) { if (quiet && way != Way.entries.first { it.usable(keys) }) continue; if (!way.usable(keys)) continue
-                val answer = quietly { ask(account, keys, way) }; if (answer != null) heard = true; val lines = answer.orEmpty(); if (revision != session.authRevision) return emptyList(); if (lines.isNotEmpty()) return lines }; return emptyList() }
+            suspend fun around(): List<AskedBefore> { val with = keys ?: return emptyList(); val ways = Way.entries.filter { it.signs || with.page == null }
+                for (way in if (quiet) ways.take(1) else ways) { val answer = quietly { ask(account, with, way) }; if (answer != null) heard = true; val lines = answer.orEmpty(); if (revision != session.authRevision) return emptyList(); if (lines.isNotEmpty()) return lines }; return emptyList() }
             var lines = around()
             // It had some before, or the token is from another day: then it may have grown old, and is asked for anew.
             if (lines.isEmpty() && heard && !quiet && old != null && (last.isNotEmpty() || clock() - old.at > DAY_MS) && revision == session.authRevision) { keys = fieldKeys(account, revision); heard = false; lines = around() }
-            if (revision != session.authRevision || kept?.let { it.revision == revision && it.elsewhere } == true) return@withLock emptyList<AskedBefore>()
+            if (revision != session.authRevision) return@withLock emptyList<AskedBefore>()
+            if (keys == null) log("searches none: no page is this account's")
+            missing = lines.isEmpty() && !quiet && (keys == null || !heard) || missing && lines.isEmpty() && quiet
             // With a token that is new, nothing means nothing: they were deleted at YouTube.
-            if (lines.isEmpty()) { nothing = revision to clock(); if (heard && !quiet && keys?.token != null && last.isNotEmpty()) { last = emptyList(); remember(revision) } } else { nothing = null; last = lines; remember(revision) }; lines
+            if (lines.isNotEmpty()) { nothing = null; last = lines; remember(revision) } else if (keys != null) { nothing = revision to clock(); if (heard && !quiet && last.isNotEmpty()) { last = emptyList(); remember(revision) } }; lines
         } }.getOrDefault(emptyList())
     }
-    /** Without a token cookies alone bring nothing; and they may speak for the first channel of an account, so another one is asked for in signed ways only. */
-    private fun Way.usable(keys: FieldKeys?) = signs || keys?.token != null && keys.page == null
     /** The channel its keys belong to, when that is not the account's first. */
     val page: String? get() = kept?.takeIf { it.revision == session.authRevision }?.keys?.page
 
@@ -102,20 +111,24 @@ internal class WatchPast(private val session: ProviderSessionManager, private va
     /** Nothing is said when a place fails: the next one is asked, and Riff's own earlier searches are there anyway. */
     private suspend fun <T> quietly(ask: suspend () -> T?): T? = try { ask() } catch (e: CancellationException) { throw e } catch (e: Exception) { log("searches failed ${e.javaClass.simpleName}"); null }
 
-    /** The keys of this account's own field, from the large site's page or else the phone's. Those of another account in the same cookies are never used. */
+    /** The keys of this account's own field, from the first page that proves to be its own. Those of another account in the same cookies are never used, and nor are those of a page that does not say whose it is. */
     private suspend fun fieldKeys(account: InnerTube.SessionSnapshot, revision: Int): FieldKeys? {
-        var known: FieldKeys? = null; var strange = false
-        for ((address, agent) in listOf("$SITE/account" to YouTubeClient.WEB.userAgent, "$PHONE_HOST/" to PHONE_SITE.userAgent)) { val found = quietly { fromPage(account, address, agent) } ?: continue; val other = found.elsewhere(account); if (other) strange = true; val fits = found.fits(account); log("searches keys fit=$fits channel=${if (other) "other" else if (found.sync == null && found.page == null) "unsaid" else "same"} token=${found.token != null}")
-            if (fits) { if (found.token != null) { known = found; break }; if (known == null) known = found } }
-        kept = Kept(revision, clock(), known, strange && known == null); return known
+        val known = Look.entries.firstNotNullOfOrNull { look -> val found = quietly { fromPage(account, look) }; val own = found?.isOf(account) == true
+            if (found != null) log("searches look=${look.name} own=$own index=${found.index == null || found.index == account.authUser} channel=${if (own) "same" else if (found.sync == null && found.page == null) "unsaid" else "other"} token=${found.token != null}")
+            found?.takeIf { own && it.token != null }?.copy(bare = look.bare) }
+        if (revision == session.authRevision) kept = Kept(revision, clock(), known); return known
     }
-    private fun FieldKeys.fits(account: InnerTube.SessionSnapshot): Boolean = (index == null || index == account.authUser) && !elsewhere(account)
-    private fun FieldKeys.elsewhere(account: InnerTube.SessionSnapshot): Boolean { val mine = (account.delegatedSessionId ?: account.dataSyncId)?.substringBefore("||")?.takeIf { it.isNotBlank() }; return if (page != null) page != mine else sync != null && mine != null && sync != mine }
+    private fun InnerTube.SessionSnapshot.channel() = (delegatedSessionId ?: dataSyncId)?.substringBefore("||")?.takeIf { it.isNotBlank() }
+    private fun FieldKeys.isOf(account: InnerTube.SessionSnapshot): Boolean = (index == null || index == account.authUser) && (page ?: sync).let { it != null && it == account.channel() }
+    /** What YouTube notes in LOGIN_INFO is whom it showed its pages to last, which with several accounts is not always the one that is meant. */
+    private fun InnerTube.SessionSnapshot.cookies(bare: Boolean) = if (!bare) cookie else cookie?.split(';')?.filterNot { it.trim().startsWith("LOGIN_INFO=") }?.joinToString(";")
 
-    private suspend fun fromPage(account: InnerTube.SessionSnapshot, address: String, agent: String): FieldKeys? {
-        var at = address.toHttpUrl().newBuilder().apply { if (account.authUser != "0") addQueryParameter("authuser", account.authUser); account.delegatedSessionId?.takeIf { it.isNotBlank() }?.let { addQueryParameter("pageid", it) } }.build()
+    private suspend fun fromPage(account: InnerTube.SessionSnapshot, look: Look): FieldKeys? {
+        val agent = if (look.phone) PHONE_SITE.userAgent else YouTubeClient.WEB.userAgent; val channel = account.delegatedSessionId?.takeIf { it.isNotBlank() } ?: account.channel().takeIf { look.named }
+        // The first account is named as well: without a name YouTube answers for the one that was used last.
+        var at = look.address.toHttpUrl().newBuilder().addQueryParameter("authuser", account.authUser.ifBlank { "0" }).apply { channel?.let { addQueryParameter("pageid", it) } }.build()
         repeat(MOST_HOPS + 1) { hop ->
-            val (found, next) = pages.prepareGet(at.toString()) { header("User-Agent", agent); header("Accept-Language", account.locale.hl); header("Referer", SITE); header("Cookie", account.cookie) }.execute { answer ->
+            val (found, next) = pages.prepareGet(at.toString()) { header("User-Agent", agent); header("Accept-Language", account.locale.hl); header("Referer", SITE); header("X-Goog-AuthUser", account.authUser.ifBlank { "0" }); header("Cookie", account.cookies(look.bare)) }.execute { answer ->
                 val html = StringBuilder(); val part = ByteArray(PART); var found: FieldKeys? = null; var looked = 0; val leads = answer.headers["Location"]?.takeIf { answer.status.value in 300..399 }
                 // Its keys stand behind the page's settings, and whose they are just before them; the rest is not waited for. What was looked through is not looked through again.
                 if (answer.status.value == 200) { val body = answer.bodyAsChannel(); var until = 0; while ((found == null || found.sync == null && html.length < until) && html.length < PAGE_MOST) { val read = body.readAvailable(part, 0, part.size); if (read < 0) break; html.append(String(part, 0, read, Charsets.ISO_8859_1)); if (read > 0) { found = readFieldKeys(session.json, html, looked); if (found != null && until == 0) until = html.length + WHOSE_WITHIN; if (found == null) looked = html.indexOf(FIELD_KEYS, looked).let { at -> if (at >= 0) at else (html.length - FIELD_KEYS.length).coerceAtLeast(0) } } }; if (found == null) found = looseKeys(session.json, html) }
@@ -128,14 +141,14 @@ internal class WatchPast(private val session: ProviderSessionManager, private va
     }
 
     /** Null when the place did not answer at all, which says nothing about the searches. */
-    private suspend fun ask(account: InnerTube.SessionSnapshot, known: FieldKeys?, way: Way): List<AskedBefore>? {
+    private suspend fun ask(account: InnerTube.SessionSnapshot, known: FieldKeys, way: Way): List<AskedBefore>? {
         val name = if (way.phone) "youtube-reduced" else "youtube"
         val answer = session.http.get("${way.host}/complete/search") {
-            if (way.signs) signed(account, if (way.phone) PHONE_SITE else YouTubeClient.WEB, known?.page) else { header("User-Agent", YouTubeClient.WEB.userAgent); header("Referer", SITE); header("Cookie", account.cookie) }
-            parameter("client", name); parameter("gs_ri", name); parameter("ds", "yt"); parameter("hl", account.locale.hl); parameter("gl", account.locale.gl); known?.token?.let { parameter("tok", it) }
-            if (way.signs || account.authUser != "0") parameter("authuser", known?.index ?: account.authUser); parameter("gs_id", "0"); parameter("cp", "0"); parameter("q", "") }
+            if (way.signs) signed(account.copy(cookie = account.cookies(known.bare)), if (way.phone) PHONE_SITE else YouTubeClient.WEB, known.page) else { header("User-Agent", YouTubeClient.WEB.userAgent); header("Referer", SITE); header("X-Goog-AuthUser", account.authUser.ifBlank { "0" }); header("Cookie", account.cookies(known.bare)) }
+            parameter("client", name); parameter("gs_ri", name); parameter("ds", "yt"); parameter("hl", account.locale.hl); parameter("gl", account.locale.gl); parameter("tok", known.token)
+            parameter("authuser", account.authUser.ifBlank { "0" }); parameter("gs_id", "0"); parameter("cp", "0"); parameter("q", "") }
         val script = if (answer.status.value >= 400) "" else answer.bodyAsText(); val lines = readSearched(session.json, script)
-        log("searches way=${way.name} status=${answer.status.value} token=${known?.token != null} ${searchedShape(session.json, script)} own=${lines.size} forgets=${lines.count { it.forget != null }}")
+        log("searches way=${way.name} status=${answer.status.value} ${searchedShape(session.json, script)} own=${lines.size} forgets=${lines.count { it.forget != null }}")
         return if (answer.status.value >= 400) null else lines
     }
     private fun log(what: String) { if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", what) }

@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /** What an ordinary YouTube link asks Watch to open. */
 internal sealed interface WatchLink {
     data class Video(val id: String, val startMs: Long) : WatchLink
+    /** A Short, which opens among the Shorts. */
+    data class Short(val id: String) : WatchLink
     data class List(val id: String, val start: String = "") : WatchLink
     data class Channel(val id: String) : WatchLink
     /** A channel by a name of its own, "@name" or one of the older kinds; only YouTube knows whose it is. */
@@ -35,12 +37,16 @@ private val PLAIN = Regex("https?://(?:(?:www\\.|m\\.)?youtube\\.com|youtu\\.be)
 /** The link in [text] when it is YouTube's own; YouTube Music's stay with Listen, also inside a song.link address. */
 internal fun watchLinkOf(text: String?): WatchLink? {
     if (text == null || "music.youtube.com" in text.lowercase() || !PLAIN.containsMatchIn(text)) return null
+    shortIn(text)?.let { return WatchLink.Short(it) }
     return when (val target = parseYouTubeLink(text)) {
         is SharedTarget.Song -> WatchLink.Video(target.videoId, target.startMs)
         is SharedTarget.Collection -> target.browseId.let { if (it.startsWith("UC")) WatchLink.Channel(it) else if (it.startsWith("VL")) WatchLink.List(it.removePrefix("VL")) else null }
         null -> tabOf(text) ?: pageLinkOf(text)
     }
 }
+private val SHORT = Regex("youtube\\.com/shorts/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])", RegexOption.IGNORE_CASE)
+/** The Short that the first address in [text] leads to; only the address says that it is one. */
+internal fun shortIn(text: String): String? = SHORT.find(text)?.takeIf { found -> PLAIN.find(text).let { it == null || it.range.last >= found.range.first } }?.groupValues?.get(1)
 private val TAB = Regex("https?://(?:www\\.|m\\.)?youtube\\.com/?(feed/subscriptions|feed/you|results|shorts)?/?(?:\\?[^\\s]*)?", RegexOption.IGNORE_CASE)
 /** An address that names one of the tabs and nothing in it. */
 private fun tabOf(text: String): WatchLink? = TAB.matchEntire(text.trim())?.let { when (it.groupValues[1].lowercase()) { "" -> WatchLink.Home; "feed/subscriptions" -> WatchLink.Tab(WatchRoot.Subs); "feed/you" -> WatchLink.Tab(WatchRoot.You)

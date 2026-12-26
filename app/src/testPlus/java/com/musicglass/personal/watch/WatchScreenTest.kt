@@ -142,7 +142,7 @@ class WatchScreenTest {
         compose.onNodeWithTag("watch_tab:Subs").performClick(); waitFor("watch_subs_title")
         compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_you_title"); compose.onNodeWithTag("watch_open_history").performClick(); waitFor("watch_history"); compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_you")
         compose.onNodeWithTag("watch_tab:Search").performClick(); waitFor("watch_field"); compose.onNodeWithTag("watch_field").performTextInput("sailing storm"); compose.onNodeWithTag("watch_field").performImeAction()
-        waitFor("watch_filter:Videos"); compose.waitUntil(20_000) { count("watch_card:*") + count("watch_channel:*") > 0 }; assertEquals(listOf("sailing storm"), recentWords(context))
+        waitFor("watch_filter:Videos"); compose.waitUntil(20_000) { count("watch_card:*") + count("watch_channel:*") > 0 }; assertEquals(listOf("sailing storm"), recentWords(context, settledWords(context, world!!.provider.storageScopeKey(), world!!.provider.sessionManager)))
         compose.onNodeWithTag("watch_tab:Shorts").performClick(); waitFor("watch_short_page:ToPuVvVi6Sg")
     }
 
@@ -184,7 +184,7 @@ class WatchScreenTest {
 
     @Test fun aClearedFieldWithWordsKeptTwiceDoesNotCrash() {
         show(); context.getSharedPreferences("watch", Context.MODE_PRIVATE).edit().putString("searches", "Boats\nboats\n\nboats ").commit(); waitFor("watch_tab:Search"); compose.onNodeWithTag("watch_tab:Search").performClick(); waitFor("watch_field")
-        compose.onNodeWithTag("watch_field").performTextInput("bo"); waitFor("watch_field_clear"); compose.onNodeWithTag("watch_field_clear").performClick(); waitFor("watch_recent"); assertEquals(listOf("Boats"), recentWords(context))
+        compose.onNodeWithTag("watch_field").performTextInput("bo"); waitFor("watch_field_clear"); compose.onNodeWithTag("watch_field_clear").performClick(); waitFor("watch_recent"); assertEquals(listOf("Boats"), recentWords(context, settledWords(context, world!!.provider.storageScopeKey(), world!!.provider.sessionManager)))
     }
     @Test fun theYouPageHoldsTheLibraryAsYouTubeDoes() {
         show(signedIn = true); waitFor("watch_tab:You"); compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_you_title"); val list = compose.onNodeWithTag("watch_you")

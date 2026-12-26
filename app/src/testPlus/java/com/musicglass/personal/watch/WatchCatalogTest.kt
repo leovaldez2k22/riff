@@ -21,7 +21,7 @@ class WatchCatalogTest {
     @After fun close() { world?.close() }
     private fun fixture(name: String) = javaClass.getResource("/watch/$name.json")!!.readText()
     private fun watch(signedIn: Boolean = false, route: (ProviderWorld.Call) -> ProviderWorld.Reply): Pair<WatchCatalog, ProviderWorld> {
-        val w = ProviderWorld(context, signedIn).also { world = it; it.route = route }
+        val w = ProviderWorld(context, signedIn, "123").also { world = it; it.route = route }
         return WatchCatalog(w.provider.sessionManager) to w
     }
 
@@ -90,10 +90,13 @@ class WatchCatalogTest {
     }
     @Test fun earlierSearchesAreAskedForInTheAccountsNameAndAreMissedQuietly() = runBlocking {
         val own = """window.google.ac.h(["",[["Sails",35,[39],{"du":"/complete/deleteitems?delq=sails"}],["boats",0,[512]]]])"""
-        var (catalog, w) = watch(signedIn = true) { ProviderWorld.Reply(own) }; assertEquals(listOf("Sails"), catalog.searched().map { it.words }); val asked = w.calls.last()
+        val page = """<html>"DATASYNC_ID":"123||","SBOX_SETTINGS":{"PSUGGEST_TOKEN":"TOK","SESSION_INDEX":"0"},"x":{}"""
+        var (catalog, w) = watch(signedIn = true) { ProviderWorld.Reply(if (it.endpoint == "/account") page else if (it.says("Authorization") == null) """x(["",[],{}])""" else own) }; assertEquals(listOf("Sails"), catalog.searched().map { it.words }); val asked = w.calls.last()
         assertEquals("www.youtube.com", asked.host); assertEquals("", asked.query["q"]); assertTrue(asked.says("Authorization").orEmpty().startsWith("SAPISIDHASH ")); assertTrue(!asked.says("Cookie").isNullOrBlank()); w.close()
         watch(signedIn = true) { ProviderWorld.Reply("<html>", 403) }.let { (c, other) -> assertEquals(emptyList<AskedBefore>(), c.searched()); other.close() }
         watch(signedIn = true) { ProviderWorld.Reply("not a list") }.let { (c, other) -> assertEquals(emptyList<AskedBefore>(), c.searched()); other.close() }
+        context.getSharedPreferences("watch_searches", Context.MODE_PRIVATE).edit().clear().commit()
+        watch(signedIn = true) { ProviderWorld.Reply(own) }.let { (c, other) -> assertEquals("Without a page that says whose they are nobody's are shown", emptyList<AskedBefore>(), c.searched()); other.close() }
         watch { error("asked") }.let { (c, other) -> assertEquals(emptyList<AskedBefore>(), c.searched()); assertTrue(other.calls.isEmpty()) }
     }
     @Test fun whoIsLiveComesFromTheListAtTheSide() = runBlocking {

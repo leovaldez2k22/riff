@@ -147,7 +147,7 @@ internal object WatchNews {
 
     private suspend fun post(context: Context, bell: Bell, video: Upload, kind: UploadKind) { val manager = context.getSystemService(NotificationManager::class.java) ?: return
         announce(manager)
-        val open = PendingIntent.getActivity(context, JOB, Intent(OPEN, Uri.parse("https://www.youtube.com/watch?v=${video.id}")).setClass(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = PendingIntent.getActivity(context, JOB, Intent(OPEN, Uri.parse(if (video.short) shareAddress(video.id, short = true) else videoAddress(video.id))).setClass(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val still = drawn(context, "https://i.ytimg.com/vi/${video.id}/hqdefault.jpg", 480); val face = bell.face?.let { drawn(context, it, 128) }
         val said = string(if (kind == UploadKind.Live) R.string.watch_news_live_x else R.string.watch_news_x, bell.name)
         manager.notify(video.id, JOB, Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_launcher_monochrome).setContentTitle(video.title).setContentText(said).setLargeIcon(face ?: still).setContentIntent(open).setAutoCancel(true).setGroup(GROUP).setShowWhen(true).setWhen(video.at.takeIf { it > 0 } ?: System.currentTimeMillis())

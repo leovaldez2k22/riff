@@ -111,6 +111,11 @@ class PlaybackPersistenceTest {
         assertEquals(snapshots.load("owner-a")!!.snapshot.queue.map { it.mediaId }, persistence.load("owner-a")!!.snapshot.queue.map { it.mediaId })
     }
 
+    @Test fun aQueueLeftForTheOtherSideOfTheAppStaysSavedWithItsPlace() {
+        player.setMediaItems(listOf(song("fixtureA001"), song("fixtureA002")), 1, 7_000)
+        persistence.keep(persistence.capture(player)!!); persistence.release(); player.clearMediaItems(); persistence.save(player)
+        val stored = snapshots.load("owner-a")!!.snapshot; assertEquals(2, stored.queue.size); assertEquals(1, stored.index); assertEquals(7_000, stored.positionMs)
+    }
     @Test fun anAdoptedQueueIsClearedWhenItsOwnerEmptiesIt() {
         snapshots.save(snapshots.ticket("owner-a"), PlaybackSnapshot(listOf(SavedQueueItem("yt:fixtureA001", "Song", "Artist")), 0, 0))
         persistence.adopt("owner-a")

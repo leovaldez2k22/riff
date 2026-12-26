@@ -53,7 +53,9 @@ import com.musicglass.personal.GlassMotion
 import com.musicglass.personal.Ink
 import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.LocalOtherSide
+import com.musicglass.personal.LocalSideDoor
 import com.musicglass.personal.LocalStartCovered
+import com.musicglass.personal.SideDoor
 import com.musicglass.personal.SharedLinkInbox
 import kotlinx.coroutines.flow.combine
 import android.content.res.Configuration
@@ -108,11 +110,10 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     // The first start with two sides plays the intro once; it is made for a screen held upright and leaves out who asked for less motion.
     var asking by remember { mutableStateOf(if (!asked && asksFirst(context, choices)) (!context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).getBoolean("side_asked", false)).let { SideQuestion(null, it, it && upright && !policy.reduced) } else null) }
     SideEffect { asked = true; ListenShows.now = shown == AppSide.Listen && asking == null }
-    var quietly by remember { mutableStateOf(false) }
+    var quietly by remember { mutableStateOf(false) }; val door = remember { SideDoor() }
     /** One tap on the icon: there at once, with the page that is left going off to its own side. */
     var swiftly by remember { mutableStateOf(false) }; var note by rememberSaveable { mutableStateOf(false) }
-    fun go(to: AppSide) { if (to == AppSide.Listen && KidsMode.on(context)) { SharedLinkInbox.pending.value = null; SharedLinkInbox.shortcut.value = null; SharedLinkInbox.syncPair.value = null; return }; side = to; if (choices.onlySide.let { it == null || it == to }) saveSide(context, to); if (quietly && to == AppSide.Listen) SharedLinkInbox.shortcut.value = AppShortcut.Settings }
-    // Watch puts Listen's queue back before it crosses.
+    fun go(to: AppSide) { if (to == AppSide.Listen && KidsMode.on(context)) { SharedLinkInbox.pending.value = null; SharedLinkInbox.shortcut.value = null; SharedLinkInbox.syncPair.value = null; return }; if (to != side) door.leaves?.invoke(); side = to; if (choices.onlySide.let { it == null || it == to }) saveSide(context, to); if (quietly && to == AppSide.Listen) SharedLinkInbox.shortcut.value = AppShortcut.Settings }
     val quiet: () -> Unit = { quietly = true }
     /** Between the two settings pages: the page that is left, over the one being put together. */
     var veil by remember { mutableStateOf<Bitmap?>(null) }; val veiled = remember { Animatable(1f) }
@@ -124,7 +125,7 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     suspend fun picture(): Bitmap? { taking = true; repeat(2) { withFrameNanos {} }
         return try { runCatching { page.toImageBitmap().asAndroidBitmap() }.getOrNull()?.let { withContext(Dispatchers.Default) { it.copy(Bitmap.Config.ARGB_8888, false) } } } finally { taking = false } }
     LaunchedEffect(side) {
-        if (shown == side) { if (seen.value < 1f) seen.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, policy)); return@LaunchedEffect }
+        if (shown == side) { door.stays?.invoke(); if (seen.value < 1f) seen.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, policy)); return@LaunchedEffect }
         // The shower is made for a screen held upright, and leaves out who asked for less motion.
         note = false
         val chosen = asking?.motion?.won != null; val quick = swiftly && !chosen; val showers = !quietly && !quick && !policy.reduced && choices.on(WatchSwitch.Meteors) && window.height > window.width
@@ -150,7 +151,7 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     LaunchedEffect(Unit) { WatchInbox.collect { if (it != null && side == AppSide.Listen) go(AppSide.Watch) } }
     Box(Modifier.fillMaxSize().background(Ink).onSizeChanged { window = it }) {
         Box(Modifier.fillMaxSize().graphicsLayer { val behind = asking?.motion?.takeIf { it.won == null }?.open ?: 0f; alpha = seen.value * (1 - .55f * behind); val far = if (policy.reduced) 0f else 1 - seen.value; val near = 1 - PLAIN_SHRINKS * far; scaleX = (1 - .16f * behind) * near; scaleY = scaleX; translationX = size.width * PLAIN_MOVES * far * (if (shown == AppSide.Watch) 1 else -1) }.drawWithContent { if (taking) { page.record { this@drawWithContent.drawContent() }; drawLayer(page) } else drawContent() }) {
-            CompositionLocalProvider(LocalStartCovered provides (asking != null || crossing != null)) { kept.SaveableStateProvider(shown.name) {
+            CompositionLocalProvider(LocalSideDoor provides door, LocalStartCovered provides (asking != null || crossing != null)) { kept.SaveableStateProvider(shown.name) {
                 if (shown == AppSide.Listen) CompositionLocalProvider(LocalOtherSide provides if (choices.onlySide == AppSide.Listen) null else OtherSide(ask, swift, atOnce) { go(AppSide.Watch) }) { listen() } else CompositionLocalProvider(LocalOtherSide provides OtherSide(ask, swift, atOnce) { go(AppSide.Listen) }, LocalIntro provides intro, LocalQuietly provides quiet) { watch { go(AppSide.Listen) } }
             } }
         }

@@ -9,6 +9,11 @@ internal const val PLAY_LOCAL_AUDIO = "com.musicglass.personal.PLAY_LOCAL_AUDIO"
 internal const val PLAY_CATALOG_QUEUE = "com.musicglass.personal.PLAY_CATALOG_QUEUE"
 /** Loads the saved queue of the active owner, paused, in place of the current queue. */
 internal const val RESTORE_SAVED_QUEUE = "com.musicglass.personal.RESTORE_SAVED_QUEUE"
+/**
+ * Listen and Watch share one player: whatever belongs to the side that is not open is stopped and taken out of it, so that no
+ * button anywhere can start it. "watch" names the side that is open; "leaving" also calls off what was asked for before.
+ */
+internal const val LEAVE_SIDE = "com.musicglass.personal.LEAVE_SIDE"
 /** Q18-096: the open queue was scrolled to its last song; more recommendations are wanted now. */
 internal const val LOAD_MORE_QUEUE = "com.musicglass.personal.LOAD_MORE_QUEUE"
 internal const val RESHUFFLE_QUEUE = "com.musicglass.personal.RESHUFFLE_QUEUE"

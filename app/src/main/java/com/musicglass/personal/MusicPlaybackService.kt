@@ -357,7 +357,7 @@ class MusicPlaybackService : MediaLibraryService() {
                     .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                         .buildUpon().add(SessionCommand(PLAY_PROVIDER_STREAM, Bundle.EMPTY))
                         .add(SessionCommand(PLAY_LOCAL_AUDIO, Bundle.EMPTY)).add(SessionCommand(RETRY_PLAYBACK, Bundle.EMPTY))
-                        .add(SessionCommand(PLAY_CATALOG_QUEUE,Bundle.EMPTY)).add(SessionCommand(RESHUFFLE_QUEUE,Bundle.EMPTY)).add(SessionCommand(RESTORE_SAVED_QUEUE,Bundle.EMPTY)).add(SessionCommand(SET_SLEEP_TIMER,Bundle.EMPTY)).add(SessionCommand(LOAD_MORE_QUEUE,Bundle.EMPTY)).add(SessionCommand(REFRESH_SUGGESTIONS,Bundle.EMPTY)).addEditionStats()
+                        .add(SessionCommand(PLAY_CATALOG_QUEUE,Bundle.EMPTY)).add(SessionCommand(RESHUFFLE_QUEUE,Bundle.EMPTY)).add(SessionCommand(RESTORE_SAVED_QUEUE,Bundle.EMPTY)).add(SessionCommand(LEAVE_SIDE,Bundle.EMPTY)).add(SessionCommand(SET_SLEEP_TIMER,Bundle.EMPTY)).add(SessionCommand(LOAD_MORE_QUEUE,Bundle.EMPTY)).add(SessionCommand(REFRESH_SUGGESTIONS,Bundle.EMPTY)).addEditionStats()
                         .apply {mediaButtonCommands.forEach {add(SessionCommand(it,Bundle.EMPTY))}}.build())
                     .build()
             }
@@ -444,6 +444,11 @@ class MusicPlaybackService : MediaLibraryService() {
                             }
                         })
                     }
+                }
+                if(customCommand.customAction==LEAVE_SIDE) {val watch=args.getBoolean("watch")
+                    if(player.mediaItemCount>0 && isWatch(player.currentMediaItem)!=watch) internally {player.pause();cast?.ownerChanged();queue.clearForSide(player)}
+                    return queueCommand(replaces=args.getBoolean("leaving"),prepare={if(watch) null else persistence.loadNewest()}) {_,stored->
+                        if(stored!=null && player.mediaItemCount==0) queue.restore(player,stored);SessionResult(SessionResult.RESULT_SUCCESS)}
                 }
                 if(customCommand.customAction==PLAY_CATALOG_QUEUE) {
                     // Phase 1: in-process queue key avoids JSON/disk I/O; queueInline and queueFile stay as fallback.

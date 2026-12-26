@@ -132,7 +132,7 @@ internal interface WatchOver {
     val tools by lazy { WatchTools(context, this, scope) }; val twin by lazy { WatchTwin(context, this, scope) }
     private var seeking: Job? = null
     /** Asks for the searches the account made before. It belongs to Watch and not to the search page: leaving that one must not call it off. */
-    fun asksSearched() { if (signedIn && !choices.on(WatchSwitch.Private) && seeking?.isActive != true) seeking = scope.launch { catalog.searched() } }
+    fun asksSearched(again: Boolean = false) { if (signedIn && !choices.on(WatchSwitch.Private) && seeking?.isActive != true) seeking = scope.launch { catalog.searched(again) } }
     /** What the phone kept of them is there at once; a moment after Watch opened, when its first page has come, they are read anew. */
     suspend fun readiesSearched() { if (!signedIn) return; withContext(Dispatchers.IO) { catalog.past.recall() }; delay(SEARCHED_MS); if (seeking == null) asksSearched() }
     val acts = WatchActs(provider.sessionManager); val mine = WatchMine(acts, scope, notice); val inLists = HeldIn(acts::lists); val music = ToMusic(scope, catalog::musicKind, catalog::albumSong)

@@ -39,7 +39,7 @@ class WatchSieveTest {
         listOf(video(1, live = true), video(2, age = "23 hours ago"), video(3, age = "1 day ago"), video(4, age = "6 days ago"), video(5, age = "3 weeks ago"), video(6, age = "2 years ago")).map(::dayOf))
 
     @Test fun ordinaryYouTubeLinksBelongToWatchAndMusicOnesToListen() {
-        assertEquals(WatchLink.Video("dQw4w9WgXcQ", 90_000), watchLinkOf("Look: https://youtu.be/dQw4w9WgXcQ?t=90")); assertEquals(WatchLink.Video("dQw4w9WgXcQ", 0), watchLinkOf("https://www.youtube.com/shorts/dQw4w9WgXcQ"))
+        assertEquals(WatchLink.Video("dQw4w9WgXcQ", 90_000), watchLinkOf("Look: https://youtu.be/dQw4w9WgXcQ?t=90")); for (way in listOf("https://www.youtube.com/shorts/dQw4w9WgXcQ", "Look at this\nhttps://youtube.com/shorts/dQw4w9WgXcQ?si=abc", "https://m.youtube.com/shorts/dQw4w9WgXcQ/")) assertEquals(way, WatchLink.Short("dQw4w9WgXcQ"), watchLinkOf(way)); assertEquals("The first address counts", WatchLink.Video("aaaaaaaaaaa", 0), watchLinkOf("https://youtu.be/aaaaaaaaaaa and https://www.youtube.com/shorts/dQw4w9WgXcQ")); assertEquals("What Riff shares as a Short opens as one", WatchLink.Short("dQw4w9WgXcQ"), watchLinkOf("A knot\n" + shareAddress("dQw4w9WgXcQ", short = true)))
         assertEquals(WatchLink.List("PL12345"), watchLinkOf("https://m.youtube.com/playlist?list=PL12345")); assertEquals(WatchLink.Channel("UCabcdef"), watchLinkOf("https://youtube.com/channel/UCabcdef"))
         assertNull(watchLinkOf("https://music.youtube.com/watch?v=dQw4w9WgXcQ")); assertNull(watchLinkOf("https://song.link/https://music.youtube.com/watch?v=dQw4w9WgXcQ")); assertNull(watchLinkOf("https://example.com/watch?v=dQw4w9WgXcQ")); assertNull(watchLinkOf(null))
     }

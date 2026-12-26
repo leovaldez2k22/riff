@@ -299,7 +299,7 @@ internal enum class RowKind { Plain, Close, Seen }
     is WatchVideo -> Column {
         if (small) WatchRow(item, { nav.show(it, model) }, onMenu, kind = kind) else WatchCard(item, { nav.show(it, model) }, onMenu, under = if (item.moment == null) WatchLook.cardUnder else WatchLook.badgeRise)
         item.moment?.let { moment -> MomentRow(item, moment) { nav.show(item, model, moment.startSeconds * 1000L) } } }
-    is WatchShort -> WatchRow(WatchVideo(item.id, item.title, views = item.views, channelId = item.channelId), { nav.openShort(item) }, onMenu)
+    is WatchShort -> WatchRow(item.asVideo().copy(short = true), { nav.openShort(item) }, onMenu)
     is WatchChannel -> WatchChannelRow(item, { nav.open(WatchRoute.Channel(it.id, it.name)) })
     is WatchPost -> WatchPostCard(item, model, nav, onMenu)
     is WatchAside -> WatchAsideCard(item, model, nav)

@@ -128,6 +128,13 @@ internal interface PlaybackGateway {
     fun hasProviderItems():Boolean=false
     /** Loads the active owner's saved queue, paused, replacing the current one. [done] reports whether a queue was loaded. */
     fun restoreSavedQueue(done:(Boolean)->Unit={}) {done(false)}
+    /**
+     * Only the side that is open may have something in the player: Watch when [watch], else Listen, whose queue comes back
+     * paused. With [leaving] this gateway belongs to the side that is left, and nothing asked of it plays any more.
+     */
+    fun stopForSide(watch: Boolean, leaving: Boolean = false) {pause();clearProviderPlayback()}
+    /** The side that was being left is open after all. */
+    fun staysOnSide(watch: Boolean) {}
     fun close()
 }
 
@@ -272,7 +279,16 @@ internal class MusicPlaybackGateway(context: Context,
             }
         }, appContext.mainExecutor)
     }
-    private fun withPlayer(command: (MediaController) -> Unit) {
+    private var left = false
+    override fun stopForSide(watch: Boolean, leaving: Boolean) {
+        if (left) return
+        if (leaving) { transport(false); replaceSequence++; cancelTapPreResolve(); embeddedControl?.invoke(false); left = true }
+        withPlayer(always = true) { it.sendCustomCommand(SessionCommand(LEAVE_SIDE, Bundle.EMPTY), Bundle().apply { putBoolean("watch", watch); putBoolean("leaving", leaving) }) }
+    }
+    override fun staysOnSide(watch: Boolean) { if (left) { left = false; stopForSide(watch) } }
+    /** Once the side is left only letting go of the picture and stopping still reach the player. */
+    private fun withPlayer(always: Boolean = false, command: (MediaController) -> Unit) {
+        if (left && !always) return
         if (closed) return
         val current = controller
         if (current?.isConnected == true) command(current)
@@ -484,7 +500,7 @@ internal class MusicPlaybackGateway(context: Context,
             if(surface==null) it.clearVideoSurface() else it.setVideoSurfaceView(surface)
         }
     }
-    override fun detachVideo(surface:android.view.SurfaceView)=withPlayer {
+    override fun detachVideo(surface:android.view.SurfaceView)=withPlayer(always=true) {
         // During a video crossfade the retiring view must not detach the new view.
         if(videoSurface===surface) {videoSurface=null;it.clearVideoSurface()}
     }
@@ -492,7 +508,7 @@ internal class MusicPlaybackGateway(context: Context,
         if(videoSurface===texture && controller?.isConnected==true) return
         withPlayer {if(videoSurface!==texture) {videoSurface=texture;it.setVideoTextureView(texture)}}
     }
-    override fun detachVideo(texture:android.view.TextureView)=withPlayer {if(videoSurface===texture) {videoSurface=null;it.clearVideoSurface()}}
+    override fun detachVideo(texture:android.view.TextureView)=withPlayer(always=true) {if(videoSurface===texture) {videoSurface=null;it.clearVideoSurface()}}
     override fun attachVideo(surface:android.view.Surface?)=withPlayer {videoSurface=null;if(surface==null) it.clearVideoSurface() else it.setVideoSurface(surface)}
     override fun stageLive(track:ProviderTrack) {embeddedId="yt:${track.videoId}";embeddedPlaying=false;refresh();sendCatalogQueue(listOf(track),0,false);onLivePlay?.invoke(track)}
     override fun playAlbum(tracks: List<ProviderTrack>, index: Int) {
@@ -674,26 +690,6 @@ internal class MusicPlaybackGateway(context: Context,
         videoSurface = null
         disconnect()
     }
-}
-/** Play/pause decides on what the user sees. Idle and ended always mean play (Q18-063). */
-internal fun toggleShouldPause(isPlaying: Boolean, playWhenReady: Boolean, idle: Boolean, ended: Boolean = false): Boolean =
-    !idle && !ended && (isPlaying || playWhenReady)
-/** Q18-076: a song waiting for a connection (not one the user paused) shows Pause; the song starts by itself on reconnect. */
-internal fun waitingForConnection(recovery: RecoveryReason?, held: Boolean): Boolean = recovery == RecoveryReason.Network && !held
-/** F3: once a song has played past this, Previous starts it again instead of going to the song before. */
-internal const val PREVIOUS_RESTARTS_AFTER_MS = 10_000L
-internal fun previousRestartsSong(positionMs: Long, hasPrevious: Boolean): Boolean = !hasPrevious || positionMs > PREVIOUS_RESTARTS_AFTER_MS
-internal fun Player.previousOrRestart() { if (previousRestartsSong(currentPosition, hasPreviousMediaItem())) seekTo(0) else seekToPreviousMediaItem() }
-internal fun Player.playFromUser() { if (playbackState == Player.STATE_ENDED) seekToDefaultPosition(); if (playbackState == Player.STATE_IDLE) prepare(); play() }
-internal fun Player.previousSong() { if (hasPreviousMediaItem()) seekToPreviousMediaItem() else seekTo(0) }
-internal fun removePlaybackQueueItem(player: Player, index: Int) {
-    val count = player.mediaItemCount; if (index !in 0 until count) return
-    if (count == 1) player.pause()
-    else if (index == player.currentMediaItemIndex) {
-        val plan = removalPlan(count, index, index, player.nextMediaItemIndex, player.previousMediaItemIndex)
-        if (plan is RemovalPlan.SelectBefore) { player.pause(); player.seekTo(plan.index, 0) }
-    }
-    player.removeMediaItem(index)
 }
 internal const val FULL_REFRESH_TICKS = 4
 internal const val INLINE_QUEUE_CHARS = 32 * 1024

@@ -103,7 +103,7 @@ internal val LocalPicks = staticCompositionLocalOf<WatchPicks?> { null }
         WatchMenuRow(WatchSigns.Play, string(R.string.watch_pick_play), "watch_picks_play") { close(); with { model.playLine(it, it.first()) } }
         WatchMenuRow(WatchSigns.QueueNext, string(R.string.watch_queue_next), "watch_picks_next") { close(); with { model.queue(it, next = true) } }
         WatchMenuRow(WatchSigns.Tick, string(R.string.watch_pick_seen), "watch_picks_seen") { close(); with { all -> model.change { callSeen(model.owner, all.map { it.id }, true) }; model.notice(quantity(R.plurals.watch_pick_seen_n, all.size)) } }
-        WatchMenuRow(WatchSigns.Share, string(R.string.share), "watch_picks_share") { close(); with { all -> context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, all.joinToString("\n") { "${it.title}\nhttps://youtu.be/${it.id}" }), string(R.string.share))) } }
+        WatchMenuRow(WatchSigns.Share, string(R.string.share), "watch_picks_share") { close(); with { all -> context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, all.joinToString("\n") { "${it.title}\n${shareAddress(it.id, short = it.short)}" }), string(R.string.share))) } }
         if (page?.changes == true) WatchMenuRow(WatchSigns.Close, string(R.string.watch_pick_out), "watch_picks_out") { close(); val gone = picks.videos.map { it.id }.toSet(); picks.end(); page.videos.filter { it.id in gone }.forEach { model.save(page.list, it, false) } } }
     lists?.let { all -> ListsSheet(model, all, string(R.string.watch_add_to_list), { lists = null }) { picks.end() } }
     keeps?.let { all -> KeepManySheet(all, model, { keeps = null }) { picks.end() } } }

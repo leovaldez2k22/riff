@@ -183,6 +183,9 @@ internal class PlaybackPersistence(private val snapshots: PlaybackSnapshotReposi
         return done.await()
     }
 
+    /** [pending] is written whatever is captured after it, without waiting for it. */
+    fun keep(pending: PendingSnapshot) { writes.trySend(Write.Save(pending, force = true)) }
+
     /** The queue in the player is now [ownerKey]'s, as loaded. */
     fun adopt(ownerKey: String) { ticket = snapshots.ticket(ownerKey) }
     /** The player's queue was removed without being emptied by its owner; that owner's saved queue stays. */

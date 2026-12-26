@@ -1,10 +1,12 @@
 package com.musicglass.personal.watch
 
 import android.content.Context
+import android.webkit.CookieManager
 import androidx.test.core.app.ApplicationProvider
 import com.musicglass.personal.GUEST_SCOPE_KEY
 import com.musicglass.personal.ProviderTrack
 import com.musicglass.personal.ProviderWorld
+import com.musicglass.personal.SavedAccounts
 import com.musicglass.personal.UNVERIFIED_SCOPE_KEY
 import java.time.LocalDate
 import java.time.ZoneId
@@ -127,17 +129,36 @@ class WatchHistoryTest {
 
     // ---- Earlier searches
 
-    private fun site(index: String = "0", brand: String? = null) = """<html>${brand?.let { "\"DELEGATED_SESSION_ID\":\"$it\"," }.orEmpty()}"SBOX_SETTINGS":{"PSUGGEST_TOKEN":"TOK","SESSION_INDEX":"$index"},"x":{}"""
+    private fun site(index: String = "0", brand: String? = null, sync: String? = "123", token: String = "TOK") = """<html>${sync?.let { "\"DATASYNC_ID\":\"$it||\"," }.orEmpty()}${brand?.let { "\"DELEGATED_SESSION_ID\":\"$it\"," }.orEmpty()}"SBOX_SETTINGS":{"PSUGGEST_TOKEN":"$token","SESSION_INDEX":"$index"},"x":{}"""
     private val own = """x(["",[["Sails",0,[39]]]])"""
-    @Test fun cookiesAloneWithThePagesTokenAreEnough() = runBlocking { val w = world { ProviderWorld.Reply(if (it.endpoint.endsWith("search")) own else site()) }; val past = WatchPast(w.provider.sessionManager)
-        assertEquals(listOf("Sails"), past.asked().map { it.words }); assertEquals(listOf("/account", "/complete/search"), w.calls.map { it.endpoint }); assertTrue(w.calls.all { it.host == "www.youtube.com" }); assertNull(w.calls.last().headers.firstOrNull { it.first == "Authorization" }); assertEquals("TOK", w.calls.last().query["tok"])
+    private fun ProviderWorld.asked() = calls.filter { it.endpoint.endsWith("search") }
+    private fun ProviderWorld.Call.cookie() = headers.firstOrNull { it.first == "Cookie" }?.second.orEmpty()
+    @Test fun cookiesAloneWithThePagesTokenAreEnough() = runBlocking { val w = world(sync = "123") { ProviderWorld.Reply(if (it.endpoint.endsWith("search")) own else site()) }; val past = WatchPast(w.provider.sessionManager)
+        assertEquals(listOf("Sails"), past.asked().map { it.words }); assertFalse(past.missing); assertEquals(listOf("/account", "/complete/search"), w.calls.map { it.endpoint }); assertTrue(w.calls.all { it.host == "www.youtube.com" }); assertNull(w.calls.last().headers.firstOrNull { it.first == "Authorization" }); assertEquals("TOK", w.calls.last().query["tok"])
+        assertEquals("The first account is named too", listOf("0", "0"), w.calls.map { it.query["authuser"] })
         val address = checkNotNull(past.forgetting(AskedBefore("Sails"))); assertTrue(WatchActs(w.provider.sessionManager).forgetSearch(address).isSuccess); assertEquals("/complete/deleteitems", w.calls.last().endpoint); assertEquals("Sails", w.calls.last().query["delq"]); assertEquals("TOK", w.calls.last().query["tok"]); past.forgot("sails"); assertTrue(past.last.isEmpty()) }
-    @Test fun theTokenOfAnotherAccountIsNotUsed() = runBlocking { for (page in listOf(site("2"), site("0", "123"))) { val w = world { ProviderWorld.Reply(if (it.endpoint.endsWith("search")) own else page) }; val past = WatchPast(w.provider.sessionManager); past.asked(); assertTrue(w.calls.all { it.query["tok"] == null }); assertNull(past.forgetting(AskedBefore("Sails"))); w.close() } }
-    @Test fun theSearchesOfAnotherChannelAreNotAskedFor() = runBlocking { val w = world(sync = "123") { ProviderWorld.Reply(if (it.endpoint.endsWith("search")) own else """"DATASYNC_ID":"9||",""" + site()) }; val past = WatchPast(w.provider.sessionManager)
-        assertTrue(past.asked().isEmpty()); assertTrue(w.calls.none { it.endpoint.endsWith("search") }); val before = w.calls.size; past.asked(); assertEquals("Nor is the page asked again at once", before, w.calls.size) }
-    @Test fun anAccountsOtherChannelIsAskedForByItsName() = runBlocking { val w = world(sync = "123") { ProviderWorld.Reply(if (it.endpoint.endsWith("search")) own else site(brand = "123")) }; val past = WatchPast(w.provider.sessionManager)
+    /** Of another place in the cookies, of another channel, and one that does not say whose it is. */
+    @Test fun onlyAPageThatProvesToBeThisAccountsIsEverUsed() = runBlocking { for (page in listOf(site("2"), site("0", "999"), site(sync = "9"), site(sync = null))) { val w = world(sync = "123") { ProviderWorld.Reply(if (it.endpoint.endsWith("search")) own else page) }; val past = WatchPast(w.provider.sessionManager)
+        assertTrue(past.asked().isEmpty()); assertTrue(page, w.asked().isEmpty()); assertTrue(past.missing); assertNull(past.forgetting(AskedBefore("Sails"))); val before = w.calls.size; past.asked(); assertEquals("Nor is it asked for again at once", before, w.calls.size)
+        w.route = { ProviderWorld.Reply(if (it.endpoint.endsWith("search")) own else site()) }; assertEquals("Unless the user wants it", listOf("Sails"), past.asked(again = true).map { it.words }); assertFalse(past.missing); w.close() } }
+    /** What happened on the owner's phone: with two accounts YouTube showed the pages of the one it had seen last. */
+    @Test fun whereYouTubeRemembersTheOtherAccountItIsAskedWithoutThatMemory() = runBlocking { fun remembers(call: ProviderWorld.Call) = "LOGIN_INFO" in call.cookie()
+        val w = world(sync = "123") { ProviderWorld.Reply(if (it.endpoint.endsWith("search")) (if (it.query["client"] == "youtube" && it.headers.none { h -> h.first == "Authorization" }) """x(["",[],{}])""" else own).replace("Sails", if (it.query["tok"] == "TOK" && !remembers(it)) "Sails" else "Theirs") else if (remembers(it)) site(sync = "9", token = "THEIRS") else site()) }
+        CookieManager.getInstance().setCookie("https://music.youtube.com", "LOGIN_INFO=other"); w.provider.sessionManager.refreshAccount(); val past = WatchPast(w.provider.sessionManager)
+        assertEquals(listOf("Sails"), past.asked().map { it.words }); assertTrue("The usual question came first", remembers(w.calls.first())); assertTrue("Also the signed ones", w.asked().size > 1); assertTrue(w.asked().all { it.query["tok"] == "TOK" && !remembers(it) && "SAPISID" in it.cookie() }) }
+    @Test fun anAccountsOtherChannelIsAskedForByItsName() = runBlocking { val w = world(sync = "123") { ProviderWorld.Reply(if (it.endpoint.endsWith("search")) own else if (it.query["pageid"] == "123") site(brand = "123", sync = "123") else site(sync = "9")) }; val past = WatchPast(w.provider.sessionManager)
         assertEquals(listOf("Sails"), past.asked().map { it.words }); assertEquals("123", w.calls.last().headers.first { it.first == "X-Goog-PageId" }.second); assertEquals("123", past.page) }
-    @Test fun thePageMayNotLeadElsewhereWithTheCookies() = runBlocking { val w = world { ProviderWorld.Reply("", if (it.endpoint.endsWith("search")) 200 else 302, headers = mapOf("Location" to "https://accounts.example.org/in")) }; WatchPast(w.provider.sessionManager).asked(); assertTrue(w.calls.all { it.host.endsWith("youtube.com") }) }
+    @Test fun thePageMayNotLeadElsewhereWithTheCookies() = runBlocking { val w = world(sync = "123") { ProviderWorld.Reply("", if (it.endpoint.endsWith("search")) 200 else 302, headers = mapOf("Location" to "https://accounts.example.org/in")) }; WatchPast(w.provider.sessionManager).asked(); assertTrue(w.calls.all { it.host.endsWith("youtube.com") }) }
+    @Test fun eachAccountsSearchesAreKeptApartAndGoWithTheSignIn() { val keep = PastKeep(context); fun held(words: String) = PastHeld(FieldKeys("T", null, "0", null, "1", bare = true), 5, listOf(AskedBefore(words)))
+        keep.keep("aa.one", held("Boats")); keep.keep("aa.two", held("Knots")); assertEquals("Boats", keep.of("aa.one")!!.lines.single().words); assertEquals("Knots", keep.of("aa.two")!!.lines.single().words); assertTrue(keep.of("aa.two")!!.keys!!.bare); assertNull(keep.of("aa.three"))
+        keep.wipe("aa.two"); assertNull(keep.of("aa.two")); assertNotNull(keep.of("aa.one")); assertNull("Another sign-in", keep.of("bb.one")); assertNull("What was the old one's is gone", keep.of("aa.one")) }
+    @Test fun whatIsSearchedForInRiffStaysWithItsAccount() { val w = world(sync = "123") { ProviderWorld.Reply("{}") }; val session = w.provider.sessionManager; val kept = context.getSharedPreferences("watch", Context.MODE_PRIVATE); kept.edit().clear().commit()
+        val first = settledWords(context, "account-a", session); keepWords(context, first, listOf("Boats")); keepGone(context, first, listOf("rain")); keepPicture(context, first, "Boats", "aaaaaaaaaaa", listOf("Boats"))
+        val second = settledWords(context, "account-b", session); assertTrue(recentWords(context, second).isEmpty() && goneWords(context, second).isEmpty() && wordPictures(context, second).isEmpty()); assertEquals(listOf("Boats"), recentWords(context, settledWords(context, "account-a", session)))
+        val unknown = settledWords(context, UNVERIFIED_SCOPE_KEY, session); assertFalse(unknown == UNVERIFIED_SCOPE_KEY); keepWords(context, unknown, listOf("Early")); assertEquals(listOf("Early", "Boats"), recentWords(context, settledWords(context, "account-a", session))); assertTrue(recentWords(context, unknown).isEmpty()) }
+    @Test fun theOneListOfAllGoesToAnOnlyAccountAndElseToNobody() { val w = world(sync = "123") { ProviderWorld.Reply("{}") }; val session = w.provider.sessionManager; val kept = context.getSharedPreferences("watch", Context.MODE_PRIVATE); val accounts = SavedAccounts(context)
+        kept.edit().clear().putString("searches", "Boats\nKnots").commit(); assertEquals(listOf("Boats", "Knots"), recentWords(context, settledWords(context, "account-a", session))); assertFalse(kept.contains("searches"))
+        listOf("one", "two").forEach { accounts.used(it, it, null, 1) }; kept.edit().clear().putString("searches", "Boats").commit(); assertTrue(recentWords(context, settledWords(context, "account-a", session)).isEmpty()); assertFalse(kept.contains("searches")) }
 
     // ---- Time watched
 

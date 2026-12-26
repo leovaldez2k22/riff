@@ -364,9 +364,11 @@ internal fun RiffApp() {
         reduced = motion.reduced) { model.back() }
     val pagePreview = if (model.sheet.isEmpty() && model.route.isNotEmpty()) Modifier.pageBackPreview(backGesture) else Modifier
 
-    // 1.0: what plays here stops when the user crosses to the other side of the app.
-    val otherSide = LocalOtherSide.current
-    CompositionLocalProvider(LocalShellModel provides model,LocalOtherSide provides otherSide?.after { playback.pause() },LocalRadioRooms provides rooms,LocalGlassBounds provides categoryBounds,LocalGlassChips provides categoryChips,
+    // 1.0: Listen and Watch never play at the same time, nor one of them behind the other's back.
+    val door = LocalSideDoor.current
+    DisposableEffect(door, playback) { door?.leaves = { playback.stopForSide(watch = true, leaving = true) }; door?.stays = { playback.staysOnSide(watch = false) }; onDispose { door?.leaves = null; door?.stays = null } }
+    LaunchedEffect(playback.state.watch) { if (playback.state.watch) playback.stopForSide(watch = false) }
+    CompositionLocalProvider(LocalShellModel provides model,LocalRadioRooms provides rooms,LocalGlassBounds provides categoryBounds,LocalGlassChips provides categoryChips,
         LocalFrostedBackdrop provides frostedBackdrop,LocalRiffBackdrop provides glassBackdrop,LocalPageBackdrop provides pageBackdrop,LocalGlassStyle provides glassStyle,LocalFrostedIntensity provides if(accessibility.solidControls) -1f else accessibility.frostedIntensity,
         LocalSongCrossfade provides SongCrossfadeState.active,
         androidx.compose.foundation.LocalOverscrollFactory provides StretchOverscrollFactory,LocalAccessibilitySettings provides accessibility,LocalStatusBarRequests provides statusBar,

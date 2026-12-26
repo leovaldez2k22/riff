@@ -102,6 +102,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.musicglass.personal.LocalPictureLook
+import com.musicglass.personal.LocalSideDoor
 import com.musicglass.personal.VideoWords
 import androidx.compose.runtime.MutableState
 import com.musicglass.personal.activity
@@ -124,13 +125,11 @@ import com.musicglass.personal.activity
     WatchLockSeesSmallWindow(); WatchDataMeter(WatchStore.get(context), provider, playback); PictureSeen(); val said = remember { mutableStateOf<String?>(null) }
     val statusBar = remember { StatusBarRequests() }; StatusBarAppearance(statusBar)
     WatchLinked(playback, accessibility) { said.value = it }; LaunchedEffect(Unit) { withContext(Dispatchers.IO) { publishWatchShortcuts(context) } }
+    // A song that Listen left in the player, or that something outside began, goes as soon as Watch is seen.
+    LaunchedEffect(playback.state.mediaId, playback.state.watch) { if (playback.state.mediaId.isNotEmpty() && !playback.state.watch) playback.stopForSide(watch = true) }
     val pages = rememberSaveableStateHolder(); DisposableEffect(Unit) { WatchLock.back(WatchChoices(context).pick(WatchPick.Lock)); onDispose { WatchLock.left() } }
     if (KidsMode.on(context)) { KidsWatch(provider, playback, accessibility, WatchStore.get(context)); return }
-    WatchDoor { pages.SaveableStateProvider("watch") { WatchScreen(provider, playback, accessibility, WatchStore.get(context), accounts = accounts, said = said, onListen = {
-        // Listen's own queue comes back paused; nothing starts by itself.
-        if (playback.state.watch) playback.pause()
-        if (playback.state.watch) playback.restoreSavedQueue { loaded -> if (!loaded) playback.clearProviderPlayback(); onListen() } else onListen()
-    }) } }
+    WatchDoor { pages.SaveableStateProvider("watch") { WatchScreen(provider, playback, accessibility, WatchStore.get(context), accounts = accounts, said = said, onListen = onListen) } }
 }
 
 /** Everything of Watch that does not belong to the activity, so that tests can show it with a player of their own. */
@@ -148,6 +147,8 @@ import com.musicglass.personal.activity
     val picks = remember(model) { WatchPicks() }; val touch = remember { WatchTouch() }; val stage = remember(model) { WatchStage(model.miniCorner) { model.miniCorner = it } }; val collapse = remember { ChromeCollapseController() }
     var menu by remember { mutableStateOf<WatchVideo?>(null) }
     DisposableEffect(model) { onDispose { model.gone() } }
+    // Nothing of Watch is heard any more once it is left, and Listen's own queue comes back paused.
+    val door = LocalSideDoor.current; DisposableEffect(door, model) { door?.leaves = { model.twin.close(); model.talk.voice.stop(resumes = false); playback.stopForSide(watch = false, leaving = true) }; door?.stays = { playback.staysOnSide(watch = true) }; onDispose { door?.leaves = null; door?.stays = null } }
     // What plays was asked for in the name of who was signed in, and ends with them; the user's own server knows nothing of YouTube's accounts.
     val whose = remember(provider, provider.authRevision) { provider.storageScopeKey() }; val before = remember { arrayOf(whose) }
     LaunchedEffect(model, whose, playback.state.mediaId, playback.state.watch) { val other = before[0] != whose; before[0] = whose
@@ -173,6 +174,7 @@ import com.musicglass.personal.activity
     // Who is signed in was only ever asked for by Listen's Home, so Watch, opened first, did not know.
     val online = provider.sessionState; LaunchedEffect(model, provider.signedIn, online) { if (provider.signedIn && provider.accountProfile == null) provider.profile() }
     LaunchedEffect(model) { drainInbox(WatchInbox) { link -> when (link) {
+        is WatchLink.Short -> nav.openShort(WatchShort(link.id, ""))
         is WatchLink.Video -> model.play(WatchVideo(link.id, string(R.string.watch_video)), link.startMs)
         WatchLink.Home -> model.open = false
         is WatchLink.Tab -> { model.open = false; if (nav.root != link.root || nav.route != null) nav.choose(link.root) }

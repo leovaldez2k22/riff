@@ -217,9 +217,13 @@ internal class OtherSide(private val open: (cross: () -> Unit) -> Unit, private 
     /** What holding the icon does, for a screen reader. */
     fun holdWords(): String = string(if (atOnce()) R.string.side_hold_choose else R.string.side_hold_straight)
     fun straight() = cross()
-    /** The same way, with something to do before leaving. */
-    fun after(first: () -> Unit) = OtherSide(open, swift, atOnce) { first(); cross() }
 }
+/**
+ * What the side that is open does the moment it is left, by whichever way: the icon, a link, a shortcut or a widget. [stays]: it
+ * is open again before the other one came.
+ */
+internal class SideDoor { var leaves: (() -> Unit)? = null; var stays: (() -> Unit)? = null }
+internal val LocalSideDoor = androidx.compose.runtime.staticCompositionLocalOf<SideDoor?> { null }
 
 /** The 16 startup animation variants matching Riff's 16 launcher icon designs. */
 internal enum class StartupStyle(val key: String) {

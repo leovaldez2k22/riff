@@ -24,7 +24,7 @@ class WatchHypeTest {
     private var world: ProviderWorld? = null
     @After fun close() { world?.close() }
     private fun json(text: String) = Json.parseToJsonElement(text)
-    private fun world(route: (ProviderWorld.Call) -> ProviderWorld.Reply) = ProviderWorld(context, true).also { world = it; it.route = route }
+    private fun world(sync: String = "fixture-sync-A", route: (ProviderWorld.Call) -> ProviderWorld.Reply) = ProviderWorld(context, true, sync).also { world = it; it.route = route }
     private val give = """{"commandMetadata":{"webCommandMetadata":{"apiUrl":"/youtubei/v1/hype/hype_video"}},"hypeVideoEndpoint":{"videoId":"v"}}"""
     private fun button(name: String, tap: String) = """{"buttonViewModel":{"title":"$name","onTap":{"innertubeCommand":$tap}}}"""
     private fun card(state: String, tap: String = give) = """{"x":{"hypeTeaserCarouselItemViewModel":{"title":{"content":"Hype this video"},"description":{"content":"3 left"},"hypeTeaserEntityKey":"k","hypeButton":${button("Hype", tap)},"hypeAgainButton":${button("Hype again", tap)},"leaderboardButton":${button("Leaderboard", """{"browseEndpoint":{"browseId":"FEhype_leaderboard"}}""")}}},
@@ -59,8 +59,8 @@ class WatchHypeTest {
     }
     @Test fun earlierSearchesAreAskedForWithThePagesTokenAndTheSecondPlaceHelpsTheFirst() = runBlocking {
         val own = """x(["",[["Sails",35,[39]],["boats",0,[512]]]])"""
-        val w = world { call -> ProviderWorld.Reply(if (call.endpoint.endsWith("search")) (if (call.host == "m.youtube.com") own else """x(["",[],{}])""") else site.replace("\"DELEGATED_SESSION_ID\":\"123\",", "").replace("\"2\"", "\"0\"")) }; val past = WatchPast(w.provider.sessionManager)
-        assertEquals(listOf("Sails"), past.asked().map { it.words }); assertEquals("Sails", past.last.single().words); val asked = w.calls.filter { it.endpoint.endsWith("search") }; assertEquals(List(4) { "TOK" }, asked.map { it.query["tok"] }); assertEquals(listOf(null, "0", "0", "0"), asked.map { it.query["authuser"] })
+        val w = world("123") { call -> ProviderWorld.Reply(if (call.endpoint.endsWith("search")) (if (call.host == "m.youtube.com") own else """x(["",[],{}])""") else site.replace("DELEGATED_SESSION_ID", "DATASYNC_ID").replace("\"2\"", "\"0\"")) }; val past = WatchPast(w.provider.sessionManager)
+        assertEquals(listOf("Sails"), past.asked().map { it.words }); assertEquals("Sails", past.last.single().words); val asked = w.calls.filter { it.endpoint.endsWith("search") }; assertEquals(List(4) { "TOK" }, asked.map { it.query["tok"] }); assertEquals(List(4) { "0" }, asked.map { it.query["authuser"] })
         assertTrue("only Google's own places hear of the account", w.calls.all { it.host.endsWith("youtube.com") }); val before = w.calls.size; past.asked(); assertEquals("the page is not asked again", before + 4, w.calls.size)
     }
     @Test fun theLogCountsAndTellsNoWord() { val shape = searchedShape(Json, """x(["",[["Sails to Rome",35,[39]],["boats",0,[512]]]])"""); assertTrue(shape, shape.startsWith("lines=2")); assertFalse("Rome" in shape || "boats" in shape) }

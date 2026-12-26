@@ -80,6 +80,18 @@ class PlaybackConnectionTest {
         }
     }
 
+    @Test fun theSideThatIsLeftStartsNothingAnyMoreUntilItIsOpenAgain() {
+        ProviderWorld(context).use { world ->
+            val player = ExoPlayer.Builder(context).build(); val session = MediaSession.Builder(context, player).setId("left").build()
+            val gateway = MusicPlaybackGateway(context, world.runtime.copy(dispatchers = AppDispatchers())) { listener -> MediaController.Builder(context, session.token).setListener(listener).buildAsync() }
+            try {
+                player.setMediaItem(MediaItem.fromUri("file:///fixture.wav")); until { gateway.state.ready }
+                gateway.stopForSide(watch = true, leaving = true); gateway.resume(); shadowOf(Looper.getMainLooper()).idle(); assertFalse("a play that comes late", player.playWhenReady)
+                gateway.staysOnSide(watch = false); gateway.resume(); until { player.playWhenReady }
+            } finally { gateway.close(); session.release(); player.release() }
+        }
+    }
+
     @Test fun closingDuringConnectionCancelsFutureAndCannotReconnect() {
         ProviderWorld(context).use { world ->
             val connection = SettableFuture.create<MediaController>()

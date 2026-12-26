@@ -516,4 +516,6 @@
     <string name="watch_kids_in">%1$s is in kids mode</string>
     <string name="watch_kids_out">%1$s is out of kids mode</string>
     <string name="watch_lock_open">Unlock</string>
+    <string name="watch_searches_missing">The searches you made on YouTube could not be loaded.</string>
+    <string name="watch_searches_again">Try again</string>
 </resources>

@@ -83,8 +83,8 @@ class WatchStoreTest {
         assertEquals(listOf("5 minutes ago", "3 hours ago", "Streamed 2 days ago", "1 year ago"), listOf("1 year ago", "3 hours ago", "Streamed 2 days ago", "5 minutes ago").sortedBy(::ageOf))
     }
     @Test fun theLastSearchesAreKeptOnceNewestFirst() {
-        keepWords(context, listOf("Storm", "storm", " two\nlines ") + (1..20).map { "w$it" })
-        assertEquals(listOf("Storm", "two lines", "w1"), recentWords(context).take(3)); assertEquals(12, recentWords(context).size)
+        keepWords(context, "one", listOf("Storm", "storm", " two\nlines ") + (1..20).map { "w$it" })
+        assertEquals(listOf("Storm", "two lines", "w1"), recentWords(context, "one").take(3)); assertEquals(12, recentWords(context, "one").size); assertTrue("Another account knows nothing of them", recentWords(context, "two").isEmpty())
     }
     @Test fun oldHistoryGoesAndWhatIsWatchedAgainStays() {
         store.watched("a", track("aaaaaaaaaaa"), 60_000, 600_000, 1); store.watched("a", track("bbbbbbbbbbb"), 60_000, 600_000, 2); store.watched("b", track("ccccccccccc"), 60_000, 600_000, 1); store.watched("a", track("aaaaaaaaaaa"), 90_000, 600_000, 9)

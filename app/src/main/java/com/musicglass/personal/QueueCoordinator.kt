@@ -247,6 +247,12 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         events.append("session_restored count=${items.size} index=${saved.index}")
         persistence().adopt(stored.ownerKey)
     }
+    /** The other side of the app is open: what plays stops and leaves the player. Listen's queue is saved first, to come back paused. */
+    fun clearForSide(player: Player) {
+        val saved = persistence().capture(player); audio.cancelBlend(); player.pause()
+        saved?.let(persistence()::keep); persistence().release()
+        resetForNewQueue(); player.stop(); player.clearMediaItems(); events.append("side_left saved=${saved != null}")
+    }
     /** The user asked for the saved queue of the owner they are in. It replaces the player's queue, paused. */
     fun replaceWithSaved(player: Player, stored: StoredSnapshot) {
         audio.cancelBlend(); player.stop(); resetForNewQueue()

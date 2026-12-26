@@ -84,6 +84,16 @@ class QueueCoordinatorTest {
         while (!condition()) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5); if (System.nanoTime() > end) fail("Timed out: $what") }
     }
 
+    /** Listen and Watch share the player: nothing of the side that is left may be there for a headset or a notification to start. */
+    @Test fun leavingASideEmptiesThePlayerAndKeepsListensQueue() {
+        player.setMediaItems(listOf("fxsong00001", "fxsong00002").map { queue.catalogItem(ProviderTrack(it, "Song", "Artist")) }, 1, 9_000); player.play()
+        queue.clearForSide(player)
+        assertEquals(0, player.mediaItemCount); assertFalse(player.playWhenReady); player.play(); assertEquals(0, player.mediaItemCount)
+        val stored = snapshots.load("owner-a")!!; assertEquals(2, stored.snapshot.queue.size); assertEquals(1, stored.snapshot.index)
+        persistence.save(player); assertEquals("An empty player does not clear it later", 2, snapshots.load("owner-a")!!.snapshot.queue.size)
+        player.pause(); queue.restore(player, stored); assertEquals(2, player.mediaItemCount); assertEquals(1, player.currentMediaItemIndex); assertFalse("it comes back paused", player.playWhenReady)
+    }
+
     // ---- what the service accepts as a resolved stream
 
     @Test fun aResolvedStreamIsAcceptedOnlyFromTheProvidersMediaHosts() {

@@ -177,7 +177,7 @@ private const val UPRIGHT_HIGH = 16f / 9f
                     details?.let { if (watchActs || many != null) Side(if (down) WatchSigns.Disliked else WatchSigns.Dislike, shortDislikes(many, counts.likes, choices.on(WatchSwitch.DislikesPart)).takeIf { numbers } ?: string(R.string.watch_dislike), if (many == null) string(R.string.watch_dislike) else string(R.string.watch_dislikes_x, shortNumber(many)), "watch_short_down", onClick = if (watchActs) ({ rate(if (down) Rating.None else Rating.Down) }) else null) }
                     details?.comments?.takeIf { choices.on(WatchSwitch.Comments) }?.let { token -> Side(WatchSigns.Talk, if (numbers) details?.talk.orEmpty().ifBlank { string(R.string.watch_comments) } else string(R.string.watch_comments), string(R.string.watch_comments), "watch_short_comments") { model.shortAbout = details; onTalk(token) } }
                     if (watchActs || !model.signedIn) Side(WatchSigns.Save, string(R.string.watch_save), string(R.string.watch_save), "watch_short_save") { model.saving = (details?.video ?: short.asVideo()).copy(short = true) }
-                    Side(WatchSigns.Share, string(R.string.share), string(R.string.share), "watch_short_share") { shareVideo(context, short.id, details?.video?.title ?: short.title) }
+                    Side(WatchSigns.Share, string(R.string.share), string(R.string.share), "watch_short_share") { shareVideo(context, short.id, details?.video?.title ?: short.title, short = true) }
                 }
             }
             if (here && mine) ShortLine(playback, { moving = it }, Modifier.align(Alignment.BottomStart).padding(bottom = padding.calculateBottomPadding() - WatchLook.gap - WatchLook.badgePadH))

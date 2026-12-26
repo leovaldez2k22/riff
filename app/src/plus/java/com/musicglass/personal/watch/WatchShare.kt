@@ -35,11 +35,11 @@ import com.musicglass.personal.mediaIdOf
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 
-/** The short address of a video, which begins at [seconds] where that is more than nothing. */
-internal fun shareAddress(id: String, seconds: Int = 0): String = "https://youtu.be/$id" + if (seconds > 0) "?t=$seconds" else ""
+/** The short address of a video, which begins at [seconds] where that is more than nothing. That of a Short says that it is one, so it opens as one. */
+internal fun shareAddress(id: String, seconds: Int = 0, short: Boolean = false): String = if (short) "https://www.youtube.com/shorts/$id" else "https://youtu.be/$id" + if (seconds > 0) "?t=$seconds" else ""
 
-internal fun shareVideo(context: Context, id: String, title: String, seconds: Int = 0) =
-    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$title\n${shareAddress(id, seconds)}"), string(R.string.share)))
+internal fun shareVideo(context: Context, id: String, title: String, seconds: Int = 0, short: Boolean = false) =
+    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$title\n${shareAddress(id, seconds, short)}"), string(R.string.share)))
 
 /** From where [video] can be shared, in seconds: where it plays now. 0 for another one, for one that is over, and for what has no place of its own. */
 internal fun placeToShare(video: WatchVideo, playing: String, ended: Boolean, positionMs: Long): Int =
@@ -48,7 +48,7 @@ internal fun placeToShare(video: WatchVideo, playing: String, ended: Boolean, po
 /** The video that plays is asked first whether it should begin where it is; any other goes out at once. */
 internal fun WatchModel.share(context: Context, video: WatchVideo) {
     val at = placeToShare(video, playback.state.mediaId, playback.state.playback.status == PlaybackStatus.Ended, playback.currentPositionMs())
-    if (at > 0) sharing = video to at else shareVideo(context, video.id, video.title)
+    if (at > 0) sharing = video to at else shareVideo(context, video.id, video.title, short = video.short)
 }
 
 /** One step before the phone's own sheet, as YouTube has it: the video, and whether it starts where it is now. */

@@ -76,7 +76,7 @@ private data class InSight(val seen: Set<String>, val middle: String?)
     val context = LocalContext.current.applicationContext; val scope = rememberCoroutineScope(); val owner = LocalLifecycleOwner.current
     val answer = model.choices.previews; if (answer == 2 || Sparing.on || LocalMotionPolicy.current.reduced) return null
     val preview = remember(model) { WatchPreview(context, model.provider, scope) }; DisposableEffect(preview) { onDispose { preview.close() } }
-    val ids by rememberUpdatedState(videos); val runs by rememberUpdatedState(live); val held by rememberUpdatedState(busy)
+    val ids by rememberUpdatedState(videos); val runs by rememberUpdatedState(live); val held by rememberUpdatedState(busy || com.musicglass.personal.LocalStartCovered.current)
     LaunchedEffect(preview, list, answer) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { try {
         snapshotFlow { if (!previewsNow(answer, MeteredNetwork.metered(context), held)) InSight(emptySet(), null) else list.layoutInfo.let { all -> val cards = all.visibleItemsInfo.filter { it.contentType == "card" }.map { it.asCard() }; val from = all.viewportStartOffset + all.beforeContentPadding; val to = all.viewportEndOffset - all.afterContentPadding
             InSight(cardsInSight(cards, from, to).mapNotNullTo(HashSet()) { ids(it) }, if (list.isScrollInProgress) null else middleCard(cards, from, to)?.let(ids)) } }

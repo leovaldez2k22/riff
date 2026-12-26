@@ -44,16 +44,17 @@ class WatchTestTenScreenTest {
     private val outside = WatchExtras(client = OkHttpClient.Builder().addInterceptor { chain -> Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("").body("[]".toResponseBody()).build() }.build())
     @After fun close() { world?.close(); store.close() }
 
-    private fun show(signedIn: Boolean = true, votes: String = DONE) {
+    private fun show(signedIn: Boolean = true, votes: String = DONE, named: Boolean = true) {
         context.getSharedPreferences("watch", Context.MODE_PRIVATE).edit().clear().putStringSet("topics", setOf("Science", "Nature", "Space")).putString("searches", "knots").commit()
-        val w = ProviderWorld(context, signedIn).also { world = it }
+        val w = ProviderWorld(context, signedIn, "123").also { world = it }
         w.route = { call -> when {
             call.endpoint == "search" -> ProviderWorld.Reply(FOUND)
             call.endpoint == "comment/perform_comment_action" -> ProviderWorld.Reply(votes)
             call.endpoint == "guide" -> ProviderWorld.Reply(GUIDE)
             call.endpoint == "browse" && call.field("browseId") == "FEchannels" -> ProviderWorld.Reply(CHANNELS)
             call.endpoint == "browse" && call.field("browseId") == "FEsubscriptions" -> ProviderWorld.Reply(FOUND)
-            "suggestqueries" in call.host -> ProviderWorld.Reply(if (call.query["q"] == "") EARLIER else """x(["s",[]])""")
+            call.endpoint == "/account" -> ProviderWorld.Reply(if (named) PAGE else PAGE.replace("123", "999"))
+            call.endpoint.endsWith("complete/search") -> ProviderWorld.Reply(if (call.query["q"] == "") EARLIER else """x(["s",[]])""")
             else -> ProviderWorld.Reply("{}", 404) } }
         compose.setContent { WatchScreen(w.provider, NotedPlayer(), AccessibilitySettings(context), store, outside) {} }
     }
@@ -80,12 +81,16 @@ class WatchTestTenScreenTest {
         show(); find(); assertEquals(1, count("watch_moment:dQw4w9WgXcQ")); assertEquals(1, count("watch_labels:dQw4w9WgXcQ"))
     }
     @Test fun theAccountsSearchesStandAmongTheOwnOnesAndLeaveWithoutBecomingRiffs() {
-        show(); search(); waitFor("watch_words:Sails"); assertEquals(1, count("watch_words:knots")); assertEquals("Only what was searched here is kept here", listOf("knots"), recentWords(context))
+        show(); search(); waitFor("watch_words:Sails"); assertEquals(1, count("watch_words:knots")); assertEquals("Only what was searched here is kept here", listOf("knots"), recentWords(context, settledWords(context, world!!.provider.storageScopeKey(), world!!.provider.sessionManager)))
         compose.onNodeWithTag("watch_words:Sails").performTouchInput { longClick() }; waitFor("watch_forget:Sails"); compose.onNodeWithTag("watch_forget:Sails").performClick()
         compose.waitUntil(10_000) { count("watch_words:Sails") == 0 }; compose.waitUntil(10_000) { world!!.calls.any { "deleteitems" in it.endpoint } }
     }
+    @Test fun whereYouTubeAnswersForSomebodyElseThePageSaysSoAndCanAskAgain() {
+        show(named = false); search(); waitFor("watch_searches_missing"); assertEquals(0, count("watch_words:Sails")); assertEquals("Riff's own stay", 1, count("watch_words:knots")); assertFalse(world!!.calls.any { "complete" in it.endpoint })
+        val before = world!!.calls.count { it.endpoint == "/account" }; compose.onNodeWithTag("watch_searches_again").performClick(); compose.waitUntil(10_000) { world!!.calls.count { it.endpoint == "/account" } > before }
+    }
     @Test fun inPrivateModeTheAccountsSearchesAreNotEvenAskedFor() {
-        show(); WatchChoices(context).set(WatchSwitch.Private, true); search(); waitFor("watch_words:knots"); compose.waitForIdle(); assertEquals(0, count("watch_words:Sails")); assertFalse(world!!.calls.any { "suggestqueries" in it.host })
+        show(); WatchChoices(context).set(WatchSwitch.Private, true); search(); waitFor("watch_words:knots"); compose.waitForIdle(); assertEquals(0, count("watch_words:Sails")); assertFalse(world!!.calls.any { "complete" in it.endpoint || it.endpoint == "/account" })
     }
     @Test fun onlyWhoIsFollowedStandsInSubscriptionsAndWhoIsLiveSaysSo() {
         show(); waitFor("watch_tab:Subs"); compose.onNodeWithTag("watch_tab:Subs").performClick(); waitFor("watch_sub:*"); waitFor("watch_live_face"); assertEquals(1, count("watch_sub:*"))
@@ -96,6 +101,7 @@ class WatchTestTenScreenTest {
     }
     private companion object {
         const val DONE = """{"actionResults":[{"status":"STATUS_SUCCEEDED"}]}"""
+        const val PAGE = """<html>"DATASYNC_ID":"123||","SBOX_SETTINGS":{"PSUGGEST_TOKEN":"TOK","SESSION_INDEX":"0"},"x":{}"""
         const val EARLIER = """window.google.ac.h(["",[["Sails",35,[39],{"du":"/complete/deleteitems?delq=sails"}],["boats everywhere",0,[512]]]])"""
         const val ONE = "UCaaaaaaaaaaaaaaaaaaaaaa"; const val OTHER = "UCbbbbbbbbbbbbbbbbbbbbbb"
         const val GUIDE = """{"items":[{"guideEntryRenderer":{"navigationEndpoint":{"browseEndpoint":{"browseId":"$ONE"}},"badges":{"liveBroadcasting":true}}}]}"""
