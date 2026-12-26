@@ -1,6 +1,8 @@
 package com.musicglass.personal.watch
 
 import com.musicglass.personal.ListenShows
+import com.musicglass.personal.QuietStart
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -39,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,10 +85,6 @@ private class SideQuestion(val cross: (() -> Unit)?, val first: Boolean, intro: 
 /** Plays the intro again, and then asks; its answer crosses as told. Null where it cannot be shown. */
 internal val LocalIntro = staticCompositionLocalOf<((cross: () -> Unit) -> Unit)?> { null }
 
-/** Watch has an opening of its own, for the first time it is seen (owner, 26 December 2026): on a phone held upright, and not for who asked for less motion, on a television, in kids mode, or who came for a video. */
-internal fun premiereDue(context: Context, upright: Boolean, still: Boolean): Boolean = upright && !still && WatchInbox.value == null && !onTelevision(context) && !KidsMode.on(context) && !context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).getBoolean("premiere_seen", false)
-private fun premiereSeen(context: Context) = context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).edit().putBoolean("premiere_seen", true).apply()
-
 /** Makes the next crossing to Listen one without a shower, which opens at its settings: the account is kept there. */
 internal val LocalQuietly = staticCompositionLocalOf<(() -> Unit)?> { null }
 
@@ -113,11 +112,11 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     val upright = LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
     // The first start with two sides plays the intro once; it is made for a screen held upright and leaves out who asked for less motion.
     var asking by remember { mutableStateOf(if (!asked && asksFirst(context, choices)) (!context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).getBoolean("side_asked", false)).let { SideQuestion(null, it, it && upright && !policy.reduced) } else null) }
-    /** Watch's own opening lies over it. It is the way there itself: no shower goes before it. */
-    var premiere by remember { mutableStateOf(asking == null && shown == AppSide.Watch && premiereDue(context, upright, policy.reduced)) }
-    val again: (() -> Unit)? = if (!upright || policy.reduced) null else { -> premiere = true }
     SideEffect { asked = true; ListenShows.now = shown == AppSide.Listen && asking == null }
     var quietly by remember { mutableStateOf(false) }; val door = remember { SideDoor() }
+    /** On the very first start the app is put together only once the film is over: nothing is to make that stumble, and nobody sees the page yet. */
+    val held by remember { derivedStateOf { asking?.let { it.cross == null && it.motion.intro < Intro.LANDED } == true } }
+    DisposableEffect(held) { QuietStart.hold(held); onDispose { QuietStart.hold(false) } }
     /** One tap on the icon: there at once, with the page that is left going off to its own side. */
     var swiftly by remember { mutableStateOf(false) }; var note by rememberSaveable { mutableStateOf(false) }
     fun go(to: AppSide) { if (to == AppSide.Listen && KidsMode.on(context)) { SharedLinkInbox.pending.value = null; SharedLinkInbox.shortcut.value = null; SharedLinkInbox.syncPair.value = null; return }; if (to != side) door.leaves?.invoke(); side = to; if (choices.onlySide.let { it == null || it == to }) saveSide(context, to); if (quietly && to == AppSide.Listen) SharedLinkInbox.shortcut.value = AppShortcut.Settings }
@@ -133,8 +132,7 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
         return try { runCatching { page.toImageBitmap().asAndroidBitmap() }.getOrNull()?.let { withContext(Dispatchers.Default) { it.copy(Bitmap.Config.ARGB_8888, false) } } } finally { taking = false } }
     LaunchedEffect(side) {
         if (shown == side) { door.stays?.invoke(); if (seen.value < 1f) seen.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, policy)); return@LaunchedEffect }
-        note = false; if (side == AppSide.Listen) premiere = false
-        if (side == AppSide.Watch && premiereDue(context, upright, policy.reduced)) { premiere = true; seen.snapTo(1f); shown = side; quietly = false; swiftly = false; covered = false; return@LaunchedEffect }
+        note = false
         // The shower is made for a screen held upright, and leaves out who asked for less motion.
         val chosen = asking?.motion?.won != null; val quick = swiftly && !chosen; val showers = !quietly && !quick && !policy.reduced && choices.on(WatchSwitch.Meteors) && window.height > window.width
         val old = if (chosen || !showers) null else picture()
@@ -151,21 +149,20 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
         } finally { crossing = null; quietly = false; swiftly = false; veil = null }
     }
     // Once, after the chooser has been used from the icon, and never over it or a crossing.
-    LaunchedEffect(asking == null, crossing == null, shown == side, premiere) { if (asking == null && crossing == null && !premiere && shown == side && oneTapNoteDue(context, choices)) { oneTapNoteSaid(context); note = true } }
+    LaunchedEffect(asking == null, crossing == null, shown == side) { if (asking == null && crossing == null && shown == side && oneTapNoteDue(context, choices)) { oneTapNoteSaid(context); note = true } }
     // A YouTube Music link, an app shortcut or a pairing code belongs to Listen, whichever side is open.
     LaunchedEffect(Unit) {
         combine(SharedLinkInbox.pending, SharedLinkInbox.shortcut, SharedLinkInbox.syncPair) { a, b, c -> a != null || b != null || c != null }.collect { if (it && side == AppSide.Watch) go(AppSide.Listen) }
     }
-    LaunchedEffect(Unit) { WatchInbox.collect { if (it != null) { premiere = false; if (side == AppSide.Listen) go(AppSide.Watch) } } }
+    LaunchedEffect(Unit) { WatchInbox.collect { if (it != null && side == AppSide.Listen) go(AppSide.Watch) } }
     Box(Modifier.fillMaxSize().background(Ink).onSizeChanged { window = it }) {
-        Box(Modifier.fillMaxSize().graphicsLayer { val behind = asking?.motion?.takeIf { it.won == null }?.open ?: 0f; alpha = seen.value * (1 - .55f * behind); val far = if (policy.reduced) 0f else 1 - seen.value; val near = 1 - PLAIN_SHRINKS * far; scaleX = (1 - .16f * behind) * near; scaleY = scaleX; translationX = size.width * PLAIN_MOVES * far * (if (shown == AppSide.Watch) 1 else -1) }.drawWithContent { if (taking) { page.record { this@drawWithContent.drawContent() }; drawLayer(page) } else drawContent() }) {
-            CompositionLocalProvider(LocalSideDoor provides door, LocalStartCovered provides (asking != null || crossing != null || premiere)) { kept.SaveableStateProvider(shown.name) {
-                if (shown == AppSide.Listen) CompositionLocalProvider(LocalOtherSide provides if (choices.onlySide == AppSide.Listen) null else OtherSide(ask, swift, atOnce) { go(AppSide.Watch) }) { listen() } else CompositionLocalProvider(LocalOtherSide provides OtherSide(ask, swift, atOnce) { go(AppSide.Listen) }, LocalIntro provides intro, LocalPremiere provides again, LocalQuietly provides quiet) { watch { go(AppSide.Listen) } }
+        Box(Modifier.fillMaxSize().graphicsLayer { val behind = asking?.motion?.takeIf { it.won == null }?.open ?: 0f; alpha = seen.value * (1 - .55f * behind); val far = if (policy.reduced) 0f else 1 - seen.value; val near = 1 - PLAIN_SHRINKS * far; scaleX = (1 - .16f * behind) * near; scaleY = scaleX; translationX = size.width * PLAIN_MOVES * far * (if (shown == AppSide.Watch) 1 else -1) }.drawWithContent { if (asking?.motion?.let { it.intro < Intro.LANDED && it.open == 1f } == true) return@drawWithContent; if (taking) { page.record { this@drawWithContent.drawContent() }; drawLayer(page) } else drawContent() }) {
+            CompositionLocalProvider(LocalSideDoor provides door, LocalStartCovered provides (asking != null || crossing != null)) { if (!held) kept.SaveableStateProvider(shown.name) {
+                if (shown == AppSide.Listen) CompositionLocalProvider(LocalOtherSide provides if (choices.onlySide == AppSide.Listen) null else OtherSide(ask, swift, atOnce) { go(AppSide.Watch) }) { listen() } else CompositionLocalProvider(LocalOtherSide provides OtherSide(ask, swift, atOnce) { go(AppSide.Listen) }, LocalIntro provides intro, LocalQuietly provides quiet) { watch { go(AppSide.Listen) } }
             } }
         }
         veil?.let { left -> Image(remember(left) { left.asImageBitmap() }, null, Modifier.fillMaxSize().graphicsLayer { alpha = veiled.value; val far = 1 - veiled.value; if (swiftly) translationX = size.width * PLAIN_MOVES * far * (if (side == AppSide.Watch) -1 else 1) else { scaleX = 1 + VEIL_GROWS * far; scaleY = scaleX } }.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.clearAndSetSemantics {}, contentScale = ContentScale.FillBounds) }
         SideNote(note, shown == AppSide.Listen, policy, { note = false; choices.set(WatchSwitch.OneTap, true) }) { note = false }
-        if (premiere) PremiereShow(settings.lightEffects) { premiere = false; premiereSeen(context) }
         crossing?.let { now -> key(now) { AndroidView({ MeteorView(it, now) }, Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.clearAndSetSemantics {}.testTag("meteors")) } }
         asking?.let { question -> key(question) { SideChooser(side.takeIf { question.cross != null }, policy.reduced, settings.lightEffects, question.motion, last = last.takeIf { question.first }, onLast = { last = it },
             onChosen = { to -> saveAsked(context, choices, last); covered = null; if (to == side) false else { question.cross?.invoke() ?: go(to); withTimeoutOrNull(CROSSES_MS) { snapshotFlow { covered }.filterNotNull().first() } == true } }) { asking = null } } }

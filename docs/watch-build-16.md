@@ -1,5 +1,7 @@
 # Watch: test build 16 (26 December 2026)
 
+**Changed in [test build 18](watch-build-18.md):** the opening is no longer Watch's own but the intro of Riff 1.0, and is a film.
+
 Three things the owner asked for on 26 December: an opening of Watch's own (approved as the fifth mockup, `artifacts/prototypes/intro/v5-premiere.html`), a smooth way between a video's page and full screen, and YouTube's way of pulling the page down into full screen, which they recorded. Rules as before: focused tests, no full checks until all features are final, no subagents. Everything before stands in [watch-build-15.md](watch-build-15.md).
 
 | | What | How |

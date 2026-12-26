@@ -236,24 +236,21 @@ internal object WatchLook {
     val title = TextStyle(fontFamily = font, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
     /** The two names on the chooser. */
     val choose = TextStyle(fontFamily = InterDisplayFamily, fontSize = 43.sp, lineHeight = 48.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-2.1).sp)
-    /** What the intro says. */
-    val intro = TextStyle(fontFamily = InterDisplayFamily, fontSize = 45.sp, lineHeight = 48.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.8).sp)
-    val introMore = TextStyle(fontFamily = InterFamily, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp)
     /** The small words of the chooser, and what passes over the intro. */
     val chooseMore = TextStyle(fontFamily = InterFamily, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
     val introSkip = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
-    val introEdge = 27.dp
-    /** The words of the premiere belong to its picture: this is their size on a screen 360 dp wide, and they grow with it alone. */
-    val premiere = intro.copy(fontSize = 66.sp, lineHeight = 66.sp, fontWeight = FontWeight.Black, letterSpacing = (-3).sp)
-    val premiereName = premiere.copy(fontSize = 50.sp, lineHeight = 56.sp, letterSpacing = (-2.25).sp)
-    val premiereMore = introMore.copy(fontSize = 17.5.sp, fontWeight = FontWeight.Bold)
-    val premiereRise = 30.dp; val premiereWide = 360.dp; val premiereWait = 76.dp
-    val premiereLive = Color(0xFFFF2D46)
+    /** The words of the intro belong to its picture: this is their size on a screen 360 dp wide, and they grow with it alone. */
+    val introWord = TextStyle(fontFamily = InterDisplayFamily, fontSize = 66.sp, lineHeight = 66.sp, fontWeight = FontWeight.Black, letterSpacing = (-3).sp)
+    val introName = introWord.copy(fontSize = 50.sp, lineHeight = 56.sp, letterSpacing = (-2.25).sp)
+    val introMore = TextStyle(fontFamily = InterFamily, fontSize = 17.5.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp)
+    val introRise = 30.dp; val introWide = 360.dp; val introWait = 76.dp
+    val introLive = Color(0xFFFF2D46)
     /** The light that runs over the name. */
-    val premiereShine = listOf(Color.White, Color(0xFFFFD27A), Color.White, Color(0xFF86CCFF), Color.White)
+    val introShine = listOf(Color.White, Color(0xFFFFD27A), Color.White, Color(0xFF86CCFF), Color.White)
+    /** The blade that cuts the film, from its glow to its core, and what it strikes off. */
+    val introBlade = listOf(Color(0x662F8FE0), Color(0xB3FFC46B), Color.White); val introSparks = listOf(Color(0xFFFFE2A8), Color(0xFFFFC46B), Color.White, Color(0xFF9FD4FF))
     val chatWide = 300.dp
     val chatHigh = 260.dp
-    val introRise = 16.dp
     /** Riff's name over Home. */
     val mark = TextStyle(fontFamily = font, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
     val heading = TextStyle(fontFamily = font, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)

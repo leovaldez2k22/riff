@@ -183,6 +183,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
 
     private suspend fun prewarm(reason: String, mode: StreamWarmupMode): Boolean =
         StartupDiagnostics.await(StartupDiagnostics.Stage.Warmup, StartupDiagnostics.Kind.Provider) {
+            if (mode == StreamWarmupMode.Full) QuietStart.over()
             val started = dependencies.clocks.monotonicMillis()
             val phase = if (mode == StreamWarmupMode.Lightweight) "light" else "full"
             suspendCatching {

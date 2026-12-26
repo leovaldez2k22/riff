@@ -1,29 +1,60 @@
 package com.musicglass.personal.watch
 
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import com.musicglass.personal.count
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
-/** The intro ends as the chooser itself, and says one thing at a time. */
+/** The intro of Riff 1.0: a film seen once, that opens on the choice between the two sides. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w393dp-h873dp")
 class IntroTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val screens = listOf(16f / 9, 2f, 2.167f, 2.33f)
+    @Before fun fresh() { context.getSharedPreferences("watch", Context.MODE_PRIVATE).edit().clear().commit(); compose.mainClock.autoAdvance = false }
+
     @Test fun itEndsWhereTheChooserStands() = screens.forEach { tall -> val open = chooserPlaces(tall, 1f, 0f, null, 0f, 0f)
-        listOf(Intro.LANDED - .001f, Intro.LANDED, Intro.DONE).forEach { t -> val now = Intro.places(t, tall); assertArrayEquals(open.listen, now.listen, .01f); assertArrayEquals(open.watch, now.watch, .01f); assertEquals(open.shift, now.shift, .01f) } }
-    @Test fun onePictureFillsTheScreenUntilTheHalvesPart() = screens.forEach { tall -> val reach = .33f + .944f * tall
-        assertTrue(Intro.places(3f, tall).shift < -reach); assertTrue(Intro.places(11f, tall).shift > reach); assertTrue(Intro.places(Intro.TO_BOTH, tall).shift > reach) }
-    @Test fun theMiddleIsTheSky() { assertTrue(Intro.inSky(6.5f)); assertTrue(!Intro.inSky(Intro.TO_SKY)); assertTrue(!Intro.inSky(Intro.TO_WATCH)) }
-    @Test fun oneLineAtATime() { val seen = mutableListOf<IntroLine>(); var t = 0f
-        while (t < Intro.DONE) { val now = IntroLine.entries.filter { t > it.from && t < it.to + .35f }; assertTrue("$now at $t", now.size <= 1); IntroLine.at(t)?.let { if (seen.lastOrNull() != it) seen += it }; t += .05f }
-        assertEquals(IntroLine.entries.toList(), seen); assertNull(IntroLine.at(Intro.TO_BOTH + .5f)) }
-    @Test fun theNamesComeLast() { assertEquals(0f, Intro.names(Intro.TO_BOTH), 0f); assertEquals(1f, Intro.names(Intro.DONE), 0f) }
-    @Test fun theMeteorsFitAndAreGoneAtTheEnd() { val lights = MeteorLights(); var most = 0; var t = 0f
-        while (t < Intro.DONE) { lights.clear(); Intro.lights(lights, t, false); most = maxOf(most, lights.count); if (t < 3.9f || t > 9.8f) assertEquals(0, lights.count); t += .05f }
-        assertTrue("$most", most in 300 until MeteorLights.MOST) }
-    @Test fun everyHitWakesThePlanetAndTheCameraNeverEntersIt() { val world = Intro.World(); var before = -1f
-        for (s in listOf(.9f, 1.5f, 2.05f, 2.6f, 3.6f)) { world.at(Intro.TO_SKY + s); assertTrue("$s", world.awake > before); before = world.awake }; assertEquals(1f, before, .02f)
-        var t = Intro.TO_SKY; while (t < Intro.TO_WATCH) { world.at(t); val c = world.planet; assertTrue("$t", c[0] * c[0] + c[1] * c[1] + c[2] * c[2] > 1.2f); t += .02f } }
-    @Test fun aMoonIsHiddenOnlyBehindThePlanet() { val world = Intro.World(); world.at(Intro.TO_SKY + 2.5f); assertTrue(world.hides(0f, .2f, 1.5f)); assertTrue(!world.hides(0f, 0f, -1.5f)); assertTrue(!world.hides(1.5f, 0f, 0f)) }
+        listOf(Intro.LANDED - .0005f, Intro.LANDED, Intro.DONE).forEach { t -> val now = Intro.places(t, tall); assertArrayEquals(open.listen, now.listen, .01f); assertArrayEquals(open.watch, now.watch, .01f); assertEquals(open.shift, now.shift, .01f) } }
+    @Test fun theFilmIsWholeUntilTheBladeHasRunAndThenLeavesTheScreen() = screens.forEach { tall -> assertEquals(0f, Intro.apart(Intro.PART, tall), 0f); var before = 0f; var t = Intro.PART
+        while (t < Intro.LANDED) { val now = Intro.apart(t, tall); assertTrue("$t", now >= before); before = now; t += .02f }
+        // The farthest corner of a half from the slant, in halves of the width.
+        assertTrue(Intro.apart(Intro.LANDED, tall) > .33f + .944f * tall) }
+    @Test fun oneWordAtATimeAndTheNameLast() { Intro.WHEN.zipWithNext { a, b -> assertTrue(a.second + Intro.WORD_GOES < b.first) }; assertTrue(Intro.WHEN.last().second < Intro.BURST); assertTrue(Intro.NAMED < Intro.CUT); assertEquals(0f, Intro.names(Intro.PART), 0f); assertEquals(1f, Intro.names(Intro.DONE), 0f) }
     @Test fun withoutAnIntroItIsTheChooserAlone() { val motion = ChooserMotion(); assertTrue(motion.intro >= Intro.DONE); assertEquals(1f, Intro.names(motion.intro), 0f); assertEquals(0f, Intro.flash(motion.intro), .001f) }
+    @Test fun theFilmLeadsTheWordsOnlyWhileItRuns() { val motion = ChooserMotion(0f); assertNull(motion.told(5L)); motion.filmAt = 3_000_000; motion.filmShown = 1_000_000_000
+        assertEquals(3.05f, motion.told(1_050_000_000)!!, .001f); assertNull("It stands still", motion.told(2_000_000_000)) }
+
+    private fun sides() = compose.setContent { WatchSides({ Box(Modifier.fillMaxSize().testTag("listen")) }) { Box(Modifier.fillMaxSize().testTag("page")) } }
+    @Test fun theFirstStartPlaysItOverTheChoiceAndSkipOpensTheChoice() { sides(); compose.mainClock.advanceTimeBy(300)
+        assertEquals(1, compose.count("intro_film")); assertEquals("The choice stands behind it", 1, compose.count("side_chooser")); assertEquals("The app is put together later", 0, compose.count("listen")); compose.onNodeWithTag("intro_skip").performClick(); compose.mainClock.advanceTimeBy(2_500)
+        assertEquals(0, compose.count("intro_film")); assertEquals(0, compose.count("intro_skip")); assertEquals(1, compose.count("choose_last")); assertEquals(1, compose.count("listen")); compose.onNodeWithTag("choose_Watch").performClick(); compose.mainClock.advanceTimeBy(8_000)
+        assertEquals(1, compose.count("page")); assertEquals("Watch has no opening of its own", 0, compose.count("intro_film")); assertFalse(asksFirst(context, WatchChoices(context))) }
+    @Test fun whoHasSeenItGoesStraightToTheirSide() { context.getSharedPreferences("watch", Context.MODE_PRIVATE).edit().putBoolean("side_asked", true).putString("side", "Watch").commit(); sides(); compose.mainClock.advanceTimeBy(300)
+        assertEquals(0, compose.count("intro_film")); assertEquals(0, compose.count("side_chooser")); assertEquals(1, compose.count("page")) }
+
+    private fun chooser(motion: ChooserMotion) = compose.setContent { SideChooser(null, false, false, motion, onChosen = { false }, last = true) {} }
+    @Test fun aPhoneThatCannotPlayItIsAskedWithoutIt() { val motion = ChooserMotion(0f); chooser(motion); compose.mainClock.advanceTimeBy(500); assertTrue(motion.busy); compose.runOnUiThread { motion.filmless = true }; compose.mainClock.advanceTimeBy(2_500); assertFalse(motion.busy); assertTrue(motion.intro >= Intro.DONE) }
+    @Test fun itsWordsComeInTheirTurnAndGoWithTheFilm() { val motion = ChooserMotion(0f); chooser(motion); compose.mainClock.advanceTimeBy(100); assertEquals("It waits for its first picture", 0f, motion.intro, 0f)
+        compose.runOnUiThread { motion.filmed = true; motion.intro = Intro.WHEN[0].first + .1f }; compose.mainClock.advanceTimeBy(100); assertEquals(1, compose.count("intro_word")); assertEquals(0, compose.count("intro_name"))
+        compose.runOnUiThread { motion.intro = Intro.NAMED + .1f }; compose.mainClock.advanceTimeBy(100); assertEquals(1, compose.count("intro_name")); assertTrue(motion.busy)
+        compose.runOnUiThread { motion.intro = Intro.CUT }; compose.mainClock.advanceTimeBy(2_000); assertEquals(0, compose.count("intro_name")); assertFalse(motion.busy) }
 }
