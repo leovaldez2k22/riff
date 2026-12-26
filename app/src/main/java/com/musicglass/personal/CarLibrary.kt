@@ -25,10 +25,12 @@ internal interface CarSource {
     suspend fun downloadedSongs(): List<ProviderTrack>
     suspend fun recent(limit: Int): List<ProviderTrack>
     suspend fun search(query: String): List<ProviderTrack>?
+    /** The videos of the app's other side; null where there is none. */
+    val videos: CarVideos? get() = null
 }
 
 /** What a choice in the car plays: these songs, from [index]. */
-internal data class CarQueue(val tracks: List<ProviderTrack>, val index: Int)
+internal data class CarQueue(val tracks: List<ProviderTrack>, val index: Int, val startMs: Long? = null)
 
 internal const val CAR_ROOT = "riff:root"
 internal const val CAR_HOME = "riff:home"
@@ -40,6 +42,8 @@ private const val CAR_LIB = "riff:lib/"
 private const val CAR_LIKED = "riff:lib/liked"
 private const val CAR_COLLECTION = "riff:c/"
 private const val CAR_SEARCH = "riff:search/"
+private const val CAR_VIDEOS = "riff:videos"
+private const val CAR_VIDEO_LIST = "riff:videos/"
 private const val CAR_SIGN_IN = "riff:signin"
 /** A song in a folder: `riff:t/<videoId>|<folder id>`. */
 private const val CAR_TRACK = "riff:t/"
@@ -92,7 +96,7 @@ internal class CarLibrary(private val source: CarSource, private val clock: () -
         val (videoId, parent) = trackParts(chosen.mediaId) ?: return null
         val tracks = folderOf(parent)?.tracks.orEmpty()
         val index = tracks.indexOfFirst { it.videoId == videoId }
-        return if (index >= 0) CarQueue(tracks, index) else null
+        return if (index >= 0) CarQueue(tracks, index, if (parent.startsWith(CAR_VIDEO_LIST)) source.videos?.placeOf(videoId)?.takeIf { it > 0 } else null) else null
     }
 
     private fun tabs() = listOf(
@@ -130,9 +134,11 @@ internal class CarLibrary(private val source: CarSource, private val clock: () -
             val tracks = cards.mapNotNull { it.track() }
             Folder(clock(), cards.map { card -> card.track()?.let { song(id, it) } ?: collection(card) }, tracks)
         }
-        id == CAR_LIBRARY -> if (!source.signedIn) Folder(clock(), listOf(note(string(R.string.car_sign_in))), emptyList()) else Folder(clock(),
+        id == CAR_LIBRARY -> if (!source.signedIn) Folder(clock(), listOf(note(string(R.string.car_sign_in))) + videoFolder(), emptyList()) else Folder(clock(),
             listOf(folder(CAR_LIKED, string(R.string.car_liked), grid = false)) +
-                CAR_LIBRARY_KINDS.split(',').map { folder(CAR_LIB + it, libraryLabel(it), grid = true) }, emptyList())
+                CAR_LIBRARY_KINDS.split(',').map { folder(CAR_LIB + it, libraryLabel(it), grid = true) } + videoFolder(), emptyList())
+        id == CAR_VIDEOS -> source.videos?.let { all -> Folder(clock(), all.folders().map { folder(CAR_VIDEO_LIST + it.id, it.title, grid = false) }, emptyList()) }
+        id.startsWith(CAR_VIDEO_LIST) -> source.videos?.tracks(id.removePrefix(CAR_VIDEO_LIST))?.let { songs(id, it, R.string.car_no_videos) }
         id == CAR_LIKED -> source.liked()?.let { songs(id, it) }
         id.startsWith(CAR_LIB) -> id.removePrefix(CAR_LIB).takeIf { it in CAR_LIBRARY_KINDS.split(',') }?.let { kind ->
             source.library(kind)?.let { cards -> Folder(clock(), cards.filter { it.browseId != null }.map(::collection), emptyList()) }
@@ -144,6 +150,7 @@ internal class CarLibrary(private val source: CarSource, private val clock: () -
         else -> null
     }
 
+    private fun videoFolder() = listOfNotNull(source.videos?.let { folder(CAR_VIDEOS, it.title, grid = false) })
     private fun libraryLabel(kind: String) = string(when (kind) { "Albums" -> R.string.car_albums; "Artists" -> R.string.car_artists; else -> R.string.car_playlists })
 
     /** Songs, albums, playlists and artists; podcasts and live radio are left to the phone. */

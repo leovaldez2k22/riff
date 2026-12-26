@@ -74,7 +74,7 @@ private data class InSight(val seen: Set<String>, val middle: String?)
 /** Follows [list]: once it rests, the card in its middle begins to move, and goes on through scrolling until it leaves or another takes over. [videos] says which keys can. */
 @Composable internal fun rememberPreview(model: WatchModel, list: LazyListState, busy: Boolean, live: (String) -> Boolean = { false }, videos: (Any) -> String?): WatchPreview? {
     val context = LocalContext.current.applicationContext; val scope = rememberCoroutineScope(); val owner = LocalLifecycleOwner.current
-    val answer = model.choices.previews; if (answer == 2 || LocalMotionPolicy.current.reduced) return null
+    val answer = model.choices.previews; if (answer == 2 || Sparing.on || LocalMotionPolicy.current.reduced) return null
     val preview = remember(model) { WatchPreview(context, model.provider, scope) }; DisposableEffect(preview) { onDispose { preview.close() } }
     val ids by rememberUpdatedState(videos); val runs by rememberUpdatedState(live); val held by rememberUpdatedState(busy)
     LaunchedEffect(preview, list, answer) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { try {

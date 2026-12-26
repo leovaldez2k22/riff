@@ -86,7 +86,7 @@ private const val SHORT_GUESS_MS = 30_000L; private const val WEEK = 7; private 
 internal fun estimated(days: List<PastDay>, today: LocalDate): List<Long> { val spent = LongArray(WEEK)
     days.forEach { day -> val ago = dayOf(day.title, today)?.let { today.toEpochDay() - it.toEpochDay() } ?: return@forEach; if (ago in 0 until WEEK) spent[WEEK - 1 - ago.toInt()] += day.entries.sumOf { it.spentMs() } }
     return spent.toList() }
-private fun PastEntry.spentMs(): Long = (item as? WatchVideo)?.takeIf { it.seconds > 0 }?.let { it.seconds * 10L * it.watched.coerceIn(0, 100) } ?: if (brief) SHORT_GUESS_MS else 0L
+internal fun PastEntry.spentMs(): Long = (item as? WatchVideo)?.takeIf { it.seconds > 0 }?.let { it.seconds * 10L * it.watched.coerceIn(0, 100) } ?: if (brief) SHORT_GUESS_MS else 0L
 /** Whether [days] reach back over the whole week. */
 internal fun coversWeek(days: List<PastDay>, today: LocalDate): Boolean = days.asReversed().firstNotNullOfOrNull { dayOf(it.title, today) }?.let { it <= today.minusDays(WEEK.toLong()) } == true
 

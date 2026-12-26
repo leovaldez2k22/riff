@@ -101,15 +101,18 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.input.pointer.changedToUp
 import com.musicglass.personal.quantity
 import androidx.compose.runtime.key
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.layout.width
 
 /** Which sheet lies over the page of a video. */
 internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
 
 /**
  * Everything about the video that plays, under its picture, which stands over the first [below] of it. [moves] is what the
- * page does while it grows out of the bar or goes back into it.
+ * page does while it grows out of the bar or goes back into it. [side]: on a wide screen, the part of it beside the
+ * picture, where what comes next, the comments and the chat have their place; 0 where there is none.
  */
-@Composable internal fun WatchVideoPage(model: WatchModel, nav: WatchNav, below: Dp, moves: Modifier, onOptions: () -> Unit, onMenu: (WatchVideo) -> Unit) {
+@Composable internal fun WatchVideoPage(model: WatchModel, nav: WatchNav, below: Dp, side: Dp, moves: Modifier, onOptions: () -> Unit, onMenu: (WatchVideo) -> Unit) {
     val video = model.video ?: return; val playback = model.playback; val motion = LocalMotionPolicy.current
     var laid by remember(video.id) { mutableStateOf<Laid?>(null) }; var talkPart by remember(video.id) { mutableStateOf(TalkPart.Comments) }
     // The page is put together anew each time the video grows out of the bar; what it knew is still true.
@@ -143,10 +146,18 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
             val list = rememberLazyListState(); val place = remember(video.id) { ScrollState(0) }; LaunchedEffect(video.id) { list.scrollToItem(0) }
             // The bar of a tool and a second video come in above everything else: the page goes up to them, or nobody would see them.
             val above = model.tools.strip != null || model.twin.of != null; LaunchedEffect(above) { if (above) { if (motion.reduced) list.scrollToItem(0) else list.animateScrollToItem(0) } }
-            feed?.let { LoadsMore(list, it) }
+            val two = side > below * 0; val beside = rememberLazyListState(); feed?.let { LoadsMore(if (two) beside else list, it) }
             // The topics stand over what comes next. Once they reach the picture they stay there, and the list ends below them.
             val moved by remember(list) { derivedStateOf { list.layoutInfo.visibleItemsInfo.let { seen -> seen.firstOrNull { it.key == TOPICS_ROW }?.let { it.offset <= 0 } ?: (seen.firstOrNull()?.key.let { it != null && it !in OVER_TOPICS }) } } }; val named = topics.size > 1 && details != null && moved; val stands by animateFloatAsState(if (named) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, motion), label = "topics")
-            LazyColumn(Modifier.fillMaxSize().padding(top = below).then(moves).drawWithContent { clipRect(top = WatchLook.touch.toPx() * stands) { this@drawWithContent.drawContent() } }.graphicsLayer { alpha = fresh.value; translationY = (1f - fresh.value) * WatchLook.under.toPx() }.testTag("watch_details"), list, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
+            /** What comes next, under the video or beside it. */
+            val rows = next.filter { it !is WatchShort }
+            fun ahead(into: LazyListScope) = with(into) {
+                if (topics.size > 1 && details != null) item(TOPICS_ROW) { Box(Modifier.padding(vertical = WatchLook.headingTop).graphicsLayer { alpha = 1f - stands }) { (topic ?: topics.firstOrNull { it.selected } ?: topics.first()).let { chosen -> WatchChips(topics, chosen, "watch_topics_row", { it.title }) { topic = it.takeIf { one -> !one.selected } } } } }
+                items(rows, { it.key }) { Box(arrives()) { WatchAny(it, model, nav, onMenu) } }
+                if (!quiet) feed?.let { watchTail(it) }
+            }
+            if (two) LazyColumn(Modifier.align(Alignment.TopEnd).width(side).fillMaxHeight().padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()).then(moves).testTag("watch_beside"), beside, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) { ahead(this) }
+            LazyColumn(Modifier.fillMaxSize().padding(top = below, end = side).then(moves).drawWithContent { clipRect(top = WatchLook.touch.toPx() * stands) { this@drawWithContent.drawContent() } }.graphicsLayer { alpha = fresh.value; translationY = (1f - fresh.value) * WatchLook.under.toPx() }.testTag("watch_details"), list, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
                 if (own) { serverBelow(film, model.line, video, model) { model.playLine(model.line, it) }; return@LazyColumn }
                 if (model.tools.strip != null) item("tools") { ToolBar(model, Modifier.fillMaxWidth()) }
                 if (model.twin.of != null) item("twin") { TwinPicture(model, Modifier.fillMaxWidth().aspectRatio(WIDE)) }
@@ -160,17 +171,14 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
                 details?.tickets?.let { all -> item("tickets") { Box(arrives()) { TicketShelf(all, model) } } }
                 if (chat != null) item("chat") { Box(arrives()) { ChatPreview(chat) { laid = Laid.Chat } } }
                 details?.comments?.takeIf { model.choices.on(WatchSwitch.Comments) }?.let { token -> item("comments") { Box(arrives()) { details?.let { known -> TalkPreview(token, known, model, model.choices.on(WatchSwitch.CommentsBrief)) { talkPart = it; laid = Laid.Talk } } } } }
-                val rows = next.filter { it !is WatchShort }
                 if (failed != null && details == null) item("failed") { ContentProblem(failed?.message, { tries++ }, Modifier.padding(horizontal = WatchLook.edge)) }
                 else if (details == null) item("waiting") { WatchWaiting(2) }
-                if (topics.size > 1 && details != null) item(TOPICS_ROW) { Box(Modifier.padding(vertical = WatchLook.headingTop).graphicsLayer { alpha = 1f - stands }) { (topic ?: topics.firstOrNull { it.selected } ?: topics.first()).let { chosen -> WatchChips(topics, chosen, "watch_topics_row", { it.title }) { topic = it.takeIf { one -> !one.selected } } } } }
-                items(rows, { it.key }) { Box(arrives()) { WatchAny(it, model, nav, onMenu) } }
-                if (!quiet) feed?.let { watchTail(it) }
+                if (!two) ahead(this)
             }
             if (stands > 0f) Box(Modifier.padding(top = below).graphicsLayer { alpha = stands }) { val chosen = topic ?: topics.firstOrNull { it.selected } ?: topics.firstOrNull(); if (chosen != null) WatchChips(topics, chosen, "watch_topics", { it.title }) { topic = it.takeIf { one -> !one.selected } } }
         }
         // The sheets come up as far as the picture, which plays on over them.
-        Box(Modifier.fillMaxSize().padding(top = below).clipToBounds()) {
+        Box((if (side > below * 0) Modifier.align(Alignment.TopEnd).width(side).fillMaxHeight().padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()) else Modifier.fillMaxSize().padding(top = below)).clipToBounds()) {
             WatchRise(laid == Laid.About, "watch_description", { laid = null }, Modifier.fillMaxSize()) { pulls -> details?.let { AboutSheet(video, it, model, nav, pulls, ask, { laid = Laid.Transcript }, { laid = null }, onMenu) { seconds -> playback.seekTo(seconds * 1000L) } } }
             details?.comments?.let { token -> WatchRise(laid == Laid.Talk, "watch_talk", { laid = null }, Modifier.fillMaxSize()) { pulls -> WatchTalk(token, model, nav, pulls, details, talkPart) { laid = null } } }
             WatchRise(laid == Laid.Transcript, "watch_transcript", { laid = null }, Modifier.fillMaxSize()) { pulls -> TranscriptSheet(video, model, pulls) { laid = null } }
@@ -319,7 +327,7 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
             if (up && down) Box(Modifier.size(WatchLook.thinLine, WatchLook.card).background(Color.White.copy(alpha = .22f)))
             if (down) Half(about, if (count == null) string(R.string.watch_dislike) else string(R.string.watch_dislikes_x, shortNumber(count)), "watch_dislikes", if (rates) ({ rate(Rating.Down) }) else null) { Icon(if (rating == Rating.Down) WatchSigns.Disliked else WatchSigns.Dislike, null, tint = White, modifier = Modifier.size(WatchLook.pillThumb)) } }
         if (ask != null) LaunchedEffect(ask) { ask.look() }
-        val live = video.live; model.choices.buttons.forEach { (one, shown) -> if (shown) key(one) { when (one) {
+        val live = video.live; model.choices.buttonsNow.forEach { (one, shown) -> if (shown) key(one) { when (one) {
             PlayerButton.Listen -> if (musicKind(model, video) != MusicKind.None) Action(WatchSigns.Note, string(R.string.watch_play_in_listen), "watch_play_in_listen") { model.music.play(video.id, if (model.playback.state.mediaId == mediaIdOf(video.id)) model.playback.currentPositionMs() else 0) }
             PlayerButton.Share -> Action(WatchSigns.Share, "", "watch_share", spoken = string(R.string.share)) { model.share(context, video) }
             PlayerButton.Thanks -> if (details?.thanks == true) Action(WatchSigns.Heart, string(R.string.watch_thanks_short), "watch_thanks") { thanks = true }
@@ -334,7 +342,7 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
             PlayerButton.Picture -> if (PlaybackModes.watch) Action(WatchSigns.Copy, string(R.string.watch_tool_picture), "watch_picture_now") { model.tools.picture() }
             // The way to everything else can be moved, not lost.
             PlayerButton.Options -> Action(WatchSigns.Gear, string(R.string.watch_options), "watch_more_options", onClick = onOptions) } } }
-        if (model.choices.buttons.none { it.first == PlayerButton.Options && it.second }) Action(WatchSigns.Gear, "", "watch_more_options", spoken = string(R.string.watch_options), onClick = onOptions)
+        if (model.choices.buttonsNow.none { it.first == PlayerButton.Options && it.second }) Action(WatchSigns.Gear, "", "watch_more_options", spoken = string(R.string.watch_options), onClick = onOptions)
     }
 }
 /** One half of the pill of likes and dislikes. What it draws may reach past its edges, so only the touch is cut to shape. */

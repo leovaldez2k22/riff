@@ -5,10 +5,23 @@
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <!-- The chat of a live video in a small window over other apps. Android asks the user, and only once they want it. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- The lock before Watch, when the user turns it on. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- A television has neither a touch screen nor a camera, and may still have Riff. -->
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <!-- As in main: Android Auto search uses the media session; no activity accepts Assistant search. -->
     <!-- "Open in YouTube": whichever app answers YouTube's own address. -->
     <queries><intent><action android:name="android.intent.action.VIEW" /><data android:scheme="vnd.youtube" /></intent></queries>
     <application android:networkSecurityConfig="@xml/own_server_network_security_config" tools:ignore="MissingIntentFilterForMediaSearch">
+        <!-- Watch on the home screen, and in the quick settings. -->
+        <receiver android:name=".watch.WatchGoOnWidget" android:exported="false" android:label="@string/watch_widget_on"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/watch_widget_on" /></receiver>
+        <receiver android:name=".watch.WatchNewWidget" android:exported="false" android:label="@string/watch_widget_new_name"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/watch_widget_new" /></receiver>
+        <service android:name=".watch.WatchShelfService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <service android:name=".watch.WatchTile" android:exported="true" android:icon="@drawable/ic_launcher_mono_watch" android:label="@string/watch_icon_name" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
         <!-- What is kept on the phone from the user's own server. -->
         <service android:name=".keep.KeepService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".keep.KeepJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
@@ -26,7 +39,12 @@
         <!-- Feature 21: Riff+'s launcher entry is one of the aliases below (the listener's icon), so MainActivity keeps its
              links, shortcuts and shares but not its own launcher entry. Riff's manifest keeps it, so a phone switched
              back to Riff has a working icon before Riff first runs. -->
-        <activity android:name=".MainActivity" android:exported="true" android:supportsPictureInPicture="true">
+        <activity android:name=".MainActivity" android:exported="true" android:supportsPictureInPicture="true" android:banner="@drawable/watch_banner">
+            <!-- The home screen of a television. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
             <intent-filter tools:node="remove">
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

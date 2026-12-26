@@ -1162,6 +1162,7 @@
     <string name="car_playlists">Playlists</string>
     <string name="car_albums">Albums</string>
     <string name="car_artists">Artists</string>
+    <string name="car_no_videos">No videos here yet</string>
     <string name="car_sign_in">Sign in on your phone to see your library</string>
     <string name="car_no_downloads">No downloaded songs yet</string>
 <!-- Settings, redesigned (owner, 30 Oct): the opening page, the sections' tiles and Moods. -->
@@ -1656,6 +1657,10 @@
     <plurals name="n_episodes_fit">
         <item quantity="one">%1$d episode fits</item>
         <item quantity="other">%1$d episodes fit</item>
+    </plurals>
+    <plurals name="n_watch_records">
+        <item quantity="one">%1$d thing from Watch</item>
+        <item quantity="other">%1$d things from Watch</item>
     </plurals>
     <plurals name="n_episode_places">
         <item quantity="one">%1$d episode place</item>

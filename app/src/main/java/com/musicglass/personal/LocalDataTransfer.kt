@@ -99,6 +99,7 @@ internal fun encodeRecord(record: DataRecord): String = when (record) {
     is DataRecord.NeverPlay -> JSONObject().put("t", "never_play").put("key", record.entry.key).put("artist", record.entry.artist)
         .put("name", record.entry.name.take(180)).put("at", record.entry.at.coerceAtLeast(0))
     is DataRecord.PhoneList -> JSONObject().put("t", "phone_list").put("pid", record.id).put("name", record.name.take(300)).put("at", record.createdAt.coerceAtLeast(0))
+    is DataRecord.Side -> JSONObject().put("t", SIDE_RECORD).put("id", record.id).put("b", record.body)
     is DataRecord.SmartRules -> JSONObject().put("t", "smart_list").put("pid", record.id).put("rules", record.rules)
     is DataRecord.PhoneSong -> JSONObject().put("t", "phone_song").put("pid", record.listId).put("id", record.track.videoId)
         .put("title", record.track.title.take(180)).put("artist", record.track.artist.take(180))
@@ -155,6 +156,8 @@ internal fun parseRecord(kind: OwnerKind, o: JSONObject, now: Long): DataRecord?
         DataRecord.PhoneList(id, o.text("name", 300).filter { it >= ' ' }.trim().ifBlank { "Playlist" }, (o.whole("at") ?: 0L).coerceIn(0L, now + DAY_MS)) }
     "smart_list" -> if (kind == OwnerKind.Device) null else o.text("pid", 64).takeIf(PHONE_LIST_ID::matches)?.let { id ->
         o.text("rules", SMART_RULES_LENGTH).takeIf { smartRulesId(it) == id }?.let { DataRecord.SmartRules(id, it) } }
+    // Checked again, field by field, by the side it belongs to.
+    SIDE_RECORD -> if (kind == OwnerKind.Device) null else o.text("id", SIDE_NAME_MOST).takeIf { it.isNotBlank() }?.let { id -> o.text("b", SIDE_BODY_MOST).takeIf { it.startsWith("{") }?.let { DataRecord.Side(id, it) } }
     "phone_song" -> if (kind == OwnerKind.Device) null else o.text("pid", 64).takeIf(PHONE_LIST_ID::matches)?.let { id ->
         parseTrack(o)?.takeIf { !it.isLive }?.let { DataRecord.PhoneSong(id, it) } }
     else -> null
@@ -229,6 +232,7 @@ private class Admission {
             is DataRecord.SmartRules -> "smart_list" to SMART_LISTS_LIMIT
             is DataRecord.PhoneSong -> "phone_song" to PHONE_SONG_CAP
             is DataRecord.Episode -> EPISODE_RECORD to EPISODE_PLACES_KEPT
+            is DataRecord.Side -> SIDE_RECORD to SIDE_RECORDS_MOST
         }
         val count = (seen["$section/$name"] ?: 0) + 1
         seen["$section/$name"] = count
@@ -288,6 +292,7 @@ private fun SectionCounts.with(record: DataRecord) = when (record) {
     is DataRecord.PhoneList, is DataRecord.SmartRules -> copy(phoneLists = phoneLists + 1)
     is DataRecord.PhoneSong -> copy(phoneSongs = phoneSongs + 1)
     is DataRecord.Episode -> copy(episodes = episodes + 1)
+    is DataRecord.Side -> copy(videos = videos + 1)
 }
 
 /**
@@ -307,6 +312,7 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
     private val maxBytes: Long = LOCAL_DATA_MAX_BYTES, private val historyCap: Int = HISTORY_ROW_CAP,
     private val neverPlay: () -> NeverPlayStore = { NeverPlayStore.get(context) },
     private val phoneLists: () -> PhonePlaylistStore = { PhonePlaylistStore.get(context) },
+    private val side: () -> SideData? = { Edition.sideData(context) },
     private val pins: () -> SpeedDialPins = { SpeedDialPins.get(context) }) {
     private val app = context.applicationContext
     private val work = File(app.cacheDir, "local-data-transfer")
@@ -338,7 +344,7 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
             recents = storedCollection(app, key, "online_history").size, searches = searches().count(key),
             plays = history.count(key), downloads = downloads().downloadList(key).size,
             neverPlay = neverPlay().entries(key).size,
-            phoneLists = phoneLists().lists(key).size + phoneLists().smartRules(key).size, phoneSongs = phoneLists().lists(key).sumOf { it.songs.size }, episodes = episodePlaces(db.readableDatabase, key).size)
+            phoneLists = phoneLists().lists(key).size + phoneLists().smartRules(key).size, phoneSongs = phoneLists().lists(key).sumOf { it.songs.size }, episodes = episodePlaces(db.readableDatabase, key).size, videos = side()?.all(key)?.size ?: 0)
     }
 
     /**
@@ -349,7 +355,7 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
         val collectionKey = Regex("account_(.+)_online_(?:favorites|playlist|history)")
         val keys = history.scopes() + downloads().scopes() + searches().owners() +
             prefs("music_collections").all.keys.mapNotNull { collectionKey.matchEntire(it)?.groupValues?.get(1) } +
-            neverPlay().owners() + phoneLists().owners() + episodeOwners(db.readableDatabase)
+            neverPlay().owners() + phoneLists().owners() + episodeOwners(db.readableDatabase) + side()?.owners().orEmpty()
         val active = owner().key
         val accounts = keys.filter { kindOf(it) == OwnerKind.Provider && it != UNVERIFIED_SCOPE_KEY }.distinct().sortedBy { it != active }
         (listOf(DEVICE_LOCAL_SCOPE_KEY, GUEST_SCOPE_KEY) + accounts).map { ExportOwner(it, kindOf(it), counts(it)) }
@@ -392,6 +398,7 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
                             downloads().downloadList(source.key).forEach { put(DataRecord.Download(it)) }
                             neverPlay().entries(source.key).forEach { put(DataRecord.NeverPlay(it)) }
                             episodePlaces(db.readableDatabase, source.key).filter(::validPlace).forEach { put(DataRecord.Episode(it)) }
+                            side()?.all(source.key)?.entries?.take(SIDE_RECORDS_MOST)?.forEach { (id, body) -> put(DataRecord.Side(id, body)) }
                             // A playlist's YouTube Music copy stays out: it names that account's playlist.
                             phoneLists().smartRules(source.key).forEach { (id, rules) -> put(DataRecord.SmartRules(id, rules)) }
                             phoneLists().lists(source.key).forEach { list ->
@@ -503,6 +510,7 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
         val phoneLists = LinkedHashMap<String, LinkedHashMap<String, PhonePlaylist>>()
         val phoneSongs = HashMap<Pair<String, String>, MutableList<PhonePlaylistSong>>()
         val smartRules = LinkedHashMap<String, MutableList<String>>()
+        val side = LinkedHashMap<String, MutableList<DataRecord.Side>>()
         var plays = 0; var episodes = 0; var present = 0; var expired = 0; var full = 0; var left = 0
     }
 
@@ -577,6 +585,7 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
                         is DataRecord.NeverPlay -> got.neverPlay.getOrPut(to) { mutableListOf() } += record.entry
                         is DataRecord.PhoneList -> got.phoneLists.getOrPut(to) { LinkedHashMap() }
                             .getOrPut(record.id) { PhonePlaylist(record.id, record.name, record.createdAt, emptyList()) }
+                        is DataRecord.Side -> got.side.getOrPut(to) { mutableListOf() } += record
                         is DataRecord.SmartRules -> got.smartRules.getOrPut(to) { mutableListOf() } += record.rules
                         is DataRecord.PhoneSong -> {
                             val songs = if (got.phoneLists[to]?.containsKey(record.listId) == true) got.phoneSongs.getOrPut(to to record.listId) { mutableListOf() } else null
@@ -641,6 +650,10 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
             added = added.copy(phoneLists = added.phoneLists + result.added); present += result.present; full += result.full
             true
         }
+        side()?.let { side -> store("videos", got.side.isNotEmpty()) {
+            val taken = got.side.entries.sumOf { (to, all) -> all.count { side.put(to, it.id, it.body) } }
+            added = added.copy(videos = taken); full += got.side.values.sumOf { it.size } - taken; true
+        } }
         store("settings", got.settings.isNotEmpty()) {
             val (applied, left, complete) = applySettings(got.settings)
             added = added.copy(settings = applied); kept = left

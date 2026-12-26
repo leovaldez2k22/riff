@@ -104,6 +104,12 @@ internal interface EditionFeatures {
     val appearance: Boolean
     @androidx.compose.runtime.Composable
     fun AppearanceEntry(model: ShellModel)
+    /** What the other side keeps on this phone, for a copy of Riff's data and for the user's other devices; null where there is no other side. */
+    fun sideData(context: Context): SideData? = null
+    /** What the car may play of the other side, in Library; null where there is none. */
+    fun carVideos(context: Context): CarVideos? = null
+    /** The app icon's shortcuts, with what the other side adds to [listen]. */
+    fun shortcuts(context: Context, listen: List<android.content.pm.ShortcutInfo>): List<android.content.pm.ShortcutInfo> = listen
     /** What only this edition has of settings that a copy of Riff's data carries. */
     val travels: List<SettingSpec> get() = emptyList()
     @androidx.compose.runtime.Composable

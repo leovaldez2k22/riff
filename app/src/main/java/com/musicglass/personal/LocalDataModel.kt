@@ -20,11 +20,13 @@ internal data class SectionCounts(val settings: Int = 0, val hidden: Int = 0, va
     /** 0.30.0: the never-play list, and playlists on this phone with their songs. */
     val neverPlay: Int = 0, val phoneLists: Int = 0, val phoneSongs: Int = 0,
     /** 0.46.0: how far episodes were heard. */
-    val episodes: Int = 0) {
-    val total get() = settings + hidden + saved + recents + searches + plays + downloads + pins + neverPlay + phoneLists + phoneSongs + episodes
+    val episodes: Int = 0,
+    /** 1.0: what the app's other side keeps. */
+    val videos: Int = 0) {
+    val total get() = settings + hidden + saved + recents + searches + plays + downloads + pins + neverPlay + phoneLists + phoneSongs + episodes + videos
     operator fun plus(o: SectionCounts) = SectionCounts(settings + o.settings, hidden + o.hidden, saved + o.saved, recents + o.recents,
         searches + o.searches, plays + o.plays, downloads + o.downloads, pins + o.pins,
-        neverPlay + o.neverPlay, phoneLists + o.phoneLists, phoneSongs + o.phoneSongs, episodes + o.episodes)
+        neverPlay + o.neverPlay, phoneLists + o.phoneLists, phoneSongs + o.phoneSongs, episodes + o.episodes, videos + o.videos)
 }
 
 /** One owner whose data can be put in a file. [key] is where the stores keep it; it is not written to the file. */
@@ -107,6 +109,8 @@ internal sealed interface DataRecord {
     /** A playlist that fills itself: its rules as the full Riff keeps them, carried whole by either edition. */
     data class SmartRules(val id: String, val rules: String) : DataRecord
     data class PhoneSong(val listId: String, val track: ProviderTrack) : DataRecord
+    /** 1.0: something the app's other side keeps; only [SideData] knows what it says. */
+    data class Side(val id: String, val body: String) : DataRecord
     /** 0.46.0: how far an owner has heard an episode. */
     data class Episode(val place: EpisodePlace) : DataRecord
 }

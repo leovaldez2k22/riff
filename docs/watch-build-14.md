@@ -147,30 +147,30 @@ Numbers are those of the list the owner has. `A` needs an account.
 
 | No. | Feature | State |
 |---|---|---|
-| 78 | Widgets | |
-| 79 | Sync over Wi-Fi | |
-| 80 | Send a video to Riff for Windows | |
-| 81 | Shortcuts on the app icon | |
-| 82 | A quick settings tile | |
-| 83 | Two panes on tablets and foldables | |
-| 84 | Keyboard and gamepad | |
-| 85 | Android TV | |
-| 86 | Sound of videos in Android Auto | |
-| 87 | A full backup file | |
+| 78 | Widgets | built: "Go on watching" and "New videos", for the home screen; empty while Watch is locked or a child's |
+| 79 | Sync over Wi-Fi | built: marks, lists, notes, folders and places go with the sync that Listen has. It needs a computer with Riff in between, which keeps them but shows nothing of them yet |
+| 80 | Send a video to Riff for Windows | built: in the sheet of the player's options, while the phone is paired and the computer is there |
+| 81 | Shortcuts on the app icon | built: Subscriptions, Shorts, search and Watch later on Riff's icon |
+| 82 | A quick settings tile | built: opens Watch |
+| 83 | Two panes on tablets and foldables | built: the video beside its comments and the next ones on wide screens; can be turned off |
+| 84 | Keyboard and gamepad | built: YouTube's own keys, arrows with a ring that shows where they are, and a gamepad |
+| 85 | Android TV | built: Riff appears on the TV's home and starts in Watch; not tried on a TV |
+| 86 | Sound of videos in Android Auto | built: go on watching, new videos, Watch later and downloads, as sound |
+| 87 | A full backup file | built: everything Watch keeps goes into Listen's backup file and comes back with it |
 
 ### Privacy, wellbeing, access
 
 | No. | Feature | State |
 |---|---|---|
-| 88 | Lock Watch with a fingerprint | |
-| 89 | Kids mode | |
+| 88 | Lock Watch with a fingerprint | built: each time or after a while away; Listen stays open; widgets and the car show nothing meanwhile |
+| 89 | Kids mode | built: chosen channels and playlists only, time a day, a lock or a sum for grown-ups, optional pinning of the screen |
 | 90 | Time limits per channel or topic | built |
-| 91 | Year in Watch | |
-| 92 | Statistics by channel and topic | |
-| 93 | Data used per day | |
-| 94 | Larger controls and a simple mode | |
-| 95 | TalkBack and colour-blind options | |
-| 96 | Battery saver for long videos | |
+| 91 | Year in Watch | built: seven pages, a card to share, and on a button the YouTube history back to January (it only reads) |
+| 92 | Statistics by channel and topic | built: 7, 30 and 365 days, by channel and by topic; counted from this build on |
+| 93 | Data used per day | built: Wi-Fi and mobile, 7 and 30 days, and a most of mobile data a day after which videos play in up to 480p |
+| 94 | Larger controls and a simple mode | built: six sizes, and a simple mode without Shorts, end screens and most buttons |
+| 95 | TalkBack and colour-blind options | built: actions on every video for TalkBack, chapters said aloud, marks that are easy to tell apart, and three filters for the picture |
+| 96 | Battery saver for long videos | built: 720p, below 20 % 480p, without glow and previews; never while charging |
 
 ## Log
 - 26 December: features 1–43 written. Focused tests: 85 run, 1 failed (the test scrolled in a menu that does not scroll; mended). Static checks 0.

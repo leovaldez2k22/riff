@@ -150,7 +150,7 @@ private suspend fun copied(surface: View, into: Bitmap, on: Handler): IntArray? 
  * saved, and a picture that stands still is only looked at now and then.
  */
 @Composable internal fun rememberGlow(model: WatchModel, on: Boolean, beside: Pair<Float, Float>? = null): Glow? {
-    val wanted = on && model.choices.on(WatchSwitch.Glow) && !LocalMotionPolicy.current.reduced; if (!wanted) return null
+    val wanted = on && !Sparing.on && model.choices.on(WatchSwitch.Glow) && !LocalMotionPolicy.current.reduced; if (!wanted) return null
     val glow = remember { Glow() }; glow.beside = beside; val view = LocalView.current; val owner = LocalLifecycleOwner.current; val context = LocalContext.current
     LaunchedEffect(glow, view, owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
         val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager; val worker = HandlerThread("RiffGlow").apply { start() }; val hand = Handler(worker.looper); val small = Bitmap.createBitmap(COPY_WIDE, COPY_HIGH, Bitmap.Config.ARGB_8888); var light: FloatArray? = null; var ticks = 0

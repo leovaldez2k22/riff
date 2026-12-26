@@ -85,6 +85,9 @@ internal object Edition : EditionFeatures {
     override fun widgetAccent(context: Context): Int? = Appearance.widgetAccent(context)
     override fun onArtworkColor(context: Context, color: androidx.compose.ui.graphics.Color) = Appearance.onArtworkColor(context, color)
     override val appearance = true
+    override fun sideData(context: Context): SideData = com.musicglass.personal.watch.WatchCopy.of(context)
+    override fun carVideos(context: Context): CarVideos? = com.musicglass.personal.watch.WatchCar.of(context)
+    override fun shortcuts(context: Context, listen: List<android.content.pm.ShortcutInfo>) = listen + com.musicglass.personal.watch.iconShortcuts(context)
     override val travels get() = Looks.travels + com.musicglass.personal.watch.watchTravels
     @androidx.compose.runtime.Composable
     override fun AppearanceEntry(model: ShellModel) = AppearanceTile(model)

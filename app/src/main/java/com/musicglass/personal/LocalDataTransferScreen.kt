@@ -67,7 +67,7 @@ internal fun describeCounts(c: SectionCounts): String = listOfNotNull(
     c.searches.takeIf { it > 0 }?.let { quantity(R.plurals.n_searches, it) }, c.plays.takeIf { it > 0 }?.let { quantity(R.plurals.n_plays, it) },
     c.downloads.takeIf { it > 0 }?.let { quantity(R.plurals.n_download_names, it) }, c.pins.takeIf { it > 0 }?.let { quantity(R.plurals.n_speed_dial_pins, it) },
     c.neverPlay.takeIf { it > 0 }?.let { quantity(R.plurals.n_never_play, it) }, c.phoneLists.takeIf { it > 0 }?.let { quantity(R.plurals.n_phone_playlists, it) },
-    c.episodes.takeIf { it > 0 }?.let { quantity(R.plurals.n_episode_places, it) }).joinToString(", ").ifEmpty { string(R.string.nothing) }
+    c.episodes.takeIf { it > 0 }?.let { quantity(R.plurals.n_episode_places, it) }, c.videos.takeIf { it > 0 }?.let { quantity(R.plurals.n_watch_records, it) }).joinToString(", ").ifEmpty { string(R.string.nothing) }
 
 internal fun rejectText(reason: RejectReason): String = when (reason) {
     RejectReason.NotRiff -> string(R.string.this_is_not_a_riff_data_file)

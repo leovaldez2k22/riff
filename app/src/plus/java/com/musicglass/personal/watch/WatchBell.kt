@@ -83,7 +83,7 @@ internal fun phoneSettings(context: Context) { try { context.startActivity(Inten
         KeepStatusBarAway(away)
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = WatchLook.gap).testTag(tag)) {
             Box(Modifier.align(Alignment.CenterHorizontally).padding(top = WatchLook.badgeRise, bottom = WatchLook.under).size(RiffSheet.handle).clip(CircleShape).background(WatchLook.handle))
-            content { then -> scope.launch { state.hide() }.invokeOnCompletion { onClose(); then() } } } } }
+            WatchSized { content { then -> scope.launch { state.hide() }.invokeOnCompletion { onClose(); then() } } } } } }
 
 /** One line of that sheet: a sign, a word, and at the end a tick or an arrow. */
 @Composable internal fun BellRow(icon: ImageVector, label: String, tag: String, end: ImageVector? = null, chosen: Boolean? = null, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.menuRow).clickable(role = if (chosen == null) Role.Button else Role.RadioButton) { uiHaptic(); onClick() }.semantics { if (chosen != null) selected = chosen }.padding(horizontal = WatchLook.edge).testTag(tag), Arrangement.spacedBy(WatchLook.under), Alignment.CenterVertically) {

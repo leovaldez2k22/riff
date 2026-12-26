@@ -56,6 +56,16 @@ internal object WatchLook {
     /** Moments that comments name, and where the chat was busy. */
     val talkLine = Color(0xFF7FD4FF)
     val busyLine = Color(0xFFFF9F43)
+    /** A child's faces and pictures. */
+    val kidFace = 84.dp
+    val kidCard = 240.dp
+    /** The ring around what the keys chose, and how far it stands off. */
+    val ring = 3.dp
+    val ringOut = 3.dp
+    val ringCorner = 16.dp
+    /** From here on a screen has room for what comes next beside the picture. */
+    val twoWide = 840.dp
+    val twoHigh = 480.dp
     /** The ground of a window over other apps. */
     val over = Color(0xF0101010)
     /** The short bar a sheet is pulled by. */
@@ -221,6 +231,8 @@ internal object WatchLook {
     val type = Typography().run { fun TextStyle.own() = copy(fontFamily = font)
         copy(displayLarge.own(), displayMedium.own(), displaySmall.own(), headlineLarge.own(), headlineMedium.own(), headlineSmall.own(), titleLarge.own(), titleMedium.own(), titleSmall.own(),
             bodyLarge.own(), bodyMedium.own(), bodySmall.own(), labelLarge.own(), labelMedium.own(), labelSmall.own()) }
+    /** The numbers of a year. */
+    val huge = TextStyle(fontFamily = font, fontSize = 54.sp, lineHeight = 60.sp, fontWeight = FontWeight.Black)
     val title = TextStyle(fontFamily = font, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
     /** The two names on the chooser. */
     val choose = TextStyle(fontFamily = InterDisplayFamily, fontSize = 43.sp, lineHeight = 48.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-2.1).sp)

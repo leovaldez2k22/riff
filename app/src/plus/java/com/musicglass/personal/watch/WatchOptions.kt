@@ -77,6 +77,7 @@ internal enum class WatchOption { All, Quality, Speed, Words, Sound, Tools, More
             WatchOption.All -> {
                 // The file of the user's own server plays as it is.
                 if (!ownServer(video.id)) WatchMenuRow(WatchSigns.Sliders, string(R.string.fs_quality), "watch_option_quality", qualityWords(model, video, high)) { page = WatchOption.Quality }
+                SendRow(model, video, onClose)
                 if (!video.live) WatchMenuRow(WatchSigns.Speed, string(R.string.playback_speed), "watch_option_speed", playbackSpeedLabel(playback.state.speed)) { page = WatchOption.Speed }
                 WatchMenuRow(WatchSigns.Words, string(R.string.fs_captions), "watch_option_captions", string(if (PlaybackModes.captions) R.string.watch_on else R.string.watch_off)) { page = WatchOption.Words }
                 // A live video has one language, and so has a file on the phone or on the user's own server.

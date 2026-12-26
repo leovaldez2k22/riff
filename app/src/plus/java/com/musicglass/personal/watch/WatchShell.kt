@@ -98,9 +98,13 @@ import com.musicglass.personal.PlaybackModes
 import com.musicglass.personal.R
 import com.musicglass.personal.defaultVideoQuality
 import com.musicglass.personal.mediaIdOf
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.musicglass.personal.LocalPictureLook
 import com.musicglass.personal.VideoWords
+import androidx.compose.runtime.MutableState
+import com.musicglass.personal.activity
 
 /** Watch, from its own tabs to the video that plays. [onListen] goes back to the music side. */
 @Composable internal fun WatchApp(onListen: () -> Unit) {
@@ -113,27 +117,31 @@ import com.musicglass.personal.VideoWords
     DisposableEffect(view, owner, accessibility) { UiHaptics.bind(view, owner.lifecycle, accessibility, SystemHapticPlayer(context)); onDispose { UiHaptics.unbind(view) } }
     DisposableEffect(owner, playback, accounts) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) { playback.foregrounded(); accounts.seen() } else if (event == Lifecycle.Event.ON_STOP) { playback.backgrounded(); accounts.left() }
+            if (event == Lifecycle.Event.ON_START) { playback.foregrounded(); accounts.seen(); WatchLock.back(WatchChoices(context).pick(WatchPick.Lock)) } else if (event == Lifecycle.Event.ON_STOP) { playback.backgrounded(); accounts.left(); if (context.activity()?.isChangingConfigurations != true) WatchLock.left(); WatchWidgets.refresh(context) }
         }
         owner.lifecycle.addObserver(observer); onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    PictureSeen()
+    WatchDataMeter(WatchStore.get(context), provider, playback); PictureSeen(); val said = remember { mutableStateOf<String?>(null) }
     val statusBar = remember { StatusBarRequests() }; StatusBarAppearance(statusBar)
-    WatchScreen(provider, playback, accessibility, WatchStore.get(context), accounts = accounts, onListen = {
+    WatchLinked(playback, accessibility) { said.value = it }; LaunchedEffect(Unit) { withContext(Dispatchers.IO) { publishWatchShortcuts(context) } }
+    val pages = rememberSaveableStateHolder(); DisposableEffect(Unit) { WatchLock.back(WatchChoices(context).pick(WatchPick.Lock)); onDispose { WatchLock.left() } }
+    if (KidsMode.on(context)) { KidsWatch(provider, playback, accessibility, WatchStore.get(context)); return }
+    WatchDoor { pages.SaveableStateProvider("watch") { WatchScreen(provider, playback, accessibility, WatchStore.get(context), accounts = accounts, said = said, onListen = {
         // Listen's own queue comes back paused; nothing starts by itself.
         if (playback.state.watch) playback.pause()
         if (playback.state.watch) playback.restoreSavedQueue { loaded -> if (!loaded) playback.clearProviderPlayback(); onListen() } else onListen()
-    })
+    }) } }
 }
 
 /** Everything of Watch that does not belong to the activity, so that tests can show it with a player of their own. */
-@Composable internal fun WatchScreen(provider: YouTubeMusicProvider, playback: PlaybackGateway, accessibility: AccessibilitySettings, store: WatchStore, extras: WatchExtras = WatchExtras.shared, accounts: WatchAccounts? = null, onListen: () -> Unit) {
+@Composable internal fun WatchScreen(provider: YouTubeMusicProvider, playback: PlaybackGateway, accessibility: AccessibilitySettings, store: WatchStore, extras: WatchExtras = WatchExtras.shared, accounts: WatchAccounts? = null, said: MutableState<String?>? = null, onListen: () -> Unit) {
     val context = LocalContext.current; val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val nav = rememberSaveable(saver = WatchNav.Saver) { WatchNav() }
     // Another account means other lists; the video stays with whoever opened it.
     val model = remember(provider, playback, provider.authRevision) { WatchModel(context, provider, playback, store, scope, extras) { scope.launch { snackbar.showSnackbar(it) } } }
     remember(nav, model) { nav.over = model.over; model }
+    DisposableEffect(model, context) { model.front = context; onDispose { model.front = null } }; val apart = model.choices.on(WatchSwitch.PartsApart); SideEffect { PartColours.apart = apart }
     val motion = rememberMotionPolicy(accessibility.reduceMotion, accessibility.motionPace)
     // Glass is for the bar and the shrunk video alone, over the pages; everything else in Watch is flat (owner, 24 December).
     val backdrop = rememberRiffBackdrop(); val glass = rememberGlassStyle(accessibility); val flat = remember(glass) { glass.copy(quality = GlassQuality.Solid) }
@@ -149,6 +157,8 @@ import com.musicglass.personal.VideoWords
     LaunchedEffect(model, model.video?.id, PlaybackModes.words, model.words.chosen, model.words.mine, model.choices.revision) { model.video?.let { model.words.follow(it) } }
     val whenQuiet = model.choices.on(WatchSwitch.WordsQuiet); LaunchedEffect(whenQuiet) { if (whenQuiet) watchQuiet(context) }
     LaunchedEffect(model) { model.tellHistory() }
+    LaunchedEffect(said?.value) { said?.value?.let { said.value = null; scope.launch { snackbar.showSnackbar(it) } } }
+    val keys = remember { WatchKeys() }
     val floating = floats(model, stage)
     LaunchedEffect(model) { model.readiesNext() }
     LaunchedEffect(model) { model.tools.runs() }
@@ -165,6 +175,7 @@ import com.musicglass.personal.VideoWords
     LaunchedEffect(model) { drainInbox(WatchInbox) { link -> when (link) {
         is WatchLink.Video -> model.play(WatchVideo(link.id, string(R.string.watch_video)), link.startMs)
         WatchLink.Home -> model.open = false
+        is WatchLink.Tab -> { model.open = false; if (nav.root != link.root || nav.route != null) nav.choose(link.root) }
         is WatchLink.Search -> { model.open = false; nav.seek(link.words) }
         is WatchLink.List -> nav.open(WatchRoute.Playlist(link.id, string(R.string.watch_playlist), link.start))
         is WatchLink.Channel -> nav.open(WatchRoute.Channel(link.id, ""))
@@ -181,7 +192,7 @@ import com.musicglass.personal.VideoWords
     LaunchedEffect(model) { snapshotFlow { PlaybackModes.seen }.collect { seen -> if (!seen && model.video != null && playback.state.watch && !model.choices.on(WatchSwitch.GoesOn)) playback.pause(); if (model.choices.on(WatchSwitch.ShortsDark)) model.circles(seen) } }
     LaunchedEffect(model, model.choices.revision) { model.wish(); if (model.choices.on(WatchSwitch.HideMade)) { val had = MadeChannels.now != null; if (MadeChannels.ready(context) && !had) model.choices.stir() } }
     CompositionLocalProvider(LocalPicks provides picks, LocalFloats provides floating, LocalMotionPolicy provides motion, LocalAccessibilitySettings provides accessibility, LocalWatchChoices provides model.choices, LocalReminds provides model, LocalWatchPlaces provides watched, LocalRiffBackdrop provides backdrop, LocalPageBackdrop provides null, LocalWatchTouch provides touch, LocalWatchAccounts provides accounts, LocalChannelDoor provides remember(model, nav) { ChannelDoor(model, nav) }, LocalGlassStyle provides flat, LocalFlatGlass provides true,
-        LocalProblemTint provides WatchLook.accent, LocalFrostedBackdrop provides null, LocalFrostedIntensity provides -1f, LocalPageFont provides WatchLook.font) { RiffTheme { MaterialTheme(typography = WatchLook.type) {
+        LocalProblemTint provides WatchLook.accent, LocalFrostedBackdrop provides null, LocalFrostedIntensity provides -1f, LocalPageFont provides WatchLook.font) { WatchSized { RiffTheme { MaterialTheme(typography = WatchLook.type) {
         val density = LocalDensity.current; val keyboard = WindowInsets.ime.getBottom(density) > 0
         // While a Short plays the video that was watched waits out of sight; it is back in the bar once Shorts are left.
         val shorts = nav.onShorts; val waits = shorts && model.shortPlays && !model.open; val shrunk = model.video != null && !waits
@@ -196,7 +207,7 @@ import com.musicglass.personal.VideoWords
         StageMoves(stage, model)
         // Under a video that fills the screen the pages rest: nothing of them is drawn, and no glass reads them.
         val covered by remember(stage, model) { derivedStateOf { model.open && stage.at >= SETTLED && (videoBack[0]?.progress?.value ?: 0f) == 0f } }
-        Box(Modifier.fillMaxSize().background(WatchLook.ground).watchTouches(touch).semantics { testTagsAsResourceId = true }.testTag("watch")) {
+        Box(Modifier.fillMaxSize().background(WatchLook.ground).watchKeys(keys, model, nav).watchTouches(touch).semantics { testTagsAsResourceId = true }.testTag("watch")) {
             Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) {
                 GlassScene(backdrop) { Box(Modifier.fillMaxSize().nestedScroll(collapse.connection).pageBackPreview(pageBack)) { WatchPages(model, nav, bottom, onListen, onMenu = { menu = it }) }
                     // Every page but the settings has a bar of its own under the clock.
@@ -206,7 +217,7 @@ import com.musicglass.personal.VideoWords
             val talk = model.shortTalk; val lastTalk = remember { arrayOfNulls<String>(1) }; if (talk != null) lastTalk[0] = talk
             if (talk != null) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.close)) { model.shortTalk = null })
             lastTalk[0]?.let { token -> Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(SHORT_TALK)) { WatchRise(talk != null, "watch_talk", { model.shortTalk = null }, Modifier.fillMaxSize(), { model.shortTalkHigh = it }) { pulls -> WatchTalk(token, model, nav, pulls, model.shortAbout, counts = true, maker = model.shortMaker) { model.shortTalk = null } } } }
-            CompositionLocalProvider(LocalPictureLook provides model.tools.look) {
+            CompositionLocalProvider(LocalPictureLook provides seenBy(model.tools.look, model.choices.pick(WatchPick.Sight))) {
             WatchPlayer(stage, model, nav, videoBack[0]!!, keyboard, onMenu = { menu = it })
             AnimatedVisibility(model.full && model.video != null, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.pressMs, motion))) {
                 val shown = remember { model.video }; val video = model.video ?: shown ?: return@AnimatedVisibility
@@ -215,7 +226,7 @@ import com.musicglass.personal.VideoWords
             RiffBackHandler(picks.on, motion.reduced) { picks.end() }
             PickBar(picks, model, Modifier.align(Alignment.BottomCenter).padding(horizontal = WatchLook.navEdge).padding(bottom = bars + WatchLook.navRise).widthIn(max = WatchLook.barMost))
             WatchTurns(model)
-            WatchHabits(model, nav); ChatFloats(model)
+            WatchHabits(model, nav); ChatFloats(model); SaysAloud(model)
             menu?.let { video -> WatchMenu(video, model, nav, context, { message, undo -> scope.launch { snackbar.currentSnackbarData?.dismiss()
                     if (snackbar.showSnackbar(message, string(R.string.undo), duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) undo() } }) { menu = null } }
             model.tuned?.let { OptionsSheet(model, it) { model.tuned = null } }
@@ -232,10 +243,11 @@ import com.musicglass.personal.VideoWords
             model.reporting?.let { WatchReportSheet(it, model) { model.reporting = null } }
             model.reminding?.let { WatchRemindSheet(it, model) { model.reminding = null } }
             if (accounts != null) WatchAccountPages(accounts, nav, glass) { scope.launch { snackbar.showSnackbar(it) } }
+            KeyRing(keys)
             if (floating) FloatingPicture(model)
             else SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).padding(WindowInsets.safeDrawing.asPaddingValues()).padding(top = WatchLook.badgeEdge)) { GlassNotice(it, null, WatchLook.accent) }
         }
-    } } }
+    } } } }
 }
 
 /** How much of the screen a Short's comments take. */

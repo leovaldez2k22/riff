@@ -39,6 +39,8 @@ internal fun clampLiveSeekMs(targetMs: Long, windowMs: Long): Long = targetMs.co
 internal const val FS_HIDE_DELAY_MS = 3_000L
 /** How long the controls stay by themselves; Watch has a setting for it, and null leaves them until they are tapped away. */
 internal val LocalControlsStay = androidx.compose.runtime.staticCompositionLocalOf<Long?> { FS_HIDE_DELAY_MS }
+/** Rises when something other than a finger wants the controls: the arrows of a remote control. */
+internal val LocalControlsAsked = androidx.compose.runtime.compositionLocalOf { 0 }
 /** How soon after a tap a second one at the same side makes the two a skip. */
 internal const val FS_DOUBLE_TAP_MS = 300L
 internal const val FS_DOUBLE_TAP_CHAIN_MS = 1_100L

@@ -141,7 +141,7 @@ private fun between(longs: Map<Int, Int>, at: Float, many: Int): Offset { val on
     ModalBottomSheet(onClose, sheetMaxWidth = if (LocalConfiguration.current.screenWidthDp > 600) WatchLook.panelMost else Dp.Unspecified, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = full), containerColor = Color.Transparent, scrimColor = Color.Black.copy(alpha = .6f), shape = RoundedCornerShape(WatchLook.panelCorner), dragHandle = null, contentWindowInsets = { WindowInsets(0) }) {
         KeepStatusBarAway(away)
         Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.gap).navigationBarsPadding().padding(bottom = WatchLook.gap).clip(RoundedCornerShape(WatchLook.panelCorner)).background(WatchLook.sheet)) {
-            Box(Modifier.align(Alignment.CenterHorizontally).padding(vertical = WatchLook.badgeRise).size(RiffSheet.handle).clip(CircleShape).background(WatchLook.handle)); content() } } }
+            Box(Modifier.align(Alignment.CenterHorizontally).padding(vertical = WatchLook.badgeRise).size(RiffSheet.handle).clip(CircleShape).background(WatchLook.handle)); WatchSized { content() } } } }
 /** One of several in a panel: a tick before the one that counts. */
 @Composable internal fun WatchChoiceRow(label: String, chosen: Boolean, tag: String, help: String = "", onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).selectable(chosen, role = Role.RadioButton, onClick = hapticClick(onClick)).padding(horizontal = WatchLook.edge, vertical = WatchLook.headingTop).testTag(tag), verticalAlignment = Alignment.CenterVertically) {
     Box(Modifier.size(WatchLook.menuIcon)) { if (chosen) Icon(WatchSigns.Tick, null, tint = White) }

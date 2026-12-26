@@ -195,6 +195,10 @@ internal interface WatchOver {
     }
     /** The video opened last; it stays while it is shrunk to the bar. */
     var video by mutableStateOf<WatchVideo?>(null); private set
+    /** What Watch is shown in, for what only a page in front may ask of the phone. */
+    var front: Context? = null
+    /** Rises when a remote control asks for the controls of full screen. */
+    var asksControls by mutableIntStateOf(0)
     var open by mutableStateOf(false)
     private var fills by mutableStateOf(false); private var willFill = false
     /** Whether it fills the screen. What it shows as that changes is kept until the other surface shows it too. */
@@ -364,12 +368,12 @@ internal interface WatchOver {
     private fun leaves(next: String) { PlaybackModes.leaving = playback.state.mediaId.takeIf { it.isNotEmpty() && it != next } }
     /** The quality for this network and the speed for [chosen], before it is asked for. */
     fun ready(chosen: WatchVideo?, short: Boolean) {
-        val own = if (short) null else tools.manner(chosen?.channelId)
-        shortQuality = short; set = own?.quality?.let(::qualityOf) ?: qualityOf(choices.lines(MeteredNetwork.metered(context), short)); PlaybackModes.watchDecides = true; PlaybackModes.quality = set
+        val own = if (short) null else tools.manner(chosen?.channelId); val spared = choices.sparedLines(context, chosen); if (spared != null && !Sparing.on && !short) notice(string(R.string.watch_battery_saves, spared)); Sparing.on = spared != null
+        shortQuality = short; set = (own?.quality?.let(::qualityOf) ?: qualityOf(choices.lines(MeteredNetwork.metered(context), short))).let { asked -> if (spared != null && (asked.lines == 0 || asked.lines > spared)) qualityOf(spared) else asked }; PlaybackModes.watchDecides = true; PlaybackModes.quality = set
         wish(); PlaybackModes.watchSpeed = if (short) choices.shortSpeed else if (own?.speed != null && chosen?.live != true) own.speed else if (chosen == null || chosen.live) 1f else choices.speedFor(soundsLikeMusic(chosen)); PlaybackModes.watchSkipsSilence = !short && choices.on(WatchSwitch.NoSilence)
     }
     /** What the settings ask of the next stream and of the player. */
-    fun wish() { PlaybackModes.wishes = choices.wishes(SoftKinds.of, context.resources.configuration.isScreenHdr, Locale.getDefault().language, choices.saves(MeteredNetwork.metered(context))); PlaybackModes.watchEvens = choices.on(WatchSwitch.Evens); PlaybackModes.watchAhead = choices.pick(WatchPick.Ahead) == 1
+    fun wish() { PlaybackModes.wishes = choices.wishes(SoftKinds.of, context.resources.configuration.isScreenHdr, Locale.getDefault().language, Sparing.on || choices.saves(MeteredNetwork.metered(context))); PlaybackModes.watchEvens = choices.on(WatchSwitch.Evens); PlaybackModes.watchAhead = choices.pick(WatchPick.Ahead) == 1
         PlaybackModes.pictureLateUs = if (choices.pick(WatchPick.Late) > 0 && mediaOnBluetooth(context)) choices.pick(WatchPick.Late) * 1_000L else 0L }
     fun unwish() { PlaybackModes.leaving = null; PlaybackModes.wishes = null; PlaybackModes.watchAhead = false; PlaybackModes.pictureLateUs = 0L }
     private var set = PlaybackModes.quality; private var shortQuality = false

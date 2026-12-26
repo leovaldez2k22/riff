@@ -67,7 +67,7 @@ internal fun shortNumber(count: Long, locale: Locale = Locale.getDefault()): Str
     var offered by mutableStateOf<VideoPart?>(null); private set
     /** The part just passed over by itself, for Undo. */
     var skipped by mutableStateOf<VideoPart?>(null); private set
-    val marks: List<BarMark> = parts.filter { way(it.kind) != PartWay.Leave }.map { BarMark(it.startMs, maxOf(it.endMs, it.startMs + 1), it.kind.color) }
+    val marks: List<BarMark> = parts.filter { way(it.kind) != PartWay.Leave }.map { BarMark(it.startMs, maxOf(it.endMs, it.startMs + 1), it.kind.shade) }
 
     /** How long the video is without what is skipped by itself. */
     fun lengthWithout(lengthMs: Long): Long { var end = 0L; var gone = 0L

@@ -39,5 +39,5 @@ internal fun publishAppShortcuts(context: Context, resumeTitle: String?) {
         add(shortcut(context, AppShortcut.ShuffleLiked, string(R.string.shortcut_shuffle_liked), R.drawable.shortcut_shuffle, 2))
         add(shortcut(context, AppShortcut.Downloads, string(R.string.shortcut_downloads), R.drawable.shortcut_downloads, 3))
     }.take(manager.maxShortcutCountPerActivity.coerceAtLeast(1))
-    runCatching { manager.dynamicShortcuts = list }
+    runCatching { manager.dynamicShortcuts = Edition.shortcuts(context, list) }
 }

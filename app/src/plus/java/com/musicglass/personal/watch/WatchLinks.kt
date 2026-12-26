@@ -24,6 +24,8 @@ internal sealed interface WatchLink {
     data class Search(val words: String) : WatchLink
     /** Watch itself, from its own icon. */
     data object Home : WatchLink
+    /** One of the tabs. */
+    data class Tab(val root: WatchRoot) : WatchLink
 }
 
 /** A link waiting for Watch: the activity puts it here, and Watch takes it once it shows. */
@@ -36,9 +38,15 @@ internal fun watchLinkOf(text: String?): WatchLink? {
     return when (val target = parseYouTubeLink(text)) {
         is SharedTarget.Song -> WatchLink.Video(target.videoId, target.startMs)
         is SharedTarget.Collection -> target.browseId.let { if (it.startsWith("UC")) WatchLink.Channel(it) else if (it.startsWith("VL")) WatchLink.List(it.removePrefix("VL")) else null }
-        null -> pageLinkOf(text)
+        null -> tabOf(text) ?: pageLinkOf(text)
     }
 }
+private val TAB = Regex("https?://(?:www\\.|m\\.)?youtube\\.com/?(feed/subscriptions|feed/you|results|shorts)?/?(?:\\?[^\\s]*)?", RegexOption.IGNORE_CASE)
+/** An address that names one of the tabs and nothing in it. */
+private fun tabOf(text: String): WatchLink? = TAB.matchEntire(text.trim())?.let { when (it.groupValues[1].lowercase()) { "" -> WatchLink.Home; "feed/subscriptions" -> WatchLink.Tab(WatchRoot.Subs); "feed/you" -> WatchLink.Tab(WatchRoot.You)
+    "shorts" -> WatchLink.Tab(WatchRoot.Shorts); else -> wordsIn(text)?.let(WatchLink::Search) ?: WatchLink.Tab(WatchRoot.Search) } }
+private val SOUGHT = Regex("[?&](?:search_query|q)=([^&\\s#]+)")
+private fun wordsIn(text: String): String? = SOUGHT.find(text)?.groupValues?.get(1)?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrNull() }?.trim()?.takeIf { it.isNotEmpty() }
 private val PLAIN_CLIP = Regex("https?://(?:www\\.|m\\.)?youtube\\.com/clip/[A-Za-z0-9_-]+", RegexOption.IGNORE_CASE)
 private val PAGE = Regex("https?://(?:www\\.|m\\.)?youtube\\.com/([^\\s?#<>\"]+)", RegexOption.IGNORE_CASE)
 /** The addresses of YouTube's smaller pages. A word in one is written in percent signs where it is not plain. */
@@ -58,14 +66,14 @@ private fun pageLinkOf(text: String): WatchLink? { clipIdOf(PLAIN_CLIP.find(text
 private fun channelPath(parts: List<String>): String? { fun plain(name: String) = name.length in 1..100 && name.all { it.isLetterOrDigit() || it in "._-\u00b7" }
     val first = parts.firstOrNull() ?: return null; if (first.startsWith("@")) return first.takeIf { plain(it.drop(1)) }
     return if (first.lowercase() in setOf("c", "user")) parts.getOrNull(1)?.takeIf(::plain)?.let { "${first.lowercase()}/$it" } else null }
-private const val ICON = "com.musicglass.personal.LauncherWatch"
+internal const val WATCH_ICON = "com.musicglass.personal.LauncherWatch"
 /** Watch's own icon on the home screen, beside Riff's. */
-internal fun secondIcon(context: Context, on: Boolean) { runCatching { context.packageManager.setComponentEnabledSetting(ComponentName(context, ICON), if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP) } }
+internal fun secondIcon(context: Context, on: Boolean) { runCatching { context.packageManager.setComponentEnabledSetting(ComponentName(context, WATCH_ICON), if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP) } }
 internal fun openedByWatch(intent: Intent?) {
     // A tap on the notification of a new video opens it in Watch, whatever the settings say about links from elsewhere.
     // Once: turning the phone, or coming back from the list of recent apps, hands over the same tap again.
     if (intent?.action == WatchNews.OPEN) { if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) watchLinkOf(intent.dataString)?.let { WatchInbox.value = it }; intent.action = null }
-    if (intent?.component?.className == ICON) WatchInbox.value = WatchLink.Home }
+    if (intent?.component?.className == WATCH_ICON) WatchInbox.value = WatchLink.Home }
 
 /** @return true when Watch takes the link, so that Listen leaves it alone. */
 internal fun takeLink(context: Context, text: String?): Boolean {

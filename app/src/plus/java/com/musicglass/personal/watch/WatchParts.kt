@@ -79,6 +79,7 @@ import com.musicglass.personal.navIcon
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 import com.musicglass.personal.HapticCue
+import androidx.compose.ui.semantics.customActions
 
 /** The tabs' icons, in the family of Listen's (NavIcons). */
 internal object WatchIcons {
@@ -206,9 +207,9 @@ internal fun LazyListScope.cards(videos: List<WatchVideo>, beside: Int, card: @C
 
 /** The big card: the still from edge to edge, then who, what and when. */
 @Composable internal fun WatchCard(video: WatchVideo, onOpen: (WatchVideo) -> Unit, onMenu: (WatchVideo) -> Unit, modifier: Modifier = Modifier, under: Dp = WatchLook.cardUnder) {
-    val still = rememberStillPlace(); val touch = LocalWatchTouch.current; val picks = LocalPicks.current
+    val still = rememberStillPlace(); val touch = LocalWatchTouch.current; val picks = LocalPicks.current; val asks = LocalReminds.current
     Column(modifier.fillMaxWidth().combinedClickable(onLongClick = { uiHaptic(HapticCue.Peek); onMenu(video) }, onLongClickLabel = string(R.string.watch_options), role = Role.Button) { if (picks?.turn(video) != true) { uiHaptic(); touch.from = still.bounds(); onOpen(video) } }
-        .semantics(mergeDescendants = true) { contentDescription = spoken(video) }.padding(bottom = under).testTag("watch_card:${video.id}")) {
+        .semantics(mergeDescendants = true) { contentDescription = spoken(video); customActions = cardActions(video, asks) }.padding(bottom = under).testTag("watch_card:${video.id}")) {
         Box(Modifier.fillMaxWidth().aspectRatio(WIDE).stillPlace(still)) { WatchStill(video.id, Modifier.fillMaxSize().seen(video)); val preview = LocalPreview.current; val moves = preview?.of == video.id && preview.moves; if (!moves) StillMarks(video); if (preview != null) MovingStill(preview, video.id); if (moves && video.live) StillMarks(video) }
         Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.dotsIn, top = WatchLook.textTop), horizontalArrangement = Arrangement.spacedBy(WatchLook.avatarGap)) {
             val own = LocalOwnPage.current
@@ -226,9 +227,9 @@ internal fun LazyListScope.cards(videos: List<WatchVideo>, beside: Int, card: @C
 internal enum class RowKind { Plain, Close, Seen }
 /** The small row: Up next, search inside lists, history. */
 @Composable internal fun WatchRow(video: WatchVideo, onOpen: (WatchVideo) -> Unit, onMenu: (WatchVideo) -> Unit, modifier: Modifier = Modifier, kind: RowKind = RowKind.Plain) {
-    val still = rememberStillPlace(); val touch = LocalWatchTouch.current; val picks = LocalPicks.current
+    val still = rememberStillPlace(); val touch = LocalWatchTouch.current; val picks = LocalPicks.current; val asks = LocalReminds.current
     Row(modifier.fillMaxWidth().combinedClickable(onLongClick = { uiHaptic(HapticCue.Peek); onMenu(video) }, onLongClickLabel = string(R.string.watch_options), role = Role.Button) { if (picks?.turn(video) != true) { uiHaptic(); touch.from = still.bounds(); onOpen(video) } }
-        .semantics(mergeDescendants = true) { contentDescription = spoken(video) }.padding(start = WatchLook.edge, top = WatchLook.headingTop, bottom = WatchLook.headingTop).testTag("watch_row:${video.id}"), horizontalArrangement = Arrangement.spacedBy(WatchLook.rowGap)) {
+        .semantics(mergeDescendants = true) { contentDescription = spoken(video); customActions = cardActions(video, asks) }.padding(start = WatchLook.edge, top = WatchLook.headingTop, bottom = WatchLook.headingTop).testTag("watch_row:${video.id}"), horizontalArrangement = Arrangement.spacedBy(WatchLook.rowGap)) {
         val own = LocalOwnPage.current; val close = kind != RowKind.Plain
         Box(Modifier.width(if (own && !close) WatchLook.ownPicture else WatchLook.rowPicture).aspectRatio(WIDE).stillPlace(still).clip(RoundedCornerShape(WatchLook.rowCorner))) { WatchStill(video.id, Modifier.fillMaxSize().seen(video), large = false); StillMarks(video) }
         Column(Modifier.weight(1f).padding(top = WatchLook.badgePadV)) {
@@ -244,9 +245,9 @@ internal enum class RowKind { Plain, Close, Seen }
 
 /** [named] says whose it is; on its own channel's page only how often and when. */
 @Composable internal fun WatchContinueCard(video: WatchVideo, onOpen: (WatchVideo) -> Unit, onMenu: (WatchVideo) -> Unit, named: Boolean = true, dots: Boolean = false) {
-    val still = rememberStillPlace(); val touch = LocalWatchTouch.current; val picks = LocalPicks.current
+    val still = rememberStillPlace(); val touch = LocalWatchTouch.current; val picks = LocalPicks.current; val asks = LocalReminds.current
     Column(Modifier.width(WatchLook.continueCard).combinedClickable(onLongClick = { uiHaptic(HapticCue.Peek); onMenu(video) }, onLongClickLabel = string(R.string.watch_options), role = Role.Button) { if (picks?.turn(video) != true) { uiHaptic(); touch.from = still.bounds(); onOpen(video) } }
-        .semantics(mergeDescendants = true) { contentDescription = spoken(video) }.testTag("watch_continue:${video.id}")) {
+        .semantics(mergeDescendants = true) { contentDescription = spoken(video); customActions = cardActions(video, asks) }.testTag("watch_continue:${video.id}")) {
         Box(Modifier.fillMaxWidth().aspectRatio(WIDE).stillPlace(still).clip(RoundedCornerShape(WatchLook.rowCorner))) { WatchStill(video.id, Modifier.fillMaxSize().seen(video), large = false); StillMarks(video) }
         Row { Text(shownTitle(video.id, video.title), color = White, style = WatchLook.button, maxLines = 2, minLines = if (dots) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(top = WatchLook.gap)); if (dots) WatchDots("watch_dots:${video.id}") { onMenu(video) } }
         Facts(video, named || video.views.isBlank(), Modifier.padding(top = WatchLook.badgePadV), numbers = !dots)

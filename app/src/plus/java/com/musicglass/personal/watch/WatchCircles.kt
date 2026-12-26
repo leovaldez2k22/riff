@@ -83,7 +83,7 @@ internal fun WatchStore.callSeen(scope: String, ids: List<String>, on: Boolean) 
             WatchMenuRow(WatchSigns.Pin, string(if (pinned) R.string.watch_unpin else R.string.watch_pin), "watch_channel_menu_pin") { close(); model.change { if (pinned) drop(model.owner, ThingKind.Pin, channel.id) else keep(model.owner, Thing(ThingKind.Pin, channel.id, buildJsonObject { put("name", channel.name) }, System.currentTimeMillis())) } }
             WatchMenuRow(WatchSigns.People, string(R.string.watch_groups), "watch_channel_menu_groups") { sheet = 1 }
             WatchMenuRow(WatchSigns.Pencil, string(if (note.isEmpty()) R.string.watch_note_add else R.string.watch_note_change), "watch_channel_menu_note") { sheet = 2 }
-            DailyFetchRow(channel, model, close); LimitRow(channel, model, close) }
+            DailyFetchRow(channel, model, close); LimitRow(channel, model, close); KidRow(channel, model, close) }
         1 -> CirclesSheet(channel, model, onGone)
         else -> NoteEditor(channel, note, model, onGone) } }
 @Composable internal fun NoteEditor(channel: WatchChannel, note: String, model: WatchModel, onGone: () -> Unit) = EditWords(channel.name, note, 1_000, needed = false, tag = "watch_note_edit", onClose = onGone, hint = string(R.string.watch_note_hint)) { text -> onGone()

@@ -62,7 +62,7 @@ import com.musicglass.personal.uiHaptic
 import java.time.LocalDate
 
 /** The rows of Watch's settings that are kept outside of them. [ask] opens their answers. */
-@Composable internal fun MoreRow(which: WatchMore, model: WatchModel, modifier: Modifier, onTime: () -> Unit = {}, onOrder: () -> Unit = {}, ask: (SetQuestion) -> Unit) {
+@Composable internal fun MoreRow(which: WatchMore, model: WatchModel, modifier: Modifier, onTime: () -> Unit = {}, onOrder: () -> Unit = {}, onPage: (WatchPageKind) -> Unit = {}, ask: (SetQuestion) -> Unit) {
     val context = LocalContext.current; val whole = LocalAccessibilitySettings.current; val tag = "watch_set:${which.key}"; val help = which.help?.let { string(it) }
     @Composable fun turn(on: Boolean, onChange: (Boolean) -> Unit) = SetTurn(string(which.label), help, on, true, tag, modifier, onChange)
     @Composable fun line(value: String, usable: Boolean = true, onOpen: () -> Unit) = SetLine(string(which.label), value, usable, tag, modifier, WatchLook.accent, help, onOpen)
@@ -72,11 +72,11 @@ import java.time.LocalDate
         WatchMore.Icon -> IconPart(modifier.testTag(tag))
         WatchMore.Buzzes -> { val names = listOf(R.string.watch_off, R.string.haptic_light, R.string.haptic_normal, R.string.haptic_strong); val now = if (whole.hapticFeedback) whole.hapticStrength.ordinal + 1 else 0
             line(string(names[now])) { ask(SetQuestion(string(which.label), names.mapIndexed { i, name -> i to string(name) }, now) { if (it > 0) whole.updateHapticStrength(HapticStrength.entries[it - 1]); whole.updateHapticFeedback(it > 0); uiHaptic(HapticCue.Confirm) }) } }
-        WatchMore.LessMotion -> turn(whole.reduceMotion, whole::updateReduceMotion)
+        WatchMore.LessMotion, WatchMore.Still -> turn(whole.reduceMotion, whole::updateReduceMotion)
         WatchMore.Calm -> turn(whole.motionPace == MotionPace.Calm) { whole.updateMotionPace(if (it) MotionPace.Calm else MotionPace.Quick) }
         WatchMore.Effects -> { val names = listOf(R.string.visual_effects_automatic, R.string.visual_effects_full, R.string.visual_effects_light)
             line(string(names[whole.visualEffects.ordinal])) { ask(SetQuestion(string(which.label), names.mapIndexed { i, name -> i to string(name) }, whole.visualEffects.ordinal) { whole.updateVisualEffects(VisualEffects.entries[it]) }) } }
-        WatchMore.Contrast -> turn(whole.solidControls, whole::updateSolidControls)
+        WatchMore.Contrast, WatchMore.Solid -> turn(whole.solidControls, whole::updateSolidControls)
         WatchMore.Folds -> turn(whole.collapseBottomBar, whole::updateCollapseBottomBar)
         WatchMore.SoundWifi, WatchMore.SoundMobile -> { val sound = remember(context) { DataSaverSettings(context) }; val metered = which == WatchMore.SoundMobile; val now = if (metered) sound.meteredQuality else sound.unmeteredQuality; val names = listOf(R.string.song_quality_high, R.string.song_quality_medium, R.string.song_quality_low)
             line(string(if (sound.enabled) R.string.watch_set_sound_saver else names[now.ordinal]), !sound.enabled) { ask(SetQuestion(string(which.label), names.mapIndexed { i, name -> i to string(name) }, now.ordinal) { sound.updateNetworkQuality(metered, SongQuality.entries[it]) }) } }
@@ -84,6 +84,9 @@ import java.time.LocalDate
         WatchMore.SoundEffects -> { var open by remember { mutableStateOf(false) }; line("") { open = true }; if (open) PlusSoundSheetDialog { open = false } }
         WatchMore.Focus -> { var open by remember { mutableStateOf(false) }; line(string(if (model.choices.focusing) R.string.watch_on else R.string.watch_off)) { open = true }; if (open) FocusSheet(model) { open = false } }
         WatchMore.Order -> line("", onOpen = onOrder)
+        WatchMore.Stats -> line("") { onPage(WatchPageKind.Stats) }
+        WatchMore.Year -> line("") { onPage(WatchPageKind.Year) }
+        WatchMore.Data -> line("") { onPage(WatchPageKind.Data) }
         WatchMore.Watched -> WatchedPart(modifier.clickable(role = Role.Button) { uiHaptic(); onTime() }.testTag(tag))
     }
 }

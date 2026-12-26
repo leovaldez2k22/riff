@@ -56,6 +56,7 @@ import com.musicglass.personal.LocalOtherSide
 import com.musicglass.personal.LocalStartCovered
 import com.musicglass.personal.SharedLinkInbox
 import kotlinx.coroutines.flow.combine
+import android.content.res.Configuration
 
 internal enum class AppSide { Listen, Watch }
 
@@ -63,11 +64,13 @@ private const val SIDE_PREFS = "watch"
 internal fun savedSide(context: Context): AppSide = context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).getString("side", null).let { name -> AppSide.entries.firstOrNull { it.name == name } ?: AppSide.Listen }
 internal fun saveSide(context: Context, side: AppSide) = context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).edit().putString("side", side.name).apply()
 
+/** A television has no finger to answer the chooser with, and is there to be watched. */
+internal fun onTelevision(context: Context): Boolean = context.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
 /** The side an opened Riff begins with: where it was left, unless the user chose one. */
-internal fun firstSide(context: Context): AppSide = if (WatchInbox.value != null) AppSide.Watch else WatchChoices(context).onlySide ?: when (WatchChoices(context).pick(WatchPick.Start)) { 1 -> AppSide.Listen; 2 -> AppSide.Watch; else -> savedSide(context) }
+internal fun firstSide(context: Context): AppSide = if (WatchInbox.value != null || KidsMode.on(context) || onTelevision(context) && WatchChoices(context).onlySide == null) AppSide.Watch else WatchChoices(context).onlySide ?: when (WatchChoices(context).pick(WatchPick.Start)) { 1 -> AppSide.Listen; 2 -> AppSide.Watch; else -> savedSide(context) }
 
 /** The chooser stands before the app when it opens: always when the user wants to be asked, and once on the first start with two sides. A link or a shortcut knows its side. */
-internal fun asksFirst(context: Context, choices: WatchChoices): Boolean = choices.onlySide == null && (choices.pick(WatchPick.Start) == 3 || !context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).getBoolean("side_asked", false)) &&
+internal fun asksFirst(context: Context, choices: WatchChoices): Boolean = choices.onlySide == null && !onTelevision(context) && !KidsMode.on(context) && (choices.pick(WatchPick.Start) == 3 || !context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).getBoolean("side_asked", false)) &&
     WatchInbox.value == null && SharedLinkInbox.pending.value == null && SharedLinkInbox.shortcut.value == null && SharedLinkInbox.syncPair.value == null
 /** What the first start was told: [last], to open the side that was left from then on; otherwise it asks again. */
 internal fun saveAsked(context: Context, choices: WatchChoices, last: Boolean) { val prefs = context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE)
@@ -108,7 +111,7 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     var quietly by remember { mutableStateOf(false) }
     /** One tap on the icon: there at once, with the page that is left going off to its own side. */
     var swiftly by remember { mutableStateOf(false) }; var note by rememberSaveable { mutableStateOf(false) }
-    fun go(to: AppSide) { side = to; if (choices.onlySide.let { it == null || it == to }) saveSide(context, to); if (quietly && to == AppSide.Listen) SharedLinkInbox.shortcut.value = AppShortcut.Settings }
+    fun go(to: AppSide) { if (to == AppSide.Listen && KidsMode.on(context)) { SharedLinkInbox.pending.value = null; SharedLinkInbox.shortcut.value = null; SharedLinkInbox.syncPair.value = null; return }; side = to; if (choices.onlySide.let { it == null || it == to }) saveSide(context, to); if (quietly && to == AppSide.Listen) SharedLinkInbox.shortcut.value = AppShortcut.Settings }
     // Watch puts Listen's queue back before it crosses.
     val quiet: () -> Unit = { quietly = true }
     /** Between the two settings pages: the page that is left, over the one being put together. */

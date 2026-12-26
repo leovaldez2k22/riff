@@ -73,7 +73,7 @@ internal object WatchEndings {
     private const val MOST = 60
     private val known = mutableStateMapOf<String, WatchEnding>(); private val order = ArrayDeque<String>()
     fun of(videoId: String): WatchEnding? = known[videoId]
-    fun learn(answer: JsonObject) {
+    fun learn(answer: JsonObject) { VideoTopics.learn(answer)
         if ("endscreen" !in answer && "cards" !in answer) return
         val id = answer["videoDetails"]["videoId"].string?.takeIf(::isVideoId) ?: return; val ending = readEnding(answer)
         if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "ending elements=${ending.elements.size} cards=${ending.cards.size}")

@@ -112,6 +112,8 @@ private class StageShape(private val now: Rect, private val corner: Float) : Sha
 }
 /** The picture never takes more of a wide screen's height than this. */
 private const val PICTURE_MOST = .6f
+/** On a tablet lying down what comes next stands beside the picture, which may then be higher. */
+private const val SIDE_PART = .34f; private const val PICTURE_BESIDE = .74f
 /** How much the back gesture shrinks the page before it is let go, and how much pulling up enlarges the picture. */
 internal const val BACK_SHRINKS = .16f; private const val PULL_GROWS = .07f
 internal const val HERE = .001f; internal const val SETTLED = .999f
@@ -150,8 +152,9 @@ private enum class Pull { Shrinks, Lifts }
     if (waits && !there) return
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The picture begins at the very top, behind the camera.
-        val wide = constraints.maxWidth.toFloat(); val high = constraints.maxHeight.toFloat(); val across = minOf(wide, high * PICTURE_MOST * WIDE)
-        val full = Rect(Offset((wide - across) / 2, 0f), Size(across, across / WIDE)); val all = Rect(0f, 0f, wide, high)
+        val wide = constraints.maxWidth.toFloat(); val high = constraints.maxHeight.toFloat(); val side = if (model.choices.on(WatchSwitch.TwoPanes) && maxWidth >= WatchLook.twoWide && maxHeight >= WatchLook.twoHigh && maxWidth > maxHeight) wide * SIDE_PART else 0f; val room = wide - side
+        val across = minOf(room, high * (if (side > 0) PICTURE_BESIDE else PICTURE_MOST) * WIDE)
+        val full = Rect(Offset((room - across) / 2, 0f), Size(across, across / WIDE)); val all = Rect(0f, 0f, wide, high)
         fun corner(of: MiniCorner): Rect = with(density) { val card = Size(WatchLook.miniWide.toPx(), WatchLook.mini.toPx()); val edge = maxOf(WatchLook.gap.toPx(), (wide - WatchLook.barMost.toPx()) / 2)
             cornerPlace(of, wide, high, card, edge, under + (WatchLook.bar + WatchLook.gap).toPx(), bars + WatchLook.gap.toPx() + (WatchLook.navRise + WatchLook.nav).toPx() * (1f - stage.folded()), rightToLeft) }
         fun bar(): Rect = corner(stage.corner).translate(stage.shift)
@@ -160,7 +163,7 @@ private enum class Pull { Shrinks, Lifts }
         SideEffect { stage.reach = { ((seat().top - full.top).coerceAtLeast(high * .3f) / .55f).toInt() }; stage.stands = { (if (model.full) all else if (model.open) full else corner(stage.corner)) to all.size } }
         if (there) Box(Modifier.fillMaxSize().graphicsLayer { val m = at(); if (m < 1f) { val from = touch.from?.takeIf { model.open } ?: bar(); shape = StageShape(between(from, all, m), lerp(WatchLook.miniPictureCorner.toPx(), 0f, m)); clip = true; alpha = motionRamp(m, 0f, .2f) } }
             .blockTouchesBelow().testTag("watch_video").semantics { paneTitle = video.title }) {
-            WatchVideoPage(model, nav, with(density) { full.bottom.toDp() }, Modifier.graphicsLayer { val m = at(); translationY = lerp(seat().bottom, full.bottom, m) - full.bottom; alpha = motionRamp(m, .35f, .95f) }, { model.options = WatchOption.All }, onMenu) }
+            WatchVideoPage(model, nav, with(density) { full.bottom.toDp() }, with(density) { side.toDp() }, Modifier.graphicsLayer { val m = at(); translationY = lerp(seat().bottom, full.bottom, m) - full.bottom; alpha = motionRamp(m, .35f, .95f) }, { model.options = WatchOption.All }, onMenu) }
         WatchPicture(video, model, stage, there, { model.options = it }, Modifier.offset { IntOffset(full.left.roundToInt(), full.top.roundToInt()) }.size(with(density) { full.width.toDp() }, with(density) { full.height.toDp() })
             .drawWithContent { if (there || !hidden) drawContent() }.graphicsLayer {
                 val m = at(); val seat = seat(); val part = lerp(seat.width / size.width, 1f, m); val grown = part * (1f + stage.pulled * PULL_GROWS); transformOrigin = TransformOrigin(0f, 0f); scaleX = grown; scaleY = grown
