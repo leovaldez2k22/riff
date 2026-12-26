@@ -1,8 +1,7 @@
 package com.musicglass.personal.watch
 
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.musicglass.personal.RiffShell
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.rememberUpdatedState
@@ -30,7 +29,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -111,6 +109,7 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
     val here = remember(all) { all.filter { it.film && !it.phone }.sortedByDescending { it.at }.map { it.asKeptVideo() } }
     LaunchedEffect(feed, choosing, focus) { if (!choosing && !focus) feed.start() }
     KeepsPlace(list, feed); LoadsMore(list, feed); TapAgain(nav, list) { feed.start(again = true) }
+    SideEffect { feed.refused = { model.notice(it.message ?: string(R.string.youtube_music_could_not_load_this_content)) } }; LifecycleResumeEffect(feed, choosing, focus) { if (!choosing && !focus) feed.startOld(); onPauseOrDispose { } }
     val hidden = model.kept(emptySet()) { hidden(model.owner) }
     val places = model.kept(emptyList()) { places(model.owner, CONTINUE_LOOKED) }
     val begun = remember(places) { places.filter { !it.finished && it.lengthMs > SHORT_MS }.map { it.video }.take(CONTINUE_SHOWN) }
@@ -132,8 +131,7 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
         WatchMainBar(model, nav, "watch_home_title", onListen)
         if (withChips) HomeChips(model, nav, topics, topic) { topic = it }
     }) { under ->
-        val turning = rememberPullToRefreshState(); val fresh = feed.loading && feed.page != null && feed.page?.next == null
-        PullToRefreshBox(fresh, { feed.start(again = true) }, Modifier.fillMaxSize(), turning, indicator = { PullToRefreshDefaults.Indicator(turning, fresh, Modifier.align(Alignment.TopCenter).padding(top = under.calculateTopPadding()), containerColor = WatchLook.raised, color = WatchLook.accent) }) {
+        WatchRefresh(feed.loading, { if (!choosing && !focus) feed.start(again = true) }, under, turns = feed.refreshing) {
             LazyColumn(Modifier.fillMaxSize().testTag("watch_home"), state = list, contentPadding = under) {
                 if (focus) { item("focus") { FocusCard(model, nav) }; return@LazyColumn }
                 if (choosing) { item("topics") { TopicPicker(model) }; return@LazyColumn }

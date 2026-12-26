@@ -86,6 +86,11 @@ class WatchEndScreenTest {
     @Test fun putAwayItStaysAwayForThisVideo() {
         ends(open()); goTo(590_000); waitFor("watch_end_hide"); compose.onNodeWithTag("watch_end_hide").performClick(); waitGone(TILE); goTo(300_000); compose.waitForIdle(); goTo(591_000); compose.waitForIdle(); assertEquals(0, count(TILE))
     }
+    @Test fun whatWasPutAwayIsBroughtBackAtOnceOrFromTheOptions() {
+        ends(open()); goTo(590_000); waitFor("watch_end_hide"); compose.onNodeWithTag("watch_end_hide").performClick(); waitGone(TILE); waitFor("watch_end_undo"); compose.onNodeWithTag("watch_end_undo").performClick(); waitFor(TILE)
+        compose.onNodeWithTag("watch_end_hide").performClick(); waitGone(TILE); compose.mainClock.advanceTimeBy(7_000); waitGone("watch_end_undo")
+        compose.onNodeWithTag("watch_picture").performTouchInput { click(Offset(width * .5f, height * .15f)) }; waitFor("watch_options"); compose.onNodeWithTag("watch_options").performClick(); waitFor("watch_option_ends"); compose.onNodeWithTag("watch_option_ends").performClick(); waitFor(TILE)
+    }
     @Test fun switchedOffNothingShowsAndNobodyIsAsked() {
         val id = open(ends = false); ends(id); goTo(590_000); compose.waitForIdle(); assertEquals(0, count(TILE)); assertFalse(world!!.calls.any { it.endpoint == "player" })
     }

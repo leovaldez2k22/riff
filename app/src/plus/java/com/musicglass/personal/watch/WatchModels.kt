@@ -113,6 +113,8 @@ internal data class WatchPost(
     val poll: WatchPoll? = null,
     /** Somebody else's post that this one passes on. What is liked and said there belongs to that one. */
     val shared: WatchPost? = null,
+    /** Whether the account likes it, and what YouTube wants back for a like and for taking it away; only who is signed in is given them. */
+    val liked: Boolean = false, val likeAction: String? = null, val unlikeAction: String? = null,
 ) : WatchItem {
     override val key get() = "o:$id"
 }

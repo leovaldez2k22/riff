@@ -138,7 +138,7 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
     LaunchedEffect(feed) { feed?.start() }
     val hidden = model.kept(emptySet()) { hidden(model.owner) }
     val sieve = model.choices.sieve(WatchIn.Next); val quiet = model.choices.focusing; val next = remember(feed?.page, hidden, sieve, quiet) { feed?.page?.takeIf { !quiet }?.without(hidden)?.sifted(sieve)?.items.orEmpty() }
-    LaunchedEffect(next) { model.suggested = next.filterIsInstance<WatchVideo>() }
+    LaunchedEffect(next) { model.suggests(next.filterIsInstance<WatchVideo>()) }
     // Another video on the same page comes in as a page does.
     val fresh = remember(video.id) { Animatable(0f) }; LaunchedEffect(fresh) { fresh.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, motion)) }
     val glow = rememberGlow(model, model.open && !model.full && PlaybackModes.picture)

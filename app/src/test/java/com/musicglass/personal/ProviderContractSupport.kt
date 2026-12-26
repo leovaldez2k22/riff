@@ -37,6 +37,8 @@ internal class ProviderWorld(private val context:Context,signedIn:Boolean=true,s
         val continuation get()=field("continuation")?:query["continuation"]?:query["ctoken"]
     }
     class Reply(val body:String,val status:Int=200,val failure:IOException?=null,val headers:Map<String,String> = emptyMap())
+    // Watch's moving previews would ask for streams that no test wrote down; a test of them turns them on itself.
+    init {context.getSharedPreferences("watch",Context.MODE_PRIVATE).let {if(!it.contains("previews")) it.edit().putInt("previews",2).commit()}}
     val calls=CopyOnWriteArrayList<Call>()
     @Volatile var route:(Call)->Reply={error("Unscripted provider request: ${it.endpoint} ${it.body.keys}")}
     val clock=FakeClock()

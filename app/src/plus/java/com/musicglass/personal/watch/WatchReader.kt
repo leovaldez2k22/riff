@@ -175,10 +175,12 @@ private fun post(node: JsonElement): WatchPost? {
         val url = to["urlEndpoint"]["url"].string ?: to["browseEndpoint"]["browseId"].string?.takeIf { it.startsWith("UC") }?.let { "https://www.youtube.com/channel/$it" }
             ?: to["watchEndpoint"]["videoId"].string?.let { "https://www.youtube.com/watch?v=$it" + (to["watchEndpoint"]["startTimeSeconds"].string?.let { s -> "&t=$s" } ?: "") }
         url?.let { WatchTextLink(from, at, it) } }
+    val like = node["actionButtons"].first("likeButton"); fun likes(way: String) = like.first(way).first("performCommentActionEndpoint")["action"].string?.takeIf { it.isNotBlank() }
     return WatchPost(id, words(node["authorText"]), channelIdIn(node["authorEndpoint"] ?: node["authorText"]), picture(node["authorThumbnail"]), words(node["contentText"]), words(node["publishedTimeText"]), words(node["voteCount"]),
         hung.every("backstageImageRenderer").mapNotNull { picture(it["image"]) }, hung["videoRenderer"]?.let(::renderedVideo) ?: hung["playlistRenderer"]?.let(::playlistCard) ?: hung["lockupViewModel"]?.let(::lockup),
         poll?.choices.orEmpty().map { it.text }.filter { it.isNotBlank() }, poll?.total.orEmpty(), links,
-        words(node["actionButtons"].first("replyButton").first("text")), node["actionButtons"].first("replyButton").first("browseEndpoint")["params"].string?.let { POST_TALK + POST_PAGE + it }, poll)
+        words(node["actionButtons"].first("replyButton").first("text")), node["actionButtons"].first("replyButton").first("browseEndpoint")["params"].string?.let { POST_TALK + POST_PAGE + it }, poll,
+        liked = like.first("isToggled").string == "true", likeAction = likes("defaultServiceEndpoint"), unlikeAction = likes("toggledServiceEndpoint"))
 }
 
 /** A post that somebody passes on: who does so and with which words, and in it the post itself as it was written. */

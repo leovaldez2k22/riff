@@ -1,5 +1,8 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.performTextInput
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
@@ -170,6 +173,13 @@ class SearchPageTest {
         assertTrue("Reading results is no search of its own", SearchHistory.get(context).entries.none { it == "fixture" })
         compose.onNodeWithTag("search_input").performClick(); compose.onNodeWithTag("search_input").performImeAction()
         compose.waitUntil(5_000) { SearchHistory.get(context).entries == listOf("fixture") }
+    }
+    /** A real keyboard: the field got the focus in the same frame as its words changed, and the older kind of field crashed. */
+    @Test fun theFieldTakesWordsAndTheFocusAtOnceAndLosesNoLetter() {
+        val model = ShellModel().apply { searchFilter = "Songs"; searchQuery = "fixture" }; page(model) { reply("search-songs.json") }; compose.awaitTag("search_clear")
+        val field = compose.onNodeWithTag("search_input"); compose.onNodeWithTag("search_clear").performClick(); compose.waitForIdle(); field.assertIsFocused(); assertEquals("", model.searchQuery)
+        "knots and boats".forEach { field.performTextInput(it.toString()) }; compose.waitForIdle(); assertEquals("knots and boats", model.searchQuery); field.assertTextContains("knots and boats")
+        compose.runOnIdle { model.searchQuery = "sails" }; compose.waitForIdle(); field.assertTextContains("sails"); field.performTextInput("x".repeat(600)); compose.waitForIdle(); assertEquals(ShellSavedState.MAX_QUERY, model.searchQuery.length)
     }
     @Test fun openingAResultKeepsItForNextTime() {
         val model = ShellModel().apply { searchQuery = "fixture"; searchFilter = "Songs" }

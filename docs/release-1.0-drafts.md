@@ -17,7 +17,7 @@ Android 11 or later, 64-bit ARM phones. Both update 0.50.1 in place: downloads, 
 - **Skipping parts.** Sponsors and other marked parts are skipped, or get a Skip button, as you choose for each kind.
 - **Downloads.** Keep videos on the phone and watch them without internet.
 - **Your own Jellyfin server.** Its music is in Listen, its films, shows and live TV are in Watch. Administrators can manage the server too.
-- **Smart playlists** that fill themselves by rules.
+- **Smart playlists** that fill themselves by rules, and a copy of any playlist from its link, saved to your own account.
 - **A smaller download.** Sing fetches its model the first time you use it.
 
 **Better in both**
@@ -30,16 +30,11 @@ Android 11 or later, 64-bit ARM phones. Both update 0.50.1 in place: downloads, 
 
 - To be written after the final check and the tests on slower phones.
 
-> Check before use: liking, commenting, subscribing and saving on a YouTube account are only in a release built with `-PriffWatchActs=true`. Mention them only if the owner turns them on.
+> The owner chose on 27 December to have liking, commenting, subscribing, saving and live chat on in the release. The first real use of each is still the owner's.
 
-## 2. Credits to add
+## 2. Credits
 
-For `NOTICE.md` and the credits in the app. Each licence and its terms must be read at the source once more before release.
-
-- Marked parts of videos and viewers' titles: **SponsorBlock** and DeArrow data, by Ajay Ramachandran and contributors, from `sponsor.ajay.app`. The code notes no licence yet; look it up.
-- Dislike counts: **Return YouTube Dislike**, from `returnyoutubedislikeapi.com`. An estimate, not YouTube's own number. Check what its API asks for in return.
-- Channels made by AI: **AiSList**, kept by volunteers, CC BY-NC 4.0 as noted in `WatchMade.kt`.
-- **Jellyfin** is named because Riff connects to it. Riff contains none of its code and is not part of the project.
+In `NOTICE.md` since 27 December, with the licences looked up: SponsorBlock and DeArrow, Return YouTube Dislike, AiSList, Morphe Patches, and why Jellyfin is named. The app names the first three where they are switched on. `docs/privacy.md` tells what each of them is asked.
 
 ## 3. Features page
 

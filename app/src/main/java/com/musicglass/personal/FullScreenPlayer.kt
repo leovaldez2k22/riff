@@ -145,7 +145,9 @@ internal class FullScreenControls(
     val at = remember(playback) { { if (scrubbing) scrubMs else playback.positionMs } }
     val buffered = remember(playback) { { playback.bufferedMs } }
     val durationMs by remember(playback, isLive) { derivedStateOf { if (isLive) playback.seekableWindowMs.coerceAtLeast(playback.state.durationMs) else playback.state.durationMs } }
-    val playing by remember(playback) { derivedStateOf { playback.state.wantsPlayback } }
+    // Once it is over nothing plays any more, even though the player still wants to.
+    val ended by remember(playback) { derivedStateOf { playback.state.playback.status == PlaybackStatus.Ended } }
+    val playing by remember(playback) { derivedStateOf { playback.state.wantsPlayback && playback.state.playback.status != PlaybackStatus.Ended } }
     val speed by remember(playback) { derivedStateOf { playback.state.speed } }
     val liveOffsetMs by remember(playback, isLive) { derivedStateOf { if (isLive) playback.liveOffsetMs else 0L } }
 
@@ -181,6 +183,7 @@ internal class FullScreenControls(
 
     // Auto-hide controls after 3 s of playing unless paused, scrubbing, locked, TalkBack, or panel/output picker open.
     val stays = LocalControlsStay.current; val asked = LocalControlsAsked.current; val begun = remember { asked }
+    LaunchedEffect(ended) { if (ended && !locked) commitOverlay { controlsVisible = true } }
     LaunchedEffect(asked) { if (asked != begun && !locked) commitOverlay { controlsVisible = true; interactionTick++ } }
     LaunchedEffect(controlsVisible, playing, scrubbing, settingsOpen, chaptersOpen, outputOpen, locked, talkBack, interactionTick, stays) {
         if (stays != null && controlsVisible && playing && !scrubbing && !settingsOpen && !chaptersOpen && !outputOpen && !locked && !talkBack) {

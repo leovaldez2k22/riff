@@ -57,7 +57,7 @@ internal fun hostOf(client: YouTubeClient) = when (client.clientName) { "MWEB" -
 internal const val MUSIC_HOST = "https://music.youtube.com"
 internal const val SITE = "https://www.youtube.com"
 
-/** Whether Watch may change anything at YouTube. Off in a release until the owner has tried it with an account of their own. */
+/** Whether Watch may change anything at YouTube, always at a tap of the user's. On since 1.0; a build with -PriffWatchActs=false leaves it out. */
 internal val watchActs: Boolean get() = BuildConfig.DEBUG || BuildConfig.WATCH_ACTS
 
 /** The words for a failure were written for the music side; here it is YouTube. */
@@ -132,6 +132,9 @@ internal class WatchActs(private val session: ProviderSessionManager, private va
     private fun written(root: JsonElement): WatchComment? { accepted(root["actionResult"]["status"].string.let { it == null || it == DONE }); return readComments(root).list.firstOrNull() }
     /** Likes a comment, votes in a poll, or takes that back: [action] is the one that came with the comment or the choice. */
     suspend fun act(action: String): Result<Unit> = send("comment/perform_comment_action", true, { putJsonArray("actions") { add(action) } }) { root -> accepted(root["actionResults"].list.firstOrNull()["status"].string.let { it == null || it == DONE }) }
+
+    /** The post that [params] name, on its own page, as the account sees it: some lists bring it without what a like needs. */
+    suspend fun post(params: String): Result<WatchPost?> = send("browse", false, { put("browseId", POST_DETAIL); put("params", params) }) { root -> readPage(root).items.filterIsInstance<WatchPost>().firstOrNull() }
 
     /** The chat as the account sees it: with it comes what is needed to write in it. */
     suspend fun chat(token: String): Result<ChatPart> = send("live_chat/get_live_chat", false, { put("continuation", token) }) { readChat(it) ?: ChatPart(emptyList(), emptySet(), null, 0) }
@@ -235,6 +238,11 @@ internal fun readSaveLists(root: JsonElement): List<SaveList> = root.every("play
     val keeps = mutableStateMapOf<String, Boolean>()
     fun keep(id: String, on: Boolean, done: () -> Unit = {}) = change(keeps, id, on, !on, done) { acts.keepList(id, on) }
     fun like(comment: WatchComment) { val on = !(liked[comment.id] ?: comment.liked); val action = (if (on) comment.likeAction else comment.unlikeAction) ?: return; if (on) disliked[comment.id] = false; change(liked, comment.id, on, !on) { acts.act(action) } }
+    fun likes(post: WatchPost): Boolean = liked[post.key] ?: post.liked
+    /** Likes a post, or takes that back. Where its list did not bring the way to do so, its own page is asked for it first. */
+    fun like(post: WatchPost) { val on = !likes(post); fun way(of: WatchPost?) = if (on) of?.likeAction else of?.unlikeAction
+        change(liked, post.key, on, !on) { val action = way(post) ?: post.talkToken?.removePrefix(POST_TALK)?.takeIf { it.startsWith(POST_PAGE) }?.let { way(acts.post(it.removePrefix(POST_PAGE)).getOrNull()) }
+            if (action == null) Result.failure(IllegalStateException(string(R.string.watch_like_closed))) else acts.act(action) } }
     val disliked = mutableStateMapOf<String, Boolean>()
     fun dislike(comment: WatchComment) { val on = !(disliked[comment.id] ?: comment.disliked); val action = (if (on) comment.dislikeAction else comment.undislikeAction) ?: return; if (on) liked[comment.id] = false; change(disliked, comment.id, on, !on) { acts.act(action) } }
     /** Polls, by the post they hang on: which choice has the vote, -1 for none. */

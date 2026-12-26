@@ -51,6 +51,7 @@ INFORMATION = (
     ("Queue: decode, off the main thread", "queueOfTwoThousand", "queue_io_decodeMs"),
     ("Queue: on the main thread", "queueOfTwoThousand", "queue_mainMs"),
     ("First audio, loopback with no limit", "firstAudioUnthrottled", "first_audioMs"),
+    ("Watch Home scroll missed frames, %", "watchScroll", "missedDeadlinePercent"),
     ("Home scroll missed frames without the profile, %", "homeScrollWithoutProfile", "missedDeadlinePercent"),
 )
 

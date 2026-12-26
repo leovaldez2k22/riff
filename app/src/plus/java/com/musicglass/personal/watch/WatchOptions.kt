@@ -86,6 +86,7 @@ internal enum class WatchOption { All, Quality, Speed, Words, Sound, Tools, More
                 if (model.open && PlaybackModes.watch) WatchMenuRow(WatchSigns.Lock, string(R.string.watch_lock), "watch_option_lock") { onClose(); model.lock.close(); model.full = true }
                 if (model.open) WatchMenuRow(WatchSigns.Ears, string(R.string.watch_listening), "watch_option_listening") { onClose(); model.full = false; model.listening = true }
                 WatchMenuRow(WatchSigns.Sound, string(R.string.watch_sound_only), "watch_option_sound", string(if (PlaybackModes.watch) R.string.watch_off else R.string.watch_on)) { PlaybackModes.watch = !PlaybackModes.watch; onClose() }
+                if (model.endsHidden == video.id) WatchMenuRow(WatchSigns.Before, string(R.string.watch_end_show), "watch_option_ends") { model.endsHidden = null; onClose() }
                 WatchMenuRow(WatchSigns.Star, string(R.string.watch_tools), "watch_option_tools") { page = WatchOption.Tools }
                 WatchMenuRow(WatchSigns.Dots, string(R.string.watch_more_short), "watch_option_more") { page = WatchOption.More }
             }

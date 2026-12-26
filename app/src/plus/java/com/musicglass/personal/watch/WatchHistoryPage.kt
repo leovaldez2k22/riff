@@ -75,7 +75,7 @@ private enum class PastAsks { Which, There }
     val any = all.isNotEmpty()
     UnderBars(list, padding, stays = true, bars = { WatchTop(if (gone) string(if (onlyShorts) R.string.watch_shorts_seen else R.string.history) else "", "watch_history_title", nav::back) {
         if (!places.isNullOrEmpty() || wipes != null) WatchRound(WatchSigns.Bin, string(R.string.watch_clear_history), "watch_history_clear") { asks = PastAsks.Which }
-        if (stops != null || resumes != null) WatchRound(WatchSigns.DotsUp, string(R.string.watch_options), "watch_history_more") { more = true } } }) { under -> WatchRefresh(turns.loading, { if (signedIn) turns.start(again = true) }, under) { LazyColumn(Modifier.fillMaxSize().testTag("watch_history"), list, under) {
+        if (stops != null || resumes != null) WatchRound(WatchSigns.DotsUp, string(R.string.watch_options), "watch_history_more") { more = true } } }) { under -> WatchRefresh(turns.loading, { if (signedIn) turns.start(again = true) }, under, list = list) { LazyColumn(Modifier.fillMaxSize().testTag("watch_history"), list, under) {
         item("name") { Text(string(if (onlyShorts) R.string.watch_shorts_seen else R.string.history), color = White, style = WatchLook.title, modifier = Modifier.padding(horizontal = WatchLook.inset, vertical = WatchLook.gap).semantics { heading() }) }
         if (places == null) return@LazyColumn
         if (signedIn && WatchTold.refused > 0) item("refused") { PastNote(string(R.string.watch_history_not_taken), "watch_history_refused") }

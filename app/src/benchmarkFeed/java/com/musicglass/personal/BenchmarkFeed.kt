@@ -38,7 +38,9 @@ import kotlin.math.sin
  * - Every provider request is answered from the invented fixtures of src/test/resources/quality/provider.
  * - Every song resolves to one generated 30 second tone, served from this process on 127.0.0.1.
  * - Every artwork address in a fixture is pointed at the same server, which draws a plain picture for it.
- * - Lyrics and other plain HTTP calls made through the runtime fail at once, unless they are for that server.
+ * - Lyrics and other plain HTTP calls made through the runtime fail at once, unless they are for that server. Watch's
+ *   extras have clients of their own; those are sent to a closed port of this device, so they fail at once too.
+ * - Watch's Home is a page of invented videos, and the intro of a first start counts as seen.
  * - The session is synthetic ("fixture-sync-B"); no account is involved.
  *
  * The provider is exported to the shell alone (it asks for DUMP, which an app cannot hold) for three
@@ -54,12 +56,14 @@ import kotlin.math.sin
 class BenchmarkFeed : ContentProvider() {
     override fun onCreate(): Boolean {
         val app = checkNotNull(context).applicationContext
+        java.net.ProxySelector.setDefault(NothingOutside)
         val switches = app.getSharedPreferences(SWITCHES, Context.MODE_PRIVATE)
         if (switches.getBoolean("strict", false)) watchTheMainThread()
         if (!switches.getBoolean("seeded", false)) {
             // Once per install, as ProviderWorld does for the JVM tests.
             app.getSharedPreferences("provider_session", Context.MODE_PRIVATE).edit().clear()
                 .putString("sync", "fixture-sync-B").putString("account", "0").putString("visitor", "fixture-visitor").commit()
+            app.getSharedPreferences("watch", Context.MODE_PRIVATE).edit().putBoolean("side_asked", true).commit()
             // Written through before the marker: a start that is stopped at once must not leave a session without it.
             CookieManager.getInstance().apply { setCookie("https://music.youtube.com", "SAPISID=fixture"); flush() }
             switches.edit().putBoolean("seeded", true).commit()
@@ -79,7 +83,7 @@ class BenchmarkFeed : ContentProvider() {
                     fun field(name: String) = (fields[name] as? JsonPrimitive)?.contentOrNull
                     val continuation = field("continuation") ?: request.url.queryParameter("continuation") ?: request.url.queryParameter("ctoken")
                     val name = fixtureFor(request.url.encodedPath.substringAfter("/youtubei/v1/"), field("browseId"), continuation)
-                    val page = name?.let { app.assets.open(it).use { stream -> stream.readBytes().toString(Charsets.UTF_8) } } ?: "{}"
+                    val page = name?.let { app.assets.open(it).use { stream -> stream.readBytes().toString(Charsets.UTF_8) } } ?: if (field("browseId") == "FEwhat_to_watch") watchHome() else "{}"
                     val tracks = switches.getInt("tracks", 0)
                     val text = (if (name == "playlist-owned.json" && tracks > 0) longPlaylist(page, tracks) else page)
                         .replace(ARTWORK_HOSTS, "http://127.0.0.1:${audio.port}/art/")
@@ -132,6 +136,19 @@ class BenchmarkFeed : ContentProvider() {
 }
 
 internal const val TONE_SECONDS = 30
+
+/** Everything that is not this device goes to a port nobody listens on. */
+private object NothingOutside : java.net.ProxySelector() {
+    private val nowhere = listOf(java.net.Proxy(java.net.Proxy.Type.HTTP, java.net.InetSocketAddress(InetAddress.getByName("127.0.0.1"), 9)))
+    override fun select(uri: java.net.URI?): List<java.net.Proxy> = if (uri?.host == "127.0.0.1") listOf(java.net.Proxy.NO_PROXY) else nowhere
+    override fun connectFailed(uri: java.net.URI?, at: java.net.SocketAddress?, why: IOException?) = Unit
+}
+
+/** Watch's Home with [count] invented videos. */
+internal fun watchHome(count: Int = 60): String = (0 until count).joinToString(",", """{"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"selected":true,"content":{"richGridRenderer":{"contents":[""", "]}}}}]}}}") { n ->
+    val id = "bench%06d".format(n)
+    """{"richItemRenderer":{"content":{"videoRenderer":{"videoId":"$id","title":{"runs":[{"text":"Invented video number $n with a title of two lines"}]},"longBylineText":{"runs":[{"text":"Invented channel ${n % 7}","navigationEndpoint":{"browseEndpoint":{"browseId":"UCbenchmarkchannel00000${n % 7}"}}}]},"lengthText":{"simpleText":"${n % 50 + 1}:05"},"shortViewCountText":{"simpleText":"${n + 1}K views"},"publishedTimeText":{"simpleText":"${n % 11 + 1} days ago"}}}}}"""
+}
 
 /** Which invented page answers a provider request; null is an empty object. A later page is known by its token. */
 internal fun fixtureFor(endpoint: String, browseId: String?, continuation: String?): String? = when {

@@ -1,29 +1,19 @@
 {
-  "version": 40,
+  "version": 41,
   "cards": [
     {
-      "title": "Pages made of covers",
-      "body": "Home, Library, Search and artist pages are new, with a draggable field of covers in Library, animated covers, and a living player background.",
+      "title": "Search finds it first",
+      "body": "The song you asked for stands on top.",
       "action": ""
     },
     {
-      "title": "Encore, as a heap",
-      "body": "Everything you played lies in a heap, as large as the time you spent with it. Pick covers up, throw them, or tilt the phone.",
-      "action": "encore"
-    },
-    {
-      "title": "Radio and Podcasts",
-      "body": "Radio is a building of lit windows with Listen and Watch. Podcasts have their own player, and Riff remembers where you stopped.",
-      "action": ""
-    },
-    {
-      "title": "Eight new widgets",
-      "body": "Small, Bar, Cover, Player, Up next, Ring, Speed dial and Encore, in the colour of the song. Find them in Settings under Widgets.",
+      "title": "Lighter on small phones",
+      "body": "Phones with 4 GB of memory or less get a lighter look by themselves. You can change it in Settings, Look & feel, Visual effects.",
       "action": "settings"
     },
     {
-      "title": "A queue that tells the time",
-      "body": "The next songs are the largest, and each says when it starts. Hold one to move it, swipe to remove it.",
+      "title": "Smoother",
+      "body": "Lists, lyrics and the player do less work, and jumping far ahead in something long no longer stalls.",
       "action": "player"
     }
   ]

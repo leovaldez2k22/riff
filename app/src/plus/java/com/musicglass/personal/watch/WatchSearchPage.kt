@@ -86,6 +86,11 @@ import com.musicglass.personal.uiHaptic
 import kotlinx.coroutines.delay
 import com.musicglass.personal.quantity
 
+/** Up to a few earlier searches for what is being typed: of [known] those with a word that begins so, then [told], which YouTube found. */
+internal fun earlierFor(typed: String, known: List<String>, told: List<String>): List<String> { val start = typed.trim().lowercase(); if (start.isEmpty()) return emptyList()
+    val fits = known.filter { one -> val words = one.lowercase(); words != start && (words.startsWith(start) || " $start" in words) }
+    return (fits + told.filter { it.lowercase() != start }).distinctBy { it.lowercase() }.take(EARLIER_SHOWN) }
+private const val EARLIER_SHOWN = 5
 /**
  * The earlier searches of this phone and those of the account as one list, newest first and each once. Neither says when it
  * was, but both are in order. So the searches both know divide the lists into parts, and within a part one of each takes its
@@ -99,7 +104,7 @@ internal fun mergedWords(own: List<String>, theirs: List<String>, most: Int = SH
     theirs.forEach { words -> val at = among(own, words); if (at < 0) since += words else { part(own.take(at).filter { it in left }); all += words } }
     part(left.toList()); return all.take(most)
 }
-private const val SHOWN_WORDS = 30
+private const val SHOWN_WORDS = 60
 private val LINK = Regex("(?:youtu\\.be/|[?&]v=|/shorts/|/live/|/embed/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])")
 /** The video a pasted YouTube address leads to. */
 internal fun linkedVideo(typed: String): String? = typed.trim().takeIf { "youtu" in it }?.let { LINK.find(it)?.groupValues?.get(1) }
@@ -119,7 +124,7 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
     var asked by rememberSaveable { mutableStateOf("") }; var kind by rememberSaveable { mutableStateOf(Found.All) }; var focused by remember { mutableStateOf(false) }; var sift by remember { mutableStateOf(SearchSift()) }
     // Each account has its own list; another one's never shows here, not even for a moment.
     val owner = model.owner; val whose = remember(model, owner) { settledWords(context, owner, model.provider.sessionManager) }
-    var recent by remember(whose) { mutableStateOf(recentWords(context, whose)) }; var offered by remember { mutableStateOf(emptyList<String>()) }
+    var recent by remember(whose) { mutableStateOf(recentWords(context, whose)) }; var offered by remember { mutableStateOf(emptyList<String>()) }; var fitting by remember(whose) { mutableStateOf(emptyList<String>()) }
     // Set when the words are wanted as they were typed, and not as YouTube would have them.
     var exact by rememberSaveable(asked) { mutableStateOf<String?>(null) }
     var sifting by remember { mutableStateOf(false) }; var more by remember { mutableStateOf(false) }; var forgets by remember { mutableStateOf<String?>(null) }
@@ -147,6 +152,9 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
     LaunchedEffect(voice.message, voice.listening) { voice.message?.takeIf { !voice.listening }?.let(model.notice) }
     val suggests = model.choices.on(WatchSwitch.Suggestions)
     LaunchedEffect(typed, focused, suggests) { if (!suggests || !focused || typed.isBlank() || typed == asked) offered = emptyList() else { delay(TYPING_MS); offered = model.catalog.suggestions(typed) } }
+    // Earlier searches that go with the letters typed so far stand above the suggestions: at once those that are known, then what YouTube still has from before.
+    LaunchedEffect(typed, focused, withTheirs) { if (!withTheirs || !focused || typed.isBlank() || typed == asked) fitting = emptyList() else { delay(TYPING_MS); fitting = model.catalog.past.matching(typed).map { it.words }.filter { it.lowercase() !in gone } } }
+    val again = remember(before, fitting, typed) { earlierFor(typed, before, fitting) }
     val named = "search:${kind.filter.name}:${sift.params.orEmpty()}:${exact.orEmpty()}:$asked"; val around = model.catalog.places.around[named]
     val feed = if (asked.isEmpty()) null else remember(model, named) { val words = asked; val filter = kind.filter; val with = sift; val only = exact
         model.feed(named) { token -> model.catalog.search(words, filter, token, with, only).map { answer -> if (token == null) model.catalog.places.around[named] = answer.around; answer.page } } }
@@ -177,7 +185,8 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
         }
         if (results) WatchChips(Found.entries, kind, "watch_filter", { string(it.label) }) { kind = it; sift = SearchSift() }
     }) { under -> @Composable fun Page() = LazyColumn(Modifier.fillMaxSize().comesIn(if (typing) "typing" else if (results) kind else "before", if (results) kind.ordinal else null) { with(density) { under.calculateTopPadding().toPx() } }.testTag("watch_search"), list, under) {
-        if (typing) { items(offered, { "o:$it" }) { Box(arrives()) { WordsRow(WatchSigns.Seek, added(it, typed), it, null, onAsk = { ask(it) }) { field.setTextAndPlaceCursorAtEnd("$it ") } } }; return@LazyColumn }
+        if (typing) { items(again, { "e:$it" }) { Box(arrives()) { WordsRow(WatchSigns.Before, added(it, typed), it, null, onHold = if (it in before) ({ forgets = it }) else null, onAsk = { ask(it) }) { field.setTextAndPlaceCursorAtEnd("$it ") } } }
+            items(offered.filter { one -> again.none { it.equals(one, ignoreCase = true) } }, { "o:$it" }) { Box(arrives()) { WordsRow(WatchSigns.Seek, added(it, typed), it, null, onAsk = { ask(it) }) { field.setTextAndPlaceCursorAtEnd("$it ") } } }; return@LazyColumn }
         if (!results || feed == null) {
             item("explore") { ExploreRow(nav) }
             if (kept.isNotEmpty()) { item("kept") { WatchHeading(string(R.string.watch_searches), "watch_searches", WatchSigns.BellRing) }

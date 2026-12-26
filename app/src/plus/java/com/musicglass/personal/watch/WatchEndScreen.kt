@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import kotlinx.coroutines.delay
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -75,10 +76,12 @@ internal fun endsWithMore(video: WatchVideo) = !video.live && !video.upcoming &&
 
 /**
  * What the maker of a video lays over its last seconds, each where YouTube has it, and before that the small word of a card.
- * It keeps out of the way of the controls ([clear] is false while they show), and "Hide" takes it away for this video.
+ * It keeps out of the way of the controls ([clear] is false while they show), and "Hide" takes it away until the video is opened again: "Undo" in its place, or the options, bring it back.
  */
 @Composable internal fun BoxScope.EndScreen(model: WatchModel, video: WatchVideo, lengthMs: Long, clear: Boolean) {
-    if (!endsWithMore(video) || !model.choices.on(WatchSwitch.Ends) || model.endsHidden == video.id) return
+    if (!endsWithMore(video) || !model.choices.on(WatchSwitch.Ends) ) return
+    var undoes by remember(video.id) { mutableStateOf(false) }; val place = remember(video.id) { arrayOf(Alignment.TopEnd) }; LaunchedEffect(undoes) { if (undoes) { delay(UNDO_MS); undoes = false } }
+    if (model.endsHidden == video.id) { if (undoes && clear) EndPill(R.string.undo, "watch_end_undo", Modifier.align(place[0]).padding(WatchLook.gap)) { undoes = false; model.endsHidden = null }; return }
     val playback = model.playback; val context = LocalContext.current; val door = LocalChannelDoor.current; val motion = LocalMotionPolicy.current
     val mine by remember(playback, video.id) { derivedStateOf { playback.state.mediaId == mediaIdOf(video.id) } }
     // Whoever is signed in has the answer already, from their own history; else it is asked for once, and only by whoever stays until the end.
@@ -102,7 +105,7 @@ internal fun endsWithMore(video: WatchVideo) = !video.live && !video.upcoming &&
         // It goes by all that is still to come, so that it does not change its place while things appear.
         val hides = with(density) { Size((WatchLook.touch * 2).toPx(), (WatchLook.touch + WatchLook.gap).toPx()) }
         val corner = remember(ending, room, hides) { freeCorner(ending.elements.map { val left = room.left + room.width * it.left; val top = room.top + room.height * it.top; val wide = room.width * it.width; Rect(left, top, left + wide, top + wide / it.shape) }, constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), hides) }
-        EndHide(Modifier.align(corner).padding(WatchLook.gap)) { model.endsHidden = video.id }
+        EndPill(R.string.watch_end_hide, "watch_end_hide", Modifier.align(corner).padding(WatchLook.gap)) { place[0] = corner; undoes = true; model.endsHidden = video.id }
     } }
     AnimatedVisibility(clear && teased != null && over.isEmpty(), Modifier.align(Alignment.TopEnd).padding(WatchLook.gap), enter = comes, exit = goes) { last.card?.let { card ->
         Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); list = true }.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.testTag("watch_card_teaser"), verticalAlignment = Alignment.CenterVertically) {
@@ -118,6 +121,7 @@ private class LastEnds { var over: List<EndElement> = emptyList(); var card: End
 private const val LEAST_MS = 25_000L
 /** YouTube lays it over at most the last twenty seconds. */
 private const val ASKED_BEFORE_MS = 35_000L
+private const val UNDO_MS = 6_000L
 
 @Composable private fun EndTile(one: EndElement, modifier: Modifier, onClick: () -> Unit) { val round = one.goal is EndGoal.Channel; val shape = if (round) CircleShape else RoundedCornerShape(WatchLook.rowCorner)
     val said = listOf(one.title, one.more).filter { it.isNotBlank() }.joinToString(", ").ifBlank { string(if (round) R.string.watch_open_channel else R.string.watch_video) }
@@ -130,8 +134,8 @@ private const val ASKED_BEFORE_MS = 35_000L
     } }
 private val EndGoal.tag get() = when (this) { is EndGoal.Video -> id; is EndGoal.Playlist -> id; is EndGoal.Channel -> id; is EndGoal.Link -> "link" }
 
-@Composable private fun EndHide(modifier: Modifier, onClick: () -> Unit) = Box(modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); onClick() }.testTag("watch_end_hide"), contentAlignment = Alignment.Center) {
-    Text(string(R.string.watch_end_hide), color = Color.White, style = WatchLook.small, modifier = Modifier.background(WatchLook.badge, CircleShape).padding(horizontal = WatchLook.badgeEdge, vertical = WatchLook.badgePadH)) }
+@Composable private fun EndPill(words: Int, tag: String, modifier: Modifier, onClick: () -> Unit) = Box(modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); onClick() }.testTag(tag), contentAlignment = Alignment.Center) {
+    Text(string(words), color = Color.White, style = WatchLook.small, modifier = Modifier.background(WatchLook.badge, CircleShape).padding(horizontal = WatchLook.badgeEdge, vertical = WatchLook.badgePadH)) }
 
 @Composable private fun CardRow(card: EndCard, at: Int, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(role = Role.Button, onClick = onClick).padding(horizontal = WatchLook.edge, vertical = WatchLook.gap).testTag("watch_card:$at"), Arrangement.spacedBy(WatchLook.rowGap), Alignment.CenterVertically) {
     val round = card.goal is EndGoal.Channel

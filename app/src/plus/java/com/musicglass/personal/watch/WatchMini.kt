@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.PlaybackStatus
 import com.musicglass.personal.*
 import kotlinx.coroutines.Job
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -81,12 +82,12 @@ private const val RESTED_MS = 60L
     val small by remember(stage, model) { derivedStateOf { !model.open && stage.at < HERE } }; if (!small) return
     val playback = model.playback; val touch = LocalWatchTouch.current
     // After Shorts, or before it begins, the player holds something else than this video.
-    val mine by remember(playback, video.id) { derivedStateOf { playback.state.mediaId == mediaIdOf(video.id) } }; val playing by remember(playback, video.id) { derivedStateOf { mine && playback.state.watch && playback.state.wantsPlayback } }
+    val mine by remember(playback, video.id) { derivedStateOf { playback.state.mediaId == mediaIdOf(video.id) } }; val playing by remember(playback, video.id) { derivedStateOf { mine && playback.state.watch && playback.state.wantsPlayback } }; val ended by remember(playback, video.id) { derivedStateOf { mine && playback.state.playback.status == PlaybackStatus.Ended } }
     Box(modifier.clip(RoundedCornerShape(WatchLook.miniPictureCorner)).drawBehind {
         val length = playback.state.durationMs; val at = if (mine && length > 0) playback.positionMs.toFloat() / length else if (!mine) model.heldPart else return@drawBehind; val high = WatchLook.line.toPx(); val part = at.coerceIn(0f, 1f); val top = size.height - high
         drawRect(Color.White.copy(alpha = .28f), Offset(0f, top), Size(size.width, high)); drawRect(WatchLook.accent, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width * (1 - part) else 0f, top), Size(size.width * part, high))
     }.carriesVideo(stage, model, corner).clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.watch_open_video)) { uiHaptic(HapticCue.PlayerOpen); touch.from = null; model.open = true }.semantics { contentDescription = video.title }.testTag("watch_mini")) {
-        CardButton(if (playing) WatchSigns.Pause else WatchSigns.Play, string(if (playing) R.string.pause else R.string.play), "watch_mini_play", Modifier.align(Alignment.TopStart)) { uiHaptic(if (playing) HapticCue.Pause else HapticCue.Play); if (mine) playback.toggle() else model.wake() }
+        CardButton(if (ended) WatchSigns.Again else if (playing) WatchSigns.Pause else WatchSigns.Play, string(if (ended) R.string.watch_replay else if (playing) R.string.pause else R.string.play), "watch_mini_play", Modifier.align(Alignment.TopStart)) { uiHaptic(if (playing && !ended) HapticCue.Pause else HapticCue.Play); if (ended) playback.again() else if (mine) playback.toggle() else model.wake() }
         CardButton(WatchSigns.Close, string(R.string.close), "watch_mini_close", Modifier.align(Alignment.TopEnd)) { uiHaptic(HapticCue.Dismiss); model.close() }
     }
 }

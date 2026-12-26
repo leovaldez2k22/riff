@@ -88,8 +88,9 @@ class LyricsParallelSearchTest {
 
     @Test fun theLineTimedSourcesStartAMomentLaterWhileNoWordTimingHasCome() {
         search(staggerMs = 150, answers = mapOf("bl" to { delay(700); null }, "qq" to { delay(700); null }, "netease" to { delay(700); null }, "lrclib" to { lrclib }))
-        val lrclibAt = synchronized(asked) { asked.first { it.first == "lrclib" }.second }
-        assertTrue("LRCLIB asked at $lrclibAt ms, not after the slow three", lrclibAt in 100..650)
+        // Counted from when the others were asked: on a busy computer getting that far alone can take half a second.
+        val lrclibAt = synchronized(asked) { asked.first { it.first == "lrclib" }.second - asked.first().second }
+        assertTrue("LRCLIB asked after $lrclibAt ms, not after the slow three", lrclibAt in 100..650)
         assertTrue("and after the three started", names().indexOf("lrclib") > names().indexOf("netease"))
     }
 

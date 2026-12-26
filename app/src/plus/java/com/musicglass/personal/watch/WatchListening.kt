@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.PlaybackStatus
 import com.musicglass.personal.mediaIdOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -47,7 +48,7 @@ import com.musicglass.personal.uiHaptic
 
 /** For walking, running and driving with someone else at the wheel: few buttons, each large enough to hit without looking. */
 @Composable internal fun ColumnScope.ListeningControls(video: WatchVideo, details: WatchDetails?, model: WatchModel, pulls: Modifier, onClose: () -> Unit) {
-    val playback = model.playback; val mine by remember(playback, video.id) { derivedStateOf { playback.state.mediaId == mediaIdOf(video.id) } }; val playing by remember(playback, video.id) { derivedStateOf { mine && playback.state.wantsPlayback } }
+    val playback = model.playback; val mine by remember(playback, video.id) { derivedStateOf { playback.state.mediaId == mediaIdOf(video.id) } }; val playing by remember(playback, video.id) { derivedStateOf { mine && playback.state.wantsPlayback } }; val ended by remember(playback, video.id) { derivedStateOf { mine && playback.state.playback.status == PlaybackStatus.Ended } }
     val length by remember(playback, video.id) { derivedStateOf { if (playback.state.mediaId == mediaIdOf(video.id)) playback.state.durationMs else 0L } }; val step = model.choices.pick(WatchPick.DoubleTap)
     fun skip(seconds: Int) { uiHaptic(if (seconds > 0) HapticCue.Skip else HapticCue.SkipBack); playback.seekTo((playback.positionMs + seconds * 1000L).coerceIn(0, (length - 500).coerceAtLeast(0))) }
     SheetHeading(string(R.string.watch_listening), "watch_listening_close", pulls, onClose)
@@ -56,8 +57,8 @@ import com.musicglass.personal.uiHaptic
         if (!video.live && length > 0) Place(model, length)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.under)) {
             if (!video.live) JumpButton(-step, "watch_listening_back", WatchLook.goJump, mine) { skip(-step) }
-            Box(Modifier.size(WatchLook.goPlay).clip(CircleShape).background(WatchLook.chosen).clickable(role = Role.Button) { uiHaptic(if (playing) HapticCue.Pause else HapticCue.Play); if (mine) playback.toggle() else model.play(video) }.testTag("watch_listening_play"), contentAlignment = Alignment.Center) {
-                Icon(if (playing) WatchSigns.Pause else WatchSigns.Play, string(if (playing) R.string.pause else R.string.play), tint = WatchLook.onChosen, modifier = Modifier.size(WatchLook.goPlay * .56f)) }
+            Box(Modifier.size(WatchLook.goPlay).clip(CircleShape).background(WatchLook.chosen).clickable(role = Role.Button) { uiHaptic(if (playing && !ended) HapticCue.Pause else HapticCue.Play); if (ended) playback.again() else if (mine) playback.toggle() else model.play(video) }.testTag("watch_listening_play"), contentAlignment = Alignment.Center) {
+                Icon(if (ended) WatchSigns.Again else if (playing) WatchSigns.Pause else WatchSigns.Play, string(if (ended) R.string.watch_replay else if (playing) R.string.pause else R.string.play), tint = WatchLook.onChosen, modifier = Modifier.size(WatchLook.goPlay * .56f)) }
             if (!video.live) JumpButton(step, "watch_listening_ahead", WatchLook.goJump, mine) { skip(step) } }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Large(WatchSigns.Previous, string(R.string.watch_previous), "watch_listening_previous", enabled = model.hasPrevious) { model.previous() }

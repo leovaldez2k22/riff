@@ -12,6 +12,8 @@
     <string name="watch_scheduled">Scheduled for %1$s</string>
     <string name="watch_members_only">Members only</string>
     <string name="watch_sign_in_vote">Sign in to vote</string>
+    <string name="watch_sign_in_like_post">Sign in to like posts</string>
+    <string name="watch_like_closed">You can’t like this here</string>
     <string name="watch_vote_closed">You can’t vote here</string>
     <string name="watch_quiz_right">Correct</string>
     <string name="watch_quiz_wrong">Incorrect</string>

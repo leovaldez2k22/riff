@@ -137,6 +137,16 @@ class WatchHistoryTest {
         assertEquals(listOf("Sails"), past.asked().map { it.words }); assertFalse(past.missing); assertEquals(listOf("/account", "/complete/search"), w.calls.map { it.endpoint }); assertTrue(w.calls.all { it.host == "www.youtube.com" }); assertNull(w.calls.last().headers.firstOrNull { it.first == "Authorization" }); assertEquals("TOK", w.calls.last().query["tok"])
         assertEquals("The first account is named too", listOf("0", "0"), w.calls.map { it.query["authuser"] })
         val address = checkNotNull(past.forgetting(AskedBefore("Sails"))); assertTrue(WatchActs(w.provider.sessionManager).forgetSearch(address).isSuccess); assertEquals("/complete/deleteitems", w.calls.last().endpoint); assertEquals("Sails", w.calls.last().query["delq"]); assertEquals("TOK", w.calls.last().query["tok"]); past.forgot("sails"); assertTrue(past.last.isEmpty()) }
+    @Test fun whatIsTypedFindsSearchesFromLongAgo() = runBlocking { val w = world(sync = "123") { ProviderWorld.Reply(if (it.endpoint.endsWith("search")) (if (it.query["q"] == "kn") """x(["kn",[["knots",35,[]],["knitting",0,[512]]]])""" else own) else site()) }; val past = WatchPast(w.provider.sessionManager)
+        assertTrue("Nobody is asked before it is known whose they are", past.matching("kn").isEmpty()); assertTrue(w.calls.isEmpty()); past.asked()
+        assertEquals("Only the account's own", listOf("knots"), past.matching(" kn").map { it.words }); assertEquals("2", w.calls.last().query["cp"]); assertEquals("TOK", w.calls.last().query["tok"]); assertEquals(3, w.calls.size) }
+    private fun asks(range: Iterable<Int>) = range.map { AskedBefore("s$it") }
+    @Test fun olderSearchesStayBehindTheLatestFew() {
+        val was = asks(4..20)
+        assertEquals(asks(3..20), withOlder(asks(3..12), was)); assertEquals("A short answer is all there is", asks(3..4), withOlder(asks(3..4), was)); assertEquals("Nothing in common", asks(30..39), withOlder(asks(30..39), was))
+        assertEquals("What was deleted at YouTube goes", asks(listOf(3) + (5..13)), withOlder(asks(listOf(3) + (5..11)), asks(4..13)))
+        assertEquals(listOf("knots", "old knees"), earlierFor("Kn", listOf("boats", "knots", "kn"), listOf("Knots", "old knees"))); assertTrue(earlierFor(" ", listOf("a"), listOf("b")).isEmpty())
+    }
     /** Of another place in the cookies, of another channel, and one that does not say whose it is. */
     @Test fun onlyAPageThatProvesToBeThisAccountsIsEverUsed() = runBlocking { for (page in listOf(site("2"), site("0", "999"), site(sync = "9"), site(sync = null))) { val w = world(sync = "123") { ProviderWorld.Reply(if (it.endpoint.endsWith("search")) own else page) }; val past = WatchPast(w.provider.sessionManager)
         assertTrue(past.asked().isEmpty()); assertTrue(page, w.asked().isEmpty()); assertTrue(past.missing); assertNull(past.forgetting(AskedBefore("Sails"))); val before = w.calls.size; past.asked(); assertEquals("Nor is it asked for again at once", before, w.calls.size)

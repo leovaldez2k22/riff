@@ -231,7 +231,7 @@ internal enum class WatchPick(override val key: String, override val group: Watc
     /** Seconds the next video is told before it begins; 0 begins it at once. */
     NextWait("next_wait", WatchGroup.Playback, R.string.watch_set_next_wait, 8, listOf(0, 3, 5, 8, 15, 30), WatchSwitch.Autoplay),
     /** 0 always, 1 only on Wi-Fi, 2 never. */
-    Previews("previews", WatchGroup.Home, R.string.watch_set_previews, 1, listOf(0, 1, 2)),
+    Previews("previews", WatchGroup.Home, R.string.watch_set_previews, 0, listOf(0, 1, 2)),
     /** Videos a day before Home goes; 0 is no limit. */
     Break("break", WatchGroup.Rest, R.string.watch_set_break, 0, listOf(0, 5, 10, 20)),
     /** Milliseconds, while the sound goes to Bluetooth. */

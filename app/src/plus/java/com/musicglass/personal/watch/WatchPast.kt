@@ -87,7 +87,7 @@ internal class WatchPast(private val session: ProviderSessionManager, private va
             val old = kept?.takeIf { it.revision == revision && (it.keys != null || clock() - it.at < KEEPS_MS) }; var keys = if (old != null) old.keys else fieldKeys(account, revision)
             var heard = false
             suspend fun around(): List<AskedBefore> { val with = keys ?: return emptyList(); val ways = Way.entries.filter { it.signs || with.page == null }
-                for (way in if (quiet) ways.take(1) else ways) { val answer = quietly { ask(account, with, way) }; if (answer != null) heard = true; val lines = answer.orEmpty(); if (revision != session.authRevision) return emptyList(); if (lines.isNotEmpty()) return lines }; return emptyList() }
+                for (way in if (quiet) ways.take(1) else ways) { val answer = quietly { ask(account, with, way) }; if (answer != null) heard = true; val lines = answer.orEmpty(); if (revision != session.authRevision) return emptyList(); if (lines.isNotEmpty()) { works = way; return lines } }; return emptyList() }
             var lines = around()
             // It had some before, or the token is from another day: then it may have grown old, and is asked for anew.
             if (lines.isEmpty() && heard && !quiet && old != null && (last.isNotEmpty() || clock() - old.at > DAY_MS) && revision == session.authRevision) { keys = fieldKeys(account, revision); heard = false; lines = around() }
@@ -95,9 +95,15 @@ internal class WatchPast(private val session: ProviderSessionManager, private va
             if (keys == null) log("searches none: no page is this account's")
             missing = lines.isEmpty() && !quiet && (keys == null || !heard) || missing && lines.isEmpty() && quiet
             // With a token that is new, nothing means nothing: they were deleted at YouTube.
-            if (lines.isNotEmpty()) { nothing = null; last = lines; remember(revision) } else if (keys != null) { nothing = revision to clock(); if (heard && !quiet && last.isNotEmpty()) { last = emptyList(); remember(revision) } }; lines
+            if (lines.isNotEmpty()) { nothing = null; last = withOlder(lines, last); remember(revision) } else if (keys != null) { nothing = revision to clock(); if (heard && !quiet && last.isNotEmpty()) { last = emptyList(); remember(revision) } }; lines
         } }.getOrDefault(emptyList())
     }
+    /** The place that answered last. */
+    @Volatile private var works: Way? = null
+    /** Those of the account's earlier searches that go with [typed], also from long ago: without words YouTube tells only the latest few. One question, and nothing when it fails. */
+    suspend fun matching(typed: String): List<AskedBefore> { val words = typed.trim().take(100); val account = account() ?: return emptyList(); val revision = session.authRevision; val with = kept?.takeIf { it.revision == revision }?.keys
+        if (words.isEmpty() || with == null) return emptyList(); val way = works?.takeIf { it.signs || with.page == null } ?: if (with.page == null) Way.Plain else Way.Site
+        return session.providerResult { quietly { ask(account, with, way, words) }.orEmpty() }.getOrDefault(emptyList()).takeIf { revision == session.authRevision }.orEmpty() }
     /** The channel its keys belong to, when that is not the account's first. */
     val page: String? get() = kept?.takeIf { it.revision == session.authRevision }?.keys?.page
 
@@ -141,12 +147,12 @@ internal class WatchPast(private val session: ProviderSessionManager, private va
     }
 
     /** Null when the place did not answer at all, which says nothing about the searches. */
-    private suspend fun ask(account: InnerTube.SessionSnapshot, known: FieldKeys, way: Way): List<AskedBefore>? {
+    private suspend fun ask(account: InnerTube.SessionSnapshot, known: FieldKeys, way: Way, typed: String = ""): List<AskedBefore>? {
         val name = if (way.phone) "youtube-reduced" else "youtube"
         val answer = session.http.get("${way.host}/complete/search") {
             if (way.signs) signed(account.copy(cookie = account.cookies(known.bare)), if (way.phone) PHONE_SITE else YouTubeClient.WEB, known.page) else { header("User-Agent", YouTubeClient.WEB.userAgent); header("Referer", SITE); header("X-Goog-AuthUser", account.authUser.ifBlank { "0" }); header("Cookie", account.cookies(known.bare)) }
             parameter("client", name); parameter("gs_ri", name); parameter("ds", "yt"); parameter("hl", account.locale.hl); parameter("gl", account.locale.gl); parameter("tok", known.token)
-            parameter("authuser", account.authUser.ifBlank { "0" }); parameter("gs_id", "0"); parameter("cp", "0"); parameter("q", "") }
+            parameter("authuser", account.authUser.ifBlank { "0" }); parameter("gs_id", "0"); parameter("cp", typed.length.toString()); parameter("q", typed) }
         val script = if (answer.status.value >= 400) "" else answer.bodyAsText(); val lines = readSearched(session.json, script)
         log("searches way=${way.name} status=${answer.status.value} ${searchedShape(session.json, script)} own=${lines.size} forgets=${lines.count { it.forget != null }}")
         return if (answer.status.value >= 400) null else lines
@@ -154,6 +160,13 @@ internal class WatchPast(private val session: ProviderSessionManager, private va
     private fun log(what: String) { if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", what) }
     private companion object { const val PART = 32 * 1024; const val PAGE_MOST = 2_000_000; const val WHOSE_WITHIN = 256 * 1024; const val KEEPS_MS = 600_000L; const val DAY_MS = 86_400_000L; const val QUIET_MS = 120_000L; const val MOST_HOPS = 2 }
 }
+/**
+ * [new] is as far back as YouTube tells, which is only the latest few. What [was] known from before that is still true, so it
+ * stays behind them. A short answer is all there is, and one that has nothing in common with what was known begins anew.
+ */
+internal fun withOlder(new: List<AskedBefore>, was: List<AskedBefore>): List<AskedBefore> { if (new.size < TELLS) return new; val names = new.mapTo(HashSet()) { it.words.lowercase() }
+    val at = was.indexOfLast { it.words.lowercase() in names }; return if (at < 0) new else (new + was.drop(at + 1)).take(REMEMBERS) }
+private const val TELLS = 8; private const val REMEMBERS = 60
 /** How many lines an answer holds and of which kinds: numbers alone, never a word of what was searched. */
 internal fun searchedShape(json: Json, script: String): String { val lines = suggested(json, script); fun JsonElement?.kind() = string?.takeIf { it.length < 6 && it.all(Char::isDigit) } ?: "?"
     return "lines=${lines.size} kinds=${lines.groupingBy { it.getOrNull(1).kind() }.eachCount()} signs=${lines.flatMap { it.getOrNull(2).list }.groupingBy { it.kind() }.eachCount()}" }

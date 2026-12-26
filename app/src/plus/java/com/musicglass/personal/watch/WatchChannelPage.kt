@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.musicglass.personal.HapticCue
 import com.musicglass.personal.GlassMotion
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.graphics.graphicsLayer
@@ -110,7 +113,7 @@ import androidx.compose.ui.platform.LocalDensity
                     Column(Modifier.weight(1f)) { WatchChannelName(channel, WatchLook.title, lines = 2, name = Modifier.semantics { heading() }.testTag("watch_channel_name"))
                         if (channel.handle.isNotBlank()) Text(channel.handle, color = White, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(listOf(channel.subscribers, channel.videos).filter { it.isNotBlank() }.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.badgePadV)) } }
-                if (page != null && (channel.about.isNotBlank() || page.more != null)) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(WatchLook.badgeCorner)).clickable(onClickLabel = string(R.string.watch_about_channel), role = Role.Button) { uiHaptic(); about = true }.testTag("watch_channel_about"), verticalAlignment = Alignment.Bottom) {
+                if (page != null && (channel.about.isNotBlank() || page.more != null)) Row(Modifier.fillMaxWidth().clickable(onClickLabel = string(R.string.watch_about_channel), role = Role.Button) { uiHaptic(); about = true }.testTag("watch_channel_about"), verticalAlignment = Alignment.Bottom) {
                     Text(channel.about.trim().lineSequence().filter { it.isNotBlank() }.joinToString(" ").ifBlank { string(R.string.watch_about_channel) }, color = WatchLook.dim, style = WatchLook.body, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)); Text("  " + string(R.string.watch_more), color = White, style = WatchLook.body) }
                 if (page != null) FollowButton(channel, model, wide = true)
                 ChannelNote(channel, model)
@@ -180,11 +183,17 @@ private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private co
         // In a frame it is only what somebody passes on: it is liked and answered on its own channel.
         if (framed) return@Column; post.shared?.let { SharedPost(it, model, nav, onMenu) }
         Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.badgePadV).heightIn(min = WatchLook.touch), Arrangement.spacedBy(WatchLook.headingTop), Alignment.CenterVertically) {
-            if (post.likes.isNotBlank()) { Icon(WatchSigns.Like, string(R.string.watch_likes), tint = White, modifier = Modifier.size(WatchLook.roundIcon)); Text(post.likes, color = White, style = WatchLook.small) }; Spacer(Modifier.weight(1f))
+            if (watchActs) PostLike(post, model) else if (post.likes.isNotBlank()) { Icon(WatchSigns.Like, string(R.string.watch_likes), tint = White, modifier = Modifier.size(WatchLook.roundIcon)); Text(post.likes, color = White, style = WatchLook.small) }; Spacer(Modifier.weight(1f))
             WatchRound(WatchSigns.Share, string(R.string.share), "watch_post_share:${post.id}") { sharePost(context, post) }
             post.talkToken?.let { token -> Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(onClickLabel = string(R.string.watch_comments), role = Role.Button) { uiHaptic(); model.shortAbout = null; model.shortMaker = post.authorId?.let { WatchChannel(it, post.author, post.avatar) }; model.shortTalk = token }.padding(horizontal = WatchLook.badgeEdge).testTag("watch_post_talk:${post.id}"), Arrangement.spacedBy(WatchLook.headingTop), Alignment.CenterVertically) { Icon(WatchSigns.Talk, string(R.string.watch_comments), tint = White, modifier = Modifier.size(WatchLook.roundIcon)); if (post.talk.isNotBlank()) Text(post.talk, color = White, style = WatchLook.small) } } }
         WatchHairline()
     }
 }
 private const val POST_LINES = 4
+/** The thumb under a post with its count, which goes along with the tap. */
+@Composable private fun PostLike(post: WatchPost, model: WatchModel) { val on = model.mine.likes(post); val cheer = rememberCheer(post.key)
+    Row(Modifier.heightIn(min = WatchLook.touch).toggleable(on, remember { MutableInteractionSource() }, null, role = Role.Checkbox) { if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like_post)) else { uiHaptic(if (on) HapticCue.ToggleOff else HapticCue.ToggleOn); if (!on) cheer.go(); model.mine.like(post) } }
+        .padding(end = WatchLook.badgeEdge).testTag("watch_post_like:${post.id}"), Arrangement.spacedBy(WatchLook.headingTop), Alignment.CenterVertically) {
+        Box(Modifier.likeBurst(cheer)) { LikeThumb(on, cheer, WatchLook.roundIcon, White, string(R.string.watch_like)) }
+        val many = movedBy(post.likes, (if (on) 1 else 0) - if (post.liked) 1 else 0); if (many.isNotBlank()) Text(many, color = White, style = WatchLook.small) } }
 private fun sharePost(context: Context, post: WatchPost) = context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "${post.author}\nhttps://www.youtube.com/post/${post.id}"), string(R.string.share)))

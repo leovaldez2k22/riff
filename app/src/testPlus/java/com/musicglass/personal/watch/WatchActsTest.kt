@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import kotlinx.coroutines.yield
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.musicglass.personal.MutationUnconfirmed
@@ -100,6 +101,19 @@ class WatchActsTest {
     @Test fun aVoteThatFailsIsTakenBackAndSaid() = runBlocking {
         val notes = ArrayList<String>(); val acts = acts { ProviderWorld.Reply("""{"actionResults":[{"status":"STATUS_FAILED"}]}""") }; lateinit var mine: WatchMine
         kotlinx.coroutines.coroutineScope { mine = acts.votesOf(this, notes); mine.vote(poll(), 1) }; assertEquals(-1, mine.poll(poll())!!.chosen); assertEquals(1, notes.size)
+    }
+    private fun likeable(id: String = "p1") = readPage(Json.parseToJsonElement(post(id))).items.single() as WatchPost
+    private fun post(id: String, on: Boolean = false) = """{"backstagePostRenderer":{"postId":"$id","voteCount":{"simpleText":"41"},"actionButtons":{"commentActionButtonsRenderer":{"likeButton":{"toggleButtonRenderer":{"isToggled":$on,
+        "defaultServiceEndpoint":{"performCommentActionEndpoint":{"action":"up"}},"toggledServiceEndpoint":{"performCommentActionEndpoint":{"action":"down"}}}},"replyButton":{"buttonRenderer":{"navigationEndpoint":{"browseEndpoint":{"browseId":"FEpost_detail","params":"PAGE"}}}}}}}}"""
+    @Test fun aPostIsLikedAndTheLikeTakenBack() = runBlocking {
+        val acts = acts { ProviderWorld.Reply(done) }; val post = likeable(); assertFalse(post.liked)
+        kotlinx.coroutines.coroutineScope { val mine = acts.votesOf(this); mine.like(post); assertTrue("Shown at once", mine.likes(post)); mine.like(post); assertFalse(mine.likes(post)) }
+        assertEquals(listOf("up", "down"), world!!.calls.map { it.body["actions"].list.single().string }); assertTrue((readPage(Json.parseToJsonElement(post("p2", on = true))).items.single() as WatchPost).liked)
+    }
+    @Test fun aPostThatCameWithoutItsLikeAsksItsOwnPage() = runBlocking {
+        val acts = acts { call -> ProviderWorld.Reply(if (call.endpoint == "browse") post("p1") else done) }; val bare = likeable().copy(likeAction = null, unlikeAction = null)
+        kotlinx.coroutines.coroutineScope { val mine = acts.votesOf(this); mine.like(bare) }; assertEquals(listOf("browse", "comment/perform_comment_action"), world!!.calls.map { it.endpoint }); assertEquals("PAGE", world!!.calls.first().field("params")); assertEquals("up", last.body["actions"].list.single().string)
+        val notes = ArrayList<String>(); kotlinx.coroutines.coroutineScope { val mine = acts.votesOf(this, notes); val none = bare.copy(id = "p3", talkToken = null); mine.like(none); yield(); assertFalse(mine.likes(none)) }; assertEquals(1, notes.size)
     }
     @Test fun aQuizIsAnsweredOnce() = runBlocking {
         val acts = acts { ProviderWorld.Reply(done) }; kotlinx.coroutines.coroutineScope { val mine = acts.votesOf(this); mine.vote(poll(quiz = true), 1); mine.vote(poll(quiz = true), 0); assertEquals(1, mine.poll(poll(quiz = true))!!.chosen) }; assertEquals(1, world!!.calls.size)

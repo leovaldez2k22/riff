@@ -1,5 +1,10 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.heading
+import com.musicglass.personal.PlaybackGateway
 import com.musicglass.personal.RiffShell
 import com.musicglass.personal.VideoWords
 import androidx.compose.foundation.layout.height
@@ -107,7 +112,8 @@ internal class PlayWays(val previous: (() -> Unit)?, val next: (() -> Unit)?)
         PaneButton(WatchSigns.Close, string(R.string.watch_hide_controls), "watch_full_hide", plain = true, onClick = on.hide)
     }
     PlayRow(model, Modifier.align(Alignment.Center).then(away), WatchLook.bigPlay, if (LocalConfiguration.current.screenWidthDp < WatchLook.wideFrom) WatchLook.playGapNarrow else WatchLook.playGapWide, on.touched, if (on.isLive) null else on.skip) { size ->
-        Box(size.overPicture().clickable(role = Role.Button, onClick = on.toggle).testTag("fs_play"), contentAlignment = Alignment.Center) { Icon(if (on.playing) WatchSigns.Pause else WatchSigns.Play, string(if (on.playing) R.string.pause else R.string.play), tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) } }
+        val ended = model.playback.state.playback.status == PlaybackStatus.Ended
+        Box(size.overPicture().clickable(role = Role.Button) { if (ended) { on.touched(); model.playback.again() } else on.toggle() }.testTag("fs_play"), contentAlignment = Alignment.Center) { Icon(if (ended) WatchSigns.Again else if (on.playing) WatchSigns.Pause else WatchSigns.Play, string(if (ended) R.string.watch_replay else if (on.playing) R.string.pause else R.string.play), tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) } }
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.headingTop)) {
         Row(Modifier.fillMaxWidth().then(away), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             if (on.isLive) { if (shouldShowGoLive(on.behindMs)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Text(formatBehindLive(on.behindMs), color = Color.White, style = WatchLook.button); GoLiveButton(on.goLive) }
@@ -138,17 +144,28 @@ internal class PlayWays(val previous: (() -> Unit)?, val next: (() -> Unit)?)
     }
 }
 
-/** The next video before it begins by itself: what it is, how soon, and the two answers to it. */
+/** Plays what is over from its beginning. */
+internal fun PlaybackGateway.again() { seekTo(0); resume() }
+
+/** Once a video is over: the next one, and the two answers to it. Where it begins by itself its heading counts down, else it waits. */
 @Composable internal fun BoxScope.Coming(model: WatchModel) { val (next, left) = model.coming ?: return
     // Played again, or moved back into: then nothing else should begin.
     DisposableEffect(model) { onDispose { if (model.playback.state.playback.status != PlaybackStatus.Ended) model.callOff() } }
-    Column(Modifier.matchParentSize().background(Color.Black.copy(alpha = .82f)).blockTouchesBelow().padding(WatchLook.edge).testTag("watch_coming"), verticalArrangement = Arrangement.spacedBy(WatchLook.badgeRise, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(string(R.string.watch_coming_x, left), color = Color.White.copy(alpha = .8f), style = WatchLook.button)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) { WatchStill(next.id, Modifier.width(WatchLook.sheetPicture).aspectRatio(WIDE).clip(RoundedCornerShape(WatchLook.miniPictureCorner)), large = false)
-            Column(Modifier.weight(1f, fill = false)) { Text(shownTitle(next.id, next.title), color = Color.White, style = WatchLook.name, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(next.channel, color = Color.White.copy(alpha = .8f), style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
-        Row(horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Pane(WatchSigns.Close, string(R.string.cancel), string(R.string.cancel), "watch_coming_off") { model.callOff() }; Pane(WatchSigns.Play, string(R.string.watch_play_now), string(R.string.watch_play_now), "watch_coming_now", chosen = true) { model.beginNow() } }
+    Box(Modifier.matchParentSize().background(Color.Black).blockTouchesBelow().testTag("watch_coming"), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = WatchLook.comingWide).fillMaxWidth().padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeRise)) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Text(if (left > 0) string(R.string.watch_coming_x, left) else string(R.string.watch_suggested_video), color = WatchLook.dim, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
+                Box(Modifier.offset(x = WatchLook.badgeEdge).size(WatchLook.touch).clickableRound(string(R.string.close), "watch_coming_away") { model.callOff() }, contentAlignment = Alignment.Center) { Icon(WatchSigns.Close, null, tint = Color.White) } }
+            // As large as the picture leaves room for: a flat one has less.
+            Row(Modifier.weight(1f, fill = false).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { uiHaptic(); model.beginNow() }.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(WatchLook.badgeEdge), Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { val shape = RoundedCornerShape(WatchLook.miniPictureCorner)
+                    Box(Modifier.aspectRatio(WIDE).clip(shape).border(WatchLook.thinLine, Color.White.copy(alpha = .3f), shape)) { WatchStill(next.id, Modifier.matchParentSize(), large = false); StillMarks(next) } }
+                Column(Modifier.weight(1f)) { Text(shownTitle(next.id, next.title), color = Color.White, style = WatchLook.name, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(next.channel, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.badgePadV)) } }
+            Row(Modifier.padding(top = WatchLook.badgeEdge), Arrangement.spacedBy(WatchLook.gap)) { ComingPill(R.string.close, "watch_coming_off", false) { model.callOff() }; ComingPill(R.string.watch_play_now, "watch_coming_now", true) { model.beginNow() } }
+        }
     }
 }
+@Composable private fun RowScope.ComingPill(words: Int, tag: String, light: Boolean, onClick: () -> Unit) = Box(Modifier.weight(1f).heightIn(min = WatchLook.touch).clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().heightIn(min = WatchLook.comingPill).background(if (light) Color.White else WatchLook.raised, CircleShape), contentAlignment = Alignment.Center) { Text(string(words), color = if (light) Color.Black else Color.White, style = WatchLook.button, maxLines = 1) } }
 
 /** One of the things under the line: only its sign, as YouTube has them, and what it is for who has it read out ([words] adds how it stands). */
 @Composable private fun Mark(icon: ImageVector, words: String, spoken: String, tag: String, chosen: Boolean = false, cheer: Cheer? = null, onClick: () -> Unit) =

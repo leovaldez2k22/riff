@@ -1,9 +1,11 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.ui.test.onNodeWithText
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -270,6 +272,24 @@ class WatchScreenTest {
         } finally { com.musicglass.personal.PlaybackModes.seen = seen }
     }
 
+    @Test fun aVideoThatIsOverOffersTheNextOneAndWaits() {
+        show(); WatchChoices(context).set(WatchSwitch.Autoplay, false); openFirst(); waitFor("watch_dislikes"); val first = player.state.mediaId
+        fun ends(now: com.musicglass.personal.PlaybackStatus) { compose.runOnIdle { player.state = player.state.copy(playback = player.state.playback.copy(status = now)) } }
+        ends(com.musicglass.personal.PlaybackStatus.Ended); waitFor("watch_coming"); compose.onNodeWithText("Suggested video").assertIsDisplayed(); compose.mainClock.advanceTimeBy(60_000); compose.waitForIdle(); assertEquals("It waits", first, player.state.mediaId)
+        act("watch_coming_away"); compose.waitUntil(5_000) { count("watch_coming") == 0 }; waitFor("watch_play"); assertEquals(first, player.state.mediaId)
+        ends(com.musicglass.personal.PlaybackStatus.Playing); compose.waitForIdle(); ends(com.musicglass.personal.PlaybackStatus.Ended); waitFor("watch_coming_now"); act("watch_coming_now"); compose.waitUntil(5_000) { compose.waitForIdle(); player.state.mediaId != first }
+    }
+    @Test fun aVideoThatEndsBeforeItsSuggestionsCameStillOffersOne() {
+        show(); WatchChoices(context).set(WatchSwitch.Autoplay, false); val w = world!!; val before = w.route; val hold = java.util.concurrent.CountDownLatch(1)
+        w.route = { call -> if (call.endpoint == "next") hold.await(20, java.util.concurrent.TimeUnit.SECONDS); before(call) }
+        try { openFirst(); compose.runOnIdle { player.state = player.state.copy(playback = player.state.playback.copy(status = com.musicglass.personal.PlaybackStatus.Ended)) }; compose.waitForIdle(); assertEquals(0, count("watch_coming")) } finally { hold.countDown() }
+        waitFor("watch_coming_now")
+    }
+    @Test fun fullScreenOffersPlayingItAgainOnceTheVideoIsOver() {
+        show(); WatchChoices(context).set(WatchSwitch.Autoplay, false); openFirst(); waitFor("watch_dislikes"); compose.onNodeWithTag("watch_picture").performTouchInput { swipeUp() }; waitFor("fs_gesture_surface"); compose.mainClock.advanceTimeBy(8_000)
+        compose.runOnIdle { player.state = player.state.copy(playback = player.state.playback.copy(status = com.musicglass.personal.PlaybackStatus.Ended)) }; waitFor("watch_coming_away"); act("watch_coming_away")
+        compose.waitUntil(5_000) { count("watch_coming") == 0 }; waitFor("fs_play"); compose.mainClock.advanceTimeBy(8_000); compose.waitForIdle(); assertEquals("The controls stay", 1, count("fs_play")); compose.onNodeWithTag("fs_play").assert(androidx.compose.ui.test.hasContentDescription(context.getString(com.musicglass.personal.R.string.watch_replay)))
+    }
     @Test fun signedInAVideoIsLikedSavedAndCommentedOn() {
         show(signedIn = true); val w = world!!; val before = w.route
         w.route = { call -> when (call.endpoint) { "like/like" -> ProviderWorld.Reply("{}"); "browse/edit_playlist" -> ProviderWorld.Reply("""{"status":"STATUS_SUCCEEDED"}""")

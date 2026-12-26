@@ -214,9 +214,10 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
     val scrubs = remember(video.id) { mutableStateOf<Long?>(null) }; var scrub by scrubs; val scrubbing by remember(scrubs) { derivedStateOf { scrubs.value != null } }
     // Stopping brings the controls up; from then on a tap puts them away, as it does while the video plays.
     // A video that is about to begin is still for a moment too: that is not stopping.
-    LaunchedEffect(video.id, still) { if (still) { if (!mine || length == 0L) delay(BEGINS_MS); controls = true } }
+    // Once it is over they stay, to begin it again: also after the card with the next video was put away.
+    LaunchedEffect(video.id, still, ended && model.coming == null) { if (still) { if (!mine || length == 0L) delay(BEGINS_MS); controls = true } }
     var picking by remember { mutableStateOf(false) }
-    LaunchedEffect(controls, wants, scrubbing, picking, model.options) { if (controls && wants && !scrubbing && !picking && model.options == null) snapshotFlow { touched }.collectLatest { model.choices.controlsMs?.let { delay(it); controls = false } } }
+    LaunchedEffect(controls, wants, ended, scrubbing, picking, model.options) { if (controls && wants && !ended && !scrubbing && !picking && model.options == null) snapshotFlow { touched }.collectLatest { model.choices.controlsMs?.let { delay(it); controls = false } } }
     val step = model.choices.pick(WatchPick.DoubleTap) * 1000L; var skipped by remember(video.id) { mutableStateOf(0L) }; var skips by remember(video.id) { mutableIntStateOf(0) }
     // Skips one after another are counted together, as long as the mark of the last one stands.
     LaunchedEffect(skips) { if (skips > 0) { delay(SKIP_SHOWS_MS); skipped = 0 } }
@@ -245,7 +246,7 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
         // On the way to the bar only the picture is left.
         val settled by remember(stage) { derivedStateOf { stage.at >= SETTLED } }
         if (settled && mine && !model.full) EndScreen(model, video, length, clear = !controls && !ended && !scrubbing)
-        AnimatedVisibility(controls && settled && model.coming == null, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
+        AnimatedVisibility(controls && settled && !(ended && model.coming != null), enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
             WordsRise(WatchLook.wordsOver)
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .38f))) {
                 // Two halves, so that nothing stands in the middle, where many phones have their camera.
@@ -260,7 +261,7 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
                     Over(WatchSigns.Gear, string(R.string.watch_options), "watch_options", Modifier) { onOptions(WatchOption.All) }
                     Over(WatchSigns.Close, string(R.string.watch_hide_controls), "watch_hide_controls", Modifier) { controls = false } } }
                 if (!scrubbing) PlayRow(model, Modifier.align(Alignment.Center).fillMaxWidth(), WatchLook.bigPlay, null, { touched++ }, if (video.live || length == 0L) null else { seconds -> uiHaptic(if (seconds > 0) HapticCue.Skip else HapticCue.SkipBack); playback.seekTo((playback.positionMs + seconds * 1000L).coerceIn(0, (length - 500).coerceAtLeast(0))) }) { size -> if (waiting) Box(size) else Box(size.overPicture().clickable(role = Role.Button) {
-                    touched++; uiHaptic(if (wants) HapticCue.Pause else HapticCue.Play); if (ended) { playback.seekTo(0); playback.resume() } else if (!mine) model.play(video) else playback.toggle() }.testTag("watch_play"), contentAlignment = Alignment.Center) {
+                    touched++; uiHaptic(if (wants) HapticCue.Pause else HapticCue.Play); if (ended) playback.again() else if (!mine) model.play(video) else playback.toggle() }.testTag("watch_play"), contentAlignment = Alignment.Center) {
                     Icon(if (ended) WatchSigns.Again else if (wants) WatchSigns.Pause else WatchSigns.Play, string(if (ended) R.string.watch_replay else if (wants) R.string.pause else R.string.play), tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) } }
                 if (scrubbing) Scrubbed(scrubs, film, length, chapters)
                 if (!scrubbing) Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.edge - WatchLook.gap, bottom = WatchLook.badgePadH), verticalAlignment = Alignment.CenterVertically) {

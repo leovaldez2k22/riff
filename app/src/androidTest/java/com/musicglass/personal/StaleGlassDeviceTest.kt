@@ -99,6 +99,23 @@ class StaleGlassDeviceTest {
         check("fade", glassColour(), false)
     }
 
+    /** The bar's pill rests on a blurred copy of its own; it was gold on Radio, from a picture that had been behind it. */
+    @Test fun thePillOfTheBarShowsThePageThatIsThereNow() {
+        var colour by mutableIntStateOf(0); val tabs = List(5) { at -> LiquidTab("t$at", NavIcons.forTab("Home"), "stale_tab_$at") { "" } }
+        compose.setContent {
+            val backdrop = rememberRiffBackdrop()
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                Box(Modifier.fillMaxSize().riffBackdropSource(backdrop).drawBehind { drawRect(if (colour == 0) red else blue) })
+                androidx.compose.runtime.CompositionLocalProvider(LocalGlassStyle provides GlassStyle(quality = glassQuality(android.os.Build.VERSION.SDK_INT, false))) {
+                    // Inside the pill on the first tab, beside its sign.
+                    Box(Modifier.align(Alignment.BottomCenter).padding(40.dp).fillMaxWidth().height(64.dp).onGloballyPositioned { val at = it.boundsInRoot(); glass = Offset(at.left + with(compose.density) { 12.dp.toPx() }, at.center.y) }) {
+                        KyantLiquidTabBar(tabs, 0, 64.dp, backdrop, checkNotNull(backdrop.kyant), {}) }
+                }
+            }
+        }
+        check("pill", glassColour(), true); compose.runOnUiThread { colour = 1 }; check("pill", glassColour(), false); compose.runOnUiThread { colour = 0 }; check("pill, back", glassColour(), true)
+    }
+
     @Test fun aStillPageDrawsNoFrames() {
         scene { Box(Modifier.fillMaxSize().background(red)) }
         compose.waitForIdle(); Thread.sleep(500)

@@ -1,5 +1,10 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.hasText
 import android.content.Context
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -66,6 +71,12 @@ class WatchTestTenScreenTest {
     private fun toThePoll() { compose.waitUntil(20_000) { runCatching { compose.onNodeWithTag("watch_search").performScrollToNode(hasTestTag("watch_poll:p1")) }.isSuccess } }
     private fun acts() = world!!.calls.filter { it.endpoint.startsWith("comment/") }
 
+    @Test fun aPostIsLikedWithATap() {
+        show(); find(); compose.waitUntil(20_000) { runCatching { compose.onNodeWithTag("watch_search").performScrollToNode(hasTestTag("watch_post_like:p1")) }.isSuccess }
+        // By its own action: where the list stops, the bar at the bottom may lie over it.
+        compose.onNodeWithTag("watch_post_like:p1").assertIsOff().performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(10_000) { acts().size == 1 }; compose.onNodeWithTag("watch_post_like:p1").assertIsOn(); assertEquals(1, compose.onAllNodes(hasText("42"), useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
     @Test fun aVoteShowsWhatEveryoneChoseAndAFailureTakesItBack() {
         show(votes = """{"actionResults":[{"status":"STATUS_FAILED"}]}"""); find(); toThePoll(); assertEquals("Nobody is told before the vote", 0, count("watch_vote_share:*"))
         compose.onNodeWithTag("watch_vote:p1:0").performClick(); compose.waitUntil(10_000) { acts().size == 1 }; compose.waitUntil(10_000) { count("watch_vote_share:*") == 0 }
@@ -109,7 +120,7 @@ class WatchTestTenScreenTest {
             {"channelRenderer":{"channelId":"$OTHER","title":{"simpleText":"Never followed"},"subscriptionButton":{"subscribed":false},"subscribeButton":{"subscribeButtonRenderer":{"subscribed":false,"channelId":"$OTHER"}}}}]}"""
         const val FOUND = """{"contents":[{"videoRenderer":{"videoId":"dQw4w9WgXcQ","title":{"runs":[{"text":"Boats"}]},"ownerText":{"runs":[{"text":"A maker","navigationEndpoint":{"browseEndpoint":{"browseId":"$ONE"}}}]},"ownerBadges":[{"metadataBadgeRenderer":{"style":"BADGE_STYLE_TYPE_VERIFIED"}}],"badges":[{"metadataBadgeRenderer":{"style":"BADGE_STYLE_TYPE_SIMPLE","label":"4K"}}],"publishedTimeText":{"simpleText":"2 days ago"},"lengthText":{"simpleText":"12:00"},
             "expandableMetadata":{"expandableMetadataRenderer":{"header":{"collapsedTitle":{"simpleText":"Matching chapter"}},"expandedContent":{"horizontalCardListRenderer":{"cards":[{"macroMarkersListItemRenderer":{"title":{"simpleText":"Mast"},"timeDescription":{"simpleText":"7:08"},"onTap":{"watchEndpoint":{"startTimeSeconds":428}},"isHighlighted":true}}]}}}}}},
-            {"backstagePostThreadRenderer":{"post":{"backstagePostRenderer":{"postId":"p1","authorText":{"runs":[{"text":"A maker"}]},"contentText":{"runs":[{"text":"Which?"}]},"backstageAttachment":{"pollRenderer":{"totalVotes":{"simpleText":"1.2K votes"},"choices":[
+            {"backstagePostThreadRenderer":{"post":{"backstagePostRenderer":{"postId":"p1","voteCount":{"simpleText":"41"},"actionButtons":{"commentActionButtonsRenderer":{"likeButton":{"toggleButtonRenderer":{"isToggled":false,"defaultServiceEndpoint":{"performCommentActionEndpoint":{"action":"up"}}}}}},"authorText":{"runs":[{"text":"A maker"}]},"contentText":{"runs":[{"text":"Which?"}]},"backstageAttachment":{"pollRenderer":{"totalVotes":{"simpleText":"1.2K votes"},"choices":[
             {"text":{"runs":[{"text":"Tea"}]},"votePercentageIfSelected":{"simpleText":"61%"},"votePercentageIfNotSelected":{"simpleText":"59%"},"selectServiceEndpoint":{"performCommentActionEndpoint":{"action":"take-tea"}},"deselectServiceEndpoint":{"performCommentActionEndpoint":{"action":"leave-tea"}}},
             {"text":{"runs":[{"text":"Coffee"}]},"votePercentageIfSelected":{"simpleText":"41%"},"votePercentageIfNotSelected":{"simpleText":"39%"},"selectServiceEndpoint":{"performCommentActionEndpoint":{"action":"take-coffee"}},"deselectServiceEndpoint":{"performCommentActionEndpoint":{"action":"leave-coffee"}}}]}}}}}}]}"""
     }

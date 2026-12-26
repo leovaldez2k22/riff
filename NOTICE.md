@@ -55,6 +55,16 @@ YouTube Music and YouTube are trademarks of Google LLC. This is an independent c
 not affiliated with or endorsed by Google or YouTube.
 
 
+## Watch, the video side of Riff (1.0, 27 December 2026)
+
+None of these are part of Riff Lite. Riff contains no code of the services below; it asks them over the internet.
+
+- **SponsorBlock**, by Ajay Ramachandran and contributors ([sponsor.ajay.app](https://sponsor.ajay.app)): the marked parts of videos, and with DeArrow the titles viewers wrote. Its database and API are under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Riff shows the marks as they are and is free of charge.
+- **Return YouTube Dislike**, by Dmitrii Selivanov and contributors ([returnyoutubedislike.com](https://returnyoutubedislike.com)): the number of dislikes. It is an estimate, not YouTube's own number.
+- **AiSList** ([github.com/Override92/AiSList](https://github.com/Override92/AiSList)), kept by volunteers, CC BY-NC 4.0: channels whose videos are made by AI. It is fetched only while hiding them is on.
+- **Morphe Patches** ([github.com/MorpheApp/morphe-patches](https://github.com/MorpheApp/morphe-patches), GPLv3): how a question about a video is packed was learnt from its Ask patch. Riff is under the same licence.
+- **Jellyfin** is named because Riff can connect to a Jellyfin server. Riff holds none of its code and is not part of that project.
+
 ## Other components
 
 Every other runtime dependency, its version and its declared license is listed in

@@ -221,7 +221,7 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
 
 /** Before a token of a post's comments, which are asked for elsewhere than a video's; and before what only names the post. */
 internal const val POST_TALK = "post:"; internal const val POST_PAGE = "page:"
-private const val POST_DETAIL = "FEpost_detail"
+internal const val POST_DETAIL = "FEpost_detail"
 private const val ASKS_AGAIN_MS = 400L
 /** YouTube said no and the library threw its page away, which leaves only this complaint. Asking again at once would make it worse. */
 internal fun refused(e: Throwable): Boolean = e.message.orEmpty().startsWith("Content-Length mismatch")

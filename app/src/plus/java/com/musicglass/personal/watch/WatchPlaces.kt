@@ -89,7 +89,7 @@ import com.musicglass.personal.string
     UnderBars(list, padding, WatchLook.bar + if (words.isEmpty()) RiffShell.none else WatchLook.touch, stays = true, bars = {
         WatchTop(title, "${tag}_title", nav::back) { WatchRound(WatchSigns.Seek, string(R.string.search), "${tag}_search") { nav.choose(WatchRoot.Search) } }
         if (words.isNotEmpty()) WordTabs(words, chosen ?: words.first(), "${tag}_tabs", { it.title }) { tab = it.ref.saved }
-    }) { under -> WatchRefresh(feed.loading, { feed.start(again = true) }, under) { LazyColumn(Modifier.fillMaxSize().testTag(tag), list, under) {
+    }) { under -> WatchRefresh(feed.loading, { feed.start(again = true) }, under, list = list) { LazyColumn(Modifier.fillMaxSize().testTag(tag), list, under) {
         if (!facts?.line.isNullOrBlank()) item("line") { Text(facts!!.line, color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap)) }
         if (note.isNotBlank()) item("note") { Text(note, color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap).testTag("${tag}_note")) }
         if (facts?.instead == true) item("instead") { Text(string(R.string.watch_place_instead), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap).testTag("${tag}_instead")) }

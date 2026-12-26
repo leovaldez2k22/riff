@@ -173,7 +173,7 @@ internal fun WatchModel.own(feed: OwnFeed): WatchFeed { val plan = feedPlanOf(fe
     val list = rememberLazyListState(); LoadsMore(list, videos); val hidden = model.kept(emptySet()) { hidden(model.owner) }
     // Shorts are asked for by name here, whatever Home leaves out; a phone without any Shorts has none here either.
     val sieve = model.choices.sieve(WatchIn.Home).copy(shorts = !model.choices.on(WatchSwitch.ShowShorts)); val page = remember(videos.page, hidden, sieve) { videos.page?.without(hidden)?.sifted(sieve) }; val beside = cardsBeside()
-    UnderBars(list, padding, bars = { WatchTop(feed.name, "watch_feed_title", nav::back) { WatchRound(WatchSigns.DotsUp, string(R.string.watch_options), "watch_feed_more", onClick = onMore) } }) { under -> WatchRefresh(videos.loading, { videos.start(again = true) }, under) { LazyColumn(Modifier.fillMaxSize().testTag("watch_feed"), list, under) {
+    UnderBars(list, padding, bars = { WatchTop(feed.name, "watch_feed_title", nav::back) { WatchRound(WatchSigns.DotsUp, string(R.string.watch_options), "watch_feed_more", onClick = onMore) } }) { under -> WatchRefresh(videos.loading, { videos.start(again = true) }, under, list = list) { LazyColumn(Modifier.fillMaxSize().testTag("watch_feed"), list, under) {
         if (!plan.any) { item("none") { ContentEmpty(string(R.string.watch_feed_unclear), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
         if (watchFirst(videos)) return@LazyColumn
         val found = page?.videos.orEmpty(); val shorts = page?.items.orEmpty().filterIsInstance<WatchShort>()

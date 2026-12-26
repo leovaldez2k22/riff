@@ -19,10 +19,10 @@ android {
         applicationId = "com.musicglass.personal"
         minSdk = 30
         targetSdk = 36
-        versionCode = 40
-        versionName = "0.50.1"
-        // Watch may change things at YouTube in a release only when it is built with this; debug builds always may.
-        buildConfigField("boolean", "WATCH_ACTS", (providers.gradleProperty("riffWatchActs").orNull == "true").toString())
+        versionCode = 41
+        versionName = "1.0.0-rc1"
+        // Likes, subscribing, comments and the like in Watch: on in releases (owner, 27 December 2026); -PriffWatchActs=false leaves them out.
+        buildConfigField("boolean", "WATCH_ACTS", (providers.gradleProperty("riffWatchActs").orNull != "false").toString())
         buildConfigField("boolean", "STARTUP_TRACE_FILE", (providers.gradleProperty("riffStartupTraceFile").orNull == "true").toString())
         // Q12A: the public release feed the update check asks, and the hosts a release page may be on. No feed
         // (the default until releases are published) means the check does not exist in the build and sends

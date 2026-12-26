@@ -304,10 +304,12 @@ internal fun bottomPillSurfaceAlphas(press: Float): Pair<Float, Float> {
 @Composable private fun Modifier.tabsCopyGlass(page: LayerBackdrop, shape: Shape, style: GlassStyle, bends: Boolean, press: () -> Float): Modifier {
     val look = kyantGlassLook(style.intensity, style.frosted, style.frostedIntensity)
     val canvas = remember { CanvasProbe() }
-    return probeCanvas(canvas).drawBackdrop(page, shape = { shape }, highlight = { canvas.highlight(Highlight.Default.copy(alpha = press())) },
+    // Without it Android 12 left the colours of an earlier page in the resting pill until the bar was touched.
+    val fresh = rememberFreshGlass(page, bottomPillBlurDp(look).dp)
+    return probeCanvas(canvas).drawBackdrop(fresh ?: page, shape = { shape }, highlight = { canvas.highlight(Highlight.Default.copy(alpha = press())) },
         effects = {
             val p = press()
-            vibrancy(); blur(bottomPillBlurDp(look).dp.toPx())
+            if (fresh == null) { vibrancy(); blur(bottomPillBlurDp(look).dp.toPx()) }
             if (p > 0.001f && bends) {
                 val lens = kyantProofLens(RiffLiquidTabs.copyLens.toPx() * p, RiffLiquidTabs.copyLens.toPx() * p, size.width, size.height)
                 lens(lens.first, lens.second)

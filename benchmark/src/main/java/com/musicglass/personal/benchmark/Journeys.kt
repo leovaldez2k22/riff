@@ -234,6 +234,17 @@ internal fun MacrobenchmarkScope.reveal(tag: String) {
 }
 internal fun MacrobenchmarkScope.closeQueue() { tap("queue_back"); gone("queue_list") }
 
+/** Watch's Home with the invented videos on it, opened as a link to YouTube opens it. Riff alone has Watch; Riff Lite does not. */
+internal fun MacrobenchmarkScope.openWatch() {
+    val context = InstrumentationRegistry.getInstrumentation().context
+    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/"))
+        .setClassName(TARGET, "com.musicglass.personal.MainActivity").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    check(device.wait(Until.hasObject(By.res(WATCH_CARD)), COLD_WAIT_MS)) { failed("Watch did not show the invented videos") }
+}
+/** Whether the edition this was built for has Watch. */
+internal val HAS_WATCH = com.musicglass.personal.macrobenchmark.BuildConfig.EDITION == "plus"
+internal val WATCH_CARD: java.util.regex.Pattern = java.util.regex.Pattern.compile("watch_card:bench.*")
+
 /** One down and up pass over the scrolling content of the screen tagged [tag]. */
 internal fun MacrobenchmarkScope.scrollScreen(tag: String = "scene") {
     shown(tag)

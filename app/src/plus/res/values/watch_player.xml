@@ -10,6 +10,8 @@
     <string name="watch_sound_unknown">The audio tracks could not be loaded</string>
     <string name="watch_sound_lost">That audio track could not be played</string>
     <string name="watch_end_hide">Hide</string>
+    <string name="watch_end_show">Show end screen again</string>
+    <string name="watch_suggested_video">Suggested video</string>
     <string name="watch_cards">In this video</string>
     <string name="watch_set_ends">End screens and cards</string>
     <string name="watch_set_ends_help">Videos and links the maker adds near the end</string>

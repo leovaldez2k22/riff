@@ -187,7 +187,7 @@ internal interface WatchOver {
     val words = WatchWords(context, catalog, choices, { id -> store.thing(owner, ThingKind.Words, id)?.let { wordsIn(it.body) } }) { playback.state.mediaId to playback.currentPositionMs() }
     /** The lists that were opened, the one used last at the end. Those of the tabs stay; of the others only the last ones. */
     private val feeds = LinkedHashMap<String, WatchFeed>(16, .75f, true)
-    fun feed(key: String, memory: FeedMemory? = null, load: suspend (String?) -> Result<WatchPage>): WatchFeed = feeds.getOrPut(key) { WatchFeed(scope, memory, load) }
+    fun feed(key: String, memory: FeedMemory? = null, load: suspend (String?) -> Result<WatchPage>): WatchFeed = feeds.getOrPut(key) { WatchFeed(scope, memory, mixes = key.startsWith("home"), load = load) }
         .also { if (feeds.size > FEEDS_MOST) feeds.keys.firstOrNull { it != key && it !in FEEDS_STAY && !it.startsWith("subs:") }?.let(feeds::remove) }
     /** What there is already of a list that is made from many answers. */
     fun showsEarly(key: String, some: WatchPage) { feeds[key]?.before(some) }
@@ -311,12 +311,18 @@ internal interface WatchOver {
     fun unqueue(gone: WatchVideo) { if (gone.id == video?.id) return; queued = queued - gone.id; line = line.filter { it.id != gone.id }.let { if (it.size > 1) it else emptyList() } }
     /** What the next button brings: the rest of the list, or the first suggestion. */
     val following: WatchVideo? get() { val now = video ?: return null; val at = line.indexOfFirst { it.id == now.id }; return line.getOrNull(at + 1)?.takeIf { at >= 0 } ?: suggested.firstOrNull { !it.live && !it.upcoming && it.id != now.id } }
-    /** The suggestion that is about to begin, and in how many seconds; it can still be called off. */
+    /** What is offered once a video is over, and in how many seconds it begins by itself: 0 when it waits for the user. */
     var coming by mutableStateOf<Pair<WatchVideo, Int>?>(null); private set
     private var counting: Job? = null
-    fun callOff() { counting?.cancel(); counting = null; coming = null }
+    fun callOff() { counting?.cancel(); counting = null; coming = null; owes = null }
     private fun begin(next: WatchVideo) { callOff(); val shown = open; play(next); open = shown }
-    fun beginNow() { coming?.first?.let(::begin) }
+    fun beginNow() { val to = coming?.first ?: return; callOff(); val shown = open; if (line.any { it.id == to.id }) playLine(line, to, lineName) else play(to); open = shown }
+    /** Shown over the video that is over, and nothing more. Children are offered nothing beyond what they chose. */
+    private fun offer(): Boolean { if (!choices.kids) { coming = following?.let { it to 0 }; owes = if (coming == null) video?.id else null }; return false }
+    /** The video that was over before anything to follow it was known. */
+    private var owes: String? = null
+    /** What to offer has come: if a video is over and waits for that, it is offered now. */
+    fun suggests(videos: List<WatchVideo>) { suggested = videos; if (owes != null && owes == video?.id && coming == null && playback.state.playback.status == PlaybackStatus.Ended) offer() }
     private fun announce(next: WatchVideo) { callOff(); counting = scope.launch { for (left in choices.pick(WatchPick.NextWait) downTo 1) { coming = next to left; delay(1_000) }; begin(next) } }
     fun next() { val to = following ?: return; if (line.any { it.id == to.id }) playLine(line, to, lineName) else play(to) }
     /** Back to the one before in the list, or else to what was watched before. */
@@ -325,10 +331,10 @@ internal interface WatchOver {
     val hasPrevious: Boolean get() = canGoBack || line.indexOfFirst { it.id == video?.id } > 0
     private var going = false
     /** The video is over. True when another begins. */
-    fun goOn(): Boolean {
+    fun goOn(): Boolean { callOff()
         val now = video?.takeIf { !shortPlays } ?: return false; val last = tools.over(); if (choices.on(WatchSwitch.KeepUntilSeen)) KeepStore.get(context).let { if (it.of(mediaIdOf(now.id)) != null) it.remove(listOf(mediaIdOf(now.id))) }; if (last) return false; val rest = line; val at = rest.indexOfFirst { it.id == now.id }
         val after = rest.getOrNull(at + 1)?.takeIf { at >= 0 && (it.id in queued || choices.on(WatchSwitch.ListsGoOn)) }
-        val next = after ?: suggested.firstOrNull { !it.live && !it.upcoming && it.id != now.id }?.takeIf { choices.on(WatchSwitch.Autoplay) } ?: return false
+        val next = after ?: suggested.firstOrNull { !it.live && !it.upcoming && it.id != now.id }?.takeIf { choices.on(WatchSwitch.Autoplay) } ?: return offer()
         // Watched on the page itself, a suggestion says first what it is; in the bar, in a list or with the screen off it just begins.
         if (after == null && open && PlaybackModes.seen) { announce(next); return true }
         val shown = open; val name = lineName; val on = lineOn; play(next); open = shown; if (after != null) { line = rest; lineName = name; lineOn = on; stretch() }
@@ -344,7 +350,7 @@ internal interface WatchOver {
     /** All of its video, from where it is. */
     fun wholeVideo() { turning?.cancel(); clip = null }
 
-    fun play(asked: WatchVideo, startMs: Long = 0L) { wholeVideo()
+    fun play(asked: WatchVideo, startMs: Long = 0L) { wholeVideo(); callOff()
         // The same one again, after it could not be played for instance, keeps its name too.
         callOff(); open = true; val chosen = video?.takeIf { it.id == asked.id } ?: asked
         // The one that plays goes on, and keeps what is known of it: a link names no title. A time asked for is still gone to.
@@ -352,7 +358,7 @@ internal interface WatchOver {
         if (chosen.upcoming) { open = video != null; notice(if (chosen.startsAt > 0) ageOrStart(chosen) else string(R.string.watch_not_started)); return }
         val same = video?.id == chosen.id; shortPlays = false
         if (!going && !same) video?.let { before.addLast(it to (line to lineName)); if (before.size > BACK_KEPT) before.removeFirst(); canGoBack = true }
-        if (!same) { val old = video; line = if (queued.isEmpty()) emptyList() else line.filter { it.id != chosen.id }.let { rest -> val at = rest.indexOfFirst { it.id == old?.id }; rest.take(at + 1) + chosen + rest.drop(at + 1) }; if (queued.isEmpty()) lineName = ""; lineOn = null; suggested = emptyList() }
+        if (!same) { val old = video; line = if (queued.isEmpty()) emptyList() else line.filter { it.id != chosen.id }.let { rest -> val at = rest.indexOfFirst { it.id == old?.id }; rest.take(at + 1) + chosen + rest.drop(at + 1) }; if (queued.isEmpty()) lineName = ""; lineOn = null; suggested = emptyList(); endsHidden = null }
         val waited = held?.takeIf { it.first == chosen.id }?.second; held = null; video = chosen; starting = true; failed = false; val clock = StartClock(); playback.pause(); job?.cancel()
         leaves(mediaIdOf(chosen.id)); PlaybackModes.watch = true; ready(chosen, short = false); if (!ownServer(chosen.id)) choices.open()
         job = scope.launch {
