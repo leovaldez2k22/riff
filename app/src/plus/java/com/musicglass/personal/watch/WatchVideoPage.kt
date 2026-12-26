@@ -151,16 +151,16 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
             val above = model.tools.strip != null || model.twin.of != null; LaunchedEffect(above) { if (above) { if (motion.reduced) list.scrollToItem(0) else list.animateScrollToItem(0) } }
             val two = side > below * 0; val beside = rememberLazyListState(); feed?.let { LoadsMore(if (two) beside else list, it) }
             // The topics stand over what comes next. Once they reach the picture they stay there, and the list ends below them.
-            val moved by remember(list) { derivedStateOf { list.layoutInfo.visibleItemsInfo.let { seen -> seen.firstOrNull { it.key == TOPICS_ROW }?.let { it.offset <= 0 } ?: (seen.firstOrNull()?.key.let { it != null && it !in OVER_TOPICS }) } } }; val named = topics.size > 1 && details != null && moved; val stands by animateFloatAsState(if (named) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, motion), label = "topics")
+            val moved by remember(list) { derivedStateOf { list.layoutInfo.visibleItemsInfo.let { seen -> seen.firstOrNull { it.key == TOPICS_ROW }?.let { it.offset <= 0 } ?: (seen.firstOrNull()?.key.let { it != null && it !in OVER_TOPICS }) } } }; val named = topics.size > 1 && details != null && moved; val standing = animateFloatAsState(if (named) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, motion), label = "topics"); val stood by remember(standing) { derivedStateOf { standing.value > 0f } }
             /** What comes next, under the video or beside it. */
             val rows = next.filter { it !is WatchShort }
             fun ahead(into: LazyListScope) = with(into) {
-                if (topics.size > 1 && details != null) item(TOPICS_ROW) { Box(Modifier.padding(vertical = WatchLook.headingTop).graphicsLayer { alpha = 1f - stands }) { (topic ?: topics.firstOrNull { it.selected } ?: topics.first()).let { chosen -> WatchChips(topics, chosen, "watch_topics_row", { it.title }) { topic = it.takeIf { one -> !one.selected } } } } }
+                if (topics.size > 1 && details != null) item(TOPICS_ROW) { Box(Modifier.padding(vertical = WatchLook.headingTop).graphicsLayer { alpha = 1f - standing.value }) { (topic ?: topics.firstOrNull { it.selected } ?: topics.first()).let { chosen -> WatchChips(topics, chosen, "watch_topics_row", { it.title }) { topic = it.takeIf { one -> !one.selected } } } } }
                 items(rows, { it.key }) { Box(arrives()) { WatchAny(it, model, nav, onMenu) } }
                 if (!quiet) feed?.let { watchTail(it) }
             }
             if (two) LazyColumn(Modifier.align(Alignment.TopEnd).width(side).fillMaxHeight().padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()).then(moves).testTag("watch_beside"), beside, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) { ahead(this) }
-            LazyColumn(Modifier.fillMaxSize().padding(top = below, end = side).then(if (pulls != null) Modifier.nestedScroll(pulls) else Modifier).then(moves).drawWithContent { clipRect(top = WatchLook.touch.toPx() * stands) { this@drawWithContent.drawContent() } }.graphicsLayer { alpha = fresh.value; translationY = (1f - fresh.value) * WatchLook.under.toPx() }.testTag("watch_details"), list, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
+            LazyColumn(Modifier.fillMaxSize().padding(top = below, end = side).then(if (pulls != null) Modifier.nestedScroll(pulls) else Modifier).then(moves).drawWithContent { clipRect(top = WatchLook.touch.toPx() * standing.value) { this@drawWithContent.drawContent() } }.graphicsLayer { alpha = fresh.value; translationY = (1f - fresh.value) * WatchLook.under.toPx() }.testTag("watch_details"), list, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
                 if (own) { serverBelow(film, model.line, video, model) { model.playLine(model.line, it) }; return@LazyColumn }
                 if (model.tools.strip != null) item("tools") { ToolBar(model, Modifier.fillMaxWidth()) }
                 if (model.twin.of != null) item("twin") { TwinPicture(model, Modifier.fillMaxWidth().aspectRatio(WIDE)) }
@@ -178,7 +178,7 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
                 else if (details == null) item("waiting") { WatchWaiting(2) }
                 if (!two) ahead(this)
             }
-            if (stands > 0f) Box(Modifier.padding(top = below).graphicsLayer { alpha = stands }) { val chosen = topic ?: topics.firstOrNull { it.selected } ?: topics.firstOrNull(); if (chosen != null) WatchChips(topics, chosen, "watch_topics", { it.title }) { topic = it.takeIf { one -> !one.selected } } }
+            if (stood) Box(Modifier.padding(top = below).graphicsLayer { alpha = standing.value }) { val chosen = topic ?: topics.firstOrNull { it.selected } ?: topics.firstOrNull(); if (chosen != null) WatchChips(topics, chosen, "watch_topics", { it.title }) { topic = it.takeIf { one -> !one.selected } } }
         }
         // The sheets come up as far as the picture, which plays on over them.
         Box((if (side > below * 0) Modifier.align(Alignment.TopEnd).width(side).fillMaxHeight().padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()) else Modifier.fillMaxSize().padding(top = below)).clipToBounds()) {

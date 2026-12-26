@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.runtime.derivedStateOf
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import com.musicglass.personal.LocalMotionPolicy
@@ -69,7 +70,7 @@ private enum class SubsOnly(val label: Int) { All(R.string.all), Today(R.string.
     val theirs = theirChannels(model); LaunchedEffect(theirs) { theirs.start(); model.catalog.learnLive() }
     // The list comes in parts, and only the whole of it says who is not among them.
     LaunchedEffect(theirs.page, theirs.loading) { theirs.more() }
-    return theirs.page?.items?.filterIsInstance<WatchChannel>()?.let { trulyFollowed(it, model.mine.follows) }
+    val all = theirs.page; val truly by remember(model, all) { derivedStateOf { all?.items?.filterIsInstance<WatchChannel>()?.let { trulyFollowed(it, model.mine.follows) } } }; return truly
 }
 /** YouTube puts channels it recommends on the same page. It says of each whether it is followed: where it says so of anyone, only those stand here. [changed] is what the user did since. */
 internal fun trulyFollowed(all: List<WatchChannel>, changed: Map<String, Boolean>): List<WatchChannel> { val says = all.any { it.subscribed == true }
@@ -92,7 +93,7 @@ internal fun writersOf(videos: List<WatchVideo>, followed: List<WatchChannel>): 
     val beside = cardsBeside(); var one by rememberSaveable { mutableStateOf<String?>(null) }; var only by rememberSaveable { mutableStateOf(SubsOnly.All) }; val seen = LocalWatchPlaces.current
     val known = followedChannels(model); val channels = known.orEmpty(); val pins = model.pins(); val first = remember(known, pins) { pinnedFirst(channels, pins) }
     val circles = model.kept(emptyList()) { circles(model.owner) }; var circleOf by rememberSaveable { mutableStateOf<String?>(null) }; val circle = circles.firstOrNull { it.id == circleOf }; var held by remember { mutableStateOf<WatchChannel?>(null) }; var narrow by remember { mutableStateOf(SubsNarrow()) }; var narrows by remember { mutableStateOf(false) }
-    val everyone = remember(model, if (model.signedIn) null else known?.map { it.id }) { model.feed("subs:" + if (model.signedIn) "" else channels.joinToString(",") { it.id }) { token -> if (model.signedIn) model.catalog.list(WatchList.Subscriptions, token) else newest(model, channels) } }
+    val everyone = remember(model, if (model.signedIn) null else known?.map { it.id }) { model.feed("subs:" + if (model.signedIn) "" else channels.joinToString(",") { it.id }, model.remembers("subs")) { token -> if (model.signedIn) model.catalog.list(WatchList.Subscriptions, token) else newest(model, channels) { some -> model.showsEarly("subs:" + channels.joinToString(",") { it.id }, some) } } }
     val everything = if (model.signedIn) theirChannels(model) else null; val whole = everything?.page?.let { it.next == null } == true; val renews = rememberCoroutineScope()
     val feed = one?.let { id -> remember(model, id) { model.feed("sub:$id") { token -> if (token != null) model.catalog.more(token) else ofChannel(model, id) } } } ?: circle?.let { group -> remember(model, group.id, group.channels.map { it.id }) { model.feed("circle:${group.id}:${group.channels.hashCode()}") { newest(model, group.channels) } } } ?: everyone
     val page = remember(feed.page, known, whole, one, circle) { if (one == null && circle == null && model.signedIn) feed.page?.ofFollowed(channels, whole) else feed.page }
@@ -101,12 +102,12 @@ internal fun writersOf(videos: List<WatchVideo>, followed: List<WatchChannel>): 
     val onAir = remember(page) { page?.videos.orEmpty().filter { it.live }.flatMap { it.makers + listOfNotNull(it.channelId) }.toSet() }
     fun renew() { feed.start(again = true); model.forgetPosts(); if (model.signedIn) { everything?.start(again = true); renews.launch { model.catalog.learnLive() } } }
     LaunchedEffect(feed, known == null, circle != null) { if (model.signedIn || circle != null || !known.isNullOrEmpty()) feed.start() }
-    val list = rememberLazyListState(); LoadsMore(list, feed); TapAgain(nav, list) { renew() }; RiffBackHandler(one != null && !model.open, LocalMotionPolicy.current.reduced) { one = null }
+    val list = rememberLazyListState(); KeepsPlace(list, feed); LoadsMore(list, feed); TapAgain(nav, list) { renew() }; RiffBackHandler(one != null && !model.open, LocalMotionPolicy.current.reduced) { one = null }
     val hidden = model.kept(emptySet()) { hidden(model.owner) }; val chosen = channels.firstOrNull { it.id == one }
     // A channel's own Shorts stand apart from its videos.
     val theirShorts = chosen?.let { channel -> remember(model, channel.id) { model.feed("sub_shorts:${channel.id}") { token -> if (token != null) Result.success(WatchPage()) else model.catalog.channel(channel.id, SHORTS_TAB).map { page -> if (page.tabs.none { it.selected && it.params?.startsWith(SHORTS_MARK) == true }) WatchPage() else page.page } } } }
     LaunchedEffect(theirShorts) { theirShorts?.start() }
-    val preview = rememberPreview(model, list, model.open || model.playback.state.wantsPlayback, live = { id -> feed.page?.videos.orEmpty().any { it.id == id && it.live } }) { key -> feed.page?.videos.orEmpty().firstOrNull { it.key == key && !it.upcoming }?.id }
+    val preview = rememberPreview(model, list, model.open || playsNow(model), rememberMovable(feed.page?.videos))
     CompositionLocalProvider(LocalPreview provides preview) { UnderBars(list, padding, bars = { WatchMainBar(model, nav, "watch_subs_title", onListen) }) { under -> WatchRefresh(feed.loading, ::renew, under) { LazyColumn(Modifier.fillMaxSize().testTag("watch_subs"), list, under) {
         if (!model.signedIn && known != null && known.isEmpty()) { item("empty") { Column(Modifier.padding(horizontal = WatchLook.edge), verticalArrangement = Arrangement.spacedBy(WatchLook.edge)) { ContentEmpty(string(R.string.watch_subs_empty)); PillAction(WatchSigns.Seek, string(R.string.watch_find_channels), "watch_subs_find", light = true) { uiHaptic(); nav.choose(WatchRoot.Search) } } }; return@LazyColumn }
         // Always there, or it would come in above what already shows, out of sight.
@@ -189,10 +190,11 @@ internal fun amid(videos: List<WatchVideo>, posts: List<WatchPost>, most: Long):
 private suspend fun ofChannel(model: WatchModel, id: String): Result<WatchPage> = model.catalog.channel(id, VIDEOS_TAB).map { it.page }
 internal const val VIDEOS_TAB = "EgZ2aWRlb3PyBgQKAjoA"
 /** Signed out there is no list of everyone's newest, so each channel is asked, and their videos are put in order of age. */
-internal suspend fun newest(model: WatchModel, channels: List<WatchChannel>): Result<WatchPage> = coroutineScope {
-    val answers = channels.takeLast(MOST_ASKED).map { async { ofChannel(model, it.id) } }.awaitAll()
+internal suspend fun newest(model: WatchModel, channels: List<WatchChannel>, early: (WatchPage) -> Unit = {}): Result<WatchPage> = coroutineScope {
+    fun page(all: List<List<WatchVideo>>) = WatchPage(listOf(WatchShelf("", all.flatten().sortedBy { ageOf(it.age) })))
+    val answers = channels.takeLast(MOST_ASKED).map { async { ofChannel(model, it.id).map { page -> page.videos.take(EACH) } } }.allOrSome { early(page(it)) }
     if (answers.isNotEmpty() && answers.all { it.isFailure }) Result.failure(answers.first().exceptionOrNull()!!)
-    else Result.success(WatchPage(listOf(WatchShelf("", answers.flatMap { it.getOrNull()?.videos.orEmpty().take(EACH) }.sortedBy { ageOf(it.age) }))))
+    else Result.success(page(answers.map { it.getOrDefault(emptyList()) }))
 }
 private const val MOST_ASKED = 24; private const val EACH = 8
 private val AGE = Regex("(\\d+)\\s+(second|minute|hour|day|week|month|year)")

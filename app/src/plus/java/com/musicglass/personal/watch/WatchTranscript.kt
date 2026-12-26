@@ -197,7 +197,7 @@ internal fun studyFile(words: List<StudyWord>): String { fun one(text: String) =
 
 /** The words that were kept: hidden meanings make cards of them, and a tap goes to where one was said. */
 @Composable internal fun WatchStudyScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues) { val list = rememberLazyListState(); val context = LocalContext.current; val scope = rememberCoroutineScope(); var hides by rememberSaveable { mutableStateOf(false) }; var turned by remember(hides) { mutableStateOf(emptySet<String>()) }
-    val words by produceState<List<StudyWord>?>(null, model.owner, model.store.revision) { value = withContext(Dispatchers.IO) { runCatching { model.store.things(model.owner, ThingKind.Word).map(StudyWord::of) }.getOrDefault(emptyList()) } }
+    val words by produceState<List<StudyWord>?>(null, model.owner, model.store) { model.store.follows({ things(model.owner, ThingKind.Word).map(StudyWord::of) }) { value = it.orEmpty() } }
     val file = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/tab-separated-values")) { to -> if (to != null) scope.launch { saveText(context, to, studyFile(words.orEmpty()), model) } }
     UnderBars(list, padding, stays = true, bars = { WatchTop(string(R.string.watch_study), "watch_study_top", nav::back) { if (!words.isNullOrEmpty()) WatchRound(WatchSigns.Load, string(R.string.watch_study_save), "watch_study_save") { tried(model) { file.launch("Riff words.tsv") } } } }) { under -> LazyColumn(Modifier.fillMaxSize().testTag("watch_study"), list, under) { val all = words ?: return@LazyColumn
         if (all.isEmpty()) item("none") { ContentEmpty(string(R.string.watch_study_none), Modifier.padding(horizontal = WatchLook.edge)) }

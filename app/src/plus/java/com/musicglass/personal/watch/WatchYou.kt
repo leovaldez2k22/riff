@@ -164,7 +164,7 @@ private const val MUSIC = "Music"
 @Composable private fun LibraryRow(one: WatchPlaylist, model: WatchModel, onMenu: () -> Unit, onOpen: () -> Unit) {
     val liked = one.id == "LL"; val later = one.id == "WL" || one.id == LATER; var first by remember(one.id) { mutableStateOf<String?>(null) }
     // YouTube's list of lists leaves these two out or without a picture: then their first video stands for them.
-    if (one.picture == null && (liked || later)) LaunchedEffect(one.id, model.store.revision) { first = (if (one.id == LATER) model.stored(LATER) else model.catalog.playlist(one.id).getOrNull()?.videos.orEmpty()).firstOrNull()?.id }
+    if (one.picture == null && (liked || later)) LaunchedEffect(one.id, model.store) { if (one.id == LATER) model.store.follows({ inList(model.owner, LATER) }) { first = it?.firstOrNull()?.id } else first = model.catalog.playlist(one.id).getOrNull()?.videos?.firstOrNull()?.id }
     Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { uiHaptic(HapticCue.Peek); onMenu() }, onLongClickLabel = string(R.string.watch_options), role = Role.Button) { uiHaptic(); onOpen() }.padding(start = WatchLook.edge, top = WatchLook.gap, bottom = WatchLook.gap)
         .testTag(if (liked) "watch_open_liked" else if (later) "watch_open_later" else "watch_playlist:${one.id}"), Arrangement.spacedBy(WatchLook.card), Alignment.CenterVertically) {
         Stacked(one.picture ?: first?.let { watchPicture(it, large = false) }, one.stack, if (liked) WatchSigns.Like else if (later) WatchSigns.Clock else WatchSigns.List)

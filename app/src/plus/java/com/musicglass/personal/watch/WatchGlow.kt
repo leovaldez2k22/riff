@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import android.view.Surface
+import android.graphics.SurfaceTexture
 import com.musicglass.personal.SONG_PICTURE
 import android.view.TextureView
 import android.content.Context
@@ -142,8 +144,23 @@ internal const val BEHIND_SHEET = .5f
 /** What the video is drawn on, wherever it stands in the window: a surface of its own in full screen, a part of the page elsewhere. */
 private fun shownSurface(view: View): View? = when { !view.isShown -> null; view is TextureView -> view.takeIf { it.tag == SONG_PICTURE && it.isAvailable && it.width > 0 }; view is SurfaceView -> view.takeIf { it !is MeteorView && it.holder.surface?.isValid == true && it.width > 0 }; view is ViewGroup -> (view.childCount - 1 downTo 0).firstNotNullOfOrNull { shownSurface(view.getChildAt(it)) }; else -> null }
 /** The picture on [surface] in a few pixels; null when the phone does not give it. */
-private suspend fun copied(surface: View, into: Bitmap, on: Handler): IntArray? = if (surface is TextureView) { surface.getBitmap(into); IntArray(COPY_WIDE * COPY_HIGH).also { into.getPixels(it, 0, COPY_WIDE, 0, 0, COPY_WIDE, COPY_HIGH) }.takeIf { all -> all.any { it ushr 24 != 0 } } } else suspendCancellableCoroutine { goes ->
-    try { PixelCopy.request(surface as SurfaceView, into, { said -> goes.resume(if (said == PixelCopy.SUCCESS) IntArray(COPY_WIDE * COPY_HIGH).also { into.getPixels(it, 0, COPY_WIDE, 0, 0, COPY_WIDE, COPY_HIGH) } else null) }, on) } catch (gone: IllegalArgumentException) { goes.resume(null) } }
+private suspend fun copied(surface: View, into: Bitmap, on: Handler, page: PagePicture): IntArray? = if (surface is TextureView) page.copied(surface, into, on) else copied(into) { said -> PixelCopy.request(surface as SurfaceView, into, said, on) }
+private suspend fun copied(into: Bitmap, ask: (PixelCopy.OnPixelCopyFinishedListener) -> Unit): IntArray? = suspendCancellableCoroutine { goes ->
+    try { ask { said -> goes.resume(if (said == PixelCopy.SUCCESS) pixelsOf(into) else null) } } catch (gone: IllegalArgumentException) { goes.resume(null) } }
+private fun pixelsOf(copy: Bitmap) = IntArray(COPY_WIDE * COPY_HIGH).also { copy.getPixels(it, 0, COPY_WIDE, 0, 0, COPY_WIDE, COPY_HIGH) }
+/**
+ * Copies a picture that is a part of the page. The view's own way makes the main thread wait for the graphics chip, five times a
+ * second; what was drawn into it last can be copied beside it instead. A phone that does not give that is asked the view's way, less often.
+ */
+private class PagePicture { private var of: SurfaceTexture? = null; private var surface: Surface? = null; private var refused = 0; private var turn = 0
+    suspend fun copied(view: TextureView, into: Bitmap, on: Handler): IntArray? { val now = view.surfaceTexture ?: return null
+        if (refused < REFUSED_MOST) { if (now !== of) { close(); of = now; surface = Surface(now) }
+            val from = surface?.takeIf { it.isValid }; val got = if (from == null) null else copied(into) { said -> PixelCopy.request(from, into, said, on) }
+            if (got != null && got.any { it ushr 24 != 0 }) { refused = 0; return got }; refused++; return null }
+        if (turn++ % SELDOM != 0) return null
+        view.getBitmap(into); return pixelsOf(into).takeIf { all -> all.any { it ushr 24 != 0 } } }
+    fun close() { surface?.release(); surface = null; of = null }
+    private companion object { const val REFUSED_MOST = 5; const val SELDOM = 3 } }
 
 /**
  * Follows the playing picture for as long as [on]. Nothing is copied while Riff is not to be seen or the battery is being
@@ -153,13 +170,13 @@ private suspend fun copied(surface: View, into: Bitmap, on: Handler): IntArray? 
     val wanted = on && !Sparing.on && model.choices.on(WatchSwitch.Glow) && !LocalMotionPolicy.current.reduced; if (!wanted) return null
     val glow = remember { Glow() }; glow.beside = beside; val view = LocalView.current; val owner = LocalLifecycleOwner.current; val context = LocalContext.current
     LaunchedEffect(glow, view, owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-        val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager; val worker = HandlerThread("RiffGlow").apply { start() }; val hand = Handler(worker.looper); val small = Bitmap.createBitmap(COPY_WIDE, COPY_HIGH, Bitmap.Config.ARGB_8888); var light: FloatArray? = null; var ticks = 0
+        val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager; val worker = HandlerThread("RiffGlow").apply { start() }; val hand = Handler(worker.looper); val small = Bitmap.createBitmap(COPY_WIDE, COPY_HIGH, Bitmap.Config.ARGB_8888); var light: FloatArray? = null; var ticks = 0; val page = PagePicture()
         try { while (true) {
             if (power?.isPowerSaveMode == true) { glow.out(); delay(SAVES_MS); continue }
             val moves = model.playback.state.playing
-            if (ticks++ % (if (moves) EVERY else EVERY * 4) == 0) shownSurface(view.rootView)?.let { surface -> copied(surface, small, hand)?.let { light = lightOf(it) } }
+            if (ticks++ % (if (moves) EVERY else EVERY * 4) == 0) shownSurface(view.rootView)?.let { surface -> copied(surface, small, hand, page)?.let { light = lightOf(it) } }
             light?.let { glow.towards(it, STEP) }; delay(TICK_MS)
-        } } finally { worker.quitSafely() } } }
+        } } finally { page.close(); worker.quitSafely() } } }
     return glow
 }
 /** Ten steps a second; a new copy at every second one. */

@@ -69,7 +69,13 @@ internal fun tenthOf(key: Key): Int? = DIGITS.indexOf(key).takeIf { it >= 0 } ?:
     /** Rises with every key; the ring looks where the choice went. */
     var pressed by mutableIntStateOf(0)
     /** The last thing used was a key and not a finger. */
-    var byKeys by mutableStateOf(false)
+    var byKeys by mutableStateOf(false); private set
+    /** A key went down. What the phone's own keyboard on the screen sends is still a finger, and brings no ring. */
+    fun down(flags: Int, touching: Boolean) { byKeys = ringKey(flags, touching); if (byKeys) pressed++ }
+    /** A finger came down, or the phone says that fingers are used again. */
+    fun touched() { byKeys = false }
+    /** Another page: the ring looks anew for what is chosen there. */
+    fun turned() { if (byKeys) pressed++ }
     /** Nothing on the page is chosen. */
     var bare by mutableStateOf(true)
     var has by mutableStateOf(false)
@@ -83,7 +89,7 @@ private const val FAR_MS = 10_000L; private const val RETURNS_MS = 80L; private 
     val audio = remember(context) { context.getSystemService(AudioManager::class.java) }
     // Keys reach nobody while nothing is chosen, so all of Watch is.
     LaunchedEffect(keys.lost) { delay(RETURNS_MS); if (!keys.has) runCatching { keys.asks.requestFocus() } }
-    DisposableEffect(view) { val turns = ViewTreeObserver.OnTouchModeChangeListener { touched -> if (touched) keys.byKeys = false }; view.viewTreeObserver.addOnTouchModeChangeListener(turns); onDispose { view.viewTreeObserver.removeOnTouchModeChangeListener(turns) } }
+    DisposableEffect(view) { val turns = ViewTreeObserver.OnTouchModeChangeListener { touching -> if (touching) keys.touched() }; view.viewTreeObserver.addOnTouchModeChangeListener(turns); onDispose { view.viewTreeObserver.removeOnTouchModeChangeListener(turns) } }
     fun moves(by: Long) { val at = (model.playback.currentPositionMs() + by).coerceAtLeast(0L); model.playback.seekTo(model.playback.state.durationMs.takeIf { it > 0 }?.let(at::coerceAtMost) ?: at) }
     fun does(deed: KeyDeed, key: Key): Boolean { val playback = model.playback; val video = model.video
         when (deed) { KeyDeed.Search -> { model.open = false; model.full = false; nav.choose(WatchRoot.Search); return true }
@@ -104,9 +110,12 @@ private const val FAR_MS = 10_000L; private const val RETURNS_MS = 80L; private 
             KeyDeed.Controls -> { model.asksControls++; return false }
             else -> Unit }
         return true }
-    return onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) { keys.pressed++; keys.byKeys = true }; false }
+    return onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) keys.down(it.nativeKeyEvent.flags, view.isInTouchMode); false }
         .onKeyEvent { event -> if (event.type != KeyEventType.KeyDown || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) false else keyDeed(event.key, event.isShiftPressed, model.full, keys.bare)?.let { does(it, event.key) } ?: false }
         .focusRequester(keys.asks).onFocusChanged { keys.bare = it.isFocused || !it.hasFocus; keys.has = it.hasFocus; if (!it.hasFocus) keys.lost++ }.focusTarget() }
+
+/** Whether a key asks for the ring: a real one takes the phone out of its touch mode before it comes here, and one of the keyboard on the screen says what it is. */
+internal fun ringKey(flags: Int, touching: Boolean) = !touching && flags and android.view.KeyEvent.FLAG_SOFT_KEYBOARD == 0
 
 /** Where the keys are: a ring around what is chosen, for a remote control or a keyboard. A finger puts it away. */
 @Composable internal fun KeyRing(keys: WatchKeys) { val view = LocalView.current; var place by remember { mutableStateOf<Rect?>(null) }; val motion = LocalMotionPolicy.current

@@ -50,7 +50,7 @@ internal fun showList(id: String?): String? = id?.takeIf { it.startsWith("MPSP")
 /** Every episode that was begun and not finished, on whichever side, and the shows they are of. */
 @Composable internal fun WatchPodcastsScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
     val context = LocalContext.current; val list = rememberLazyListState(); var shelf by remember { mutableStateOf<WatchFeed?>(null) }
-    val places by produceState<List<EpisodePlace>?>(null, model.owner, model.store.revision) { value = withContext(Dispatchers.IO) { runCatching { AppContainer.get(context).episodePlaces.read(model.owner).values.sortedByDescending { it.heardAt } }.getOrDefault(emptyList()) } }
+    val places by produceState<List<EpisodePlace>?>(null, model.owner, model.store) { model.store.follows({ places(model.owner, 1) }) { value = withContext(Dispatchers.IO) { runCatching { AppContainer.get(context).episodePlaces.read(model.owner).values.sortedByDescending { it.heardAt } }.getOrDefault(emptyList()) } } }
     LaunchedEffect(model) { shelf = model.feed("podcasts") { token -> if (token != null) model.catalog.more(token) else model.catalog.search("podcast", WatchFilter.Playlists, null).map { it.page } }.also { it.start() } }
     UnderBars(list, padding, stays = true, bars = { WatchTop(string(R.string.watch_podcasts), "watch_podcasts_top", nav::back) }) { under -> LazyColumn(Modifier.fillMaxSize().testTag("watch_podcasts"), list, under) {
         val all = places; if (all == null) { item("wait") { WatchRowsWaiting(3) }; return@LazyColumn }

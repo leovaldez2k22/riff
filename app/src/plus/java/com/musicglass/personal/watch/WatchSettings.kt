@@ -328,6 +328,8 @@ internal fun speedWords(hundredths: Int): String = (hundredths / 100f).toString(
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("watch", Context.MODE_PRIVATE)
     private var changed by mutableIntStateOf(0)
+    /** Counted apart: beginning a video changes no answer, and nothing that shows one is to be made again for it. */
+    private var begun by mutableIntStateOf(0)
     /** Until when only what is looked for is shown: 0 for not at all. Then nothing plays by itself and there are no Shorts. */
     var focusUntil: Long get() { changed; return prefs.getLong("focus_until", 0) } set(value) { prefs.edit().putLong("focus_until", value).apply(); changed++ }
     val focusing: Boolean get() = focusUntil > System.currentTimeMillis()
@@ -365,8 +367,8 @@ internal fun speedWords(hundredths: Int): String = (hundredths / 100f).toString(
     /** What this phone's history holds from before then is deleted; null keeps all of it. */
     fun historyFrom(now: LocalDateTime = LocalDateTime.now()): LocalDateTime? = pick(WatchPick.KeepHistory).takeIf { it > 0 }?.let { now.minusMonths(it.toLong()) }
     /** How many videos were begun today. A new day starts from nothing. */
-    fun opened(day: Long = LocalDate.now().toEpochDay()): Int { changed; return if (prefs.getLong("opened_day", 0) == day) prefs.getInt("opened", 0) else 0 }
-    fun open(day: Long = LocalDate.now().toEpochDay()) { prefs.edit().putInt("opened", opened(day) + 1).putLong("opened_day", day).apply(); changed++ }
+    fun opened(day: Long = LocalDate.now().toEpochDay()): Int { begun; return if (prefs.getLong("opened_day", 0) == day) prefs.getInt("opened", 0) else 0 }
+    fun open(day: Long = LocalDate.now().toEpochDay()) { prefs.edit().putInt("opened", opened(day) + 1).putLong("opened_day", day).apply(); begun++ }
     private fun keysOf(group: WatchGroup) = group.parts.flatMap { part -> part.rows.map { it.key } } + when (group) { WatchGroup.Skipping -> PartKind.entries.map { "part_${it.key}" } + "skip_alone"; WatchGroup.Hide -> listOf("hidden_words"); else -> emptyList() }
     /** What was answered on a page, to go back to with [restore]. */
     fun kept(group: WatchGroup): Map<String, Any?> { changed; val all = prefs.all; return keysOf(group).associateWith { all[it] } }

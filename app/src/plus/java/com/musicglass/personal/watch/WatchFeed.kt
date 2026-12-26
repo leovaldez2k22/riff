@@ -7,13 +7,20 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
+/** What a list was when it was shown last, for as long as the new one is on its way; [keep] is told what came. */
+internal class FeedMemory(val read: suspend () -> WatchPage?, val keep: suspend (WatchPage) -> Unit)
+
 /** One list that comes in pages. [load] is given null for the first page and a page's own mark for the one after it. */
 @Stable
-internal class WatchFeed(private val scope: CoroutineScope, private val load: suspend (String?) -> Result<WatchPage>) {
+internal class WatchFeed(private val scope: CoroutineScope, private val memory: FeedMemory? = null, private val load: suspend (String?) -> Result<WatchPage>) {
     var page by mutableStateOf<WatchPage?>(null); private set
     var loading by mutableStateOf(false); private set
     var failure by mutableStateOf<Throwable?>(null); private set
     private var turn = 0
+    /** What is shown was kept from the last time, or is a part of what comes: the first page itself is still on its way. */
+    var early = false; private set
+    /** Whether the user has gone down the list already, and what is done when a list they have not gone down is changed for the new one. */
+    var goneDown: () -> Boolean = { false }; var renewed: () -> Unit = {}
 
     /** Loads the first page unless it is there or on its way; [again] loads it anew and keeps the old one until then. */
     fun start(again: Boolean = false) { if (again || (page == null && !loading)) ask(null) }
@@ -22,14 +29,22 @@ internal class WatchFeed(private val scope: CoroutineScope, private val load: su
 
     private fun ask(token: String?) {
         val mine = ++turn; loading = true; failure = null
+        if (token == null && page == null && memory != null) scope.launch { memory.read()?.let { if (mine == turn) before(it) } }
         scope.launch {
             val answer = load(token)
             // A newer request, such as a pull to refresh, replaced this one.
             if (mine != turn) return@launch
-            answer.onSuccess { page = if (token == null) it.once() else page.orEmpty().then(it) }.onFailure { failure = it }
-            loading = false
+            answer.onSuccess { page = if (token != null) page.orEmpty().then(it) else comes(it.once()) }.onFailure { if (early) page = null; failure = it }
+            early = false; loading = false
+            if (token == null && memory != null) answer.getOrNull()?.let { memory.keep(it) }
         }
     }
+    /** Something to look at until the first page is there; nothing once that has come. */
+    fun before(some: WatchPage) { if (page == null && loading && some.items.isNotEmpty()) { page = some.once(); early = true } }
+    /** The first page takes the place of what stood there before it. Under a finger nothing is changed: then it follows after what is there. */
+    private fun comes(fresh: WatchPage): WatchPage { val was = page
+        if (early && was != null && goneDown()) return was.then(fresh).copy(topics = fresh.topics)
+        if (early) renewed(); return fresh }
 }
 
 private fun WatchPage?.orEmpty() = this ?: WatchPage()

@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import kotlinx.coroutines.flow.first
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.runtime.Stable
@@ -67,6 +68,8 @@ internal class SeekUndo {
     private var own: Long? = null
     fun moves(to: Long) { own = to }
     fun forget() { from = null }
+    /** It stood until [now], and nobody looked: that time is not held against where it is. */
+    fun rested(now: Long) { lastAt = now }
     /** @return whether [from] is there to be offered. [now] is any steady clock. */
     fun at(video: String, positionMs: Long, now: Long, speed: Float): Boolean {
         if (video != id) { id = video; last = positionMs; lastAt = now; from = null; own = null; return false }
@@ -186,16 +189,19 @@ internal fun colourMatrix(light: Float, contrast: Float, colour: Float, warmth: 
             // The channel of a video that came by a link is known a moment later.
             if (manner?.speed != null && playback.state.mediaId == mediaIdOf(id) && playback.state.speed != manner.speed) { PlaybackModes.watchSpeed = manner.speed; playback.setPlaybackSpeed(manner.speed) }
             snapshotFlow { PlaybackModes.captions }.drop(1).collect { on -> note { it.copy(captions = on) } } } }
-        launch { snapshotFlow { model.video?.id to model.store.revision }.collectLatest { (id, _) -> marked = if (id == null) emptyList() else withContext(Dispatchers.IO) { runCatching { marks().filter { it.video.id == id } }.getOrDefault(emptyList()) } } }
+        launch { snapshotFlow { model.video?.id }.collectLatest { id -> if (id == null) marked = emptyList() else model.store.follows({ marks().filter { it.video.id == id } }) { marked = it.orEmpty() } } }
         // Told what is to be seen, where the video has that and it is wanted.
         launch { snapshotFlow { model.video?.id?.let { id -> if (!model.choices.on(WatchSwitch.Described)) null else SoundTracks.of(id)?.firstOrNull { it.described }?.let { id to it } } }.collect { found -> found?.let { (id, track) -> if (SoundTracks.picked(id) == null) SoundTracks.pick(id, track) } } }
-        while (true) { delay(LOOKS_MS); val state = playback.state; val video = model.video?.id
-            if (video == null || model.shortPlays || state.mediaId != mediaIdOf(video) || model.video?.live == true) { back = null; continue }
+        // Closely only while something is repeated, now and then while a video plays, and not at all while none does.
+        while (true) { delay(if (loopFrom != null) LOOKS_MS else LOOKS_SELDOM_MS); val state = playback.state; val video = model.video?.id
+            if (video == null || !looksAt(video)) { back = null; snapshotFlow { model.video?.id?.let(::looksAt) == true }.first { it }; undo.rested(System.nanoTime() / 1_000_000); continue }
+            if (!state.playing && back == null) { val stands = playback.positionMs; snapshotFlow { playback.state.playing || playback.positionMs != stands || model.video?.id != video }.first { it }; undo.rested(System.nanoTime() / 1_000_000) }
             val at = playback.positionMs; val to = loopTo; val from = loopFrom
             if (from != null && to != null && state.playing && (at >= to - LOOKS_MS / 2 || at < from - LOOP_LEAST)) { go(from); continue }
             model.skipper?.skipped?.let { undo.moves(it.endMs) }
-            val offered = undo.at(video, at, System.nanoTime() / 1_000_000, if (state.playing) state.speed else 0f); back = undo.from.takeIf { offered && model.choices.on(WatchSwitch.UndoSeek) && to == null } }
+            val offered = undo.at(video, at, System.nanoTime() / 1_000_000, if (playback.state.playing) state.speed else 0f); back = undo.from.takeIf { offered && model.choices.on(WatchSwitch.UndoSeek) && to == null } }
     }
+    private fun looksAt(video: String) = !model.shortPlays && playback.state.mediaId == mediaIdOf(video) && model.video?.live != true
     private var last: String? = null
-    companion object { const val LOOP_LEAST = 1_000L; private const val LOOKS_MS = 100L }
+    companion object { const val LOOP_LEAST = 1_000L; private const val LOOKS_MS = 100L; private const val LOOKS_SELDOM_MS = 500L }
 }

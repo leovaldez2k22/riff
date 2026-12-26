@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import android.icu.text.CompactDecimalFormat
@@ -95,11 +97,12 @@ internal fun shortNumber(count: Long, locale: Locale = Locale.getDefault()): Str
     private companion object { const val NEARLY_MS = 400L; const val BUTTON_MS = 4_000L; const val UNDO_MS = 4_000L; const val BEGINNING_MS = 5_000L; val ACTS = setOf(PartWay.Always, PartWay.Once, PartWay.Button) }
 }
 
-/** Looks where the video is, four times a second while it plays, and passes over what should be. */
+/** Looks where the video is, four times a second while it plays and never while it does not, and passes over what should be. Read as it changes: with the screen off nothing is composed again. */
 @Composable internal fun SkipsParts(skipper: WatchSkipper?, playback: PlaybackGateway, id: String) {
     LaunchedEffect(skipper, id) {
         if (skipper == null || skipper.parts.isEmpty()) return@LaunchedEffect
-        while (true) { delay(LOOKS_MS); if (playback.state.mediaId == id && playback.state.playing) skipper.at(playback.positionMs, System.nanoTime() / 1_000_000)?.let(playback::seekTo) }
+        fun plays() = playback.state.mediaId == id && playback.state.playing
+        while (true) { if (!plays()) snapshotFlow { plays() }.first { it }; delay(LOOKS_MS); if (plays()) skipper.at(playback.positionMs, System.nanoTime() / 1_000_000)?.let(playback::seekTo) }
     }
 }
 private const val LOOKS_MS = 250L

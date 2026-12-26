@@ -81,5 +81,10 @@ class WatchOutsideTest {
         // Arrows choose on a page, and belong to a video that fills the screen as long as nothing over it is chosen.
         assertNull(deed(Key.DirectionRight)); assertEquals(KeyDeed.On, deed(Key.DirectionRight, full = true)); assertNull(deed(Key.DirectionRight, full = true, bare = false)); assertEquals(KeyDeed.Controls, deed(Key.DirectionUp, full = true)); assertEquals(KeyDeed.Toggle, deed(Key.DirectionCenter, full = true)); assertNull(deed(Key.Enter))
         assertEquals(KeyDeed.Tenth, deed(Key.Seven)); assertEquals(7, tenthOf(Key.Seven)); assertEquals(3, tenthOf(Key.NumPad3)); assertNull(tenthOf(Key.A)) }
+    /** What the keyboard on the screen sends is a finger's, and a finger puts the ring away. */
+    @Test fun onlyARealKeyBringsTheRing() { val soft = android.view.KeyEvent.FLAG_SOFT_KEYBOARD
+        assertTrue(ringKey(0, touching = false)); org.junit.Assert.assertFalse(ringKey(soft, touching = false)); org.junit.Assert.assertFalse(ringKey(soft or android.view.KeyEvent.FLAG_KEEP_TOUCH_MODE, touching = true))
+        val keys = WatchKeys(); keys.down(soft, touching = false); org.junit.Assert.assertFalse(keys.byKeys); keys.down(0, touching = false); assertTrue(keys.byKeys)
+        val turns = keys.pressed; keys.turned(); assertEquals(turns + 1, keys.pressed); keys.touched(); org.junit.Assert.assertFalse(keys.byKeys); keys.turned(); assertEquals(turns + 1, keys.pressed) }
     @Test fun theRingStandsOnlyAroundAPart() { assertNull(ringPlace(android.graphics.Rect(0, 0, 400, 800), 400, 800)); assertNull(ringPlace(android.graphics.Rect(), 400, 800)); assertNotNull(ringPlace(android.graphics.Rect(0, 10, 400, 300), 400, 800)) }
 }

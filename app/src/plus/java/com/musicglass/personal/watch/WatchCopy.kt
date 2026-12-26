@@ -56,11 +56,11 @@ internal class WatchCopy(private val store: WatchStore, private val ready: suspe
                 val said = node["body"].string?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject ?: return false
                 if ((store.thing(owner, kind, one)?.at ?: -1L) < at) store.keep(owner, Thing(kind, one, said, at)) }
             else -> return false }
-        store.changed(); return true }
+        when (parts[0]) { "w" -> store.changed(WatchStore.WATCHED); "f" -> store.changed(WatchStore.FOLLOWED); "h" -> store.changed(WatchStore.HIDDEN); "l", "s" -> store.changed(WatchStore.LISTS) }; return true }
 
     override fun drop(owner: String, id: String) { val parts = id.split('|', limit = 3); val name = parts.getOrNull(1) ?: return
         when (parts[0]) { "w" -> store.forget(owner, name); "f" -> store.unfollow(owner, name); "h" -> store.hide(owner, name, false); "l" -> store.dropList(owner, name)
-            "s" -> { store.writableDatabase.delete("saved", "scope=? AND list=? AND id=?", arrayOf(owner, name, parts.getOrNull(2) ?: return)); store.changed() }
+            "s" -> { store.writableDatabase.delete("saved", "scope=? AND list=? AND id=?", arrayOf(owner, name, parts.getOrNull(2) ?: return)); store.changed(WatchStore.LISTS) }
             "t" -> ThingKind.entries.firstOrNull { it.key == name && it.shared }?.let { store.drop(owner, it, parts.getOrNull(2) ?: return) } } }
 
     private fun plain(name: String) = name.length in 1..80 && name.all { it.isLetterOrDigit() || it in "._-:@" }

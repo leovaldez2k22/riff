@@ -185,8 +185,16 @@ internal interface WatchOver {
     /** The feeds the user described themself. */
     val ownFeeds = OwnFeeds(context, owner)
     val words = WatchWords(context, catalog, choices, { id -> store.thing(owner, ThingKind.Words, id)?.let { wordsIn(it.body) } }) { playback.state.mediaId to playback.currentPositionMs() }
-    private val feeds = HashMap<String, WatchFeed>()
-    fun feed(key: String, load: suspend (String?) -> Result<WatchPage>): WatchFeed = feeds.getOrPut(key) { WatchFeed(scope, load) }
+    /** The lists that were opened, the one used last at the end. Those of the tabs stay; of the others only the last ones. */
+    private val feeds = LinkedHashMap<String, WatchFeed>(16, .75f, true)
+    fun feed(key: String, memory: FeedMemory? = null, load: suspend (String?) -> Result<WatchPage>): WatchFeed = feeds.getOrPut(key) { WatchFeed(scope, memory, load) }
+        .also { if (feeds.size > FEEDS_MOST) feeds.keys.firstOrNull { it != key && it !in FEEDS_STAY && !it.startsWith("subs:") }?.let(feeds::remove) }
+    /** What there is already of a list that is made from many answers. */
+    fun showsEarly(key: String, some: WatchPage) { feeds[key]?.before(some) }
+    /** What a tab showed last, on this phone; nothing of it is read or written while Watch is private. */
+    private val firsts = FirstPages(context)
+    fun remembers(key: String): FeedMemory { fun may() = !choices.on(WatchSwitch.Private)
+        return FeedMemory({ if (may()) withContext(Dispatchers.IO) { firsts.read(owner, key) } else null }) { if (may()) { val whose = owner; withContext(Dispatchers.IO) { firsts.keep(whose, key, it) } } } }
 
     /** The video, and what else covers the pages, makes room for a page and comes back after it. With nothing playing there is nothing to do. */
     val over = object : WatchOver {
@@ -568,7 +576,8 @@ internal interface WatchOver {
             if (!playback.state.watch) snapshotFlow { playback.state.watch || owner != settled }.first { it }
             val state = playback.state; val id = state.mediaId.removePrefix("yt:")
             if (report != null && state.watch && !state.live && isVideoId(id)) report.tick(id, playback.currentPositionMs(), state.durationMs, state.playing, state.speed, android.os.SystemClock.elapsedRealtime(), short = id == shortId, why = WatchTold.untold(context, provider.sessionManager))
-            delay(1_000) } }
+            // What stands still is looked at again when it goes on, or after a while: the pause itself is told too.
+            if (state.playing || !state.watch) delay(1_000) else withTimeoutOrNull(STANDS_MS) { snapshotFlow { playback.state.playing }.first { it } } } }
 
     fun change(what: WatchStore.() -> Unit) { scope.launch(Dispatchers.IO) { runCatching { store.what() } } }
 
@@ -576,7 +585,7 @@ internal interface WatchOver {
 
     /** Rises when the topics change, so Home is made again. */
     var topicsChosen by mutableStateOf(chosenTopics(context)); private set
-    fun chooseTopics(topics: Set<WatchSubject>) { saveTopics(context, topics); topicsChosen = topics; pages.clear(); feeds.keys.removeAll { it.startsWith("home") } }
+    fun chooseTopics(topics: Set<WatchSubject>) { saveTopics(context, topics); topicsChosen = topics; pages.clear(); feeds.keys.removeAll { it.startsWith("home") }; val whose = owner; scope.launch(Dispatchers.IO) { firsts.drop(whose, "home") } }
     private val pages = HashMap<WatchSubject, String?>()
 
     /** Shorts as YouTube picks them; the row on Home and the tab are one list. */
@@ -586,19 +595,25 @@ internal interface WatchOver {
     fun named(short: WatchShort): WatchShort = shortNames[short.id] ?: short
     suspend fun learn(short: WatchShort) { if (short.title.isNotBlank() || short.id in shortNames) return; val known = catalog.details(short.id).getOrNull() ?: return; shortNames[short.id] = short.copy(title = known.video.title, views = shortViews(known.video.views), channelId = known.channel?.id) }
 
-    fun home(): WatchFeed = feed("home") { token -> if (signedIn) catalog.list(WatchList.Home, token) else made(token != null) }
+    fun home(): WatchFeed = feed("home", remembers("home")) { token -> if (signedIn) catalog.list(WatchList.Home, token) else made(token != null) }
     /** Signed out: the newest of the channels followed, and a page of each chosen subject, one of each in turn. */
     private suspend fun made(more: Boolean): Result<WatchPage> = coroutineScope {
         val followed = if (more) emptyList() else withContext(Dispatchers.IO) { runCatching { store.followed(owner) }.getOrDefault(emptyList()) }.takeLast(FOLLOWED_ASKED)
         val asked = topicsChosen.filter { !more || pages[it] != null }
         val channels = followed.map { channel -> async { catalog.channel(channel.id).map { found -> found.page.copy(shelves = found.page.shelves.filterNot { it.large }).videos.take(EACH_CHANNEL) } } }
         val subjects = asked.map { subject -> async { catalog.search(subject.words, WatchFilter.Videos, pages[subject].takeIf { more }).map { pages[subject] = it.page.next; it.page.videos } } }
-        val answers = (channels + subjects).awaitAll()
+        val answers = (channels + subjects).allOrSome { some -> if (!more) showsEarly("home", WatchPage(listOf(WatchShelf("", interleaved(some))))) }
         if (answers.isNotEmpty() && answers.all { it.isFailure }) Result.failure(answers.first().exceptionOrNull()!!)
         else Result.success(WatchPage(listOf(WatchShelf("", interleaved(answers.map { it.getOrDefault(emptyList()) }))), "more".takeIf { pages.values.any { it != null } }))
     }
-    private companion object { const val FOLLOWED_ASKED = 8; const val POSTS_AT_ONCE = 3; const val POSTS_EACH = 5; const val POSTS_TAB = "EgVwb3N0c_IGBAoCSgA%3D"; const val SIZES_COME_MS = 4_000L; const val SOUNDS_COME_MS = 8_000L; const val EACH_CHANNEL = 5; const val CHANNELS_MOST = 12; const val CHANNEL_MS = 600_000L; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val FORGETS_MS = 400L; const val CLIP_LOOKS_MS = 200L; const val CLIP_SLACK_MS = 1_500L; const val PAGES_KEPT = 24; const val LINE_AHEAD = 3; const val NEXT_READY_MS = 8_000L; const val SEARCHED_MS = 5_000L; const val REFUSED_MS = 10_000L }
+    private companion object { const val FOLLOWED_ASKED = 8; const val FEEDS_MOST = 30; val FEEDS_STAY = setOf("home", "shorts", "channels", "playlists"); const val STANDS_MS = 5_000L; const val POSTS_AT_ONCE = 3; const val POSTS_EACH = 5; const val POSTS_TAB = "EgVwb3N0c_IGBAoCSgA%3D"; const val SIZES_COME_MS = 4_000L; const val SOUNDS_COME_MS = 8_000L; const val EACH_CHANNEL = 5; const val CHANNELS_MOST = 12; const val CHANNEL_MS = 600_000L; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val FORGETS_MS = 400L; const val CLIP_LOOKS_MS = 200L; const val CLIP_SLACK_MS = 1_500L; const val PAGES_KEPT = 24; const val LINE_AHEAD = 3; const val NEXT_READY_MS = 8_000L; const val SEARCHED_MS = 5_000L; const val REFUSED_MS = 10_000L }
 }
+
+/** Waits for all of these lists. Once a third of them have answered, [early] is told what there is: the slowest one must not hold back the others. */
+internal suspend fun <T> List<Deferred<Result<List<T>>>>.allOrSome(early: (List<List<T>>) -> Unit): List<Result<List<T>>> = coroutineScope {
+    val there = arrayOfNulls<List<T>>(size); var came = 0; val enough = (size + 2) / 3
+    forEachIndexed { at, one -> launch { one.await().getOrNull()?.takeIf { it.isNotEmpty() }?.let { there[at] = it; if (++came == enough && enough < size) early(there.filterNotNull()) } } }
+    awaitAll() }
 
 /**
  * A stream, asked for again when YouTube gave none: right after Riff opens, or after the network changed, the way in may not be

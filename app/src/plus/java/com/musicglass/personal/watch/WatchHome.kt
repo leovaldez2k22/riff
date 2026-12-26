@@ -34,6 +34,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -53,18 +54,21 @@ import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.PillAction
 import com.musicglass.personal.R
 import com.musicglass.personal.keep.KeepState
-import com.musicglass.personal.keep.kept
+import com.musicglass.personal.keep.keptDone
 import com.musicglass.personal.quantity
 import com.musicglass.personal.string
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 
-/** Something the phone keeps for this account, read again whenever it changes. For another account it begins empty, so that nothing of the one before shows even for a moment. */
+/** Something the phone keeps for this account, read again whenever that changes, and not when something else does. For another account it begins empty, so that nothing of the one before shows even for a moment. */
 @Composable internal fun <T> WatchModel.kept(empty: T, read: WatchStore.() -> T): T = key(this, owner) {
-    val value by produceState(empty, store.revision) { value = withContext(Dispatchers.IO) { runCatching { store.read() }.getOrDefault(empty) } }
+    val value by produceState(empty, store, read) { store.follows(read) { value = it ?: empty } }
     value
 }
+
+/** Reads now and after every change of what was read, until it is cancelled; null is what could not be read. */
+internal suspend fun <T> WatchStore.follows(read: WatchStore.() -> T, into: suspend (T?) -> Unit) { while (true) { val (found, looked) = withContext(Dispatchers.IO) { noting(read) }; into(found); snapshotFlow { outdated(looked) }.first { it } } }
 
 /** What lies behind is drawn already, and shows. */
 internal val LocalGroundShows = androidx.compose.runtime.staticCompositionLocalOf { false }
@@ -76,6 +80,8 @@ internal val LocalGroundShows = androidx.compose.runtime.staticCompositionLocalO
     snapshotFlow { list.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - AHEAD } to feed.page?.next }.collect { (near, next) -> if (near && next != null) feed.more() } }
 private const val AHEAD = 6
 
+/** The new first page comes in at the top of a list nobody has gone down, and after what is there of another. */
+@Composable internal fun KeepsPlace(list: LazyListState, feed: WatchFeed) = SideEffect { feed.goneDown = { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }; feed.renewed = { list.requestScrollToItem(0) } }
 /** Tapping the open tab again: up to the top, and from the top anew. */
 @Composable internal fun TapAgain(nav: WatchNav, list: LazyListState, onFresh: () -> Unit) = LaunchedEffect(nav, list) {
     snapshotFlow { nav.again }.drop(1).collect { if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) list.animateScrollToItem(0) else onFresh() } }
@@ -100,11 +106,11 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
     val profile = model.profile(); val focus = model.choices.focusing
     val home = remember(model, model.topicsChosen, profile) { profile?.let { model.own(it.feed) } ?: model.home() }; LaunchedEffect(profile) { if (profile != null) topic = null }
     val feed = topic?.let { chosen -> topicFeed(model, home, chosen) } ?: home
-    val list = rememberLazyListState(); val all = kept()
+    val list = rememberLazyListState(); val all = keptDone()
     // Without internet Home has nothing of its own, but what is kept on the phone still plays.
-    val here = remember(all) { all.values.filter { it.film && !it.phone && it.state == KeepState.Done }.sortedByDescending { it.at }.map { it.asKeptVideo() } }
+    val here = remember(all) { all.filter { it.film && !it.phone }.sortedByDescending { it.at }.map { it.asKeptVideo() } }
     LaunchedEffect(feed, choosing, focus) { if (!choosing && !focus) feed.start() }
-    LoadsMore(list, feed); TapAgain(nav, list) { feed.start(again = true) }
+    KeepsPlace(list, feed); LoadsMore(list, feed); TapAgain(nav, list) { feed.start(again = true) }
     val hidden = model.kept(emptySet()) { hidden(model.owner) }
     val places = model.kept(emptyList()) { places(model.owner, CONTINUE_LOOKED) }
     val begun = remember(places) { places.filter { !it.finished && it.lengthMs > SHORT_MS }.map { it.video }.take(CONTINUE_SHOWN) }
@@ -119,8 +125,8 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
         if (!model.shortPlays) model.readyShorts(null, (first + soon.take(1)).distinctBy { it.id }) }
     val topics = if (profile != null || focus) emptyList() else if (model.signedIn) home.page?.topics.orEmpty().filter { it.token != null || it.selected }.map { it.title } else model.topicsChosen.map { string(it.label) }
     val limit = model.choices.pick(WatchPick.Break); var anyway by rememberSaveable { mutableStateOf(false) }; val rests = limit > 0 && model.choices.opened() >= limit && !anyway
-    val beside = cardsBeside(); val movable = remember(videos) { videos.filter { !it.upcoming }.associate { it.key to it.id } }
-    val preview = rememberPreview(model, list, model.open || rests || choosing || model.playback.state.wantsPlayback, live = { id -> videos.any { it.id == id && it.live } }) { movable[it] }
+    val beside = cardsBeside()
+    val preview = rememberPreview(model, list, model.open || rests || choosing || playsNow(model), rememberMovable(videos))
     val withChips = !choosing && !rests
     CompositionLocalProvider(LocalPreview provides preview) { UnderBars(list, padding, WatchLook.bar + if (withChips) WatchLook.touch else RiffShell.none, bars = {
         WatchMainBar(model, nav, "watch_home_title", onListen)

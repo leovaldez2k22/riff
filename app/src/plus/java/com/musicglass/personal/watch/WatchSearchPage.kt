@@ -153,7 +153,7 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
     LaunchedEffect(feed) { feed?.start() }
     val kept = model.kept(emptyList()) { searches(model.owner) }; val here = hereFor(asked, model); var allHere by remember(asked) { mutableStateOf(false) }
     // The keyboard put away with the back gesture leaves the cursor in the field: that is the end of typing as well.
-    val ime = WindowInsets.ime; val keys = ime.getBottom(LocalDensity.current) > 0; var hadKeys by remember { mutableStateOf(false) }
+    val ime = WindowInsets.ime; val keys by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }; var hadKeys by remember { mutableStateOf(false) }
     LaunchedEffect(keys) { if (hadKeys && !keys) focusManager.clearFocus(); hadKeys = keys }
     val list = rememberLazyListState(); feed?.let { LoadsMore(list, it) }; LaunchedEffect(asked, kind, sift) { list.scrollToItem(0) }
     TapAgain(nav, list) { runCatching { focus.requestFocus() } }
@@ -161,7 +161,9 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
     LaunchedEffect(Unit) { if (asked.isEmpty() && nav.seeks == null && !model.open) runCatching { focus.requestFocus() } }
     LaunchedEffect(model.video?.id) { val id = model.video?.id; if (id != null && asked.isNotEmpty() && !model.choices.on(WatchSwitch.Private) && feed?.page?.videos.orEmpty().any { it.id == id }) keepPicture(context, whose, asked, id, recent) }
     val typing = focused && typed.isNotBlank() && typed != asked; val hidden = model.kept(emptySet()) { hidden(model.owner) }; val results = feed != null && !typing && !(focused && typed.isBlank())
-    val seen = LocalWatchPlaces.current; val preview = rememberPreview(model, list, model.open || !results || model.playback.state.wantsPlayback, live = { id -> feed?.page?.videos.orEmpty().any { it.id == id && it.live } }) { key -> feed?.page?.videos.orEmpty().firstOrNull { it.key == key && !it.upcoming }?.id }
+    val seen = LocalWatchPlaces.current; val preview = rememberPreview(model, list, model.open || !results || playsNow(model), rememberMovable(feed?.page?.videos))
+    val sieve = model.choices.sieve(WatchIn.Search); val cameBack = remember(feed?.page, hidden, sieve) { feed?.page?.without(hidden)?.sifted(sieve)?.items.orEmpty() }
+    val found = remember(cameBack, kind, if (kind == Found.Unseen) seen else null) { cameBack.filter { kind != Found.Unseen || it is WatchVideo && maxOf(seen[it.id] ?: 0, it.watched) == 0 } }
     CompositionLocalProvider(LocalPreview provides preview) { UnderBars(list, padding, WatchLook.bar + if (results) WatchLook.touch else RiffShell.none, stays = !results, bars = {
         Row(Modifier.fillMaxWidth().height(WatchLook.bar).padding(start = WatchLook.gap, end = WatchLook.badgePadV), Arrangement.spacedBy(WatchLook.gap), Alignment.CenterVertically) {
             Row(Modifier.weight(1f).height(WatchLook.seekField).clip(CircleShape).background(WatchLook.pill).padding(start = WatchLook.inset), verticalAlignment = Alignment.CenterVertically) { val name = string(R.string.watch_search_field)
@@ -193,7 +195,7 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
         if (kind == Found.All && !sift.any) around?.card?.let { card -> item("card") { Box(arrives()) { SearchCardPart(card, model, nav, onMenu, ::ask) } } }
         if (kind == Found.All && !sift.any) { item("server") { WatchServerFound(asked, nav) }; hereRows(here, allHere, model, onMenu) { allHere = true } }
         if (watchFirst(feed)) return@LazyColumn
-        val found = feed.page?.without(hidden)?.sifted(model.choices.sieve(WatchIn.Search))?.items.orEmpty().filter { kind != Found.Unseen || it is WatchVideo && maxOf(seen[it.id] ?: 0, it.watched) == 0 }; val shorts = found.filterIsInstance<WatchShort>()
+        val shorts = found.filterIsInstance<WatchShort>()
         if (found.isEmpty() && (around?.card == null || kind != Found.All || sift.any)) item("empty") { ContentEmpty(string(R.string.watch_search_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
         if (kind == Found.Shorts) { shortsWall("found", found.mapNotNull { when (it) { is WatchShort -> it; is WatchVideo -> WatchShort(it.id, it.title, it.views, it.channelId); else -> null } }.distinctBy { it.id }, onMenu, nav::openShort); watchTail(feed); return@LazyColumn }
         // Who stands on the card stands not below it as well.

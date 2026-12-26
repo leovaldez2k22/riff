@@ -71,16 +71,21 @@ private const val REST_MS = 900L
 internal fun cardsInSight(cards: List<Triple<Any, Int, Int>>, start: Int, end: Int): List<Any> = cards.filter { (_, at, tall) -> at + tall / 2 in start..end }.map { it.first }
 /** The videos of the cards in sight, and the one in the middle of a list that rests. */
 private data class InSight(val seen: Set<String>, val middle: String?)
-/** Follows [list]: once it rests, the card in its middle begins to move, and goes on through scrolling until it leaves or another takes over. [videos] says which keys can. */
-@Composable internal fun rememberPreview(model: WatchModel, list: LazyListState, busy: Boolean, live: (String) -> Boolean = { false }, videos: (Any) -> String?): WatchPreview? {
+/** The cards of a page that can move, by their key in its list, and the ids of what is live. Worked out once for each page and not for each step of a scroll. */
+internal class Movable(val ids: Map<Any, String>, val live: Set<String>)
+@Composable internal fun rememberMovable(videos: List<WatchVideo>?): Movable = remember(videos) { val all = videos.orEmpty(); Movable(all.filter { !it.upcoming }.associate { it.key to it.id }, all.filter { it.live }.mapTo(HashSet()) { it.id }) }
+/** Whether something is to play, without a page being composed again for every other change of the player. */
+@Composable internal fun playsNow(model: WatchModel): Boolean { val plays by remember(model) { derivedStateOf { model.playback.state.wantsPlayback } }; return plays }
+/** Follows [list]: once it rests, the card in its middle begins to move, and goes on through scrolling until it leaves or another takes over. [movable] says which can. */
+@Composable internal fun rememberPreview(model: WatchModel, list: LazyListState, busy: Boolean, movable: Movable): WatchPreview? {
     val context = LocalContext.current.applicationContext; val scope = rememberCoroutineScope(); val owner = LocalLifecycleOwner.current
     val answer = model.choices.previews; if (answer == 2 || Sparing.on || LocalMotionPolicy.current.reduced) return null
     val preview = remember(model) { WatchPreview(context, model.provider, scope) }; DisposableEffect(preview) { onDispose { preview.close() } }
-    val ids by rememberUpdatedState(videos); val runs by rememberUpdatedState(live); val held by rememberUpdatedState(busy || com.musicglass.personal.LocalStartCovered.current)
+    val movables by rememberUpdatedState(movable); val held by rememberUpdatedState(busy || com.musicglass.personal.LocalStartCovered.current)
     LaunchedEffect(preview, list, answer) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { try {
-        snapshotFlow { if (!previewsNow(answer, MeteredNetwork.metered(context), held)) InSight(emptySet(), null) else list.layoutInfo.let { all -> val cards = all.visibleItemsInfo.filter { it.contentType == "card" }.map { it.asCard() }; val from = all.viewportStartOffset + all.beforeContentPadding; val to = all.viewportEndOffset - all.afterContentPadding
-            InSight(cardsInSight(cards, from, to).mapNotNullTo(HashSet()) { ids(it) }, if (list.isScrollInProgress) null else middleCard(cards, from, to)?.let(ids)) } }
-            .collectLatest { now -> if (preview.of?.let { it !in now.seen } == true) preview.show(null); if (now.middle != null && now.middle != preview.of) { delay(REST_MS); preview.show(now.middle, runs(now.middle)) } } } finally { preview.stop() } } }
+        snapshotFlow { if (!previewsNow(answer, MeteredNetwork.metered(context), held)) InSight(emptySet(), null) else list.layoutInfo.let { all -> val known = movables; val cards = all.visibleItemsInfo.filter { it.contentType == "card" }.map { it.asCard() }; val from = all.viewportStartOffset + all.beforeContentPadding; val to = all.viewportEndOffset - all.afterContentPadding
+            InSight(cardsInSight(cards, from, to).mapNotNullTo(HashSet()) { known.ids[it] }, if (list.isScrollInProgress) null else middleCard(cards, from, to)?.let(known.ids::get)) } }
+            .collectLatest { now -> if (preview.of?.let { it !in now.seen } == true) preview.show(null); if (now.middle != null && now.middle != preview.of) { delay(REST_MS); preview.show(now.middle, now.middle in movables.live) } } } finally { preview.stop() } } }
     return preview
 }
 private fun LazyListItemInfo.asCard() = Triple(key, offset, size)

@@ -178,7 +178,7 @@ internal fun keepPart(context: android.content.Context, video: WatchVideo, cut: 
 
 /** Every kept moment, the newest first. */
 @Composable internal fun WatchMarksScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues) { val list = rememberLazyListState()
-    val marks by produceState<List<MomentMark>?>(null, model.owner, model.store.revision) { value = withContext(Dispatchers.IO) { runCatching { model.tools.marks() }.getOrDefault(emptyList()) } }
+    val marks by produceState<List<MomentMark>?>(null, model.owner, model.store) { model.store.follows({ model.tools.marks() }) { value = it.orEmpty() } }
     UnderBars(list, padding, stays = true, bars = { WatchTop(string(R.string.watch_marks), "watch_marks_top", nav::back) }) { under -> LazyColumn(Modifier.fillMaxSize().testTag("watch_marks"), list, under) { val all = marks ?: return@LazyColumn
         if (all.isEmpty()) item("none") { ContentEmpty(string(R.string.watch_marks_none), Modifier.padding(horizontal = WatchLook.edge)) }
         items(all, { it.id }) { Box(arrives()) { MarkRow(it, model) { model.play(it.video, it.atMs.coerceAtLeast(1)) } } } } } }

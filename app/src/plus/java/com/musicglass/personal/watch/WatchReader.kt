@@ -36,6 +36,12 @@ private fun gather(node: JsonElement?, key: String, into: MutableList<JsonElemen
         else -> Unit
     }
 }
+/** The first of each of [keys], found in one walk where [first] would take one for each. */
+internal fun JsonElement?.firsts(keys: Set<String>): Map<String, JsonElement> = HashMap<String, JsonElement>().also { found(this, keys, it) }
+private fun found(node: JsonElement?, keys: Set<String>, into: MutableMap<String, JsonElement>) { when (node) {
+    is JsonObject -> { keys.forEach { key -> if (key !in into) node[key]?.let { into[key] = it } }; node.values.forEach { if (into.size < keys.size) found(it, keys, into) } }
+    is JsonArray -> node.forEach { if (into.size < keys.size) found(it, keys, into) }
+    else -> Unit } }
 internal fun JsonElement?.first(key: String): JsonElement? {
     when (this) {
         is JsonObject -> { get(key)?.let { return it }; values.forEach { child -> child.first(key)?.let { return it } } }
@@ -71,14 +77,14 @@ private fun renderedVideo(node: JsonElement): WatchVideo? {
     val badges = node["badges"].list.mapNotNull { it["metadataBadgeRenderer"] }
     val overlays = node["thumbnailOverlays"].list
     val status = overlays.firstNotNullOfOrNull { it["thumbnailOverlayTimeStatusRenderer"] }
-    val makers = makersIn(by); val event = node["upcomingEventData"]
+    val makers = makersIn(by); val event = node["upcomingEventData"]; val refusals = refusals(node)
     val live = status["style"].string == "LIVE" || badges.any { it.at("icon", "iconType").string == "LIVE" || it["style"].string == "BADGE_STYLE_TYPE_LIVE_NOW" }
     return WatchVideo(id, words(node["title"]).ifBlank { return null }, words(by), channelIdIn(by),
         picture(node["channelThumbnailSupportedRenderers"].first("thumbnail")), words(node["shortViewCountText"] ?: node["viewCountText"]), words(node["publishedTimeText"]),
         seconds = if (live) 0 else clockSeconds(words(node["lengthText"] ?: status["text"])), live = live, upcoming = event != null,
         watched = overlays.firstNotNullOfOrNull { it.at("thumbnailOverlayResumePlaybackRenderer", "percentDurationWatched").string?.toIntOrNull() } ?: 0,
         members = badges.any { it["style"].string == "BADGE_STYLE_TYPE_MEMBERS_ONLY" },
-        marks = badges.filter { it.at("icon", "iconType").string == null }.map { words(it["label"]) }.filter { it.isNotBlank() }, refuse = refusal(node), refuseMaker = refusal(node, NOT_THEIRS),
+        marks = badges.filter { it.at("icon", "iconType").string == null }.map { words(it["label"]) }.filter { it.isNotBlank() }, refuse = refusals.first, refuseMaker = refusals.second,
         short = status["style"].string == "SHORTS" || node["navigationEndpoint"].first("reelWatchEndpoint") != null,
         startsAt = event["startTime"].string?.toLongOrNull()?.times(1000) ?: 0L, premiere = premieres(words(event["upcomingEventText"])),
         // Behind the names of several it would not say whose it is.
@@ -92,9 +98,9 @@ private fun momentIn(all: JsonElement?): WatchMoment? {
 
 /** "Not interested" in the menu of a card, in the older and the newer of YouTube's two shapes. */
 /** A word against a channel stands beside the one against the video; the same sign means something else in other menus, so alone it is not taken. */
-private fun refusal(node: JsonElement, sign: String = NOT_WANTED): String? { val old = node["menu"].every("menuServiceItemRenderer"); val new = node["metadata"].every("listItemViewModel")
-    fun JsonElement.icon() = at("icon", "iconType").string ?: this["leadingImage"].first("imageName").string
-    return listOf(old, new).firstNotNullOfOrNull { all -> all.takeIf { it.any { one -> one.icon() == NOT_WANTED } }?.firstOrNull { it.icon() == sign }.first("feedbackToken").string } }
+private fun refusals(node: JsonElement): Pair<String?, String?> { val menus = listOf(node["menu"].every("menuServiceItemRenderer"), node["metadata"].every("listItemViewModel")).map { all -> all.map { (it.at("icon", "iconType").string ?: it["leadingImage"].first("imageName").string) to it } }.filter { all -> all.any { it.first == NOT_WANTED } }
+    fun of(sign: String) = menus.firstNotNullOfOrNull { all -> all.firstOrNull { it.first == sign }?.second.first("feedbackToken").string }
+    return of(NOT_WANTED) to of(NOT_THEIRS) }
 private const val NOT_THEIRS = "REMOVE"
 private const val NOT_WANTED = "NOT_INTERESTED"
 
@@ -116,6 +122,7 @@ private fun lockup(node: JsonElement): WatchItem? {
         "LOCKUP_CONTENT_TYPE_TV_NETWORK" -> return networkChannel(node)
         "LOCKUP_CONTENT_TYPE_VIDEO", "LOCKUP_CONTENT_TYPE_EPISODE" -> {
             if (!isVideoId(id)) return null
+            val refusals = refusals(node)
             val live = badges.any { it["badgeStyle"].string == "THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE" }
             // A channel's own page leaves out the channel, on its home beside its picture: then its only row is views and age, or for members the age alone.
             val head = meta.at("metadata", "contentMetadataViewModel", "metadataRows").list.firstOrNull()
@@ -130,7 +137,7 @@ private fun lockup(node: JsonElement): WatchItem? {
                 if (alone != null) "" else facts.getOrNull(0).orEmpty(), alone ?: facts.getOrNull(1).orEmpty(), if (live) 0 else badges.firstNotNullOfOrNull { b -> clockSeconds(words(b["text"])).takeIf { it > 0 } } ?: 0, live,
                 upcoming = upcoming,
                 watched = node["contentImage"].first("thumbnailOverlayProgressBarViewModel")["startPercent"].string?.toFloatOrNull()?.toInt() ?: 0,
-                members = signs.any { it["badgeStyle"].string == "BADGE_MEMBERS_ONLY" }, marks = signs.filter { it["badgeStyle"].string != "BADGE_MEMBERS_ONLY" }.map { words(it["badgeText"]) }.filter { it.isNotBlank() }, refuse = refusal(node), refuseMaker = refusal(node, NOT_THEIRS),
+                members = signs.any { it["badgeStyle"].string == "BADGE_MEMBERS_ONLY" }, marks = signs.filter { it["badgeStyle"].string != "BADGE_MEMBERS_ONLY" }.map { words(it["badgeText"]) }.filter { it.isNotBlank() }, refuse = refusals.first, refuseMaker = refusals.second,
                 startsAt = starts, premiere = facts.any(::premieres), verified = named && makers.isEmpty() && knows(head), makers = makers, reminder = if (upcoming) readReminder(node) else null)
         }
         "LOCKUP_CONTENT_TYPE_PLAYLIST", "LOCKUP_CONTENT_TYPE_ALBUM", "LOCKUP_CONTENT_TYPE_PODCAST" ->

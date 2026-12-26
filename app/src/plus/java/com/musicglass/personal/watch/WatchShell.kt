@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.Crossfade
 import com.musicglass.personal.LocalProblemTint
@@ -126,11 +128,15 @@ import com.musicglass.personal.activity
     val statusBar = remember { StatusBarRequests() }; StatusBarAppearance(statusBar)
     WatchLinked(playback, accessibility) { said.value = it }; LaunchedEffect(Unit) { withContext(Dispatchers.IO) { publishWatchShortcuts(context) } }
     // A song that Listen left in the player, or that something outside began, goes as soon as Watch is seen.
-    LaunchedEffect(playback.state.mediaId, playback.state.watch) { if (playback.state.mediaId.isNotEmpty() && !playback.state.watch) playback.stopForSide(watch = true) }
+    val (playsId, playsWatch) = whatPlays(playback); LaunchedEffect(playsId, playsWatch) { if (playback.state.mediaId.isNotEmpty() && !playback.state.watch) playback.stopForSide(watch = true) }
     val pages = rememberSaveableStateHolder(); DisposableEffect(Unit) { WatchLock.back(WatchChoices(context).pick(WatchPick.Lock)); onDispose { WatchLock.left() } }
     if (KidsMode.on(context)) { KidsWatch(provider, playback, accessibility, WatchStore.get(context)); return }
     WatchDoor { pages.SaveableStateProvider("watch") { WatchScreen(provider, playback, accessibility, WatchStore.get(context), accounts = accounts, said = said, onListen = onListen) } }
 }
+
+/** What the player holds and whether that is Watch's, without the caller being composed again for every other change of it. */
+@Composable private fun whatPlays(playback: PlaybackGateway): Pair<String, Boolean> { val now by remember(playback) { derivedStateOf { playback.state.mediaId to playback.state.watch } }; return now }
+private const val LAST_KEPT_MS = 6_000L
 
 /** Everything of Watch that does not belong to the activity, so that tests can show it with a player of their own. */
 @Composable internal fun WatchScreen(provider: YouTubeMusicProvider, playback: PlaybackGateway, accessibility: AccessibilitySettings, store: WatchStore, extras: WatchExtras = WatchExtras.shared, accounts: WatchAccounts? = null, said: MutableState<String?>? = null, onListen: () -> Unit) {
@@ -151,9 +157,11 @@ import com.musicglass.personal.activity
     val door = LocalSideDoor.current; DisposableEffect(door, model) { door?.leaves = { model.twin.close(); model.talk.voice.stop(resumes = false); playback.stopForSide(watch = false, leaving = true) }; door?.stays = { playback.staysOnSide(watch = true) }; onDispose { door?.leaves = null; door?.stays = null } }
     // What plays was asked for in the name of who was signed in, and ends with them; the user's own server knows nothing of YouTube's accounts.
     val whose = remember(provider, provider.authRevision) { provider.storageScopeKey() }; val before = remember { arrayOf(whose) }
-    LaunchedEffect(model, whose, playback.state.mediaId, playback.state.watch) { val other = before[0] != whose; before[0] = whose
+    val (playsId, playsWatch) = whatPlays(playback); LaunchedEffect(model, whose, playsId, playsWatch) { val other = before[0] != whose; before[0] = whose
         if (other && playback.state.watch && !ownServer(playback.state.mediaId.removePrefix("yt:"))) { playback.pause(); playback.clearProviderPlayback() } else model.adopt() }
-    LaunchedEffect(playback.state.error) { playback.state.error?.let { if (playback.state.watch) snackbar.showSnackbar(it) } }
+    LaunchedEffect(playback) { snapshotFlow { playback.state.error }.collectLatest { it?.let { if (playback.state.watch) snackbar.showSnackbar(it) } } }
+    // Where a video is goes to the cards when it stands or is left; the last of it is written down a moment later.
+    LaunchedEffect(model) { snapshotFlow { playback.state.playing to playback.state.mediaId }.collectLatest { (plays, _) -> store.settle(); if (!plays) { delay(LAST_KEPT_MS); store.settle() } } }
     LaunchedEffect(model, model.video?.id) { model.video?.let { model.askAround(it) } }
     LaunchedEffect(model, model.video?.id, PlaybackModes.words, model.words.chosen, model.words.mine, model.choices.revision) { model.video?.let { model.words.follow(it) } }
     val whenQuiet = model.choices.on(WatchSwitch.WordsQuiet); LaunchedEffect(whenQuiet) { if (whenQuiet) watchQuiet(context) }
@@ -195,7 +203,7 @@ import com.musicglass.personal.activity
     LaunchedEffect(model, model.choices.revision) { model.wish(); if (model.choices.on(WatchSwitch.HideMade)) { val had = MadeChannels.now != null; if (MadeChannels.ready(context) && !had) model.choices.stir() } }
     CompositionLocalProvider(LocalPicks provides picks, LocalFloats provides floating, LocalMotionPolicy provides motion, LocalAccessibilitySettings provides accessibility, LocalWatchChoices provides model.choices, LocalReminds provides model, LocalWatchPlaces provides watched, LocalRiffBackdrop provides backdrop, LocalPageBackdrop provides null, LocalWatchTouch provides touch, LocalWatchAccounts provides accounts, LocalChannelDoor provides remember(model, nav) { ChannelDoor(model, nav) }, LocalGlassStyle provides flat, LocalFlatGlass provides true,
         LocalProblemTint provides WatchLook.accent, LocalFrostedBackdrop provides null, LocalFrostedIntensity provides -1f, LocalPageFont provides WatchLook.font) { WatchSized { RiffTheme { MaterialTheme(typography = WatchLook.type) {
-        val density = LocalDensity.current; val keyboard = WindowInsets.ime.getBottom(density) > 0
+        val density = LocalDensity.current; val ime = WindowInsets.ime; val keyboard by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
         // While a Short plays the video that was watched waits out of sight; it is back in the bar once Shorts are left.
         val shorts = nav.onShorts; val waits = shorts && model.shortPlays && !model.open; val shrunk = model.video != null && !waits
         val bars = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -209,7 +217,7 @@ import com.musicglass.personal.activity
         StageMoves(stage, model)
         // Under a video that fills the screen the pages rest: nothing of them is drawn, and no glass reads them.
         val covered by remember(stage, model) { derivedStateOf { model.open && stage.at >= SETTLED && (videoBack[0]?.progress?.value ?: 0f) == 0f } }
-        Box(Modifier.fillMaxSize().background(WatchLook.ground).watchKeys(keys, model, nav).watchTouches(touch).semantics { testTagsAsResourceId = true }.testTag("watch")) {
+        Box(Modifier.fillMaxSize().background(WatchLook.ground).watchKeys(keys, model, nav).watchTouches(touch, keys::touched).semantics { testTagsAsResourceId = true }.testTag("watch")) {
             Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) {
                 GlassScene(backdrop) { Box(Modifier.fillMaxSize().nestedScroll(collapse.connection).pageBackPreview(pageBack)) { WatchPages(model, nav, bottom, onListen, onMenu = { menu = it }) }
                     // Every page but the settings has a bar of its own under the clock.
@@ -246,7 +254,7 @@ import com.musicglass.personal.activity
             model.reporting?.let { WatchReportSheet(it, model) { model.reporting = null } }
             model.reminding?.let { WatchRemindSheet(it, model) { model.reminding = null } }
             if (accounts != null) WatchAccountPages(accounts, nav, glass) { scope.launch { snackbar.showSnackbar(it) } }
-            KeyRing(keys)
+            LaunchedEffect(nav.root, nav.route, model.open, model.full) { keys.turned() }; KeyRing(keys)
             if (floating) FloatingPicture(model)
             else SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).padding(WindowInsets.safeDrawing.asPaddingValues()).padding(top = WatchLook.badgeEdge)) { GlassNotice(it, null, WatchLook.accent) }
         }

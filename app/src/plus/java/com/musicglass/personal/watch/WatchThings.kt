@@ -66,16 +66,17 @@ internal fun SQLiteDatabase.makeThings() {
 internal fun WatchStore.keep(scope: String, kind: ThingKind, id: String, now: Long, body: JsonObjectBuilder.() -> Unit) = keep(scope, Thing(kind, id, buildJsonObject(body), now))
 internal fun WatchStore.keep(scope: String, thing: Thing) {
     writableDatabase.insertWithOnConflict("things", null, ContentValues().apply { put("scope", scope); put("kind", thing.kind.key); put("id", thing.id); put("at", thing.at); put("body", thing.body.toString()) }, SQLiteDatabase.CONFLICT_REPLACE)
-    changed()
+    changed(thing.kind.key)
 }
-internal fun WatchStore.drop(scope: String, kind: ThingKind, id: String) { if (writableDatabase.delete("things", "scope=? AND kind=? AND id=?", arrayOf(scope, kind.key, id)) > 0) changed() }
-internal fun WatchStore.dropAll(scope: String, kind: ThingKind) { if (writableDatabase.delete("things", "scope=? AND kind=?", arrayOf(scope, kind.key)) > 0) changed() }
+internal fun WatchStore.drop(scope: String, kind: ThingKind, id: String) { if (writableDatabase.delete("things", "scope=? AND kind=? AND id=?", arrayOf(scope, kind.key, id)) > 0) changed(kind.key) }
+internal fun WatchStore.dropAll(scope: String, kind: ThingKind) { if (writableDatabase.delete("things", "scope=? AND kind=?", arrayOf(scope, kind.key)) > 0) changed(kind.key) }
+private fun WatchStore.reading(kind: ThingKind): SQLiteDatabase { reads(kind.key); return readableDatabase }
 /** The newest first. [from]: only those whose name begins so. */
 internal fun WatchStore.things(scope: String, kind: ThingKind, from: String = ""): List<Thing> =
-    readableDatabase.rawQuery("SELECT id,at,body FROM things WHERE scope=? AND kind=? AND substr(id,1,?)=? ORDER BY at DESC", arrayOf(scope, kind.key, "${from.length}", from)).use { c ->
+    reading(kind).rawQuery("SELECT id,at,body FROM things WHERE scope=? AND kind=? AND substr(id,1,?)=? ORDER BY at DESC", arrayOf(scope, kind.key, "${from.length}", from)).use { c ->
         buildList { while (c.moveToNext()) objectOf(c.getString(2))?.let { add(Thing(kind, c.getString(0), it, c.getLong(1))) } } }
 internal fun WatchStore.thing(scope: String, kind: ThingKind, id: String): Thing? =
-    readableDatabase.rawQuery("SELECT at,body FROM things WHERE scope=? AND kind=? AND id=?", arrayOf(scope, kind.key, id)).use { c -> if (c.moveToFirst()) objectOf(c.getString(1))?.let { Thing(kind, id, it, c.getLong(0)) } else null }
+    reading(kind).rawQuery("SELECT at,body FROM things WHERE scope=? AND kind=? AND id=?", arrayOf(scope, kind.key, id)).use { c -> if (c.moveToFirst()) objectOf(c.getString(1))?.let { Thing(kind, id, it, c.getLong(0)) } else null }
 
 /** What cannot be read counts as not there: one bad line must not take the others with it. */
 private fun objectOf(text: String): JsonObject? = runCatching { Json.parseToJsonElement(text) }.getOrNull() as? JsonObject

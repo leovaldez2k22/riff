@@ -77,8 +77,8 @@ import kotlinx.coroutines.launch
         job = scope.launch {
             val stream = provider.resolve(id, live, video = true, maxVideoHeight = LINES).getOrNull(); val source = stream?.let(::source); if (of != id || source == null) { if (of == id) of = null; return@launch }
             made.value.apply { setMediaSource(source, first); prepare(); if (!stood) play() }; first = 0
-            // Whoever looks at it may well open it: then its page begins at once.
-            launch { provider.resolve(id, live, video = true) }
+            // Whoever goes on looking may well open it: then its page begins at once. A card that is only passed asks once and not twice.
+            launch { delay(LOOKS_MS); if (of == id) provider.resolve(id, live, video = true) }
             // It invites, it does not replace: after a while the still is back, unless someone listens or moved it.
             var left = LONG_MS; while (left > 0 || touched || !quiet) { if (!live) made.value.let { atMs = it.currentPosition; lengthMs = it.duration.coerceAtLeast(0) }; delay(TICK_MS); left -= TICK_MS }; stop() } }
     /** Where it begins, told before it has come or after. */
@@ -104,6 +104,6 @@ import kotlinx.coroutines.launch
         val sound = if (stream.sabrVideoBootstrap == null && stream.videoUrl == null) null else one(stream.sabrBootstrap, "sabr", stream.url)
         return if (sound == null) picture else MergingMediaSource(false, true, picture, sound)
     }
-    private companion object { const val LINES = 480; const val LONG_MS = 60_000L; const val TICK_MS = 200L; const val SEEN_MS = 5_000L; const val QUIET = "preview_quiet"
+    private companion object { const val LINES = 480; const val LONG_MS = 60_000L; const val TICK_MS = 200L; const val LOOKS_MS = 2_500L; const val SEEN_MS = 5_000L; const val QUIET = "preview_quiet"
         val HEARD: AudioAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build() }
 }

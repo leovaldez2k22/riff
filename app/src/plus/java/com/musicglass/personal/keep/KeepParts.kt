@@ -28,6 +28,9 @@ import kotlinx.coroutines.flow.map
 
 /** What is kept on the phone, by id. */
 @Composable internal fun kept(): Map<String, Kept> { val context = LocalContext.current; val all by remember(context) { KeepStore.get(context) }.all.collectAsStateWithLifecycle(); return remember(all) { all.associateBy { it.id } } }
+/** Only what is all here. How far another one is does not matter to who asks this, and changes twice a second. */
+@Composable internal fun keptDone(): List<Kept> { val context = LocalContext.current; val store = remember(context) { KeepStore.get(context) }; fun done(all: List<Kept>) = all.filter { it.state == KeepState.Done }
+    val some by remember(store) { store.all.map(::done).distinctUntilChanged() }.collectAsStateWithLifecycle(done(store.all.value)); return some }
 /** The same of one song, for a row of a long list. */
 @Composable internal fun kept(id: String): Kept? { val context = LocalContext.current; val store = remember(context) { KeepStore.get(context) }
     val one by remember(store, id) { store.all.map { all -> all.firstOrNull { it.id == id } }.distinctUntilChanged() }.collectAsStateWithLifecycle(store.of(id)); return one }

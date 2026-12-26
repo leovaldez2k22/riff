@@ -77,7 +77,7 @@ internal class WatchTouch {
     private companion object { const val FRESH_MS = 3_000L }
 }
 internal val LocalWatchTouch = staticCompositionLocalOf { WatchTouch() }
-internal fun Modifier.watchTouches(touch: WatchTouch): Modifier = pointerInput(touch) { awaitPointerEventScope { while (true) { val event = awaitPointerEvent(PointerEventPass.Initial); if (event.type == PointerEventType.Press) event.changes.firstOrNull()?.let { touch.down(it.position) } } } }
+internal fun Modifier.watchTouches(touch: WatchTouch, onDown: () -> Unit = {}): Modifier = pointerInput(touch) { awaitPointerEventScope { while (true) { val event = awaitPointerEvent(PointerEventPass.Initial); if (event.type == PointerEventType.Press) event.changes.firstOrNull()?.let { touch.down(it.position); onDown() } } } }
 
 /** Remembers where a still is, so that the video opened from it can grow out of it. */
 internal class StillPlace { var at: LayoutCoordinates? = null; fun bounds(): Rect? = at?.takeIf { it.isAttached }?.unclippedBoundsInRoot() }

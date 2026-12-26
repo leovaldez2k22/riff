@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.foundation.layout.BoxScope
+import com.musicglass.personal.EpisodeFilm
+import kotlinx.coroutines.flow.collectLatest
 import com.musicglass.personal.*
 import androidx.compose.foundation.layout.safeDrawing
 import com.musicglass.personal.quickTaps
@@ -42,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -206,12 +210,13 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
     val waiting = model.starting || (mine && wants && status in setOf(PlaybackStatus.Resolving, PlaybackStatus.Buffering, PlaybackStatus.Recovering))
     val ended = mine && status == PlaybackStatus.Ended; val still = ended || !wants && !waiting
     var controls by remember(video.id) { mutableStateOf(false) }; var touched by remember { mutableIntStateOf(0) }
-    var scrub by remember(video.id) { mutableStateOf<Long?>(null) }
+    // Where the finger is on the line is read only by what shows it; the controls ask no more than whether one is there.
+    val scrubs = remember(video.id) { mutableStateOf<Long?>(null) }; var scrub by scrubs; val scrubbing by remember(scrubs) { derivedStateOf { scrubs.value != null } }
     // Stopping brings the controls up; from then on a tap puts them away, as it does while the video plays.
     // A video that is about to begin is still for a moment too: that is not stopping.
     LaunchedEffect(video.id, still) { if (still) { if (!mine || length == 0L) delay(BEGINS_MS); controls = true } }
     var picking by remember { mutableStateOf(false) }
-    LaunchedEffect(controls, touched, wants, scrub, picking, model.options) { if (controls && wants && scrub == null && !picking && model.options == null) model.choices.controlsMs?.let { delay(it); controls = false } }
+    LaunchedEffect(controls, wants, scrubbing, picking, model.options) { if (controls && wants && !scrubbing && !picking && model.options == null) snapshotFlow { touched }.collectLatest { model.choices.controlsMs?.let { delay(it); controls = false } } }
     val step = model.choices.pick(WatchPick.DoubleTap) * 1000L; var skipped by remember(video.id) { mutableStateOf(0L) }; var skips by remember(video.id) { mutableIntStateOf(0) }
     // Skips one after another are counted together, as long as the mark of the last one stands.
     LaunchedEffect(skips) { if (skips > 0) { delay(SKIP_SHOWS_MS); skipped = 0 } }
@@ -239,7 +244,7 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - motionRamp(stage.wide, 0f, .15f) }) {
         // On the way to the bar only the picture is left.
         val settled by remember(stage) { derivedStateOf { stage.at >= SETTLED } }
-        if (settled && mine && !model.full) EndScreen(model, video, length, clear = !controls && !ended && scrub == null)
+        if (settled && mine && !model.full) EndScreen(model, video, length, clear = !controls && !ended && !scrubbing)
         AnimatedVisibility(controls && settled && model.coming == null, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
             WordsRise(WatchLook.wordsOver)
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .38f))) {
@@ -254,11 +259,11 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
                     Over(if (PlaybackModes.captions) WatchSigns.WordsOn else WatchSigns.Words, string(R.string.fs_captions), "watch_captions", Modifier) { touched++; PlaybackModes.captions = !PlaybackModes.captions }
                     Over(WatchSigns.Gear, string(R.string.watch_options), "watch_options", Modifier) { onOptions(WatchOption.All) }
                     Over(WatchSigns.Close, string(R.string.watch_hide_controls), "watch_hide_controls", Modifier) { controls = false } } }
-                if (scrub == null) PlayRow(model, Modifier.align(Alignment.Center).fillMaxWidth(), WatchLook.bigPlay, null, { touched++ }, if (video.live || length == 0L) null else { seconds -> uiHaptic(if (seconds > 0) HapticCue.Skip else HapticCue.SkipBack); playback.seekTo((playback.positionMs + seconds * 1000L).coerceIn(0, (length - 500).coerceAtLeast(0))) }) { size -> if (waiting) Box(size) else Box(size.overPicture().clickable(role = Role.Button) {
+                if (!scrubbing) PlayRow(model, Modifier.align(Alignment.Center).fillMaxWidth(), WatchLook.bigPlay, null, { touched++ }, if (video.live || length == 0L) null else { seconds -> uiHaptic(if (seconds > 0) HapticCue.Skip else HapticCue.SkipBack); playback.seekTo((playback.positionMs + seconds * 1000L).coerceIn(0, (length - 500).coerceAtLeast(0))) }) { size -> if (waiting) Box(size) else Box(size.overPicture().clickable(role = Role.Button) {
                     touched++; uiHaptic(if (wants) HapticCue.Pause else HapticCue.Play); if (ended) { playback.seekTo(0); playback.resume() } else if (!mine) model.play(video) else playback.toggle() }.testTag("watch_play"), contentAlignment = Alignment.Center) {
                     Icon(if (ended) WatchSigns.Again else if (wants) WatchSigns.Pause else WatchSigns.Play, string(if (ended) R.string.watch_replay else if (wants) R.string.pause else R.string.play), tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) } }
-                scrub?.let { ScrubLook(film, it, length, chapters) }
-                if (scrub == null) Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.edge - WatchLook.gap, bottom = WatchLook.badgePadH), verticalAlignment = Alignment.CenterVertically) {
+                if (scrubbing) Scrubbed(scrubs, film, length, chapters)
+                if (!scrubbing) Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.edge - WatchLook.gap, bottom = WatchLook.badgePadH), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f)) { if (video.live) LivePane() else if (length > 0) TimePane({ playback.positionMs }, length, chapters, Modifier, "watch_clock", model.skipper?.takeIf { model.choices.on(WatchSwitch.PartsLength) }?.lengthWithout(length)) { uiHaptic(); model.asksParts = true } }
                     if (!ownServer(video.id)) LaunchedEffect(video.id) { model.learnSizes(video) }
                     LinePanes(ahead, playback, {
@@ -287,6 +292,9 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
         if (!controls) JumpAhead(ahead, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.badgeEdge, bottom = if (ends) WatchLook.nav else WatchLook.badgeRise))
         } }
 }
+
+/** What the finger on the line passes, made anew for each of its moves without the controls around it. */
+@Composable private fun BoxScope.Scrubbed(at: State<Long?>, film: EpisodeFilm?, length: Long, chapters: List<WatchChapter>) { at.value?.let { ScrubLook(film, it, length, chapters) } }
 
 /** A phone turned on its side while a video is open shows it in full screen, and turned back shows the page again. Where the phone does not turn by itself, nothing happens. */
 @Composable private fun TurnsFull(model: WatchModel) {

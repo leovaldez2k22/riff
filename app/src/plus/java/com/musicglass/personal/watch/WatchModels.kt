@@ -189,8 +189,9 @@ internal data class WatchPage(
     /** What YouTube proposes for a playlist, which has no place in it, and what asks for (more of) it. */
     val proposed: List<WatchVideo> = emptyList(), val proposedOn: String? = null,
 ) {
-    val items get() = shelves.flatMap { it.items }
-    val videos get() = items.filterIsInstance<WatchVideo>()
+    // Asked for many times while a page is drawn and scrolled, so each page puts them together once.
+    val items: List<WatchItem> by lazy(LazyThreadSafetyMode.PUBLICATION) { shelves.flatMap { it.items } }
+    val videos: List<WatchVideo> by lazy(LazyThreadSafetyMode.PUBLICATION) { items.filterIsInstance<WatchVideo>() }
 }
 
 @Immutable
