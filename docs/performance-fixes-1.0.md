@@ -1,6 +1,6 @@
 # Speed fixes in Listen and Watch (26 December 2026)
 
-The owner asked for everything the two scans of 26 December had found to be fixed, and the blue outline from their screenshot. This says what changed and what did not. It is in no test build yet. **No gain was measured:** that needs a phone, which waits for the owner's word. Nothing is meant to look different.
+The owner asked for everything the two scans of 26 December had found to be fixed, and the blue outline from their screenshot. This says what changed and what did not. It is in [test build 19](watch-build-19.md). **No gain was measured:** that needs a phone, which waits for the owner's word. Nothing is meant to look different.
 
 ## The blue outline
 
