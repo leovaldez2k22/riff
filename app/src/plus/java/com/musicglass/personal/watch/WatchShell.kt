@@ -121,7 +121,7 @@ import com.musicglass.personal.activity
         }
         owner.lifecycle.addObserver(observer); onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    WatchDataMeter(WatchStore.get(context), provider, playback); PictureSeen(); val said = remember { mutableStateOf<String?>(null) }
+    WatchLockSeesSmallWindow(); WatchDataMeter(WatchStore.get(context), provider, playback); PictureSeen(); val said = remember { mutableStateOf<String?>(null) }
     val statusBar = remember { StatusBarRequests() }; StatusBarAppearance(statusBar)
     WatchLinked(playback, accessibility) { said.value = it }; LaunchedEffect(Unit) { withContext(Dispatchers.IO) { publishWatchShortcuts(context) } }
     val pages = rememberSaveableStateHolder(); DisposableEffect(Unit) { WatchLock.back(WatchChoices(context).pick(WatchPick.Lock)); onDispose { WatchLock.left() } }

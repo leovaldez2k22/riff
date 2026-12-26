@@ -76,7 +76,7 @@ internal fun readAlbumSong(answer: JsonElement?, id: String): String? = answer.e
     val both = listOf(one(pair["primaryRenderer"])) + pair["counterpart"].list.map { one(it["counterpartRenderer"]) }
     if (both.none { it["videoId"].string == id }) null else both.firstOrNull { it["videoId"].string != id && kind(it) == MusicKind.Song.key }?.get("videoId").string?.takeIf(::isVideoId) }
 
-internal suspend fun WatchCatalog.musicKind(id: String): Result<MusicKind> = music("player", ::readMusicKind) { put("videoId", id); put("contentCheckOk", true); put("racyCheckOk", true) }
+internal suspend fun WatchCatalog.musicKind(id: String): Result<MusicKind> = music("player", { VideoTopics.learn(it); readMusicKind(it) }) { put("videoId", id); put("contentCheckOk", true); put("racyCheckOk", true) }
 internal suspend fun WatchCatalog.albumSong(id: String): Result<String> = music("next", { readAlbumSong(it, id).orEmpty() }) { put("videoId", id); put("playlistId", "RDAMVM$id"); put("isAudioOnly", true) }
 
 /** Whether a video is music, asked once for each that is watched for a moment, and the way over to Listen. */

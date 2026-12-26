@@ -191,3 +191,7 @@ Numbers are those of the list the owner has. `A` needs an account.
 
 ## Log
 - 26 December: features 1–43 written. Focused tests: 85 run, 1 failed (the test scrolled in a menu that does not scroll; mended). Static checks 0.
+- 26 December: features 78-96 written and joined. Focused tests of these: 111 run, 5 failed, all in the new tests themselves (skies that never stand still, a row under the bar); mended and run again, 0 failed.
+- 26 December: the whole focused round: 1562 run, 3 failed. Two were words of this build that tests without Android could not read (31 placeholders without numbers, and the file missing from the list); mended. `DownloadsScreenTest` ran out of time under load and passed when run again.
+- 26 December, seen on the emulator (Android 12, signed out): the new settings pages, kids mode with its player and sum, statistics, Year in Watch, data used, simple mode, the lock with a PIN, and two panes at 1280 x 800. Found there and mended: the lock heard of itself only after a new start; coming back from the small window did not lock; topics were "Not known" because the subject stands in the web answer; the status bar stayed after kids mode.
+- Static checks 0, both editions compile, no class missing from the app file. No full checks yet, as agreed.

@@ -44,16 +44,20 @@ import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 import java.time.LocalDate
 import java.time.YearMonth
-import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonElement
 
 /** What videos are about, in YouTube's own words, as far as its answers said so while Riff was open. */
 internal object VideoTopics { private const val MOST = 400
     private val known = object : LinkedHashMap<String, String>() { override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) = size > MOST }
     fun of(id: String): String? = synchronized(known) { known[id] }
-    fun learn(answer: JsonObject) { val id = answer["videoDetails"]["videoId"].string ?: return; val topic = answer["microformat"]["playerMicroformatRenderer"]["category"].string?.takeIf { it.isNotBlank() } ?: return; synchronized(known) { known[id] = topic.take(60) } } }
+    fun learn(answer: JsonElement?) { val id = answer["videoDetails"]["videoId"].string ?: return; val said = answer["microformat"]; val topic = (said["playerMicroformatRenderer"]["category"].string ?: said["microformatDataRenderer"]["category"].string)?.takeIf { it.isNotBlank() } ?: return; synchronized(known) { known[id] = topic.take(60) } } }
 /** Time by topic lies beside time by channel, under a name no channel has. */
 internal const val TOPIC_SPENT = "topic:"
 internal fun WatchModel.topicNow(): String { val now = video; return if (shortPlays) string(R.string.watch_shorts) else now?.let { VideoTopics.of(it.id) } ?: if (now != null && soundsLikeMusic(now)) string(R.string.watch_topic_music) else "" }
+
+/** YouTube says what a video is about some seconds after it began; until then its time is held back, and counts as "not known" only when the next one plays. */
+internal class TopicClock(private val add: (topic: String, ms: Long) -> Unit) { private var last: String? = null; private var held = 0L
+    fun goes(id: String, topic: String, ms: Long) { if (id != last) { if (held > 0) add("", held); held = 0; last = id }; if (topic.isEmpty()) held += ms else { add(topic, held + ms); held = 0 } } }
 
 /** One line of the statistics. */
 internal data class Share(val id: String, val name: String, val ms: Long)

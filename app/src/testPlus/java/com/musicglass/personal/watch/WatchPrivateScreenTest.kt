@@ -39,6 +39,14 @@ class WatchPrivateScreenTest : WatchOnScreen() {
         compose.setContent { com.musicglass.personal.RiffTheme { WatchDoor { androidx.compose.material3.Text("inside", Modifier.testTag("inside")) } } }
         waitFor("watch_locked"); compose.waitUntil(5_000) { asked == 1 }; assertEquals(0, count("inside")); good = true; tap("watch_unlock"); waitFor("inside"); gone("watch_locked") }
 
+    /** Set while the page stands open, it must close when the user comes back, without a new start of the app. */
+    @Test fun aLockThatIsSetNowClosesTheNextTime() { var good = true; Unlock.stands = { it(good) }
+        compose.setContent { com.musicglass.personal.RiffTheme { WatchDoor { androidx.compose.material3.Text("inside", Modifier.testTag("inside")) } } }; waitFor("inside")
+        compose.runOnUiThread { WatchLock.opens(); WatchChoices(context).set(WatchPick.Lock, WatchLock.EACH_TIME); WatchLock.changed() }; compose.waitForIdle(); assertEquals(1, count("inside"))
+        good = false; compose.runOnUiThread { WatchLock.left(); WatchLock.back(WatchLock.EACH_TIME) }; waitFor("watch_locked"); assertEquals(0, count("inside")) }
+    @Test fun comingBackFromTheSmallWindowIsComingBack() { Unlock.stands = { it(false) }; WatchChoices(context).set(WatchPick.Lock, WatchLock.EACH_TIME); WatchLock.opens(); compose.setContent { WatchLockSeesSmallWindow() }; compose.waitForIdle()
+        @Suppress("DEPRECATION") compose.runOnUiThread { compose.activity.onPictureInPictureModeChanged(true, compose.activity.resources.configuration) }; assertTrue("The video in the small window stays", WatchLock.opened)
+        @Suppress("DEPRECATION") compose.runOnUiThread { compose.activity.onPictureInPictureModeChanged(false, compose.activity.resources.configuration) }; assertFalse(WatchLock.opened) }
     @Test fun kidsSeeOnlyWhatWasChosen() { val w = ProviderWorld(context, false).also { world = it }; w.route = { ProviderWorld.Reply(fixture("channel_videos")) }; store.kidPick(scope, KidPick("UCfxchannel", "Fixture", null), true, 1); KidsMode.begin(context); WatchChoices(context).set(WatchPick.KidsTime, 30)
         compose.setContent { KidsWatch(w.provider, player, still(), store) }
         waitFor("watch_kids_videos"); waitFor("watch_kids_video:*"); assertEquals(0, count("watch_tab:*")); assertEquals(1, count("watch_kids_left"))

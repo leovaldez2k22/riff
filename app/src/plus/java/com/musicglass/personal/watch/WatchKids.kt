@@ -90,6 +90,10 @@ import kotlinx.coroutines.delay
 import kotlin.math.sin
 import com.musicglass.personal.mediaIdOf
 import com.musicglass.personal.rememberLoopClock
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import com.musicglass.personal.Edition
 
 /** Watch as a child sees it: the channels and playlists a grown-up chose, one large picture beside the other, and nothing else of YouTube. */
 @Composable internal fun KidsWatch(provider: YouTubeMusicProvider, playback: PlaybackGateway, accessibility: AccessibilitySettings, store: WatchStore, extras: WatchExtras = WatchExtras.shared) {
@@ -110,8 +114,8 @@ import com.musicglass.personal.rememberLoopClock
     LaunchedEffect(over) { if (over) { playback.pause(); plays = null } }
     LaunchedEffect(model, plays?.id) { val now = plays ?: return@LaunchedEffect; model.play(now); model.askAround(now) }
     fun asks() { if (Unlock.possible(context)) Unlock.ask(context.activity(), string(R.string.watch_kids_grown)) { if (it) grown = true } else sum = true }
-    Box(Modifier.fillMaxSize().testTag("watch_kids_mode")) { KidsSky()
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+    Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.testTag("watch_kids_mode")) { KidsSky()
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
             Row(Modifier.fillMaxWidth().padding(start = WatchLook.inset, end = WatchLook.gap, top = WatchLook.gap), Arrangement.spacedBy(WatchLook.gap), Alignment.CenterVertically) {
                 Text(string(R.string.watch_kids_hello), color = White, style = WatchLook.title, modifier = Modifier.weight(1f).semantics { heading() })
                 if (most > 0 && !over) Text(quantity(R.plurals.watch_kids_left, minutesLeft(most, spent, clock.extra)), color = White, style = WatchLook.button, modifier = Modifier.clip(CircleShape).background(WatchLook.shade).padding(horizontal = WatchLook.badgeEdge, vertical = WatchLook.gap).testTag("watch_kids_left"))
@@ -136,7 +140,7 @@ private const val KIDS_LOOKS_MS = 5_000L; private const val ALL_TAKES = 12
     val videos = remember(feeds.map { it.page }, hidden) { interleaved(feeds.map { feed -> kidSafe(feed.page?.videos.orEmpty(), hidden) }).distinctBy { it.id } }
     if (videos.isEmpty()) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { if (feeds.any { it.loading }) CircularProgressIndicator(color = White) else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
         Text(string(R.string.watch_kids_nothing), color = White, style = WatchLook.heading); PillKid(string(R.string.retry), "watch_kids_again") { feeds.forEach { it.start(again = true) } } } }; return }
-    LazyVerticalGrid(GridCells.Adaptive(WatchLook.kidCard), Modifier.fillMaxSize().testTag("watch_kids_videos"), contentPadding = PaddingValues(WatchLook.inset), horizontalArrangement = Arrangement.spacedBy(WatchLook.inset), verticalArrangement = Arrangement.spacedBy(WatchLook.under)) {
+    LazyVerticalGrid(GridCells.Adaptive(WatchLook.kidCard), Modifier.fillMaxSize().testTag("watch_kids_videos"), contentPadding = PaddingValues(start = WatchLook.inset, end = WatchLook.inset, top = WatchLook.inset, bottom = WatchLook.touch + WatchLook.inset), horizontalArrangement = Arrangement.spacedBy(WatchLook.inset), verticalArrangement = Arrangement.spacedBy(WatchLook.under)) {
         items(videos, { it.id }) { video -> LaunchedEffect(video.id) { if (feeds.size == 1 && video.id == videos.getOrNull(videos.size - 4)?.id) feeds.first().more() }
             Column(Modifier.clip(RoundedCornerShape(WatchLook.cardCorner)).clickable(role = Role.Button) { uiHaptic(); onPlay(video) }.semantics(mergeDescendants = true) {}.testTag("watch_kids_video:${video.id}"), Arrangement.spacedBy(WatchLook.gap)) {
                 WatchStill(video.id, Modifier.fillMaxWidth().aspectRatio(WIDE).clip(RoundedCornerShape(WatchLook.cardCorner)))
@@ -145,7 +149,7 @@ private const val KIDS_LOOKS_MS = 5_000L; private const val ALL_TAKES = 12
 @Composable private fun KidFace(one: KidPick?, name: String, on: Boolean, tag: String, onClick: () -> Unit) = Column(Modifier.width(WatchLook.kidFace).clip(RoundedCornerShape(WatchLook.cardCorner)).clickable(role = Role.Tab) { uiHaptic(HapticCue.Selection); onClick() }.testTag("watch_kids_face:$tag"), Arrangement.spacedBy(WatchLook.gap), Alignment.CenterHorizontally) {
     val ring = Modifier.size(WatchLook.kidFace).clip(CircleShape).then(if (on) Modifier.border(WatchLook.dot, White, CircleShape) else Modifier)
     if (one == null || one.list) Box(ring.background(if (one == null) WatchLook.sunLow else WatchLook.soundLow), contentAlignment = Alignment.Center) { Icon(if (one == null) WatchSigns.Star else WatchSigns.List, null, tint = White, modifier = Modifier.size(WatchLook.bigPlayIcon)) } else WatchFace(one.face, one.name, WatchLook.kidFace, ring)
-    Text(name, color = White, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) }
+    Text(name, color = White, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = WatchLook.gap)) }
 
 /** The time is up: nothing to press but the grown-ups' lock above. */
 @Composable private fun KidsDone() = Column(Modifier.fillMaxSize().padding(WatchLook.inset).testTag("watch_kids_done"), Arrangement.spacedBy(WatchLook.inset, Alignment.CenterVertically), Alignment.CenterHorizontally) {
@@ -155,7 +159,7 @@ private const val KIDS_LOOKS_MS = 5_000L; private const val ALL_TAKES = 12
 @Composable private fun KidsPlayer(video: WatchVideo, model: WatchModel, onClose: () -> Unit) { val playback = model.playback; val mine = playback.state.mediaId == mediaIdOf(video.id); val wants = mine && playback.state.wantsPlayback; val ended = mine && playback.state.playback.status == PlaybackStatus.Ended
     val activity = LocalContext.current.activity(); var shows by remember(video.id) { mutableStateOf(true) }; var touched by remember { mutableIntStateOf(0) }; BackHandler(onBack = onClose); KeepScreenOn(wants && !ended); SkipsParts(model.skipper, playback, mediaIdOf(video.id))
     DisposableEffect(activity) { val before = activity?.requestedOrientation; val bars = activity?.let { WindowCompat.getInsetsController(it.window, it.window.decorView) }; activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; bars?.hide(WindowInsetsCompat.Type.systemBars()); onDispose { before?.let { activity.requestedOrientation = it }; bars?.show(WindowInsetsCompat.Type.systemBars()) } }
+        bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; bars?.hide(WindowInsetsCompat.Type.systemBars()); onDispose { before?.let { activity.requestedOrientation = it }; bars?.show(if (Edition.statusBar) WindowInsetsCompat.Type.systemBars() else WindowInsetsCompat.Type.navigationBars()) } }
     LaunchedEffect(shows, touched, wants, ended) { if (shows && wants && !ended) { delay(KIDS_STAY_MS); shows = false } }; LaunchedEffect(ended) { if (ended) shows = true }
     val part by produceState(0f, video.id, playback) { while (true) { val long = playback.state.durationMs; value = if (playback.state.mediaId == mediaIdOf(video.id) && long > 0) (playback.currentPositionMs().toFloat() / long).coerceIn(0f, 1f) else 0f; delay(PLACE_LOOKS_MS) } }
     fun jump(by: Long) { touched++; val long = playback.state.durationMs; if (mine && long > 0) playback.seekTo((playback.currentPositionMs() + by).coerceIn(0L, long - 500)) }
@@ -163,13 +167,13 @@ private const val KIDS_LOOKS_MS = 5_000L; private const val ALL_TAKES = 12
         if (mine && PlaybackModes.watch) NativeSongVideo(playback, Modifier.fillMaxSize()); if (!pictureCame(playback, mediaIdOf(video.id), mine && PlaybackModes.picture)) WatchStill(video.id, Modifier.fillMaxSize())
         if (shows || !wants) Box(Modifier.fillMaxSize().background(WatchLook.shade).windowInsetsPadding(WindowInsets.safeDrawing).padding(WatchLook.inset)) {
             Row(Modifier.align(Alignment.TopStart).fillMaxWidth(), Arrangement.spacedBy(WatchLook.inset), Alignment.CenterVertically) { KidButton(WatchSigns.Back, string(R.string.back), WatchLook.bigPlay, "watch_kids_back", onClick = onClose); Text(video.title, color = White, style = WatchLook.page, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(WatchLook.bigPlayIcon), Alignment.CenterVertically) { KidButton(WatchSigns.Previous, string(R.string.watch_kids_back_ten), WatchLook.kidFace, "watch_kids_less") { jump(-KIDS_JUMP_MS) }
+            Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(WatchLook.bigPlayIcon), Alignment.CenterVertically) { JumpButton(-KIDS_JUMP, "watch_kids_less", WatchLook.kidFace) { jump(-KIDS_JUMP * 1000L) }
                 KidButton(if (ended) WatchSigns.Again else if (wants) WatchSigns.Pause else WatchSigns.Play, string(if (ended) R.string.watch_replay else if (wants) R.string.pause else R.string.play), WatchLook.heart, "watch_kids_play", WatchLook.accent) { touched++; if (ended) { playback.seekTo(0); playback.resume() } else if (mine) playback.toggle() else model.play(video) }
-                KidButton(WatchSigns.Next, string(R.string.watch_kids_on_ten), WatchLook.kidFace, "watch_kids_ahead") { jump(KIDS_JUMP_MS) } }
+                JumpButton(KIDS_JUMP, "watch_kids_ahead", WatchLook.kidFace) { jump(KIDS_JUMP * 1000L) } }
             Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(WatchLook.badgeEdge)) { val y = center.y; val thick = size.height; val from = thick / 2; val to = size.width - from
                 drawLine(White.copy(alpha = .3f), Offset(from, y), Offset(to, y), thick, androidx.compose.ui.graphics.StrokeCap.Round); if (part > 0f) drawLine(WatchLook.accent, Offset(from, y), Offset(from + (to - from) * part, y), thick, androidx.compose.ui.graphics.StrokeCap.Round) } }
         else if (model.failed) Text(string(R.string.watch_could_not_play), color = White, style = WatchLook.heading) } }
-private const val KIDS_STAY_MS = 4_000L; private const val PLACE_LOOKS_MS = 500L; private const val KIDS_JUMP_MS = 10_000L
+private const val KIDS_STAY_MS = 4_000L; private const val PLACE_LOOKS_MS = 500L; private const val KIDS_JUMP = 10
 @Composable private fun KidButton(icon: androidx.compose.ui.graphics.vector.ImageVector, words: String, size: androidx.compose.ui.unit.Dp, tag: String, ground: Color = WatchLook.shade, onClick: () -> Unit) = Box(Modifier.size(size).clip(CircleShape).background(ground).clickable(role = Role.Button) { uiHaptic(); onClick() }.testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, words, tint = if (ground == WatchLook.accent) WatchLook.onAccent else White, modifier = Modifier.size(size / 2)) }
 
 /** A warm evening sky with balloons that rise slowly; they hang still for who asked for less motion. */
