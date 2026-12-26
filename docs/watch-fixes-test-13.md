@@ -1,6 +1,6 @@
 # Fixes and features after test build 12 (owner, 25 December 2026)
 
-**Built on 26 December 2026 as test build 13** (`artifacts/test-builds/riff-1.0-test-13.apk` in the main checkout), not yet on the owner's phone; see "State of test build 13" at the end. The owner chose everything: the 13 points and all of the list below ("Everything"). The owner's points, shortened:
+**Built on 26 December 2026 as test build 13** (`artifacts/test-builds/riff-1.0-test-13.apk` in the main checkout), on the owner's phone since 26 December, 07:05; see "State of test build 13" at the end. The owner chose everything: the 13 points and all of the list below ("Everything"). The owner's points, shortened:
 
 1. Search history still does not show.
 2. Loading a video takes a little too long.
