@@ -333,6 +333,10 @@ Libraries Phase 12 adds or reuses (see `docs/desktop/sbom.md` and `NOTICE.md`): 
 
 `Phase12NetworkGateTest` counts requests with fakes: scrobbling sends nothing while not connected, turned off or with history off; most replayed asks nothing offline or for a local file; About this song makes no client until it is opened.
 
+### Windows update check (26 December 2026)
+
+From the version after 0.50.1, the installed Riff for Windows asks this repository's GitHub releases (`api.github.com/repos/leovaldez2k22/riff/releases`) for the newest version, on the first start of a day and once a day while it stays open. **Settings → About → Check for updates** switches that off; **Check now** asks when pressed. Data saver on a metered network holds the automatic check back. The request carries only `Accept` and `User-Agent: Riff-update-check`: no cookies, account, device or version details. Riff downloads and installs nothing itself: **Download** opens the release page on `github.com` in your browser. The setting, the day last asked, the newer version found and your answer to the pop-up are kept in small files in Riff's own folder.
+
 ### Windows diagnostics export and crash records (22 November 2026)
 
 Parity with Android's diagnostic rules (Q15, Q15A). **Settings → Diagnostics → Export** writes only the audio worker's values and the crash records; a string value is kept only when it has the shape of a number, a short word, a code or a class name, so titles, device IDs, addresses, paths and messages become `[redacted]`. When the window or the audio worker stops on an uncaught error, Riff keeps a one-line record in `diagnostics/crash-app.log` or `crash-worker.log` in its data folder: the hour, which process, up to five exception class names, up to six of Riff's own code positions, a repeat count and the version. Never a message, a path or anything a user typed; at most four records per process and 8 KiB per file. They stay on this PC, are not backed up or sent anywhere, and leave only with the owner's Export. Windows has no counterpart of Android's process-exit history, so none is recorded.

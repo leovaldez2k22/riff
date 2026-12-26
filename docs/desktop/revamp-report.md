@@ -634,6 +634,10 @@ Each has a test. All Windows tests were run again after this (2,218 of the app, 
 
 One change is on purpose and stays: a file opened with Ctrl+O now plays at once instead of joining the queue, as you chose for files and links.
 
+### Telling people about a new version, 26 December
+
+At your request, Riff for Windows now looks for new versions, from the next release on. It asks GitHub once a day and shows a pop-up on the page Riff opens on, or over Home, with Download, Later and Skip this version. Download opens the release page; the installer is run by hand. Settings, About has the switch and **Check now**. 0.50.1 and older cannot be told.
+
 ### What needs you
 
 1. **Signed in:** telling YouTube what you play, full history, and moving songs, in one throwaway playlist only.

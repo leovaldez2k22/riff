@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -199,6 +201,7 @@ private val redesignSearchEntries = listOf(
     SettingsSearchEntry("Keyboard shortcuts", SettingsTile.About, "keys hotkeys"),
     SettingsSearchEntry("Stats for nerds", SettingsTile.About, "codec bitrate details"),
     SettingsSearchEntry("Audio format line", SettingsTile.About, "codec bitrate"),
+    SettingsSearchEntry("Check for updates", SettingsTile.About, "new version upgrade release download"),
     SettingsSearchEntry("Close to tray", SettingsTile.About, "minimise minimize background quit exit"),
     SettingsSearchEntry("Start with Windows", SettingsTile.About, "startup boot launch autostart"),
     SettingsSearchEntry("Always on top", SettingsTile.About, "window pin"),
@@ -258,6 +261,21 @@ private fun liveSectionSummary(
     SettingsTile.Downloads -> if (state.dataSaver) "Data saver on" else "${state.unmeteredQuality.name} quality"
     SettingsTile.Library -> if (neverPlayCount > 0) "$neverPlayCount blocked" else "History & privacy"
     SettingsTile.About -> DesktopBuildIdentity.version()?.toString() ?: "0.50.1"
+}
+
+/** About's button and what it found: **Check now**, then **Download** once a newer version is known. */
+@Composable
+internal fun AboutUpdates(updates: WindowsUpdateChecker?, say: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var found by remember { mutableStateOf<DesktopUpdateNotice?>(null) }
+    val newer = updates?.available
+    val text = if (updates?.checking == true) "Checking\u2026" else (newer ?: found)?.let(UpdateNoticePolicy::text)
+    if (text != null) RiffText(text, style = RiffRedesignSettings.tileHelpStyle, color = RiffColors.muted, tracked = false, maxLines = 2,
+        modifier = Modifier.widthIn(max = RiffDialog.width).testTag("about_update_status").semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
+    if (newer != null) RiffButton("Download", { scope.launch { if (!openReleasePage(newer.page)) say("Windows couldn't open the download page") } },
+        emphasis = ButtonEmphasis.Primary, modifier = Modifier.testTag("about_update_download"))
+    else RiffButton("Check now", { scope.launch { found = updates?.checkNow() } }, emphasis = ButtonEmphasis.Secondary,
+        enabled = updates != null && !updates.checking, modifier = Modifier.testTag("about_update_check"))
 }
 
 /**
@@ -1394,6 +1412,8 @@ internal fun SettingsRedesignPage(
                             SettingsTile.About -> {
                                 // Riff app version hero tile
                                 val version = remember { DesktopBuildIdentity.version() }
+                                val updates = LocalUpdateChecker.current.value
+                                val updateScope = rememberCoroutineScope()
                                 SettingsGlassTile(modifier = Modifier.fillMaxWidth()) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
                                         Image(RiffIcons.Logo, null, Modifier.size(RiffRevamp.aboutLogo))
@@ -1408,13 +1428,20 @@ internal fun SettingsRedesignPage(
                                             Spacer(Modifier.height(RiffRedesignSettings.helpTop))
                                             RiffText(DesktopBuildIdentity.platformName, style = RiffRedesignSettings.tileHelpStyle, color = RiffColors.muted, tracked = false)
                                         }
-                                        RiffTooltip("Updates are not switched on yet") {
-                                            RiffButton("Check for updates", {}, emphasis = ButtonEmphasis.Secondary, enabled = false)
-                                        }
+                                        AboutUpdates(updates) { dispatch(DesktopCommand.OsCapabilityNotice(it)) }
                                     }
                                 }
 
                                 SettingsBentoRow(compact = compactBento, gap = gap) {
+                                    SettingsToggleTile(
+                                        title = "Check for updates",
+                                        help = "Once a day, asks GitHub for the newest version",
+                                        icon = RiffIcons.Refresh,
+                                        checked = updates?.enabled ?: UpdateNoticePolicy.ENABLED_BY_DEFAULT,
+                                        query = trimmedQuery,
+                                        onCheckedChange = { on -> updateScope.launch { updates?.changeEnabled(on) } },
+                                        modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
+                                    )
                                     SettingsToggleTile(
                                         title = "Start with Windows",
                                         help = "Riff opens on the taskbar when you sign in to Windows",

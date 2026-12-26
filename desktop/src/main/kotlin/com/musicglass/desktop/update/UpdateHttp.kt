@@ -229,8 +229,8 @@ internal class CollectedEnvelope(val bytes: ByteArray, val finalUri: URI)
  */
 internal class UpdateHttpCollector(private val http: UpdateHttpClient,
     private val limit: Int = VerifiedUpdatePayload.MAX_ENVELOPE_BYTES) {
-    suspend fun collect(uri: URI): CollectedEnvelope = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        http.get(uri).use { response ->
+    suspend fun collect(uri: URI, headers: Map<String, String> = emptyMap()): CollectedEnvelope = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        http.get(uri, headers).use { response ->
             if (response.status != 200) throw UpdateTransportException(UpdateTransportError.HTTP_STATUS, "HTTP ${response.status}")
             response.contentLength?.let { if (it > limit) throw UpdateTransportException(UpdateTransportError.SIZE_LIMIT) }
             val out = java.io.ByteArrayOutputStream()

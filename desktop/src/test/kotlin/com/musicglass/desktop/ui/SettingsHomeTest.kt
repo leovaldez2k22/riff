@@ -160,7 +160,7 @@ class SettingsHomeTest {
             r.click(r.tagged("settings_tile:About") ?: error("About tile"))
             r.settle()
             val aboutText = r.scene.renderedText()
-            listOf("Close to tray", "Always on top", "Global shortcuts", "Keyboard shortcuts", "Diagnostics").forEach {
+            listOf("Check now", "Check for updates", "Close to tray", "Always on top", "Global shortcuts", "Keyboard shortcuts", "Diagnostics").forEach {
                 assertTrue(it in aboutText, "About control '$it' missing: $aboutText")
             }
         }

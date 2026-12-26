@@ -2,9 +2,11 @@ package com.musicglass.desktop
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -12,22 +14,22 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 
 /*
- * Android's UpdateNotice.kt, adapted for Task 11.5. Android reads GitHub's release list once a day; desktop's offers
- * are signed metadata that DesktopUpdateClient has already verified (Ed25519, freshness, scope), so nothing here reads
- * the network. Kept from Android: the setting, one notice per version, no notice for a local or modified build, and the
- * wording. Different: the setting is off by default and stays off until Task 11.9 (owner), and Install appears only
- * when the helper can actually install, which no build can yet.
+ * Android's UpdateNotice.kt and UpdatePrompt.kt. Owner, 26 December 2026: on, as on the phone. [WindowsUpdateChecker]
+ * reads GitHub's release list once a day and Home shows what it found; nothing here reads the network. Different from
+ * Android: Riff does not install the update itself, so the pop-up opens the release page. The signed offers of
+ * DesktopUpdateClient (Task 11.5) remain unused until Task 11.9 proves the install helper.
  */
 
 /** What the notice and About's manual check say about an offer. */
 internal sealed interface DesktopUpdateNotice {
-    data class Newer(val version: String, val notes: String) : DesktopUpdateNotice
+    data class Newer(val version: String, val notes: String, val page: String = "") : DesktopUpdateNotice
     data object Current : DesktopUpdateNotice
     data object LocalBuild : DesktopUpdateNotice
     data object Disabled : DesktopUpdateNotice
@@ -35,8 +37,8 @@ internal sealed interface DesktopUpdateNotice {
 }
 
 internal object UpdateNoticePolicy {
-    /** Task 11.5 and owner: updating is off until Task 11.9 packages and proves the helper on a clean VM. */
-    const val ENABLED_BY_DEFAULT = false
+    /** Owner, 26 December 2026: Riff looks for new versions unless this is switched off in Settings, About. */
+    const val ENABLED_BY_DEFAULT = true
 
     fun notice(result: UpdateCheckResult, enabled: Boolean, releaseBuild: Boolean): DesktopUpdateNotice = when {
         !enabled -> DesktopUpdateNotice.Disabled
@@ -79,8 +81,7 @@ internal enum class HomeObstruction { None, Dialog, Sheet, Menu, SignIn, Player,
 
 /**
  * T11.1 and owner gate G4=A: the one rule for the Home update prompt, pure so callers and tests hold every condition
- * still. [offer] is the verified offer the update client produced; with checks dormant it stays null unless a test or
- * preview supplies one. [preview] lets the gallery and tests show the prompt on a local build without reading anything.
+ * still. [offer] is the newer version the check found, or null. [preview] lets the gallery and tests show the prompt on a local build without reading anything.
  */
 internal fun shouldShowUpdatePrompt(
     offer: DesktopUpdateNotice.Newer?,
@@ -95,71 +96,51 @@ internal fun shouldShowUpdatePrompt(
     obstruction == HomeObstruction.None && offer.version != skippedVersion && offer.version != deferredVersion
 
 /**
- * T11.1: "Skip this version" belongs to the installation, so it survives a restart until a newer version arrives. One
- * atomic text file in the app's own directory, the same small-store shape as [DesktopLaunchPrompts].
+ * Where the pop-up may open: Home, as on the phone, and the page Riff opened on (it comes back to the last page used, so
+ * waiting for Home could miss a whole visit). Once another page has been opened, it waits for Home or the next start.
  */
-internal class UpdatePromptStore(private val directory: File) {
+internal class UpdatePromptPages {
+    private var first: WorkspaceRoute? = null
+    private var left = false
+    fun mayShowOn(route: WorkspaceRoute): Boolean {
+        if (first == null) first = route else if (route != first) left = true
+        return route == WorkspaceRoute.Home || !left
+    }
+}
+
+/** How long Home must be in front and uncovered first, so the pop-up never races another dialog at start (as Android). */
+internal const val UPDATE_PROMPT_SETTLE_MS = 900L
+
+/**
+ * What the user answered, kept for the installation as on the phone: **Skip this version** holds until a newer version,
+ * and a pop-up that was shown or answered with **Later** waits for the next day.
+ */
+internal class UpdatePromptStore(
+    private val directory: File,
+    private val today: () -> Long = { java.time.LocalDate.now().toEpochDay() },
+) {
     private val skippedFile = File(directory, "update-skipped-version")
+    private val seenFile = File(directory, "update-seen-version")
 
     fun skippedVersion(): String? = runCatching {
         if (!skippedFile.isFile) null else UpdateVersion.parse(skippedFile.readText().trim())?.toString()
     }.getOrNull()
 
-    fun skip(version: String) {
-        val parsed = UpdateVersion.parse(version) ?: return
-        save(skippedFile, parsed.toString())
-    }
+    /** The version already shown today. A clock that was set back asks again rather than going silent. */
+    fun seenToday(): String? = runCatching {
+        if (!seenFile.isFile) return null
+        val (version, day) = seenFile.readText().trim().split(' ', limit = 2)
+        UpdateVersion.parse(version)?.toString()?.takeIf { day.toLong() == today() }
+    }.getOrNull()
 
-    fun clear() {
-        runCatching { Files.deleteIfExists(skippedFile.toPath()) }
-    }
-
-    private fun save(file: File, value: String) {
-        Files.createDirectories(directory.toPath())
-        val temporary = Files.createTempFile(directory.toPath(), "update-prompt-", ".tmp")
-        try {
-            Files.writeString(temporary, value)
-            try {
-                Files.move(temporary, file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temporary, file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
-        } finally {
-            Files.deleteIfExists(temporary)
-        }
-    }
-}
-
-/** T11.1: "Later" is session-scoped; [store] keeps only "Skip this version" across restarts. */
-internal class UpdatePromptSession(private val store: UpdatePromptStore? = null) {
-    var deferredVersion by mutableStateOf<String?>(null)
-        private set
-
-    fun later(version: String) {
-        deferredVersion = version
-    }
-
-    fun skip(version: String) {
-        // The prompt must still close if the installation's folder is not writable; persistence is best effort.
-        deferredVersion = version
-        runCatching { store?.skip(version) }
-    }
-
-    fun shouldShow(
-        offer: DesktopUpdateNotice.Newer?,
-        enabled: Boolean = UpdateNoticePolicy.ENABLED_BY_DEFAULT,
-        preview: Boolean = false,
-        releaseBuild: Boolean = true,
-        homeInFront: Boolean = true,
-        obstruction: HomeObstruction = HomeObstruction.None,
-    ): Boolean = shouldShowUpdatePrompt(offer, enabled, preview, releaseBuild, homeInFront, obstruction,
-        store?.skippedVersion(), deferredVersion)
+    // Best effort: a folder that cannot be written must not stop the pop-up from closing.
+    fun skip(version: String) { UpdateVersion.parse(version)?.let { runCatching { saveUpdateFile(skippedFile, it.toString()) } } }
+    fun seen(version: String) { UpdateVersion.parse(version)?.let { runCatching { saveUpdateFile(seenFile, "$it ${today()}") } } }
 }
 
 /**
- * T11.1 (G4=A): the frosted Home update prompt, ported from the phone's `UpdatePrompt`. It is the shared dialog glass
- * over the veil: the verified version, its notes and **Update**, **Later** and **Skip this version**. It performs no
- * check of its own and reads nothing; [UpdatePromptHost] owns the rule and both dismissals.
+ * The Home pop-up, ported from the phone's `UpdatePrompt`: the new version, the installed one, and **Download**,
+ * **Later** and **Skip this version**. It performs no check of its own; [UpdatePromptHost] owns the rule.
  */
 @Composable
 internal fun UpdatePrompt(
@@ -168,6 +149,7 @@ internal fun UpdatePrompt(
     onLater: () -> Unit,
     onSkip: () -> Unit,
     modifier: Modifier = Modifier,
+    installed: String? = null,
     expanded: Boolean = true,
 ) {
     val heading = UpdateNoticePolicy.text(notice)!!
@@ -177,8 +159,9 @@ internal fun UpdatePrompt(
             .semantics { liveRegion = LiveRegionMode.Polite },
             verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
             RiffText(heading, style = RiffText.rowTitle.copy(fontSize = RiffDialog.titleSize), maxLines = 2)
-            RiffText("Update now to get the newest Riff.", style = RiffText.body.copy(fontSize = RiffDialog.bodySize),
-                color = RiffColors.muted, maxLines = 2)
+            RiffText(listOfNotNull(installed?.let { "You have $it." },
+                "Download opens the release page in your browser. Run the installer from there; your library and settings stay.").joinToString(" "),
+                style = RiffText.body.copy(fontSize = RiffDialog.bodySize), color = RiffColors.muted, maxLines = 5)
             if (notice.notes.isNotBlank()) RiffText(notice.notes, style = RiffText.body.copy(fontSize = RiffDialog.bodySize),
                 color = RiffColors.muted, maxLines = 6)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RiffSpace.item, Alignment.End),
@@ -187,7 +170,7 @@ internal fun UpdatePrompt(
                     modifier = Modifier.testTag("update_prompt_skip"))
                 RiffButton("Later", onLater, emphasis = ButtonEmphasis.Quiet,
                     modifier = Modifier.testTag("update_prompt_later"))
-                RiffButton("Update", onUpdate, emphasis = ButtonEmphasis.Primary,
+                RiffButton("Download", onUpdate, emphasis = ButtonEmphasis.Primary,
                     modifier = Modifier.testTag("update_prompt_update"))
             }
         }
@@ -195,31 +178,38 @@ internal fun UpdatePrompt(
 }
 
 /**
- * T11.1: composes [UpdatePrompt] only while [shouldShowUpdatePrompt] holds. Home passes what is over the page; a
- * hoisted [session] remembers "Later" for the whole app run, and the [store] remembers "Skip this version".
+ * Opens [UpdatePrompt] once Home has been in front with nothing over it for [settleMs]. It is counted as shown when it
+ * opens, so it comes back the next day at the earliest, however it was closed.
  */
 @Composable
 internal fun UpdatePromptHost(
     notice: DesktopUpdateNotice.Newer?,
     homeInFront: Boolean,
     obstruction: HomeObstruction,
-    store: UpdatePromptStore?,
+    store: UpdatePromptStore,
     onUpdate: (DesktopUpdateNotice.Newer) -> Unit,
-    releaseBuild: Boolean = true,
+    installed: String? = null,
     enabled: Boolean = UpdateNoticePolicy.ENABLED_BY_DEFAULT,
-    preview: Boolean = false,
-    session: UpdatePromptSession? = null,
+    settleMs: Long = UPDATE_PROMPT_SETTLE_MS,
 ) {
-    val remembered = remember(store) { UpdatePromptSession(store) }
-    val active = session ?: remembered
-    val skipped = remember(store) { store?.skippedVersion() }
-    val show = shouldShowUpdatePrompt(notice, enabled, preview, releaseBuild, homeInFront, obstruction,
-            skipped, active.deferredVersion)
-    // The last notice shown stays composed after Later or Skip, so the prompt folds away instead of vanishing.
-    var lastShown by remember { mutableStateOf<DesktopUpdateNotice.Newer?>(null) }
-    if (show) lastShown = requireNotNull(notice)
-    lastShown?.let { shown ->
-        UpdatePrompt(shown, onUpdate = { onUpdate(shown) }, onLater = { active.later(shown.version) },
-            onSkip = { active.skip(shown.version) }, expanded = show)
+    // The version shown stays composed after an answer, so the prompt folds away instead of vanishing.
+    var shown by remember { mutableStateOf<DesktopUpdateNotice.Newer?>(null) }
+    var open by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val clear = homeInFront && obstruction == HomeObstruction.None
+    LaunchedEffect(clear, notice, enabled) {
+        if (open || !clear || notice == null || !enabled) return@LaunchedEffect
+        delay(settleMs) // motion: loop, letting another dialog at start go first, not an animation
+        val (skipped, seen) = withContext(Dispatchers.IO) { store.skippedVersion() to store.seenToday() }
+        if (!shouldShowUpdatePrompt(notice, enabled, homeInFront = homeInFront, obstruction = obstruction,
+                skippedVersion = skipped, deferredVersion = seen)) return@LaunchedEffect
+        shown = notice
+        open = true
+        scope.launch(Dispatchers.IO) { store.seen(notice.version) }
+    }
+    shown?.let { release ->
+        UpdatePrompt(release, onUpdate = { open = false; onUpdate(release) }, onLater = { open = false },
+            onSkip = { open = false; scope.launch(Dispatchers.IO) { store.skip(release.version) } },
+            installed = installed, expanded = open && enabled)
     }
 }

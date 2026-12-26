@@ -24,7 +24,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * 0.50.0 Wave E, T11.1 and T11.2: the dormant Home update prompt's rules and frosted actions (G4=A), and the mini
+ * 0.50.0 Wave E, T11.1 and T11.2: the Home update prompt's rules and actions (on since 26 December 2026), and the mini
  * player's/tray's two-tone output shape, Up Next preview and Speed Dial jump. Offscreen; no window, provider or audio.
  */
 class WaveEUpdateAndTrayTest {
@@ -40,6 +40,12 @@ class WaveEUpdateAndTrayTest {
                 yield()
                 scene.render(++frame * 16_666_667L).close()
             }
+        }
+
+        /** Real time too, for what is read from disk on another thread. */
+        suspend fun settleFor(ms: Long = 1_200) {
+            val end = System.nanoTime() + ms * 1_000_000
+            while (System.nanoTime() < end) { settle(2); kotlinx.coroutines.delay(16) }
         }
 
         fun nodes(): List<SemanticsNode> {
@@ -85,13 +91,13 @@ class WaveEUpdateAndTrayTest {
         }
     }
 
-    /** G4=A: the automatic check is off, so a verified offer alone never shows anything. */
-    @Test fun updateChecksStayDormantBehindTheOwnersGate() {
-        assertFalse(UpdateNoticePolicy.ENABLED_BY_DEFAULT, "G4=A keeps updating dormant until Task 11.9")
-        assertFalse(shouldShowUpdatePrompt(offer), "dormant by default")
+    /** Owner, 26 December 2026: on unless switched off, as on the phone. */
+    @Test fun aNewVersionIsOfferedUnlessTheCheckIsSwitchedOff() {
+        assertTrue(UpdateNoticePolicy.ENABLED_BY_DEFAULT)
+        assertTrue(shouldShowUpdatePrompt(offer), "on by default")
         assertFalse(shouldShowUpdatePrompt(offer, enabled = false), "an offer alone does not open the prompt")
         assertTrue(shouldShowUpdatePrompt(offer, preview = true), "a test or gallery preview may show it without a check")
-        assertFalse(shouldShowUpdatePrompt(null, enabled = true), "nothing verified, nothing shown")
+        assertFalse(shouldShowUpdatePrompt(null, enabled = true), "nothing found, nothing shown")
     }
 
     /** T11.1: only Home itself, in front, with nothing over it. */
@@ -108,37 +114,38 @@ class WaveEUpdateAndTrayTest {
             "the preview renders on a local build")
     }
 
-    /** T11.1: Later is this session; Skip this version is the installation and survives a reload. */
-    @Test fun laterIsSessionScopedAndSkipPersistsAcrossStoreReloads() {
+    /** As on the phone: Later waits for the next day, Skip this version for a newer one; both survive a restart. */
+    @Test fun laterWaitsForTomorrowAndSkipForANewerVersion() {
         val directory = Files.createTempDirectory("riff-wave-e-update").toFile()
         try {
-            val first = UpdatePromptSession(UpdatePromptStore(directory))
-            assertTrue(first.shouldShow(offer, enabled = true))
-            first.later(offer.version)
-            assertFalse(first.shouldShow(offer, enabled = true), "Later hides this version for the session")
-
-            val afterLaterRestart = UpdatePromptSession(UpdatePromptStore(directory))
-            assertTrue(afterLaterRestart.shouldShow(offer, enabled = true), "Later does not persist")
-            afterLaterRestart.skip(offer.version)
-            assertFalse(afterLaterRestart.shouldShow(offer, enabled = true))
-
-            val afterSkipRestart = UpdatePromptSession(UpdatePromptStore(directory))
-            assertFalse(afterSkipRestart.shouldShow(offer, enabled = true), "Skip this version persists")
-            assertTrue(afterSkipRestart.shouldShow(offer.copy(version = "0.52.0"), enabled = true),
-                "a newer version asks again")
+            var day = 100L
+            fun shows(version: String) = UpdatePromptStore(directory, { day }).let {
+                shouldShowUpdatePrompt(offer.copy(version = version), skippedVersion = it.skippedVersion(), deferredVersion = it.seenToday()) }
+            assertTrue(shows("0.51.0"))
+            UpdatePromptStore(directory, { day }).seen("0.51.0")
+            assertFalse(shows("0.51.0"), "shown once a day, also after a restart")
+            assertTrue(shows("0.52.0"), "a newer version does not wait")
+            day = 101L
+            assertTrue(shows("0.51.0"), "asked again the next day")
+            day = 99L
+            assertTrue(shows("0.51.0"), "a clock set back asks again")
+            UpdatePromptStore(directory, { day }).skip("0.51.0")
+            day = 200L
+            assertFalse(shows("0.51.0"), "Skip this version stays")
+            assertTrue(shows("0.52.0"), "a newer version asks again")
         } finally {
             directory.deleteRecursively()
         }
     }
 
-    /** T11.1: the frosted prompt shows all three actions once and dispatches each cleanly. */
+    /** T11.1: the prompt shows all three actions once and dispatches each cleanly. */
     @Test fun theFrostedPromptShowsItsThreeActionsAndDispatchesThem() = withOffscreenUi { ui ->
         val calls = mutableListOf<String>()
         val scene = ImageComposeScene(900, 700, Density(1f), ui) {
             RiffTheme(true) {
                 CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
                     UpdatePrompt(offer, onUpdate = { calls += "update" }, onLater = { calls += "later" },
-                        onSkip = { calls += "skip" })
+                        onSkip = { calls += "skip" }, installed = "0.50.1")
                 }
             }
         }
@@ -146,17 +153,18 @@ class WaveEUpdateAndTrayTest {
             val rig = Rig(scene, calls)
             rig.settle()
             val text = scene.renderedText()
-            assertTrue("Riff 0.51.0 is available" in text, "the verified version: $text")
-            listOf("Update", "Later", "Skip this version").forEach {
+            assertTrue("Riff 0.51.0 is available" in text, "the new version: $text")
+            assertTrue(text.any { it.startsWith("You have 0.50.1.") }, "the installed version: $text")
+            listOf("Download", "Later", "Skip this version").forEach {
                 assertTrue(it in text, "missing $it: $text")
             }
             listOf("update_prompt", "update_prompt_update", "update_prompt_later", "update_prompt_skip").forEach {
                 assertTrue(it in rig.tags(), "missing test tag $it: ${rig.tags()}")
             }
-            listOf("Update", "Later", "Skip this version").forEach {
+            listOf("Download", "Later", "Skip this version").forEach {
                 assertTrue(it in rig.descriptions(), "missing action $it: ${rig.descriptions()}")
             }
-            rig.clickAndSettle("Update")
+            rig.clickAndSettle("Download")
             rig.clickAndSettle("Later")
             rig.clickAndSettle("Skip this version")
             assertEquals(listOf("update", "later", "skip"), calls, "each action dispatches once")
@@ -176,7 +184,7 @@ class WaveEUpdateAndTrayTest {
                 RiffTheme(true) {
                     CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Solid)) {
                         UpdatePromptHost(offer, homeInFront = home.value, obstruction = obstruction.value,
-                            store = store, onUpdate = {}, preview = true)
+                            store = store, onUpdate = {}, settleMs = 0)
                     }
                 }
             }
@@ -186,11 +194,13 @@ class WaveEUpdateAndTrayTest {
                 assertFalse("Riff 0.51.0 is available" in scene.renderedText(), "Home is covered")
                 home.value = true
                 obstruction.value = HomeObstruction.None
-                rig.settle()
+                rig.settleFor()
                 assertTrue("Riff 0.51.0 is available" in scene.renderedText(), "Home is now clear")
                 rig.clickAndSettle("Later")
+                rig.settleFor()
                 assertFalse("Riff 0.51.0 is available" in scene.renderedText(), "Later dismisses the prompt")
-                assertEquals(null, store.skippedVersion(), "Later is session-scoped, not written to the installation")
+                assertEquals(null, store.skippedVersion(), "Later is not Skip")
+                assertEquals("0.51.0", store.seenToday(), "shown once today")
             } finally {
                 scene.close()
             }

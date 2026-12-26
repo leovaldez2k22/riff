@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 private const val SMOKE_TEST_EXIT_GRACE_MS = 1_000L
 
@@ -128,6 +129,10 @@ fun main(rawArgs: Array<String>) {
             var launchPromptsLoaded by remember { mutableStateOf(false) }
             var linksTipTaken by remember { mutableStateOf(false) }
             var historyChoiceLater by remember { mutableStateOf(false) }
+            // Owner, 26 December 2026: looks for a newer Riff on the first start of a day, as the phone does.
+            val updateChecker = remember { mutableStateOf<WindowsUpdateChecker?>(null) }
+            val updateAnswers = remember { UpdatePromptStore(DesktopPaths.root) }
+            val updatePages = remember { UpdatePromptPages() }
             LaunchedEffect(launchPrompts) {
                 releaseCards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     runCatching {
@@ -316,6 +321,21 @@ fun main(rawArgs: Array<String>) {
                     deferOsHooks=true)
             }
             DisposableEffect(Unit) { onDispose { osCoordinator.close() } }
+            // After the start-up logo, so neither the read nor the question slows the start. The hourly look sends nothing
+            // unless a new day has begun or the last try had no connection.
+            LaunchedEffect(host) {
+                val checker = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    WindowsUpdateChecker(DesktopPaths.root, DesktopBuildIdentity.version(), com.musicglass.desktop.os.installedRiff() != null,
+                        held = { host.snapshot.dataSaver && !WindowsNetworkCost.current().unmetered })
+                }
+                updateChecker.value = checker
+                host.state.first { it.initialized }
+                snapshotFlow { startupOverlayFinished }.first { it }
+                while (true) {
+                    checker.checkIfDue()
+                    kotlinx.coroutines.delay(3_600_000) // motion: loop, waiting to look again, not an animation
+                }
+            }
             // Feature 45: written once the start is over; only the installed app has a program to point at.
             LaunchedEffect(host) {
                 host.state.first { it.initialized }
@@ -600,6 +620,7 @@ fun main(rawArgs: Array<String>) {
                 val topBarTone=remember {TopBarTone()}
                 var showShortcuts by remember {mutableStateOf(false)}
                 var showCommands by remember {mutableStateOf(false)}
+                val updateScope=rememberCoroutineScope()
                 var lastAudibleVolume by remember {mutableFloatStateOf(.8f)}
                 SideEffect {windowKeyHandler.set {event->
                     val shortcut=ShortcutRegistry.match(event,typing.active)
@@ -715,6 +736,7 @@ fun main(rawArgs: Array<String>) {
                     LocalWindowFullScreen provides setWindowFullScreen,
                     LocalPlayCounts provides playCounts,
                     LocalPageWarmUp provides pageWarmUp,
+                    LocalUpdateChecker provides updateChecker,
                     LocalDesktopCatalog provides (catalogStill ?: desktopCatalog),
                     LocalGlassStyle provides desktopGlassStyle(hostSnapshot.glassQuality),
                     LocalAccent provides liveAccent,
@@ -830,6 +852,22 @@ fun main(rawArgs: Array<String>) {
                         } else if (canShowLaunchPrompt && launchPromptsLoaded && hostSnapshot.historyChoicePending && !historyChoiceLater) {
                             HistoryChoicePrompt({ days -> host.dispatch(DesktopCommand.SetHistoryPrivacy(hostSnapshot.historyPrivacy.copy(retentionDays = days))) }) { historyChoiceLater = true }
                         }
+                        UpdatePromptHost(
+                            notice = updateChecker.value?.available,
+                            homeInFront = canShowLaunchPrompt && launchPromptsLoaded && updatePages.mayShowOn(hostSnapshot.currentRoute),
+                            obstruction = when {
+                                releaseCards.isNotEmpty() || showLinksTip || (hostSnapshot.historyChoicePending && !historyChoiceLater) -> HomeObstruction.LaunchPrompt
+                                hostSnapshot.playerOpen || windowFull -> HomeObstruction.Player
+                                showShortcuts || showCommands || RiffPopupRegistry.open -> HomeObstruction.Menu
+                                else -> HomeObstruction.None
+                            },
+                            store = updateAnswers,
+                            onUpdate = { release -> updateScope.launch {
+                                if (!openReleasePage(release.page)) host.dispatch(DesktopCommand.OsCapabilityNotice("Windows couldn't open the download page"))
+                            } },
+                            installed = updateChecker.value?.installed?.toString(),
+                            enabled = updateChecker.value?.enabled == true,
+                        )
                         // R4.21: one glass notice pill above the player bar, with Undo when one is available.
                         val undo = noticeUndo(hostSnapshot, host::dispatch)
                         RiffNotice(hostSnapshot.notificationMessage, serial = hostSnapshot.noticeSerial,

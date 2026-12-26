@@ -241,8 +241,7 @@ class InstallHelperTest {
     }
 
     // UpdateNotice (Android's rules on desktop's signed offers).
-    @Test fun theNoticeIsOffByDefaultAndShowsEachVersionOnce() = runBlocking<Unit> {
-        assertFalse(UpdateNoticePolicy.ENABLED_BY_DEFAULT)
+    @Test fun theNoticeSaysNothingWhenOffAndShowsEachVersionOnce() = runBlocking<Unit> {
         val eligible = UpdateCheckResult.Eligible(offer(MemoryUpdateFreshnessStore()))
         assertEquals(DesktopUpdateNotice.Disabled, UpdateNoticePolicy.notice(eligible, enabled = false, releaseBuild = true))
         assertNull(UpdateNoticePolicy.text(DesktopUpdateNotice.Disabled))

@@ -157,6 +157,7 @@ Ordinary online audio now uses direct transport. Playback cache identities disti
 - Published builds ask this repository's GitHub releases once a day whether a newer version exists (Settings → About → Check for updates, on by default; [update notice](quality/update-notice.md)).
 - From 0.30.0 Riff can download and install the update itself: it shows the size first and warns on mobile data, then checks the file's signature and edition before Android asks you to install. Switching between Riff and Riff+ works the same way. From 0.40.0, Riff reopens automatically once the install finishes (or shows an **Update installed** notification if Android blocks the background start). A build made without a release feed shows no such setting and makes no request.
 - An update from 0.30.0 inside the app has not been tried on a phone yet, since it needs a later published release.
+- **Riff for Windows** (from the version after 0.50.1) makes the same daily check and shows the same pop-up on the page Riff opens on or over Home, once a day per version, with **Download**, **Later** and **Skip this version**. It does not install the update itself: Download opens the release page, and the installer is run by hand. 0.50.1 and older never check, so they need one update by hand first.
 
 ## Historical records
 

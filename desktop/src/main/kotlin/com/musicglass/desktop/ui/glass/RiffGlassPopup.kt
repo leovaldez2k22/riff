@@ -52,6 +52,8 @@ internal enum class UnfoldOrigin { AnchorCentre, AnchorTopEdge, AnchorBottomEdge
 internal object RiffPopupRegistry {
     private var owner by mutableStateOf<String?>(null)
     private var ownerDismiss: (() -> Unit)? = null
+    /** Whether a menu, sheet or dialog is open; what opens by itself waits for it. */
+    val open: Boolean get() = owner != null
     fun claim(id: String, dismiss: () -> Unit) {
         if (owner != id) {
             ownerDismiss?.invoke()

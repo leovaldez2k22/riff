@@ -30,6 +30,8 @@ PLAN.md Task 11.9. Drafted 20 November 2026 (overnight). Claude does not publish
 
 - [x] Code-signing certificate and who holds it; its SHA-256 recorded as the publisher pin (plus the next one during a rotation). **Owner, 28 November 2026: 0.40.0 ships unsigned.** There is no certificate, so there is no publisher pin; Windows shows SmartScreen's "Windows protected your PC" warning on install (More info → Run anyway).
 - [x] Update host(s) for the allow-list, and the update-manifest signing key (kept off this laptop's repo). **Owner, 28 November 2026: in-app updates stay off in 0.40.0.** `DesktopUpdateClient` is constructed nowhere, so no update host is contacted; new versions come from GitHub Releases by hand. Task 11.5 waits for a later version.
+  - **Owner, 26 December 2026: the check for new versions is on from the next Windows release.** `WindowsUpdateChecker` reads GitHub's release list once a day, and a pop-up on the start page or Home opens the release page. Installing stays by hand, and the signed pipeline above stays unused.
+  - For each release this means: raise `riffDesktopVersion` in `desktop/build.gradle.kts`, attach the installer as exactly `Riff-<version>.msi`, and do not mark the release as a prerelease. Otherwise nobody is told about it.
 - [x] Revocation policy for installs: `Online` is the default. **Not applicable in 0.40.0** (no signature and no updater).
 
 ## Clean-VM install (Windows 10 22H2 x64 and Windows 11 x64)
