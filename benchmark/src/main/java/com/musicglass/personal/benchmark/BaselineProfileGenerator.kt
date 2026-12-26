@@ -1,7 +1,6 @@
 package com.musicglass.personal.benchmark
 
 import androidx.benchmark.macro.junit4.BaselineProfileRule
-import androidx.test.uiautomator.By
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Before
 import org.junit.Rule
@@ -36,8 +35,8 @@ class BaselineProfileGenerator {
         if (!HAS_WATCH) return@collect
         openWatch()
         repeat(2) { scrollScreen("watch_home") }
-        device.findObject(By.res(WATCH_CARD)).click()
-        shown("watch_video"); device.waitForIdle()
+        openWatchVideo()
+        device.waitForIdle()
         device.pressBack(); shown("watch_home")
         listOf("watch_tab:Subs", "watch_tab:You", "watch_tab:Home").forEach { tab -> tap(tab) }
     }

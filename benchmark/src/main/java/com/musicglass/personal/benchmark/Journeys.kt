@@ -163,7 +163,7 @@ internal fun MacrobenchmarkScope.openPlaylist() {
     // Q18-073: on the API 33 emulator the first tap on a tab after the app's data was cleared was lost; once more.
     if (!device.wait(Until.hasObject(target), 5_000)) tap("tab_library")
     check(device.wait(Until.hasObject(target), WAIT_MS)) { "The fixture playlist is not in Library" }
-    if (!device.hasObject(By.res("playlist_detail"))) device.findObject(By.res(row)).click()
+    if (!device.hasObject(By.res("playlist_detail"))) for (attempt in 1..10) try { device.findObject(By.res(row)).click(); break } catch (_: androidx.test.uiautomator.StaleObjectException) { android.os.SystemClock.sleep(250) }
     shown("playlist_detail")
     check(device.wait(Until.hasObject(By.res("album_play").enabled(true)), WAIT_MS)) { "The playlist did not finish loading" }
 }
@@ -240,6 +240,18 @@ internal fun MacrobenchmarkScope.openWatch() {
     context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/"))
         .setClassName(TARGET, "com.musicglass.personal.MainActivity").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     check(device.wait(Until.hasObject(By.res(WATCH_CARD)), COLD_WAIT_MS)) { failed("Watch did not show the invented videos") }
+}
+/** Opens one of the videos that stand in the middle of the list, clear of the bars; a tap that came while the list still moved is made again. */
+internal fun MacrobenchmarkScope.openWatchVideo() {
+    for (attempt in 1..6) {
+        device.waitForIdle()
+        try {
+            val at = device.findObjects(By.res(WATCH_CARD)).map { it.visibleCenter }.minByOrNull { kotlin.math.abs(it.y - device.displayHeight / 2) }
+            if (at != null) device.click(at.x, at.y)
+        } catch (_: androidx.test.uiautomator.StaleObjectException) { }
+        if (device.wait(Until.hasObject(By.res("watch_video")), 5_000)) return
+    }
+    shown("watch_video")
 }
 /** Whether the edition this was built for has Watch. */
 internal val HAS_WATCH = com.musicglass.personal.macrobenchmark.BuildConfig.EDITION == "plus"
