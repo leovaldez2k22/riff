@@ -158,6 +158,13 @@ internal interface EditionFeatures {
     /** 1.0: playlists that fill themselves, on the page of the phone's playlists; Lite has none. */
     @androidx.compose.runtime.Composable
     fun SmartLists(provider: YouTubeMusicProvider, playback: PlaybackGateway, onNotice: (String) -> Unit) = Unit
+    /** 1.0: the way to a playlist whose link was pasted, and its page; Lite has neither. [onOpen]: it is being opened. */
+    @androidx.compose.runtime.Composable
+    fun PlaylistLinkEntry(model: ShellModel, onOpen: () -> Unit = {}) = Unit
+    @androidx.compose.runtime.Composable
+    fun PlaylistLinkPage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp, provider: YouTubeMusicProvider, onNotice: (String) -> Unit) = Unit
+    /** 1.0: whether the home screen blurs what lies behind a widget, so that Riff's let it through; Lite's never do. */
+    fun glassWidgets(context: Context): Boolean = false
     /** Settings, Downloads: Sing's storage and its Clear (Riff+). */
     @androidx.compose.runtime.Composable
     fun SingStorageRow(onNotice: (String) -> Unit)

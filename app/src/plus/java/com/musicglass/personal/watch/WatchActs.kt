@@ -77,12 +77,13 @@ private const val ANSWER_MS = 60_000L
 /**
  * Changes at YouTube, in the name of the account that is signed in and only when the user asked for exactly that. Nothing
  * is tried twice by itself: when no answer comes, it is said so, for a comment must not be there two times.
+ * [allowed]: whether anything may be changed at all; what Listen has always done does not wait for [watchActs].
  */
-internal class WatchActs(private val session: ProviderSessionManager) {
+internal class WatchActs(private val session: ProviderSessionManager, private val allowed: Boolean = watchActs) {
     private val client = YouTubeClient.WEB
 
     private fun account(): InnerTube.SessionSnapshot {
-        check(watchActs && session.signedIn) { string(R.string.watch_sign_in_first) }
+        check(allowed && session.signedIn) { string(R.string.watch_sign_in_first) }
         return session.innerTube.sessionSnapshot().also { check(!it.cookie.isNullOrBlank() && !it.sapisid.isNullOrBlank()) { string(R.string.sign_in_again) } }
     }
     /** [changes] when something is different at YouTube afterwards: then no answer is not the same as no. */

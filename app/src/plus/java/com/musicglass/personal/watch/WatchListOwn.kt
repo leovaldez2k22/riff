@@ -94,8 +94,8 @@ private suspend fun WatchActs.alter(list: String, actions: List<JsonElement>, pa
 internal suspend fun WatchActs.renameList(list: String, name: String) = alter(list, listOf(action(NAME) { put("playlistName", name.trim().take(LIST_NAME_LONGEST)) }))
 internal suspend fun WatchActs.describeList(list: String, about: String) = alter(list, listOf(action(ABOUT) { put("playlistDescription", about.trim().take(LIST_ABOUT_LONGEST)) }))
 internal suspend fun WatchActs.showList(list: String, to: String) = alter(list, listOf(action(WHO) { put("playlistPrivacy", to) }))
-/** Several videos at the end of a list, in one request. */
-internal suspend fun WatchActs.putIn(list: String, videos: List<String>) = alter(list, videos.map { id -> action("ACTION_ADD_VIDEO") { put("addedVideoId", id) } })
+/** Several videos at the end of a list, in one request. [twice]: also those it has already; without it YouTube turns the whole request down for one of them. */
+internal suspend fun WatchActs.putIn(list: String, videos: List<String>, twice: Boolean = false) = alter(list, videos.map { id -> action("ACTION_ADD_VIDEO") { put("addedVideoId", id); if (twice) put("dedupeOption", "DEDUPE_OPTION_SKIP") } })
 /** Without a name for its place a video goes by its own, and then every time it stands there. */
 internal suspend fun WatchActs.takeOut(list: String, rows: List<ListRow>) = alter(list, rows.map { row -> row.setId?.let { action(REMOVE) { put("setVideoId", it) } } ?: action("ACTION_REMOVE_VIDEO_BY_VIDEO_ID") { put("removedVideoId", row.video.id) } })
 /** Puts the place [setId] right behind [after], or before [before] when it is to be the first. */

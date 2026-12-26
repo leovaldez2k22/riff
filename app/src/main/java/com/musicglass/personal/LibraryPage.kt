@@ -55,7 +55,7 @@ private fun libraryPrefs(context: Context) = context.applicationContext.getShare
     var retry by remember { mutableIntStateOf(0) }
     LaunchedEffect(source, provider.libraryRevision, retry) { if (provider.signedIn) source.refresh() }
     var newPlaylist by remember { mutableStateOf(false) }
-    if (newPlaylist) NewPlaylistDialog(provider, onDismiss = { newPlaylist = false }) { name -> newPlaylist = false; onNotice(string(R.string.made_playlist_x, name)) }
+    if (newPlaylist) NewPlaylistDialog(provider, onDismiss = { newPlaylist = false }, more = { Edition.PlaylistLinkEntry(model) { newPlaylist = false } }) { name -> newPlaylist = false; onNotice(string(R.string.made_playlist_x, name)) }
 
     val scanned = provider.libraryPlaylistSnapshot.takeIf { provider.signedIn && provider.libraryScanRevision > 0 }
     val local = when {

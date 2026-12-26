@@ -71,10 +71,10 @@ internal object SpeedDialWidgets {
 
     internal fun views(context: Context, id: Int, cards: List<ProviderHomeCard>, covers: List<Bitmap?>, room: WidgetRoom = usual, playing: String = ""): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_dial); val side = WidgetPictures.px(context, tileDp(room)); val ground = Edition.widgetAccent(context)?.let { pageTone(androidx.compose.ui.graphics.Color(it)) }
-        views.setInt(R.id.widget_ground, "setColorFilter", android.graphics.Color.rgb(17, 17, 22)); views.setInt(R.id.widget_ground, "setImageAlpha", GROUND_ALPHA)
+        views.setInt(R.id.widget_ground, "setColorFilter", android.graphics.Color.rgb(17, 17, 22)); val glass = Edition.glassWidgets(context); if (glass) WidgetGlass.lay(views); views.setInt(R.id.widget_ground, "setImageAlpha", if (glass) WidgetGlass.COVERS else GROUND_ALPHA)
         views.setViewVisibility(R.id.widget_title, if (heading(room)) View.VISIBLE else View.GONE); views.setViewVisibility(R.id.widget_dial_row_2, if (rows(room) == 2) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.widget_dial_none, if (cards.isEmpty()) View.VISIBLE else View.GONE)
-        views.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, id, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        views.setOnClickPendingIntent(android.R.id.background, PendingIntent.getActivity(context, id, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         tiles.forEachIndexed { i, tile ->
             val card = cards.getOrNull(i).takeIf { i < shownTiles(room) }
             views.setViewVisibility(tile, if (card == null) View.INVISIBLE else View.VISIBLE)

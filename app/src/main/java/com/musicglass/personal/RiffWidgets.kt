@@ -181,7 +181,7 @@ internal object RiffWidgets {
         }
         if (riffWidgetPresets[preset].progress) showProgress(views, preset, progress)
         val open = PendingIntent.getActivity(context, id, Intent(context, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        views.setOnClickPendingIntent(R.id.widget_root, open)
+        views.setOnClickPendingIntent(android.R.id.background, open)
         if (preset == WIDGET_RING) views.setOnClickPendingIntent(R.id.widget_open, open)
         val controls = buildList {
             add("toggle" to R.id.widget_toggle)
@@ -199,7 +199,10 @@ internal object RiffWidgets {
     }
 
     private fun showCover(context: Context, views: RemoteViews, preset: Int, look: Look) {
-        views.setInt(R.id.widget_ground, "setColorFilter", look.tone)
+        // Ring has no ground to see through, only a cover and two round buttons.
+        val glass = preset != WIDGET_RING && Edition.glassWidgets(context)
+        if (glass) { WidgetGlass.lay(views); views.setInt(R.id.widget_ground, "setImageAlpha", WidgetGlass.COVERS) }
+        views.setInt(R.id.widget_ground, "setColorFilter", if (glass) WidgetGlass.tone(look.tone) else look.tone)
         if (preset == WIDGET_RING) {
             views.setInt(R.id.widget_ground_2, "setColorFilter", look.tone)
             look.cover?.let { views.setImageViewBitmap(R.id.widget_art, it) }
@@ -218,7 +221,7 @@ internal object RiffWidgets {
 
     private fun showWords(views: RemoteViews, preset: Int, state: WidgetState, room: WidgetRoom) {
         // Said aloud by every one of them, also where there is no room for a name.
-        views.setContentDescription(R.id.widget_root, listOf(state.title, state.artist).filter { it.isNotBlank() }.joinToString(", "))
+        views.setContentDescription(android.R.id.background, listOf(state.title, state.artist).filter { it.isNotBlank() }.joinToString(", "))
         if (preset == WIDGET_RING) return
         views.setTextViewText(R.id.widget_title, state.title); views.setTextViewText(R.id.widget_artist, state.artist)
         val named = if (preset == WIDGET_SMALL) room.width >= 230 else if (preset == WIDGET_BAR) room.width >= 250 else true

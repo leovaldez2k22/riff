@@ -120,6 +120,7 @@ private fun readPicked(context: android.content.Context, uri: Uri): Pair<String,
         item { ScreenTitle(string(R.string.phone_playlists)) }
         item(key = "import") { ToolLink(if (reading) string(R.string.loading) else string(R.string.import_playlist)) {
             if (!reading) { uiHaptic(); runCatching { pick.launch(arrayOf("text/*", "application/json", "audio/x-mpegurl", "audio/mpegurl", "application/vnd.apple.mpegurl", "application/octet-stream")) } } } }
+        if (Edition.plus) item(key = "link") { Edition.PlaylistLinkEntry(model) }
         item(key = "blend") { Edition.BlendWithFriend(provider, playback, onNotice) }
         if (Edition.plus) item(key = "smart") { Edition.SmartLists(provider, playback, onNotice) }
         if (lists.isEmpty() && !Edition.plus) item(key = "empty") { ContentEmpty(string(R.string.phone_playlists_empty)) }

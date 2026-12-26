@@ -12,7 +12,8 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <!-- As in main: Android Auto search uses the media session; no activity accepts Assistant search. -->
     <!-- "Open in YouTube": whichever app answers YouTube's own address. -->
-    <queries><intent><action android:name="android.intent.action.VIEW" /><data android:scheme="vnd.youtube" /></intent></queries>
+    <!-- The second: which home screen is in use, for the glass of the widgets. -->
+    <queries><intent><action android:name="android.intent.action.VIEW" /><data android:scheme="vnd.youtube" /></intent><intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.HOME" /></intent></queries>
     <application android:networkSecurityConfig="@xml/own_server_network_security_config" tools:ignore="MissingIntentFilterForMediaSearch">
         <!-- Watch on the home screen, and in the quick settings. -->
         <receiver android:name=".watch.WatchGoOnWidget" android:exported="false" android:label="@string/watch_widget_on"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/watch_widget_on" /></receiver>

@@ -126,6 +126,11 @@ internal object Edition : EditionFeatures {
     override val songBackground = true
     override val sing = true
     @androidx.compose.runtime.Composable
+    override fun PlaylistLinkEntry(model: ShellModel, onOpen: () -> Unit) = ToolLink(string(R.string.link_entry)) { onOpen(); model.push(Route.PlaylistLink) }
+    @androidx.compose.runtime.Composable
+    override fun PlaylistLinkPage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp, provider: YouTubeMusicProvider, onNotice: (String) -> Unit) = PlaylistLinkScreen(model, bottom, provider, onNotice)
+    override fun glassWidgets(context: Context) = GlassWidgets.on(context)
+    @androidx.compose.runtime.Composable
     override fun SmartLists(provider: YouTubeMusicProvider, playback: PlaybackGateway, onNotice: (String) -> Unit) = com.musicglass.personal.smart.SmartRows(provider, playback, onNotice)
     @androidx.compose.runtime.Composable
     override fun BlendWithFriend(provider: YouTubeMusicProvider, playback: PlaybackGateway, onNotice: (String) -> Unit) =

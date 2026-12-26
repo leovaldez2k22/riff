@@ -52,6 +52,8 @@ internal sealed interface Route {
     data object Encore : Route { override val wire = "encore" }
     /** Feature 12 (0.30.0): playlists kept on this phone, and importing one from a file. */
     data object PhonePlaylists : Route { override val wire = "phone_playlists" }
+    /** 1.0, the full Riff: a playlist whose link was pasted, on its way to the account. */
+    data object PlaylistLink : Route { override val wire = "playlist_link" }
     data class Settings(val section: SettingsSection = SettingsSection.Main) : Route { override val wire get() = section.wire }
     /** Feature 12, "Your history with this": a song, album or artist as Encore keys it. Made only through [encoreDetail]. */
     class EncoreDetail internal constructor(val kind: String, val key: String, val title: String) : Route {
@@ -113,6 +115,7 @@ internal sealed interface Route {
         fun plain(wire: String): Route? = when (wire) {
             Account.wire -> Account; DeviceAudio.wire -> DeviceAudio; Downloads.wire -> Downloads; ListeningHistory.wire -> ListeningHistory; Encore.wire -> Encore
             PhonePlaylists.wire -> PhonePlaylists
+            PlaylistLink.wire -> PlaylistLink.takeIf { Edition.plus }
             else -> SettingsSection.entries.firstOrNull { it.wire == wire }?.let(::Settings)
         }
         fun encode(route: Route): String = when (route) {

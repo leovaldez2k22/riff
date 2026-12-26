@@ -44,7 +44,7 @@ internal object WatchWidgets {
     fun refresh(context: Context) { val app = context.applicationContext; val manager = AppWidgetManager.getInstance(app) ?: return
         for (shelf in HomeShelf.entries) manager.getAppWidgetIds(ComponentName(app, provider(shelf))).takeIf { it.isNotEmpty() }?.let { it.forEach { id -> manager.updateAppWidget(id, views(app, id, shelf)) }; @Suppress("DEPRECATION") manager.notifyAppWidgetViewDataChanged(it, R.id.watch_widget_list) } }
 
-    internal fun views(context: Context, id: Int, shelf: HomeShelf): RemoteViews { val views = RemoteViews(context.packageName, R.layout.watch_widget)
+    internal fun views(context: Context, id: Int, shelf: HomeShelf): RemoteViews { val views = RemoteViews(context.packageName, R.layout.watch_widget); if (com.musicglass.personal.GlassWidgets.on(context)) views.setInt(android.R.id.background, "setBackgroundResource", R.drawable.watch_widget_glass)
         views.setTextViewText(R.id.watch_widget_title, string(shelf.title)); views.setTextViewText(R.id.watch_widget_none, string(if (hides(context)) R.string.watch_widget_locked else shelf.none)); views.setEmptyView(R.id.watch_widget_list, R.id.watch_widget_none)
         val rows = Intent(context, WatchShelfService::class.java).setData(Uri.parse("riff-widget://watch/${shelf.name}/$id")).putExtra(SHELF, shelf.name)
         @Suppress("DEPRECATION") views.setRemoteAdapter(R.id.watch_widget_list, rows)

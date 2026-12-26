@@ -52,7 +52,7 @@ class WidgetsTest {
     @Test fun aWidgetSaysTheSongAndItsButtonWhatATapDoesNow() {
         riffWidgetPresets.indices.forEach { preset ->
             val playing = widget(preset); val paused = widget(preset, song.copy(playing = false))
-            assertEquals("$preset", "Fixture Song, Fixture Artist", playing.said(R.id.widget_root).ifEmpty { playing.contentDescription.toString() })
+            assertEquals("$preset", "Fixture Song, Fixture Artist", playing.said(android.R.id.background).ifEmpty { playing.contentDescription.toString() })
             assertEquals("Pause", playing.said(R.id.widget_toggle)); assertEquals("Play", paused.said(R.id.widget_toggle))
             assertEquals(R.drawable.widget_pause, playing.icon(R.id.widget_toggle)); assertEquals(R.drawable.widget_toggle, paused.icon(R.id.widget_toggle))
             val idle = widget(preset, WidgetState())

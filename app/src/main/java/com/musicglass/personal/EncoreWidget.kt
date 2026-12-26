@@ -37,12 +37,14 @@ internal object EncoreWidgets {
         scope.launch { try {
             val manager = AppWidgetManager.getInstance(app); val ids = manager.getAppWidgetIds(ComponentName(app, EncoreWidget::class.java))
             if (ids.isEmpty()) return@launch
+            val glass = Edition.glassWidgets(app); val colour = Edition.widgetAccent(app)?.let { ground(it) } ?: GROUND
+            val ground = if (glass) androidx.core.graphics.ColorUtils.setAlphaComponent(WidgetGlass.tone(colour), WidgetGlass.COVERS) else colour
             val told = suspendCatching { told(app, LocalDate.now()) }.getOrNull() ?: Told(0, 0, emptyList())
             ids.forEach { id ->
                 val room = widgetRoom(app, manager.getAppWidgetOptions(id), usual); val floor = encoreFloor(room)
                 val world = encoreHeap(told.songs, floor)
                 val covers = coroutineScope { told.songs.take(world.size).mapIndexed { i, song -> async { WidgetPictures.load(app, song.artwork, WidgetPictures.px(app, world[i].size.toInt())) } }.awaitAll() }
-                val picture = WidgetPictures.heap(app, covers, world, room.width, room.height, floor.x, floor.y, Edition.widgetAccent(app)?.let { ground(it) } ?: GROUND)
+                val picture = WidgetPictures.heap(app, covers, world, room.width, room.height, floor.x, floor.y, ground)
                 manager.updateAppWidget(id, views(app, id, told, picture, room))
             }
         } finally { finished() } }
@@ -59,6 +61,7 @@ internal object EncoreWidgets {
     internal fun views(context: Context, id: Int, told: Told, picture: Bitmap?, room: WidgetRoom = usual): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_encore); val wide = encoreWide(room); val density = context.resources.displayMetrics.density
         fun px(dp: Float) = (dp * density).toInt()
+        if (Edition.glassWidgets(context)) WidgetGlass.lay(views)
         if (picture != null) views.setImageViewBitmap(R.id.widget_encore_heap, picture)
         views.setTextViewText(R.id.widget_encore_time, if (told.today > 0) encoreDuration(told.today) else string(R.string.encore_widget_none))
         views.setTextViewText(R.id.widget_encore_week, encoreDuration(told.week))
@@ -70,9 +73,9 @@ internal object EncoreWidgets {
         views.setInt(R.id.widget_encore_words, "setGravity", if (room.height < ENCORE_LOW) Gravity.CENTER_VERTICAL else Gravity.TOP)
         views.setTextViewTextSize(R.id.widget_encore_time, android.util.TypedValue.COMPLEX_UNIT_SP, if (wide) 23f else if (room.height < ENCORE_LOW) 18f else 25f)
         val most = told.songs.firstOrNull()?.let { string(R.string.encore_widget_top, it.title) }
-        views.setContentDescription(R.id.widget_encore_root, listOfNotNull(string(R.string.encore_widget_name), string(R.string.encore_today) + ": " + (if (told.today > 0) encoreDuration(told.today) else string(R.string.encore_widget_none)),
+        views.setContentDescription(android.R.id.background, listOfNotNull(string(R.string.encore_widget_name), string(R.string.encore_today) + ": " + (if (told.today > 0) encoreDuration(told.today) else string(R.string.encore_widget_none)),
             if (told.week > 0) string(R.string.encore_this_week) + ": " + encoreDuration(told.week) else null, most).joinToString(". "))
-        views.setOnClickPendingIntent(R.id.widget_encore_root, PendingIntent.getActivity(context, id, Intent(AppShortcut.Encore.action).setClass(context, MainActivity::class.java)
+        views.setOnClickPendingIntent(android.R.id.background, PendingIntent.getActivity(context, id, Intent(AppShortcut.Encore.action).setClass(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         return views
     }
