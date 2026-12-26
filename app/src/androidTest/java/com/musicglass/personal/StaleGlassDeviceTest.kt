@@ -49,9 +49,9 @@ class StaleGlassDeviceTest {
         val origin = IntArray(2); compose.activity.window.decorView.let { v -> instrumentation.runOnMainSync { v.getLocationOnScreen(origin) } }
         return shot.copy(Bitmap.Config.ARGB_8888, false).getPixel((origin[0] + glass.x).toInt(), (origin[1] + glass.y).toInt())
     }
-    private fun check(way: String, colour: Int, red: Boolean) {
+    private fun check(way: String, colour: Int, red: Boolean, clear: Int = 60) {
         val r = android.graphics.Color.red(colour); val b = android.graphics.Color.blue(colour)
-        assertTrue("$way: the glass should show ${if (red) "red" else "blue"}, it is ${Integer.toHexString(colour)}", if (red) r > b + 60 else b > r + 60)
+        assertTrue("$way: the glass should show ${if (red) "red" else "blue"}, it is ${Integer.toHexString(colour)}", if (red) r > b + clear else b > r + clear)
     }
 
     private fun scene(page: @androidx.compose.runtime.Composable () -> Unit) = compose.setContent {
@@ -103,17 +103,19 @@ class StaleGlassDeviceTest {
     @Test fun thePillOfTheBarShowsThePageThatIsThereNow() {
         var colour by mutableIntStateOf(0); val tabs = List(5) { at -> LiquidTab("t$at", NavIcons.forTab("Home"), "stale_tab_$at") { "" } }
         compose.setContent {
-            val backdrop = rememberRiffBackdrop()
+            val backdrop = rememberRiffBackdrop(); val settings = androidx.compose.runtime.remember { AccessibilitySettings(instrumentation.targetContext) }
             Box(Modifier.fillMaxSize().background(Color.Black)) {
                 Box(Modifier.fillMaxSize().riffBackdropSource(backdrop).drawBehind { drawRect(if (colour == 0) red else blue) })
-                androidx.compose.runtime.CompositionLocalProvider(LocalGlassStyle provides GlassStyle(quality = glassQuality(android.os.Build.VERSION.SDK_INT, false))) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalAccessibilitySettings provides settings, LocalGlassStyle provides GlassStyle(quality = glassQuality(android.os.Build.VERSION.SDK_INT, false))) {
                     // Inside the pill on the first tab, beside its sign.
                     Box(Modifier.align(Alignment.BottomCenter).padding(40.dp).fillMaxWidth().height(64.dp).onGloballyPositioned { val at = it.boundsInRoot(); glass = Offset(at.left + with(compose.density) { 12.dp.toPx() }, at.center.y) }) {
                         KyantLiquidTabBar(tabs, 0, 64.dp, backdrop, checkNotNull(backdrop.kyant), {}) }
                 }
             }
         }
-        check("pill", glassColour(), true); compose.runOnUiThread { colour = 1 }; check("pill", glassColour(), false); compose.runOnUiThread { colour = 0 }; check("pill, back", glassColour(), true)
+        // The bar's glass is dark, so its colours are fainter than those of the bare glass above.
+        fun look(way: String, red: Boolean) { val at = glassColour(); android.util.Log.i("StaleGlass", "$way ${Integer.toHexString(at)}"); check(way, at, red, clear = 8) }
+        look("pill", true); compose.runOnUiThread { colour = 1 }; look("pill, blue", false); compose.runOnUiThread { colour = 0 }; look("pill, back", true)
     }
 
     @Test fun aStillPageDrawsNoFrames() {
