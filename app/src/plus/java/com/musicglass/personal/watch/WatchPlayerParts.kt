@@ -108,7 +108,7 @@ import kotlinx.coroutines.delay
 /** After a jump by double tap: the way to the next moment most viewers look at. [jumps] rises with every one. */
 @Composable internal fun rememberAhead(model: WatchModel, jumps: Int, playback: PlaybackGateway): AheadOffer {
     val offer = remember(model.video?.id) { AheadOffer() }
-    LaunchedEffect(jumps) { if (jumps > 0) { offer.to = model.known?.takeIf { it.video.id == model.video?.id }?.heat?.ahead(playback.currentPositionMs()); delay(AHEAD_STAYS_MS); offer.to = null } }
+    LaunchedEffect(jumps) { if (jumps > 0 && model.choices.on(WatchSwitch.JumpsAhead)) { offer.to = model.known?.takeIf { it.video.id == model.video?.id }?.heat?.ahead(playback.currentPositionMs()); delay(AHEAD_STAYS_MS); offer.to = null } }
     return offer
 }
 /**

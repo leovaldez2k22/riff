@@ -309,7 +309,7 @@ internal interface WatchOver {
     fun callOff() { counting?.cancel(); counting = null; coming = null }
     private fun begin(next: WatchVideo) { callOff(); val shown = open; play(next); open = shown }
     fun beginNow() { coming?.first?.let(::begin) }
-    private fun announce(next: WatchVideo) { callOff(); counting = scope.launch { for (left in COUNTED downTo 1) { coming = next to left; delay(1_000) }; begin(next) } }
+    private fun announce(next: WatchVideo) { callOff(); counting = scope.launch { for (left in choices.pick(WatchPick.NextWait) downTo 1) { coming = next to left; delay(1_000) }; begin(next) } }
     fun next() { val to = following ?: return; if (line.any { it.id == to.id }) playLine(line, to, lineName) else play(to) }
     /** Back to the one before in the list, or else to what was watched before. */
     fun previous() { val now = video ?: return; val at = line.indexOfFirst { it.id == now.id }; if (at > 0) { going = true; playLine(line, line[at - 1], lineName); going = false; return }
@@ -349,7 +349,7 @@ internal interface WatchOver {
         leaves(mediaIdOf(chosen.id)); PlaybackModes.watch = true; ready(chosen, short = false); if (!ownServer(chosen.id)) choices.open()
         job = scope.launch {
             if (ownServer(chosen.id)) {
-                val place = if (chosen.live) 0L else if (startMs > 0) startMs else waited ?: left[chosen.id] ?: serverPlace(context, chosen.id)
+                val place = if (chosen.live) 0L else if (startMs > 0) startMs else waited ?: if (!choices.on(WatchSwitch.PlaceKept)) 0L else left[chosen.id] ?: serverPlace(context, chosen.id)
                 if (video?.id != chosen.id) return@launch
                 starting = false; left.remove(chosen.id)
                 // In a group everyone gets it, and it begins here with all the others.
@@ -358,7 +358,7 @@ internal interface WatchOver {
             }
             // YouTube is asked at once, while the phone looks where the video was left. One that is kept here needs no asking.
             var early: Deferred<Result<ProviderStream>>? = if (KeepStore.get(context).of(mediaIdOf(chosen.id)) != null) null else async { provider.resolve(chosen.id, chosen.live, video = true) }
-            val from = if (chosen.live) 0L else if (startMs > 0) startMs else waited ?: withContext(Dispatchers.IO) { runCatching { sharedPlace(context, store, owner, chosen.id) }.getOrDefault(0L) }
+            val from = if (chosen.live) 0L else if (startMs > 0) startMs else waited ?: if (!choices.on(WatchSwitch.PlaceKept)) 0L else withContext(Dispatchers.IO) { runCatching { sharedPlace(context, store, owner, chosen.id) }.getOrDefault(0L) }
             if (!chosen.live && withContext(Dispatchers.IO) { KeepStore.get(context).media(mediaIdOf(chosen.id)) != null }) { early?.cancel(); if (video?.id == chosen.id) { starting = false; handOver(chosen, from) }; return@launch }
             clock.at("looked")
             val stream = found { val first = early; early = null; first?.await() ?: provider.resolve(chosen.id, chosen.live, video = true) }
@@ -597,7 +597,7 @@ internal interface WatchOver {
         if (answers.isNotEmpty() && answers.all { it.isFailure }) Result.failure(answers.first().exceptionOrNull()!!)
         else Result.success(WatchPage(listOf(WatchShelf("", interleaved(answers.map { it.getOrDefault(emptyList()) }))), "more".takeIf { pages.values.any { it != null } }))
     }
-    private companion object { const val FOLLOWED_ASKED = 8; const val POSTS_AT_ONCE = 3; const val POSTS_EACH = 5; const val POSTS_TAB = "EgVwb3N0c_IGBAoCSgA%3D"; const val SIZES_COME_MS = 4_000L; const val SOUNDS_COME_MS = 8_000L; const val EACH_CHANNEL = 5; const val CHANNELS_MOST = 12; const val CHANNEL_MS = 600_000L; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val FORGETS_MS = 400L; const val CLIP_LOOKS_MS = 200L; const val CLIP_SLACK_MS = 1_500L; const val PAGES_KEPT = 24; const val COUNTED = 8; const val LINE_AHEAD = 3; const val NEXT_READY_MS = 8_000L; const val SEARCHED_MS = 5_000L; const val REFUSED_MS = 10_000L }
+    private companion object { const val FOLLOWED_ASKED = 8; const val POSTS_AT_ONCE = 3; const val POSTS_EACH = 5; const val POSTS_TAB = "EgVwb3N0c_IGBAoCSgA%3D"; const val SIZES_COME_MS = 4_000L; const val SOUNDS_COME_MS = 8_000L; const val EACH_CHANNEL = 5; const val CHANNELS_MOST = 12; const val CHANNEL_MS = 600_000L; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val FORGETS_MS = 400L; const val CLIP_LOOKS_MS = 200L; const val CLIP_SLACK_MS = 1_500L; const val PAGES_KEPT = 24; const val LINE_AHEAD = 3; const val NEXT_READY_MS = 8_000L; const val SEARCHED_MS = 5_000L; const val REFUSED_MS = 10_000L }
 }
 
 /**

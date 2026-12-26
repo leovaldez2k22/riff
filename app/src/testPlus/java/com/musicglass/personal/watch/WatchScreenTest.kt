@@ -319,6 +319,8 @@ internal class NotedPlayer : PlaybackGateway {
     override var state by mutableStateOf(PlaybackUiState()); override val positionMs get() = place; var place by mutableStateOf(0L); val seeks = mutableListOf<Long>(); fun at(ms: Long) { place = ms }
     /** The video comes to its end. */
     fun end() { state = state.copy(playing = false, playback = state.playback.copy(status = com.musicglass.personal.PlaybackStatus.Ended)) }
+    /** Where [played] was to begin. */
+    var from = -1L
     var pauses = 0; var played: ProviderTrack? = null
     override fun toggle() { state = state.copy(playing = !state.playing, wantsPlayback = !state.wantsPlayback) } ; override fun setSleepTimer(minutes: Int) {} ; override fun pause() { pauses++; state = state.copy(playing = false, wantsPlayback = false) } ; var resumes = 0; override fun resume() { resumes++ } ; override fun next() {} ; override fun previous() {} ; override fun previousSong() {}
     var sought = 0L
@@ -326,6 +328,6 @@ internal class NotedPlayer : PlaybackGateway {
     override fun enqueueProvider(track: ProviderTrack, stream: ProviderStream) {} ; override fun playSong(track: ProviderTrack) {} ; override fun restoreAudio(track: ProviderTrack, position: Long) {}
     override fun playAlbum(tracks: List<ProviderTrack>, index: Int) {} ; override fun playCollection(tracks: List<ProviderTrack>, index: Int, title: String, shuffle: Boolean) {} ; override fun stageLive(track: ProviderTrack) {}
     override fun replaceProvider(track: ProviderTrack, stream: ProviderStream, position: Long) {} ; override fun attachVideo(surface: android.view.SurfaceView?) {} ; override fun detachVideo(surface: android.view.SurfaceView) {}
-    override fun removeQueueItem(index: Int) {} ; override fun dropTrack(videoId: String) {} ; override fun playProvider(track: ProviderTrack, stream: ProviderStream, startPositionMs: Long) { played = track; state = PlaybackUiState(mediaId = "yt:${track.videoId}", title = track.title, artist = track.artist, watch = track.watch, playing = true, wantsPlayback = true, durationMs = 600_000) }
+    override fun removeQueueItem(index: Int) {} ; override fun dropTrack(videoId: String) {} ; override fun playProvider(track: ProviderTrack, stream: ProviderStream, startPositionMs: Long) { played = track; from = startPositionMs; state = PlaybackUiState(mediaId = "yt:${track.videoId}", title = track.title, artist = track.artist, watch = track.watch, playing = true, wantsPlayback = true, durationMs = 600_000) }
     override fun playLocal(track: LocalAudioTrack) {} ; override fun clearProviderPlayback() { state = PlaybackUiState() } ; override fun close() {}
 }

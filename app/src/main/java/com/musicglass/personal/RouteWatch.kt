@@ -26,6 +26,11 @@ internal const val BT_RESUME_KEY = "bluetooth_resume"
 internal const val MUTE_PAUSE_KEY = "pause_on_mute"
 internal const val DEFAULT_BT_RESUME = true
 internal const val DEFAULT_PAUSE_ON_MUTE = true
+/** Videos of Watch have answers of their own, among Watch's settings: they play on at volume 0 unless that is asked for (owner, 26 December 2026). */
+internal const val WATCH_PREFS = "watch"
+internal const val WATCH_MUTE_KEY = "mute_pauses"
+internal const val WATCH_BT_KEY = "bluetooth_goes_on"
+internal const val DEFAULT_WATCH_MUTE = false
 internal const val BT_RESUME_WINDOW_MS = 10 * 60_000L
 /** How far apart Android's "becoming noisy" pause and the output's removal may arrive and still be one event. */
 internal const val BT_PAIR_MS = 3_000L
@@ -105,25 +110,32 @@ internal class RouteWatch(context: Context, private val player: Player, private 
     private val isLocal: () -> Boolean = { player.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_LOCAL }) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences(AUDIO_BOOST_PREFS, Context.MODE_PRIVATE)
+    private val watchPrefs = app.getSharedPreferences(WATCH_PREFS, Context.MODE_PRIVATE)
+    /** What plays now decides whose settings count: Listen's, or Watch's for its videos. */
+    private val watching get() = PlaybackModes.watches(player.currentMediaItem)
+    private val pausesOnMute get() = if (watching) watchPrefs.getBoolean(WATCH_MUTE_KEY, DEFAULT_WATCH_MUTE) else prefs.getBoolean(MUTE_PAUSE_KEY, DEFAULT_PAUSE_ON_MUTE)
+    private val resumesOnBluetooth get() = if (watching) watchPrefs.getBoolean(WATCH_BT_KEY, DEFAULT_BT_RESUME) else prefs.getBoolean(BT_RESUME_KEY, DEFAULT_BT_RESUME)
     private val audioManager = app.getSystemService(AudioManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private val resume = RouteResume()
     /** The mute paused the music; cleared when it plays again for any reason, a call, or [cancel]. */
     private var mutePaused = false
+    /** Whether that was a video of Watch, or what Bluetooth going away stopped: the other side's music never starts in its place. */
+    private var stoppedWatching = false
     /** The music volume when the watcher last looked, so only a change to 0 counts as muting. */
     private var lastLevel = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
     private val settle = Runnable {
-        if (player.playbackState != Player.STATE_IDLE && player.mediaItemCount > 0 && !player.playWhenReady) {
+        if (player.playbackState != Player.STATE_IDLE && player.mediaItemCount > 0 && !player.playWhenReady && watching == stoppedWatching) {
             events.append("bluetooth_resume"); player.play()
         }
     }
     private val devices = object : AudioDeviceCallback() {
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
-            if (!prefs.getBoolean(BT_RESUME_KEY, DEFAULT_BT_RESUME)) return
+            if (!resumesOnBluetooth) return
             removed.firstNotNullOfOrNull { it.routeKey() }?.let { resume.routeGone(it, SystemClock.elapsedRealtime()) }
         }
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
-            if (!resume.waiting || !prefs.getBoolean(BT_RESUME_KEY, DEFAULT_BT_RESUME)) return
+            if (!resume.waiting || !resumesOnBluetooth) return
             val now = SystemClock.elapsedRealtime(); val call = inCall(audioManager.mode)
             if (added.mapNotNull { it.routeKey() }.distinct().any { resume.routeBack(it, now, call) }) {
                 handler.removeCallbacks(settle); handler.postDelayed(settle, BT_SETTLE_MS)
@@ -134,15 +146,15 @@ internal class RouteWatch(context: Context, private val player: Player, private 
     private val modes: Any? = if (android.os.Build.VERSION.SDK_INT >= 31) modeListener { mode -> if (inCall(mode)) cancel() } else null
     private val stopVolume: () -> Unit = SystemVolumeObserver.watch(app) { level ->
         val local = isLocal()
-        val enabled = prefs.getBoolean(MUTE_PAUSE_KEY, DEFAULT_PAUSE_ON_MUTE)
+        val enabled = pausesOnMute
         val previous = lastLevel; lastLevel = level
         if (mutePaused && level > 0) {
             val back = shouldResumeOnUnmute(enabled, true, player.playWhenReady, local, level) &&
-                player.playbackState != Player.STATE_IDLE && player.mediaItemCount > 0
+                player.playbackState != Player.STATE_IDLE && player.mediaItemCount > 0 && watching == stoppedWatching
             mutePaused = false
             if (back) { events.append("unmute_resume"); player.play() }
         } else if (shouldPauseOnMute(enabled, player.isPlaying, local, level, previous)) {
-            events.append("mute_pause"); player.pause(); mutePaused = true
+            events.append("mute_pause"); stoppedWatching = watching; player.pause(); mutePaused = true
         }
     }
 
@@ -154,7 +166,7 @@ internal class RouteWatch(context: Context, private val player: Player, private 
     /** From the player's listener: a pause for becoming noisy may be resumed; any other change ends the wait. */
     fun playWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
         if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) {
-            if (prefs.getBoolean(BT_RESUME_KEY, DEFAULT_BT_RESUME)) resume.noisyPause(SystemClock.elapsedRealtime())
+            if (resumesOnBluetooth) { stoppedWatching = watching; resume.noisyPause(SystemClock.elapsedRealtime()) }
         } else { resume.cancel(); handler.removeCallbacks(settle) }
         // The mute's own pause arrives here too; only playing again (by anyone) ends the wait for the volume.
         if (playWhenReady) mutePaused = false

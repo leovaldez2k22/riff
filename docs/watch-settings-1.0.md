@@ -218,7 +218,7 @@ What Listen's settings and YouTube's Android app have, beside what Watch had. Th
 
 ### There already
 
-Length of the double tap, holding for speed, previews in lists, captions' look, quality for each network, picture in picture, playing in the background, autoplay, loudness, clearing history and searches, private mode, saving and loading the settings. The sleep timer is in the video's options. Pausing when the sound is turned off and going on with Bluetooth are in Listen and count for both.
+Length of the double tap, holding for speed, previews in lists, captions' look, quality for each network, picture in picture, playing in the background, autoplay, loudness, clearing history and searches, private mode, saving and loading the settings. The sleep timer is in the video's options. Pausing when muted and going on with Bluetooth were only in Listen and counted for both; since test build 17 Watch has its own, with eight more that were missing ([list](watch-build-17.md)).
 
 ### Left out
 

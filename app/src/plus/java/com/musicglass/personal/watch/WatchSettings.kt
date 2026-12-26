@@ -15,6 +15,10 @@ import androidx.compose.runtime.setValue
 import com.musicglass.personal.R
 import com.musicglass.personal.StreamWishes
 import com.musicglass.personal.VideoQuality
+import com.musicglass.personal.DEFAULT_BT_RESUME
+import com.musicglass.personal.DEFAULT_WATCH_MUTE
+import com.musicglass.personal.WATCH_BT_KEY
+import com.musicglass.personal.WATCH_MUTE_KEY
 import com.musicglass.personal.quantity
 import com.musicglass.personal.string
 import java.time.LocalDate
@@ -37,11 +41,11 @@ private val LAYOUT: Map<WatchGroup, List<SettingPart>> by lazy { mapOf(
     WatchGroup.Look to listOf(SettingPart(R.string.accent_colour, WatchMore.Same, WatchMore.Accent), SettingPart(R.string.icon_style, WatchMore.Icon), SettingPart(R.string.watch_part_buttons, WatchMore.Order, WatchSwitch.TwoPanes), SettingPart(R.string.watch_part_both, WatchMore.Buzzes, WatchMore.LessMotion, WatchMore.Calm, WatchMore.Effects, WatchMore.Contrast, WatchMore.Folds)),
     WatchGroup.Skipping to listOf(SettingPart(null, WatchSwitch.Parts), SettingPart(R.string.watch_part_behaves, WatchSwitch.PartsTold, WatchSwitch.PartsBrief, WatchSwitch.PartsLength, WatchSwitch.PartsKept, WatchPick.ShortParts, WatchSwitch.PartsCounted)),
     WatchGroup.Playback to listOf(SettingPart(R.string.watch_part_picture, WatchPick.QualityWifi, WatchPick.QualityMobile, WatchSwitch.Saver, WatchSwitch.KeepsQuality, WatchSwitch.Sharp, WatchSwitch.Hdr, WatchSwitch.Glow), SettingPart(R.string.watch_side_speed, WatchPick.Speed, WatchSwitch.KeepsSpeed, WatchPick.Fast, WatchSwitch.MusicNormal),
-        SettingPart(R.string.watch_part_next, WatchSwitch.Autoplay, WatchSwitch.ListsGoOn, WatchSwitch.RepeatAll, WatchSwitch.Ends), SettingPart(R.string.watch_part_leaving, WatchSwitch.Floats, WatchSwitch.GoesOn), SettingPart(R.string.watch_part_spares, WatchPick.Battery, WatchPick.DataMost, WatchMore.Data)),
-    WatchGroup.Sound to listOf(SettingPart(null, WatchSwitch.Original, WatchSwitch.Described, WatchSwitch.Evens, WatchSwitch.NoSilence, WatchPick.Late), SettingPart(R.string.watch_part_both, WatchMore.SoundWifi, WatchMore.SoundMobile, WatchMore.Equalizer, WatchMore.SoundEffects)),
-    WatchGroup.Gestures to listOf(SettingPart(R.string.watch_part_sliding, WatchPick.SlideLeft, WatchPick.SlideRight, WatchPick.SlideFar, WatchSwitch.AutoLight, WatchSwitch.KeepLight, WatchSwitch.Louder, WatchSwitch.Across), SettingPart(R.string.watch_part_swiping, WatchSwitch.UpOpens, WatchSwitch.PullOpens, WatchSwitch.DownLeaves),
-        SettingPart(R.string.watch_part_tapping, WatchPick.DoubleTap, WatchSwitch.UndoSeek, WatchPick.Controls, WatchSwitch.Pinch, WatchSwitch.Fills, WatchSwitch.Felt)),
-    WatchGroup.Home to listOf(SettingPart(R.string.home, WatchPick.Previews, WatchSwitch.Continue, WatchSwitch.ContinueFirst), SettingPart(R.string.watch_part_lists, WatchSwitch.Places, WatchSwitch.DimSeen), SettingPart(R.string.watch_part_channels, WatchSwitch.ChannelVideos, WatchSwitch.News, WatchPick.Digest, WatchSwitch.Suggestions)),
+        SettingPart(R.string.watch_part_next, WatchSwitch.Autoplay, WatchPick.NextWait, WatchSwitch.ListsGoOn, WatchSwitch.RepeatAll, WatchSwitch.Ends), SettingPart(R.string.watch_part_place, WatchSwitch.PlaceKept, WatchSwitch.MostSeen, WatchSwitch.JumpsAhead), SettingPart(R.string.watch_part_leaving, WatchSwitch.Floats, WatchSwitch.GoesOn), SettingPart(R.string.watch_part_spares, WatchPick.Battery, WatchPick.DataMost, WatchMore.Data)),
+    WatchGroup.Sound to listOf(SettingPart(null, WatchSwitch.Original, WatchSwitch.Described, WatchSwitch.Evens, WatchSwitch.NoSilence, WatchPick.Late), SettingPart(R.string.watch_part_stops, WatchSwitch.MutePauses, WatchSwitch.BluetoothOn), SettingPart(R.string.watch_part_both, WatchMore.SoundWifi, WatchMore.SoundMobile, WatchMore.Equalizer, WatchMore.SoundEffects)),
+    WatchGroup.Gestures to listOf(SettingPart(R.string.watch_part_sliding, WatchPick.SlideLeft, WatchPick.SlideRight, WatchPick.SlideFar, WatchSwitch.AutoLight, WatchSwitch.KeepLight, WatchSwitch.Louder, WatchSwitch.Across), SettingPart(R.string.watch_part_swiping, WatchSwitch.UpOpens, WatchSwitch.PullOpens, WatchSwitch.TurnOpens, WatchSwitch.DownLeaves),
+        SettingPart(R.string.watch_part_tapping, WatchPick.DoubleTap, WatchSwitch.HoldsFast, WatchSwitch.UndoSeek, WatchPick.Controls, WatchSwitch.Pinch, WatchSwitch.Fills, WatchSwitch.Felt)),
+    WatchGroup.Home to listOf(SettingPart(R.string.home, WatchPick.Previews, WatchSwitch.Continue, WatchSwitch.ContinueFirst), SettingPart(R.string.watch_part_lists, WatchSwitch.Places, WatchSwitch.DimSeen, WatchSwitch.PostsAmong), SettingPart(R.string.watch_part_channels, WatchSwitch.ChannelVideos, WatchSwitch.News, WatchPick.Digest), SettingPart(R.string.watch_part_seeking, WatchSwitch.Suggestions, WatchSwitch.FoundOnPhone)),
     WatchGroup.Hide to listOf(SettingPart(R.string.watch_part_never, WatchSwitch.HideLive, WatchSwitch.HideMembers, WatchSwitch.HideMixes, WatchSwitch.HideMade), SettingPart(R.string.watch_part_too, WatchPick.Shorter, WatchPick.Longer, WatchPick.Fewer), SettingPart(R.string.watch_comments, WatchSwitch.WordsInTalk)),
     WatchGroup.Shorts to listOf(SettingPart(null, WatchSwitch.ShowShorts, WatchSwitch.ShortsNotHome, WatchSwitch.ShortsNotSubs, WatchSwitch.ShortsNotSearch, WatchSwitch.ShortsNotChannels, WatchSwitch.ShortsNotHistory),
         SettingPart(R.string.watch_part_watching, WatchSwitch.ShortsDouble, WatchSwitch.ShortsGoOn, WatchSwitch.ShortsDark, WatchSwitch.ShortsSpeed, WatchPick.ShortsWifi, WatchPick.ShortsMobile), SettingPart(R.string.watch_part_screen, WatchSwitch.ShortsNoSubscribe, WatchSwitch.ShortsNumbers), SettingPart(R.string.watch_part_break, WatchPick.ShortsDay)),
@@ -81,6 +85,12 @@ internal enum class WatchSwitch(override val key: String, override val group: Wa
     Evens("evens", WatchGroup.Sound, R.string.watch_set_evens, true),
     MusicNormal("music_normal", WatchGroup.Playback, R.string.watch_set_music_normal, false, R.string.watch_set_music_normal_help),
     NoSilence("no_silence", WatchGroup.Sound, R.string.watch_set_no_silence, false),
+    /** The two that the player itself reads ([com.musicglass.personal.RouteWatch]). */
+    MutePauses(WATCH_MUTE_KEY, WatchGroup.Sound, R.string.watch_set_mute_pauses, DEFAULT_WATCH_MUTE, R.string.watch_set_mute_pauses_help),
+    BluetoothOn(WATCH_BT_KEY, WatchGroup.Sound, R.string.watch_set_bluetooth_on, DEFAULT_BT_RESUME, R.string.watch_set_bluetooth_on_help),
+    PlaceKept("place_kept", WatchGroup.Playback, R.string.watch_set_place_kept, true, R.string.watch_set_place_kept_help),
+    MostSeen("most_seen", WatchGroup.Playback, R.string.watch_set_most_seen, true, R.string.watch_set_most_seen_help),
+    JumpsAhead("jumps_ahead", WatchGroup.Playback, R.string.watch_set_jumps_ahead, true, R.string.watch_set_jumps_ahead_help),
     RepeatAll("repeat_all", WatchGroup.Playback, R.string.watch_set_repeat_all, false),
     Autoplay("autoplay", WatchGroup.Playback, R.string.watch_set_autoplay, false, R.string.watch_set_autoplay_help),
     WordsQuiet("words_quiet", WatchGroup.Words, R.string.watch_set_words_quiet, false),
@@ -108,6 +118,8 @@ internal enum class WatchSwitch(override val key: String, override val group: Wa
     Across("across", WatchGroup.Gestures, R.string.watch_set_across, true),
     UpOpens("up_opens", WatchGroup.Gestures, R.string.watch_set_up_opens, true),
     PullOpens("pull_opens", WatchGroup.Gestures, R.string.watch_set_pull_opens, true, R.string.watch_set_pull_opens_help),
+    TurnOpens("turn_opens", WatchGroup.Gestures, R.string.watch_set_turn_opens, true, R.string.watch_set_turn_opens_help),
+    HoldsFast("holds_fast", WatchGroup.Gestures, R.string.watch_set_holds_fast, true, R.string.watch_set_holds_fast_help),
     DownLeaves("down_leaves", WatchGroup.Gestures, R.string.watch_set_down_leaves, true),
     Pinch("pinch", WatchGroup.Gestures, R.string.watch_set_pinch, true),
     // Another key than the first test builds had: what was switched on there no longer counts, videos open fitted (owner, 24 December).
@@ -117,6 +129,8 @@ internal enum class WatchSwitch(override val key: String, override val group: Wa
     ContinueFirst("continue_first", WatchGroup.Home, R.string.watch_set_continue_first, false, needs = Continue),
     Places("places", WatchGroup.Home, R.string.watch_set_places, true, R.string.watch_set_places_help),
     DimSeen("dim_seen", WatchGroup.Home, R.string.watch_set_dim_seen, false),
+    PostsAmong("posts_among", WatchGroup.Home, R.string.watch_set_posts_among, true, R.string.watch_set_posts_among_help),
+    FoundOnPhone("found_on_phone", WatchGroup.Home, R.string.watch_set_found_here, true, R.string.watch_set_found_here_help),
     ChannelVideos("channel_videos", WatchGroup.Home, R.string.watch_set_channel_videos, false, R.string.watch_set_channel_videos_help),
     Suggestions("suggestions", WatchGroup.Home, R.string.watch_set_suggestions, true, R.string.watch_set_suggestions_help),
     News("news", WatchGroup.Home, R.string.watch_set_news, true, R.string.watch_set_news_help),
@@ -214,6 +228,8 @@ internal enum class WatchPick(override val key: String, override val group: Watc
     Battery("battery", WatchGroup.Playback, R.string.watch_set_battery, 1, listOf(0, 1, 2, 3)),
     /** Megabytes of mobile data a day; 0 is as much as there is. */
     DataMost("data_most", WatchGroup.Playback, R.string.watch_set_data_most, 0, listOf(0, 200, 500, 1000, 2000, 5000)),
+    /** Seconds the next video is told before it begins; 0 begins it at once. */
+    NextWait("next_wait", WatchGroup.Playback, R.string.watch_set_next_wait, 8, listOf(0, 3, 5, 8, 15, 30), WatchSwitch.Autoplay),
     /** 0 always, 1 only on Wi-Fi, 2 never. */
     Previews("previews", WatchGroup.Home, R.string.watch_set_previews, 1, listOf(0, 1, 2)),
     /** Videos a day before Home goes; 0 is no limit. */
@@ -278,6 +294,7 @@ internal enum class WatchPick(override val key: String, override val group: Watc
         this == WordsColour -> string(listOf(R.string.watch_words_white, R.string.watch_words_yellow, R.string.watch_words_green, R.string.watch_words_blue)[answer])
         this == KeepQuality -> when (answer) { -1 -> string(R.string.keep_as_last); 0 -> string(R.string.watch_sound_only); else -> "${answer}p" }
         this == Start -> string(when (answer) { 1 -> R.string.watch_side_listen; 2 -> R.string.watch_side_watch; 3 -> R.string.watch_start_ask; else -> R.string.watch_start_left })
+        this == NextWait && answer == 0 -> string(R.string.watch_at_once)
         answer == 0 -> string(if (this == ShortParts) R.string.watch_none else R.string.watch_show_all)
         this == Fewer -> "%,d".format(answer)
         answer % 3600 == 0 -> quantity(R.plurals.watch_hours, answer / 3600)
@@ -378,6 +395,8 @@ internal fun speedWords(hundredths: Int): String = (hundredths / 100f).toString(
     /** How far above the lower edge the captions stand, 1 for all the way up. */
     var wordsHigh: Float get() = high; set(value) { high = value; prefs.edit().putFloat("words_high", value).apply() }
     private var high by mutableFloatStateOf(prefs.getFloat("words_high", 0f).coerceIn(0f, 1f))
+    /** How much each part of [details] is watched, for its line; nothing when that is not to be seen. */
+    fun heatOf(details: WatchDetails): List<Float> = if (on(WatchSwitch.MostSeen)) details.heat.map { it.part } else emptyList()
     /** The buttons that stand there now: simple mode leaves a few. */
     val buttonsNow: List<Pair<PlayerButton, Boolean>> get() = if (on(WatchSwitch.Simple)) buttons.map { (one, on) -> one to (on && one in SIMPLE_BUTTONS) } else buttons
     /** The buttons under a video, and whether each is shown. */

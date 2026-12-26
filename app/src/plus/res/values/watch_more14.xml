@@ -521,4 +521,27 @@
     <string name="watch_set_pull_opens">Pulling the page down opens full screen</string>
     <string name="watch_set_pull_opens_help">Pull down on what stands under the video. It fills the screen upright and turns when you turn the phone</string>
     <string name="watch_full_lie">Turn to the side</string>
+    <string name="watch_part_stops">When it stops by itself</string>
+    <string name="watch_set_mute_pauses">Pause when muted</string>
+    <string name="watch_set_mute_pauses_help">Volume at 0 pauses the video, and turning it up plays it again</string>
+    <string name="watch_set_bluetooth_on">Resume on Bluetooth</string>
+    <string name="watch_set_bluetooth_on_help">Plays on when the headphones that went away are back within 10 minutes</string>
+    <string name="watch_part_place">Within a video</string>
+    <string name="watch_set_place_kept">Carry on where I left off</string>
+    <string name="watch_set_place_kept_help">Off starts every video from the beginning</string>
+    <string name="watch_set_most_seen">Show the most watched moments</string>
+    <string name="watch_set_most_seen_help">A curve over the line while you slide along it</string>
+    <string name="watch_set_jumps_ahead">Offer Jump ahead</string>
+    <string name="watch_set_jumps_ahead_help">After a double tap, to the next moment most people watch</string>
+    <string name="watch_set_next_wait">Wait before the next video</string>
+    <string name="watch_at_once">Start at once</string>
+    <string name="watch_set_turn_opens">Turning the phone opens full screen</string>
+    <string name="watch_set_turn_opens_help">When auto-rotate is on</string>
+    <string name="watch_set_holds_fast">Hold to play faster</string>
+    <string name="watch_set_holds_fast_help">In videos and Shorts. How fast is chosen under Playback</string>
+    <string name="watch_set_posts_among">Posts between the videos</string>
+    <string name="watch_set_posts_among_help">In Subscriptions. The Posts filter always shows them</string>
+    <string name="watch_part_seeking">Search</string>
+    <string name="watch_set_found_here">Results from this phone</string>
+    <string name="watch_set_found_here_help">Downloads, history, lists and bookmarks above what YouTube finds</string>
 </resources>

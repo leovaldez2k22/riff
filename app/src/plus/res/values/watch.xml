@@ -356,7 +356,7 @@
     <string name="watch_part_swiping">Swiping up and down</string>
     <string name="watch_part_tapping">Tapping and pinching</string>
     <string name="watch_part_lists">Every list</string>
-    <string name="watch_part_channels">Channels and search</string>
+    <string name="watch_part_channels">Channels</string>
     <string name="watch_part_never">Never show</string>
     <string name="watch_part_too">Too short, too long, too small</string>
     <string name="watch_part_break">Take a break</string>

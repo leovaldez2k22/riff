@@ -97,7 +97,7 @@ internal fun writersOf(videos: List<WatchVideo>, followed: List<WatchChannel>): 
     val feed = one?.let { id -> remember(model, id) { model.feed("sub:$id") { token -> if (token != null) model.catalog.more(token) else ofChannel(model, id) } } } ?: circle?.let { group -> remember(model, group.id, group.channels.map { it.id }) { model.feed("circle:${group.id}:${group.channels.hashCode()}") { newest(model, group.channels) } } } ?: everyone
     val page = remember(feed.page, known, whole, one, circle) { if (one == null && circle == null && model.signedIn) feed.page?.ofFollowed(channels, whole) else feed.page }
     // YouTube's website leaves posts out of this list, so those who were active last, or the one that was chosen, are asked for theirs.
-    val writers = one?.let(::listOf) ?: writersOf(page?.videos.orEmpty(), channels).take(WRITERS); LaunchedEffect(writers, model.postsTurn) { model.learnPosts(writers) }
+    val writers = one?.let(::listOf) ?: writersOf(page?.videos.orEmpty(), channels).take(WRITERS); val among = one != null || model.choices.on(WatchSwitch.PostsAmong); LaunchedEffect(writers, model.postsTurn, among || only == SubsOnly.Posts) { if (among || only == SubsOnly.Posts) model.learnPosts(writers) }
     val onAir = remember(page) { page?.videos.orEmpty().filter { it.live }.flatMap { it.makers + listOfNotNull(it.channelId) }.toSet() }
     fun renew() { feed.start(again = true); model.forgetPosts(); if (model.signedIn) { everything?.start(again = true); renews.launch { model.catalog.learnLive() } } }
     LaunchedEffect(feed, known == null, circle != null) { if (model.signedIn || circle != null || !known.isNullOrEmpty()) feed.start() }
@@ -133,7 +133,7 @@ internal fun writersOf(videos: List<WatchVideo>, followed: List<WatchChannel>): 
         if (which == SubsOnly.Shorts) { if (shorts.isEmpty()) item("none") { ContentEmpty(string(R.string.watch_subs_none), Modifier.padding(horizontal = WatchLook.edge)) } else shortsWall("subs", shorts, onMenu, nav::openShort); watchTail(feed); return@LazyColumn }
         fun far(video: WatchVideo) = maxOf(seen[video.id] ?: 0, video.watched)
         val kept = shown?.videos.orEmpty().filter { when (which) { SubsOnly.All, SubsOnly.Shorts -> true; SubsOnly.Today -> dayOf(it) == WatchDay.Today; SubsOnly.Videos -> !it.live && !it.upcoming; SubsOnly.Unseen -> far(it) == 0; SubsOnly.Going -> far(it) in 1..ALMOST; SubsOnly.Live -> it.live; SubsOnly.Posts -> false } }.filter(narrow::keeps)
-        val posts = if (which == SubsOnly.Today || which == SubsOnly.All || which == SubsOnly.Posts) writers.flatMap { model.postsOf(it) }.filter { it.id !in hidden && it.authorId !in hidden && (which != SubsOnly.Today || dayAt(it.age) == WatchDay.Today) } else emptyList()
+        val posts = if (among && (which == SubsOnly.Today || which == SubsOnly.All) || which == SubsOnly.Posts) writers.flatMap { model.postsOf(it) }.filter { it.id !in hidden && it.authorId !in hidden && (which != SubsOnly.Today || dayAt(it.age) == WatchDay.Today) } else emptyList()
         val all = amid(if (which == SubsOnly.Posts) emptyList() else kept, posts, if (which == SubsOnly.Posts) Long.MAX_VALUE else POSTS_FOR)
         if (all.isEmpty() && which != SubsOnly.All) item("none") { ContentEmpty(string(R.string.watch_subs_none), Modifier.padding(horizontal = WatchLook.edge)) }
         fun part(some: List<WatchItem>) { val row = mutableListOf<WatchVideo>()

@@ -221,11 +221,11 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
     fun sideOf(at: Offset, area: IntSize) = if (at.x < area.width / 3f) -1 else if (at.x > area.width * 2 / 3f) 1 else 0
     // While a skip stands on the picture, each single tap on that half of it goes further (owner, 25 December 2026).
     fun goesFurther(at: Offset, area: IntSize) = skipped != 0L && (at.x > area.width / 2f) == (skipped > 0)
-    val hold = model.fast; val film = rememberFrames(model, video, length, controls); val chapters = model.known?.takeIf { it.video.id == video.id }?.chapters.orEmpty(); val heat = remember(model.known, video.id) { model.known?.takeIf { it.video.id == video.id }?.heat.orEmpty().map { it.part } }
+    val hold = model.fast; val film = rememberFrames(model, video, length, controls); val chapters = model.known?.takeIf { it.video.id == video.id }?.chapters.orEmpty(); val heat = remember(model.known, video.id, model.choices.on(WatchSwitch.MostSeen)) { model.known?.takeIf { it.video.id == video.id }?.let(model.choices::heatOf).orEmpty() }
     val came = pictureCame(playback, mediaIdOf(video.id), mine && PlaybackModes.picture)
     val gestures = Modifier.locksFast(hold).pullsVideo(stage, model).pointerInput(video.id, length, step, model.open) {
         if (!model.open) detectTapGestures { uiHaptic(HapticCue.PlayerOpen); touch.from = null; model.open = true }
-        else quickTaps(taps, chains = ::goesFurther, onHold = { if (!video.live && playback.state.playing) { hold.press(); controls = false; uiHaptic(HapticCue.Threshold) } }) { at, area, count ->
+        else quickTaps(taps, chains = ::goesFurther, onHold = { if (!video.live && playback.state.playing && model.choices.on(WatchSwitch.HoldsFast)) { hold.press(); controls = false; uiHaptic(HapticCue.Threshold) } }) { at, area, count ->
             // The controls answer at once; a second tap takes that back and does what two taps do.
             val side = sideOf(at, area); if (goesFurther(at, area)) skip(if (skipped > 0) step else -step) else if (count == 2) { controls = before[0]; if (!video.live) { if (side == 0) playback.toggle() else skip(side * step) } }
             else { before[0] = controls; controls = !controls; touched++ } } }
@@ -292,7 +292,7 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
 @Composable private fun TurnsFull(model: WatchModel) {
     val context = LocalContext.current; val shape = LocalConfiguration.current; val lying = shape.smallestScreenWidthDp < WIDE_SCREEN && shape.orientation == Configuration.ORIENTATION_LANDSCAPE
     val was = remember { booleanArrayOf(lying) }; val activity = LocalActivity.current
-    LaunchedEffect(lying) { if (lying && !was[0] && activity.fillsTheScreen() && model.open && !model.full && model.video != null && model.playback.state.videoAspectRatio >= 1f) { model.full = true; model.turned = true }; was[0] = lying }
+    LaunchedEffect(lying) { if (lying && !was[0] && model.choices.on(WatchSwitch.TurnOpens) && activity.fillsTheScreen() && model.open && !model.full && model.video != null && model.playback.state.videoAspectRatio >= 1f) { model.full = true; model.turned = true }; was[0] = lying }
     if (model.full) { if (model.turned && !model.lock.on) TurnedBack { model.turned = false; model.full = false }; DisposableEffect(model) { onDispose { model.turned = false } } }
 }
 
