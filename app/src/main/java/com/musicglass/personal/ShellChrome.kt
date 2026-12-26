@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.runtime.derivedStateOf
 import android.graphics.RenderEffect
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -193,9 +194,12 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
         }
     }
     val active = names.indexOf(model.tab).coerceAtLeast(0)
-    val p = collapseProgress().coerceIn(0f, 1f)
-    val expandedAlpha = chromeCollapseExpandedTabsAlpha(p)
-    val collapsedAlpha = chromeCollapseIconAlpha(p)
+    fun p() = latestCollapse().coerceIn(0f, 1f)
+    fun expandedAlpha() = chromeCollapseExpandedTabsAlpha(p())
+    fun collapsedAlpha() = chromeCollapseIconAlpha(p())
+    val tabsShown by remember { derivedStateOf { expandedAlpha() > .01f } }
+    val iconShown by remember { derivedStateOf { collapsedAlpha() > .01f } }
+    val mostlyOpen by remember { derivedStateOf { expandedAlpha() > .5f } }
     BoxWithConstraints(Modifier.fillMaxWidth().height(height).pointerInput(compact, rightToLeft, density, height) {
         awaitEachGesture {
             val width = size.width.toFloat()
@@ -255,7 +259,6 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
         }
     }) {
         val mainWidth = maxWidth - height - RiffLiquidTabs.barGap
-        val leftNavWidth = lerp(mainWidth, height, p)
         val slot = mainWidth / 4
         val barWidth = maxWidth.value * density
         val barHeight = height.value * density
@@ -272,11 +275,11 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
         val tabsBackdrop = rememberRiffBackdrop()
         Row(Modifier.fillMaxSize().riffBackdropSource(tabsBackdrop), horizontalArrangement = Arrangement.SpaceBetween) {
             Surface(shape = RoundedCornerShape(height / 2), color = Color.Transparent,
-                modifier = Modifier.width(leftNavWidth).height(height).testTag("navigation").riffGlass(GlassRole.Bar, kyant = true)) {
+                modifier = Modifier.movingWidth { lerp(mainWidth, height, p()) }.height(height).testTag("navigation").riffGlass(GlassRole.Bar, kyant = true)) {
                 Box(Modifier.fillMaxSize()) {
-                    if (expandedAlpha > .01f) {
+                    if (tabsShown) {
                         Row(Modifier.align(Alignment.CenterStart).requiredWidth(mainWidth).fillMaxHeight()
-                            .graphicsLayer { alpha = expandedAlpha }, verticalAlignment = Alignment.CenterVertically) {
+                            .graphicsLayer { alpha = expandedAlpha() }, verticalAlignment = Alignment.CenterVertically) {
                             names.take(4).forEach { name ->
                                 // The selected tab stays lit under a moving lens: the choice is made when the finger lets go.
                                 NavItem(name, names[active] == name, !largeText, Modifier.weight(1f)) {
@@ -285,7 +288,7 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
                             }
                         }
                     }
-                    if (collapsedAlpha > .01f) {
+                    if (iconShown) {
                         val shownTab = collapsedNavTabName(model.tab, lastMainTab)
                         Box(Modifier.fillMaxSize().testTag("nav_collapsed_expand")
                             .semantics {
@@ -293,8 +296,8 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
                                 role = Role.Button
                                 onClick { onExpandNav(); true }
                             }.graphicsLayer {
-                                alpha = collapsedAlpha
-                                val s = lerpFloat(.82f, 1f, collapsedAlpha); scaleX = s; scaleY = s
+                                alpha = collapsedAlpha()
+                                val s = lerpFloat(.82f, 1f, collapsedAlpha()); scaleX = s; scaleY = s
                             }, contentAlignment = Alignment.Center) {
                             Icon(NavIcons.forTab(shownTab), contentDescription = null,
                                 tint = if (active < 4) Pink else White,
@@ -312,12 +315,12 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
                 }
             }
         }
-        if (expandedAlpha > .01f) {
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = expandedAlpha }) {
+        if (tabsShown) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = expandedAlpha() }) {
                 RestingPill(::frame, density, accessibility.solidControls)
             }
         }
-        if (lensShown && !still && expandedAlpha > .5f) TabLens(::frame, tabsBackdrop, LocalRiffBackdrop.current, barWidth, barHeight, density)
+        if (lensShown && !still && mostlyOpen) TabLens(::frame, tabsBackdrop, LocalRiffBackdrop.current, barWidth, barHeight, density)
     }
 }
 

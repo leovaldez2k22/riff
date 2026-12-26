@@ -190,8 +190,8 @@ internal fun searchShelfItemIndex(view: SearchView, target: SearchShelf): Int? {
     // The first results of the suggestions stand in for the answer that is still on its way.
     val blank = model.searchQuery.isBlank(); val everything = model.searchFilter == "All"
     val quick = suggestions.results.takeIf { everything && suggestedFor == model.searchQuery && answered != model.searchQuery && error == null }.orEmpty()
-    val shown = if (quick.isEmpty()) cards else (quick + cards).distinctBy { it.key() }
-    val quickKeys = quick.mapTo(HashSet()) { it.key() }
+    val shown = remember(quick, cards) { if (quick.isEmpty()) cards else (quick + cards).distinctBy { it.key() } }
+    val quickKeys = remember(quick) { quick.mapTo(HashSet()) { it.key() } }
     val stale = { card: ProviderHomeCard -> updating && card.key() !in quickKeys }
     val view = remember(shown, everything, answered) { if (everything) searchView(shown, songsOnlyAsVideos(shown, answered.orEmpty())) else SearchView(null, emptyList(), emptyList()) }
     val playingId by remember(playback) { derivedStateOf { playback.state.mediaId.removePrefix("yt:") } }

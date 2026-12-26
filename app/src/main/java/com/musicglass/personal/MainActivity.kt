@@ -44,6 +44,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { retireMoodPhotos(applicationContext) }
     }
 
+    override fun onUserInteraction() { super.onUserInteraction(); ScreenRest.touched() }
+
     override fun onStop() {
         super.onStop()
         // Riff is leaving the screen: the backup on this phone catches up (at most every 10 minutes).

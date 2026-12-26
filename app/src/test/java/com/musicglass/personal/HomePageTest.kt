@@ -200,6 +200,26 @@ class HomePageTest {
         assertFalse(w.provider.homeHasMore(""))
     }
 
+    @Test fun homeShowsItsFirstPageAtOnceAndLooksForForgottenFavouritesBehindIt() = runBlocking {
+        val w = ProviderWorld(context).also { world = it }
+        w.route = { call ->
+            when {
+                call.browseId == "FEmusic_moods_and_genres" -> ProviderWorld.Reply("{}")
+                call.continuation == null -> ProviderWorld.Reply(homePageJson(listOf("Shelf 1" to "VLS1"), nextToken = "tok_2"))
+                call.continuation == "tok_2" -> ProviderWorld.Reply(homePageJson(listOf("Shelf 2" to "VLS2"), nextToken = "tok_3"))
+                call.continuation == "tok_3" -> ProviderWorld.Reply(homePageJson(listOf("Forgotten favourites" to "VLFF1"), nextToken = "tok_4"))
+                else -> error("Asked on after they were found: ${call.continuation}")
+            }
+        }
+        fun pages() = w.calls.count { it.continuation != null }
+        assertEquals(listOf("Shelf 1"), w.provider.homeSections().getOrThrow().map { it.title })
+        assertEquals("One answer is enough to show Home", 0, pages())
+        assertEquals(listOf("Shelf 1", "Shelf 2", "Forgotten favourites"), w.provider.homeWithForgotten().getOrThrow().map { it.title })
+        assertEquals(2, pages())
+        w.provider.homeWithForgotten().getOrThrow()
+        assertEquals("Found once, not asked for again", 2, pages()); assertTrue("The rest of Home is still to come", w.provider.homeHasMore(""))
+    }
+
     @Test fun moodFeedPreservesContinuationAndLoadsMoreShelves() = runBlocking {
         val w = ProviderWorld(context).also { world = it }
         w.route = { call ->

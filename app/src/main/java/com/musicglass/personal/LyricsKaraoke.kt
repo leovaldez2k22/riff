@@ -1,5 +1,7 @@
 package com.musicglass.personal
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Column
@@ -102,9 +104,31 @@ private data class LyricHighlight(val part: LyricPart, val path: Path, val bound
 private class LyricLetter(val column: Rect, val litMs: Long)
 
 /** The letters of a word-synced line, all columns together, and when the first and last are lit. */
-private class LyricLetters(val letters: List<LyricLetter>, val all: Path) {
+private class LyricLetters(val letters: List<LyricLetter>) {
+    val all = Path().apply { Columns(this).run { letters.forEach { add(it.column) }; end() } }
     val firstMs = letters.minOfOrNull { it.litMs } ?: Long.MAX_VALUE
     val lastMs = letters.maxOfOrNull { it.litMs } ?: Long.MIN_VALUE
+}
+
+/** Puts columns that touch on one line into [path] as one: a clip of a few boxes costs far less than one of forty. */
+private class Columns(private val path: Path) {
+    private var box: Rect? = null
+    fun add(next: Rect) { val b = box; val one = b?.let { joinedColumns(it, next) }; if (one == null && b != null) path.addRect(b); box = one ?: next }
+    fun end() { box?.let(path::addRect); box = null }
+}
+/** [a] and [b] as one, when they stand side by side on one line with nothing between them. */
+internal fun joinedColumns(a: Rect, b: Rect): Rect? =
+    if (a.top == b.top && a.bottom == b.bottom && b.left <= a.right + TOUCHING && a.left <= b.right + TOUCHING) Rect(minOf(a.left, b.left), a.top, maxOf(a.right, b.right), a.bottom) else null
+private const val TOUCHING = .01f
+
+/**
+ * [now], or the moment since which nothing has moved: between two words the picture stays as it is and is not drawn again.
+ * Something moves from each of [starts] to its place in [ends]. Before any of them it is -1.
+ */
+internal fun standingSince(now: Long, starts: LongArray, ends: LongArray): Long {
+    var last = -1L
+    for (i in starts.indices) { if (now < starts[i]) continue; if (now < ends[i]) return now; last = maxOf(last, ends[i]) }
+    return last
 }
 
 /** Letters as the reader sees them (a base and its marks together), with their character ranges. Spaces are left out. */
@@ -131,7 +155,7 @@ private fun lyricLetters(text: String, layout: TextLayoutResult, highlights: Lis
         LyricLetter(Rect(box.left, layout.getLineTop(row), box.right, layout.getLineBottom(row)),
             part.startMs + ((part.endMs - part.startMs) * sweepShare(box.center.x, highlight.bounds, highlight.rtl)).toLong())
     }
-    return LyricLetters(letters, Path().apply { letters.forEach { addRect(it.column) } })
+    return LyricLetters(letters)
 }
 
 /**
@@ -242,6 +266,13 @@ private fun KaraokeText(text: String, parts: List<LyricPart>, active: Boolean, p
         }
     }
     val letters = remember(layout, highlights) { layout?.let { if (highlights.isEmpty()) null else lyricLetters(text, it, highlights) } }
+    val latestPosition by rememberUpdatedState(position)
+    // Whatever moves on this line: words being sung, letters that pop up, held words that let go.
+    val shownAt by remember(letters, parts, heldWords) {
+        val moves = parts.map { it.startMs to it.endMs } + letters?.letters.orEmpty().map { it.litMs to it.litMs + LETTER_POP_MS } + heldWords.map { it.word.startMs to it.word.endMs + HELD_RELEASE_MS }
+        val starts = LongArray(moves.size) { moves[it].first }; val ends = LongArray(moves.size) { moves[it].second }
+        derivedStateOf { standingSince(latestPosition(), starts, ends) }
+    }
     // 5.4: reused every frame, made again with the measured line, so its paths never refer to old geometry.
     val scratch = remember(layout, highlights) { KaraokeScratch() }
     // Q18-056: a line lights at once when it starts (a slow fade read as late); it dims at the usual pace.
@@ -287,7 +318,7 @@ private fun KaraokeText(text: String, parts: List<LyricPart>, active: Boolean, p
                         }
                     }
                 }
-                val now = position()
+                val now = if (active) shownAt else position()
                 val popping = scratch.popping; popping.clear()
                 if (active) for (i in heldWords.indices) { val w = heldWords[i]; if (now >= w.word.startMs && now < w.word.endMs + HELD_RELEASE_MS) popping += w }
                 // The held word is drawn again on its own, grown; the copy in the line must not show under it.
@@ -327,11 +358,13 @@ private fun KaraokeText(text: String, parts: List<LyricPart>, active: Boolean, p
                     else -> {
                         val up = scratch.up.apply { rewind() }
                         val moving = scratch.moving.apply { clear() }
+                        val risen = Columns(up)
                         for (letter in lifted.letters) when {
                             now <= letter.litMs -> Unit
-                            now >= letter.litMs + LETTER_POP_MS -> up.addRect(letter.column)
+                            now >= letter.litMs + LETTER_POP_MS -> risen.add(letter.column)
                             else -> moving += letter
                         }
+                        risen.end()
                         val down = scratch.down.apply { rewind(); addPath(up); for (i in moving.indices) addRect(moving[i].column) }
                         clipPath(down, ClipOp.Difference) { paint() }
                         translate(top = -raise) { clipPath(up) { paint() } }

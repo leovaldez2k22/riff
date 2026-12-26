@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -95,10 +96,10 @@ import kotlinx.coroutines.launch
     val peek = LocalCardPeek.current
     val corner = if (card.kind == CatalogKind.Artist) RiffLibrary.cover / 2 else RiffLibrary.coverCorner
     val cornerPx = with(LocalDensity.current) { corner.toPx() }; val reduced = LocalMotionPolicy.current.reduced
-    val place = remember { arrayOf(Rect.Zero) }
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     Row(Modifier.fillMaxWidth().padding(end = RiffSpace.item), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).cardPeek(card, RiffArtist.songCorner, onOpen).heightIn(min = RiffLibrary.row).padding(start = RiffArtist.edge, top = RiffSpace.item, bottom = RiffSpace.item).testTag("catalog_${card.kind.name.lowercase()}_${card.key()}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffLibrary.coverGap)) {
-            FieldCover(card.artworkUrl, card.key(), Modifier.size(RiffLibrary.cover).onGloballyPositioned { place[0] = it.boundsInWindow() }.clip(RoundedCornerShape(corner)))
+            FieldCover(card.artworkUrl, card.key(), Modifier.size(RiffLibrary.cover).onGloballyPositioned { place[0] = it }.clip(RoundedCornerShape(corner)))
             Column(Modifier.weight(1f)) {
                 val lines = if (LocalDensity.current.fontScale > RiffQueuePage.largeText) 2 else 1
                 Text(card.title, color = if (now) Pink else White, style = RiffLibrary.name, maxLines = lines, overflow = TextOverflow.Ellipsis)
@@ -106,7 +107,7 @@ import kotlinx.coroutines.launch
             }
         }
         if (canPlay && card.track() == null) RowButton(if (now && playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (now && playing) string(R.string.pause) else string(R.string.play_x, card.title), "library_play", !busy) { uiHaptic(); onPlay() }
-        if (canPlay && peek != null) RowButton(Icons.Rounded.MoreHoriz, string(R.string.options_for_x, card.title), "library_menu") { peek.open(card, place[0], cornerPx, reduced, null, onOpen) }
+        if (canPlay && peek != null) RowButton(Icons.Rounded.MoreHoriz, string(R.string.options_for_x, card.title), "library_menu") { peek.open(card, place[0]?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero, cornerPx, reduced, null, onOpen) }
     }
 }
 @Composable private fun RowButton(icon: ImageVector, label: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) =

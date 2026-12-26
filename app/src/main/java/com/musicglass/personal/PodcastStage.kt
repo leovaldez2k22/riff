@@ -73,7 +73,7 @@ import kotlin.math.roundToInt
         delay(BEFORE_MS); var last = withFrameNanos { it }
         while (isActive) { withFrameNanos { now -> val passed = (now - last) / 1_000_000; last = now
             if (may()) { previewing = true; look = (look + passed * length / THROUGH_MS).let { if (it >= length - 1000) 0 else it } } }
-            if (!may()) delay(COVERED_MS) } } }
+            delay(if (may()) CALM_SLEEP_MS else COVERED_MS) } } }
 
     Column(Modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {

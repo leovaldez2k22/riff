@@ -9,7 +9,7 @@ import org.junit.runner.RunWith
 
 /**
  * The shipped Baseline Profile: cold start to the usable shell, one collection scroll, the mini player
- * expanding to the full player, and the queue opening. Fixture content only; nothing here reaches a provider.
+ * expanding to the full player, the queue opening, and Podcasts, Radio and Search. Fixture content only; nothing here reaches a provider.
  * Run with :app:generateReleaseBaselineProfile (docs/quality/performance.md).
  */
 @RunWith(AndroidJUnit4::class)
@@ -31,5 +31,7 @@ class BaselineProfileGenerator {
         scrollScreen("queue_list")
         closeQueue()
         closePlayer()
+        // Watch is not walked yet: its extras ask the internet by a client of their own, which the invented feed does not answer.
+        listOf("tab_podcasts", "tab_radio", "tab_search", "tab_home").forEach { tab -> tap(tab); scrollScreen() }
     }
 }

@@ -80,10 +80,11 @@ import kotlinx.coroutines.launch
     val ordered=remember(songs,sort,remoteSort) {collectionView(songs,"",if(remoteSort==sort) CollectionSort.Original else sort,{it.title},{it.subtitle},{it.addedAt},{it.album})}
     val visible=remember(songs,query,sort,remoteSort) {collectionView(songs,query,if(remoteSort==sort) CollectionSort.Original else sort,{it.title},{it.subtitle},{it.addedAt},{it.album})}
     val listState = rememberLazyListState()
-    LaunchedEffect(visible.size, listState.firstVisibleItemIndex) {
-        if (visible.isNotEmpty()) {
-            val start = (listState.firstVisibleItemIndex - 5).coerceAtLeast(0)
-            val window = visible.drop(start).take(40).map { it.value }
+    // Followed from beside the page: read in it, each row that passed made the whole page anew.
+    LaunchedEffect(visible) {
+        if (visible.isNotEmpty()) snapshotFlow { listState.firstVisibleItemIndex }.collect { first ->
+            val start = (first - 5).coerceIn(0, visible.size)
+            val window = visible.subList(start, minOf(start + 40, visible.size)).map { it.value }
             playCounts.enqueue(window, dataSaverOn(context))
         }
     }
@@ -255,14 +256,14 @@ import kotlinx.coroutines.launch
                     if(playlist) {
                         CatalogArtwork(card.artworkUrl,card.key(),Modifier.size(RiffCollection.cover).clip(RoundedCornerShape(RiffCollection.coverCorner)).testTag("playlist_art_$index"))
                         val artistText = playerArtistLabel(card.track()?.artist ?: card.subtitle)
-                        val resolvedPlays = card.facts?.count?.trim()?.takeIf {it.isNotEmpty()} ?: card.videoId?.let { playCounts.counts[it] }
+                        val resolvedPlays = card.facts?.count?.trim()?.takeIf {it.isNotEmpty()} ?: playCounts.shown(card.videoId)
                         val subtitle = listOfNotNull(artistText.takeIf {it.isNotBlank()}, resolvedPlays).joinToString(" · ")
                         Column(Modifier.weight(1f).padding(start=RiffCollection.coverGap,top=RiffSpace.chipGap,bottom=RiffSpace.chipGap)) {
                             Text(card.title,color=White,fontSize=RiffCollection.name,maxLines=1,overflow=TextOverflow.Ellipsis)
                             Text(subtitle,color=White.copy(alpha=.64f),fontSize=RiffCollection.line,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.testTag("playlist_artist_$index"))
                         }
                     } else {
-                        val plays = card.facts?.count?.trim()?.takeIf {it.isNotEmpty()} ?: card.videoId?.let { playCounts.counts[it] }
+                        val plays = card.facts?.count?.trim()?.takeIf {it.isNotEmpty()} ?: playCounts.shown(card.videoId)
                         Column(Modifier.weight(1f).padding(vertical=RiffSpace.chipGap)) {
                             Text(card.title,color=White,fontSize=RiffCollection.trackName,maxLines=1,overflow=TextOverflow.Ellipsis)
                             if(plays!=null) Text(plays,color=White.copy(alpha=.64f),style=RiffArtist.small,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.testTag("album_plays_$index"))

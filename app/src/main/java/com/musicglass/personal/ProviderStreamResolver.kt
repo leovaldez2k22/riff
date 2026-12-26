@@ -293,6 +293,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
         streamFlights.keys.removeAll { it.contains(":$videoId:") }
     } }
     private suspend fun resolveFresh(videoId: String, live: Boolean, excludedProfiles: Set<String>, video:Boolean,download:Boolean,quality:AudioQuality,maxVideoHeight:Int): Result<ProviderStream> {
+        ScreenRest.hurry()
         val request=StreamRequest(videoId,live,excludedProfiles,video,download,quality,maxVideoHeight)
         return try {
             StartupDiagnostics.await(StartupDiagnostics.Stage.Resolve, StartupDiagnostics.Kind.Provider) { dependencies.resolver?.resolve(request) ?: resolveLiveOr(request) }
@@ -396,6 +397,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
     }
 
 
+    fun trimMemory() = streamTokens.letGo(TOKEN_BROWSER_SPARE_MS)
     fun close() { streamTokens.dispose() }
 }
 

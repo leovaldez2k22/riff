@@ -34,7 +34,7 @@ internal class ServiceCarSource(context: Context, private val online: () -> Bool
     override val signedIn get() = provider.signedIn
     override fun owner() = offline.currentScope
     override fun online() = online.invoke()
-    override suspend fun home() = provider.homeSections().getOrNull()
+    override suspend fun home() = provider.homeWithForgotten().getOrNull() ?: provider.homeSections().getOrNull()
     override suspend fun library(kind: String) = provider.libraryCatalog(kind).getOrNull()?.cards
     override suspend fun liked() = provider.likedSongsPage().getOrNull()?.tracks
     override suspend fun collection(browseId: String) = provider.browseCatalog(browseId).getOrNull()?.let { page ->

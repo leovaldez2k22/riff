@@ -24,6 +24,9 @@ internal const val ARTWORK_DISK_DIR = "coil3_disk_cache"
 internal const val ARTWORK_DISK_BYTES = 100L * 1024 * 1024
 /** Bounded decoded-artwork RAM cache (~12 % of app heap ≈ 24–32 MB instead of Coil's 20–25 % default). */
 internal const val ARTWORK_MEMORY_PERCENT = 0.12
+/** On a phone with more than 4 GB: covers that went by a moment ago are still there when the list comes back. */
+internal const val ARTWORK_MEMORY_ROOMY = 0.20
+internal fun artworkMemoryPercent(modest: Boolean) = if (modest) ARTWORK_MEMORY_PERCENT else ARTWORK_MEMORY_ROOMY
 @Volatile private var artworkMemoryCache: MemoryCache? = null
 
 /** Trims decoded artwork RAM under memory pressure without initializing Coil if it has not been built yet. */
@@ -73,7 +76,7 @@ internal fun configureArtworkLoader(context: Context) {
         ImageLoader.Builder(context.applicationContext)
             .memoryCache {
                 MemoryCache.Builder()
-                    .maxSizePercent(context.applicationContext, ARTWORK_MEMORY_PERCENT)
+                    .maxSizePercent(context.applicationContext, artworkMemoryPercent(DeviceClass.modest(context.applicationContext)))
                     .build()
                     .also { artworkMemoryCache = it }
             }

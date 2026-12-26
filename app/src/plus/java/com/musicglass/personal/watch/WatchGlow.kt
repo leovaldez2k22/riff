@@ -152,13 +152,16 @@ private fun pixelsOf(copy: Bitmap) = IntArray(COPY_WIDE * COPY_HIGH).also { copy
  * Copies a picture that is a part of the page. The view's own way makes the main thread wait for the graphics chip, five times a
  * second; what was drawn into it last can be copied beside it instead. A phone that does not give that is asked the view's way, less often.
  */
-private class PagePicture { private var of: SurfaceTexture? = null; private var surface: Surface? = null; private var refused = 0; private var turn = 0
+private class PagePicture { private var of: SurfaceTexture? = null; private var surface: Surface? = null; private var refused = 0; private var turn = 0; private var again = false
     suspend fun copied(view: TextureView, into: Bitmap, on: Handler): IntArray? { val now = view.surfaceTexture ?: return null
-        if (refused < REFUSED_MOST) { if (now !== of) { close(); of = now; surface = Surface(now) }
+        if (now !== of) { close(); of = now; surface = Surface(now); refused = 0; again = false }
+        if (refused < REFUSED_MOST) {
             val from = surface?.takeIf { it.isValid }; val got = if (from == null) null else copied(into) { said -> PixelCopy.request(from, into, said, on) }
             if (got != null && got.any { it ushr 24 != 0 }) { refused = 0; return got }; refused++; return null }
         if (turn++ % SELDOM != 0) return null
-        view.getBitmap(into); return pixelsOf(into).takeIf { all -> all.any { it ushr 24 != 0 } } }
+        view.getBitmap(into); val got = pixelsOf(into).takeIf { all -> all.any { it ushr 24 != 0 } }
+        // Before a video's first picture there is nothing to copy, which looks like a refusal: asked once more when there is one.
+        if (got != null && !again) { again = true; refused = 0 }; return got }
     fun close() { surface?.release(); surface = null; of = null }
     private companion object { const val REFUSED_MOST = 5; const val SELDOM = 3 } }
 

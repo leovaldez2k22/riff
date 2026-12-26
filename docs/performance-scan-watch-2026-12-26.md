@@ -1,5 +1,7 @@
 # Performance scan of Watch (26 December 2026)
 
+> **Fixed since, on the same day.** What was changed, and the two points that were not, is in [performance-fixes-1.0.md](performance-fixes-1.0.md). The text below is the scan as it was.
+
 A reading of Watch's code at `f562dbf4` for places where it can be made faster, lighter on the battery or smoother. Asked for by the owner as a list only: nothing was changed, no test build was made and no phone was used. It follows the scan of the rest of the app, which the owner has in a document of their own.
 
 "Sure" means the code shows that the work is done. How much time it takes was not measured for any of them, so the order is a judgement. "Measure" marks where a phone has to say whether it is worth it.

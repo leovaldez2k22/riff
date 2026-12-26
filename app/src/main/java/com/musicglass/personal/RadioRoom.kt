@@ -157,7 +157,7 @@ private const val LEAVING = .35f; private const val WAITING = .62f; private cons
     LaunchedEffect(here) { if (!here) { look = 0f; held = false } }
     if (here && moving && !motion.reduced && !held && !watch) LaunchedEffect(owner) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
         var last = withFrameNanos { it }; var t = kotlin.math.asin((look / (most * DRIFT).coerceAtLeast(1f)).coerceIn(-1f, 1f))
-        while (isActive) withFrameNanos { now -> t = advanceDriftPhase(t, now - last); last = now; look = sin(t) * most * DRIFT } } }
+        while (isActive) { withFrameNanos { now -> t = advanceDriftPhase(t, now - last); last = now; look = sin(t) * most * DRIFT }; delay(CALM_SLEEP_MS) } } }
     var large by remember(station.id) { mutableStateOf(station.large) }
     val ready by remember(settled) { derivedStateOf(settled) }
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().draggable(rememberDraggableState { held = true; look = (look + it).coerceIn(-most, most) }, Orientation.Horizontal, enabled = here && !full && !watch)) {

@@ -255,7 +255,7 @@ internal fun ShellBackdrop(background: ShellBackground, artworkUrl: () -> String
                 val image = remember(background) { meshImage(preset) }
                 val scrim = remember(background) { washScrim(preset, minimum = 0f) }
                 val renderer = remember { if (Build.VERSION.SDK_INT >= 33) SmoothMeshShaderRenderer() else null }
-                Box(Modifier.fillMaxSize().drawBehind { drawMesh(image, scrim, renderer) })
+                Box(Modifier.fillMaxSize().keptPicture().drawBehind { drawMesh(image, scrim, renderer) })
             }
             background == ShellBackground.Wash -> {
                 // Only a new cover recomposes this, not every change to what is playing.
@@ -264,7 +264,7 @@ internal fun ShellBackdrop(background: ShellBackground, artworkUrl: () -> String
                 val renderer = remember { if (Build.VERSION.SDK_INT >= 33) SmoothMeshShaderRenderer() else null }
                 Crossfade(images, Modifier.fillMaxSize(), GlassMotion.timed(GlassMotion.ambientMs, LocalMotionPolicy.current), label = "page wash") { shown ->
                     if (shown == null) AmbientBackdrop(ambient)
-                    else Box(Modifier.fillMaxSize().drawBehind { drawMesh(shown.mesh, shown.wash, renderer) })
+                    else Box(Modifier.fillMaxSize().keptPicture().drawBehind { drawMesh(shown.mesh, shown.wash, renderer) })
                 }
             }
             else -> AmbientBackdrop(ambient)

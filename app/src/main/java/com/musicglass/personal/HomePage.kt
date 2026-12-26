@@ -73,6 +73,8 @@ internal fun homeUsesMoodTint(mood: String): Boolean = mood.isNotBlank()
         provider.homeSections(mood).fold(onSuccess = { shelves = it; feedReady = true; hasMore = provider.homeHasMore(mood); if (mood.isNotBlank()) moodCovers.remember(mood, it) },
             onFailure = { error = it.message ?: string(R.string.youtube_music_is_unavailable) })
         loading = false; refreshing = false
+        // Forgotten favourites may come pages later; Home does not wait for it.
+        if (mood.isBlank() && error == null) provider.homeWithForgotten().onSuccess { shelves = it; hasMore = provider.homeHasMore(mood) }
     }
     LaunchedEffect(provider.authRevision, epoch, refresh) { if (provider.signedIn) provider.profile() }
     // Q14: the start is complete when Home shows its shelves, or says why it cannot.

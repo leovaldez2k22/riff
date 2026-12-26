@@ -37,7 +37,7 @@ internal fun Episode.card() = ProviderHomeCard(title, show, picture, id, kind = 
         heads[id] = PodcastShow(id, page.title.ifBlank { heads[id]?.title.orEmpty() }, page.artistName, page.artworkUrl ?: heads[id]?.cover)
         newest[id] = page.cards.mapNotNull { it.of(id, page.title).episode() } }
     suspend fun want(ids: List<String>) = coroutineScope { ids.filter { it !in newest }.forEach { id -> launch { gate.withPermit { if (id !in newest)
-        try { provider.browseCatalog(id).getOrNull()?.let { took(id, it) } } catch (e: CancellationException) { throw e } } } } }
+        try { provider.inLine(); if (id !in newest) provider.browseCatalog(id).getOrNull()?.let { took(id, it) } } catch (e: CancellationException) { throw e } } } } }
     companion object {
         private const val AT_ONCE = 3
         private val known = WeakHashMap<YouTubeMusicProvider, PodcastShows>()

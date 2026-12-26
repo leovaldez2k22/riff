@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -141,7 +142,7 @@ internal fun splitArtistSegment(text: String, artistName: String): Triple<String
 @Composable internal fun SearchSongRow(card: ProviderHomeCard, name: String, line: String, now: Boolean, playing: Boolean, dim: Boolean, modifier: Modifier = Modifier, subtitleColor: Color = PageColour.dim, onArtist: ((String, String?) -> Unit)? = null, onOpen: () -> Unit) {
     val peek = LocalCardPeek.current; val reduced = LocalMotionPolicy.current.reduced
     val cornerPx = with(LocalDensity.current) { RiffSearch.coverCorner.toPx() }
-    val place = remember { arrayOf(Rect.Zero) }
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val artistName = remember(card.subtitle) { playerArtistLabel(card.subtitle) }
     val nameIsArtist = onArtist != null && artistName.isNotBlank() && name == artistName
     Row(modifier.fillMaxWidth().then(if (dim) Modifier.alpha(STALE) else Modifier).padding(end = RiffSpace.item), verticalAlignment = Alignment.CenterVertically) {
@@ -149,7 +150,7 @@ internal fun splitArtistSegment(text: String, artistName: String): Triple<String
         val topPad = if (onArtist != null) RiffSpace.progressLine else RiffSpace.tight
         Row(Modifier.weight(1f).cardPeek(card, RiffArtist.songCorner, onOpen).heightIn(min = RiffSearch.row).padding(start = RiffArtist.edge, top = topPad, bottom = bottomPad).testTag("catalog_${card.kind.name.lowercase()}_${card.key()}"),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffLibrary.coverGap)) {
-            Box(Modifier.size(RiffSearch.cover).onGloballyPositioned { place[0] = it.boundsInWindow() }.clip(RoundedCornerShape(RiffSearch.coverCorner)).background(PageColour.slot), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(RiffSearch.cover).onGloballyPositioned { place[0] = it }.clip(RoundedCornerShape(RiffSearch.coverCorner)).background(PageColour.slot), contentAlignment = Alignment.Center) {
                 FieldCover(card.artworkUrl, card.key())
                 if (now) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .55f)), contentAlignment = Alignment.Center) { EqualizerMark(playing) }
             }
@@ -163,7 +164,7 @@ internal fun splitArtistSegment(text: String, artistName: String): Triple<String
                 }
             }
         }
-        if (peek != null) Box(Modifier.size(RiffSpace.touch).clip(CircleShape).clickable(role = Role.Button) { peek.open(card, place[0], cornerPx, reduced, null, onOpen) }.testTag("catalog_menu_${card.key()}"), contentAlignment = Alignment.Center) {
+        if (peek != null) Box(Modifier.size(RiffSpace.touch).clip(CircleShape).clickable(role = Role.Button) { peek.open(card, place[0]?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero, cornerPx, reduced, null, onOpen) }.testTag("catalog_menu_${card.key()}"), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.MoreVert, string(R.string.options_for_x, card.title), tint = White) }
     }
 }

@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.draw.drawBehind
@@ -181,17 +182,17 @@ internal fun MiniPlayerContents(playback: PlaybackGateway, onOpen: () -> Unit,
     val crashNotice = CrashNotice.pending
     // Read on its own, so a change of status recomposes only what shows it.
     val status by remember(playback) { derivedStateOf { miniPlayerStatus(playback.state) } }
-    val p = collapseProgress().coerceIn(0f, 1f)
-    val skipFrac = chromeCollapseSkipFraction(p)
-    val startPad = lerp(RiffChromeCollapse.miniExpandedPadH, RiffChromeCollapse.miniCompactPadStart, p)
-    val endPad = lerp(RiffChromeCollapse.miniExpandedPadH, RiffChromeCollapse.miniCompactPadEnd, p)
-    val artSize = lerp(RiffChromeCollapse.miniExpandedArt, RiffChromeCollapse.miniCompactArt, p)
-    val textStart = lerp(RiffChromeCollapse.miniExpandedTextStart, RiffChromeCollapse.miniCompactTextStart, p)
+    // Read while laying out and drawing: a mini player that shrinks is not made anew for each frame of it.
+    val latestCollapse by rememberUpdatedState(collapseProgress)
+    fun p() = latestCollapse().coerceIn(0f, 1f)
+    fun skipFrac() = chromeCollapseSkipFraction(p())
+    val skipShown by remember { derivedStateOf { skipFrac() > .01f } }
+    val skipWorks by remember { derivedStateOf { skipFrac() > .5f } }
     Row(verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxSize().padding(start = startPad, end = endPad)) {
+        modifier = Modifier.fillMaxSize().movingEnds({ lerp(RiffChromeCollapse.miniExpandedPadH, RiffChromeCollapse.miniCompactPadStart, p()) }, { lerp(RiffChromeCollapse.miniExpandedPadH, RiffChromeCollapse.miniCompactPadEnd, p()) })) {
         // The player's background is ready before the player is drawn up.
         rememberPlayerBackdrop(state.artworkUrl.takeUnless { state.live || state.video })
-        songTransition.SongContentFade(Modifier.size(artSize).clip(RoundedCornerShape(RiffChromeCollapse.miniArtCorner))
+        songTransition.SongContentFade(Modifier.movingSquare { lerp(RiffChromeCollapse.miniExpandedArt, RiffChromeCollapse.miniCompactArt, p()) }.clip(RoundedCornerShape(RiffChromeCollapse.miniArtCorner))
             .onGloballyPositioned { onElementBounds("art", it.unclippedBoundsInRoot()) }) {song->
         val cover = rememberSteadyCover(coverOf(song.mediaId, song.artworkUrl))
         AsyncImage(model = cover.request, onSuccess = cover.onSuccess,
@@ -202,7 +203,7 @@ internal fun MiniPlayerContents(playback: PlaybackGateway, onOpen: () -> Unit,
                     listOf(Color(0xFF655080), Color(0xFF315B75)))))
         }
         songTransition.SongContentFade(Modifier.weight(1f).clickable(onClick = { uiHaptic(HapticCue.PlayerOpen); onOpen() })
-            .padding(start = textStart).semantics { contentDescription = string(R.string.open_player_x, state.title) }) {
+            .movingEnds({ lerp(RiffChromeCollapse.miniExpandedTextStart, RiffChromeCollapse.miniCompactTextStart, p()) }).semantics { contentDescription = string(R.string.open_player_x, state.title) }) {
             song->Column {
             Text(song.title, color = White, style = miniTitleStyle(LocalDensity.current.fontScale),
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -232,13 +233,13 @@ internal fun MiniPlayerContents(playback: PlaybackGateway, onOpen: () -> Unit,
             }
             }
         }
-        if (crashNotice && skipFrac > .01f)
-            IconButton(onClick = hapticClick { CrashNotice.clear(context) }, enabled = skipFrac > .5f,
+        if (crashNotice && skipShown)
+            IconButton(onClick = hapticClick { CrashNotice.clear(context) }, enabled = skipWorks,
                 modifier = Modifier.size(RiffChromeCollapse.miniActionTouch).layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
-                    val w = (placeable.width * skipFrac).toInt()
+                    val w = (placeable.width * skipFrac()).toInt()
                     layout(w, placeable.height) { placeable.placeRelative((w - placeable.width) / 2, 0) }
-                }.graphicsLayer { alpha = actionsAlpha * skipFrac }.testTag("mini_crash_notice_dismiss")) {
+                }.graphicsLayer { alpha = actionsAlpha * skipFrac() }.testTag("mini_crash_notice_dismiss")) {
                 Icon(Icons.Rounded.Close, contentDescription = string(R.string.dismiss_notice), tint = Muted)
             }
         // 5.6.1: after a failure that can be retried, the play button is the full player's Retry.
@@ -256,15 +257,15 @@ internal fun MiniPlayerContents(playback: PlaybackGateway, onOpen: () -> Unit,
                 modifier = Modifier.popsWith(retry to state.playing).onGloballyPositioned {
                     onElementBounds("play", it.unclippedBoundsInRoot()) })
         }
-        if (skipFrac > .01f) {
-            IconButton(onClick = { uiHaptic(HapticCue.Skip); playback.next() }, enabled = state.queue.size > 1 && skipFrac > .5f,
+        if (skipShown) {
+            IconButton(onClick = { uiHaptic(HapticCue.Skip); playback.next() }, enabled = state.queue.size > 1 && skipWorks,
                 modifier = Modifier.size(RiffChromeCollapse.miniActionTouch).layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
-                    val w = (placeable.width * skipFrac).toInt()
+                    val w = (placeable.width * skipFrac()).toInt()
                     layout(w, placeable.height) { placeable.placeRelative((w - placeable.width) / 2, 0) }
                 }.graphicsLayer {
-                    alpha = actionsAlpha * skipFrac
-                    val s = lerpFloat(.65f, 1f, skipFrac); scaleX = s; scaleY = s
+                    alpha = actionsAlpha * skipFrac()
+                    val s = lerpFloat(.65f, 1f, skipFrac()); scaleX = s; scaleY = s
                 }.testTag("mini_next")) {
                 Icon(Icons.Rounded.FastForward, contentDescription = string(R.string.next_track), tint = White,
                     modifier = Modifier.onGloballyPositioned {

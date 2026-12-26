@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.layout.layout
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -178,9 +179,9 @@ private fun outward(of: Offset, by: Float): Offset { val r = of.getDistance(); r
         } }
         shown.forEach { i -> val card = cards.getOrNull(i) ?: return@forEach; key(card.key()) {
             val place = state.places[i]
-            val away = ((place - (state.places.getOrNull(middle) ?: Offset.Zero)).getDistance() / 10f).roundToInt()
+            fun away() = ((place - (state.places.getOrNull(state.middle) ?: Offset.Zero)).getDistance() / 10f).roundToInt()
             val corner = if (round(card)) DriftLayout.SIDE.dp / 2 else RiffPosters.fieldCorner
-            Box(Modifier.zIndex(200f - away).align(Alignment.TopCenter).requiredSize(DriftLayout.SIDE.dp).graphicsLayer {
+            Box(Modifier.layout { m, c -> val p = m.measure(c); layout(p.width, p.height) { p.place(0, 0, 200f - away()) } }.align(Alignment.TopCenter).requiredSize(DriftLayout.SIDE.dp).graphicsLayer {
                 var to = place - state.at; var fresh = 1f
                 if (passed.value < GATHER_S && change != null) {
                     val from = change.from[card.key()]; if (from == null) fresh = come(passed.value, i, 8f)
@@ -191,7 +192,7 @@ private fun outward(of: Offset, by: Float): Offset { val r = of.getDistance(); r
                 if (spot == null) { alpha = 0f; return@graphicsLayer }
                 translationX = spot.x.dp.toPx(); translationY = centre - this.size.height / 2f + spot.y.dp.toPx()
                 scaleX = spot.scale; scaleY = spot.scale; alpha = spot.alpha * fresh
-            }.then(if (away < 13) Modifier.shadow(RiffRecord.lift, RoundedCornerShape(corner)) else Modifier)
+            }.graphicsLayer { if (away() < 13) { shadowElevation = RiffRecord.lift.toPx(); shape = RoundedCornerShape(corner); clip = true } }
                 .clearAndSetSemantics {}.cardPeek(card, corner) { if (anyOpens || i == state.middle) onTap(i) else state.go(i) }
                 .then(if (ring(card)) Modifier.border(RiffPosters.ring, Pink, RoundedCornerShape(corner)) else Modifier)) {
                 FieldCover(card.artworkUrl, card.key())

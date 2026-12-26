@@ -179,7 +179,7 @@ internal object Edition : EditionFeatures {
     override fun beatAnalysis(context: Context): BeatAnalysis? = BeatModel.get(context)?.let { model ->
         BeatAnalysis { mono, rate, startMs -> modelBeats(mono, rate, startMs, model) }
     }
-    override fun trimMemory() = BeatModel.trim()
+    override fun trimMemory() { BeatModel.trim(); YamnetAudioModel.trim() }
     override fun playerAnswered(answer: kotlinx.serialization.json.JsonObject) = com.musicglass.personal.watch.WatchEndings.learn(answer)
     @androidx.compose.runtime.Composable
     override fun rememberArtworkPulse(active: Boolean, remote: Boolean): () -> Float = rememberPlusArtworkPulse(active, remote)

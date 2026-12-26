@@ -65,7 +65,7 @@ private val RadioSky.hues get() = when (this) {
 @Composable internal fun RadioSkyTop(sky: RadioSky, line: String, inset: Dp) {
     val colours = sky.colours; val reduced = LocalMotionPolicy.current.reduced
     val roofs = remember { PathParser().parsePathString("M0 70h22V52h30v18h46l5-14h-9V28l25-15 25 15v28h-9l5 14h99V4h2.5v66h40V46h46v24h20V58h14v12h31v62H0z").toPath() }
-    val lamp = if (reduced) null else rememberInfiniteTransition(label = "lamp").animateFloat(1f, .25f, infiniteRepeatable(tween(LAMP_MS), RepeatMode.Reverse), label = "lamp")
+    val lamp = if (reduced) null else rememberCalmClock()
     Box(Modifier.fillMaxWidth().height(inset + RiffRadio.sky).drawWithCache {
         val high = (inset + RiffRadio.skyAll).toPx(); val ground = Brush.verticalGradient(0f to colours.top, .58f to colours.middle, 1f to colours.low, startY = 0f, endY = high)
         val roofHigh = RiffRadio.roof.toPx(); val moon = RiffRadio.moon.toPx() / 2; val wide = size.width / ROOF_WIDE
@@ -76,10 +76,12 @@ private val RadioSky.hues get() = when (this) {
             if (sky != RadioSky.Day) stars(high, if (sky == RadioSky.Night) .75f else .3f)
             drawCircle(halo, moon * 2.6f, at); drawCircle(if (sky == RadioSky.Dusk) RiffRadio.sun else RiffRadio.moonLight, moon, at)
             withTransform({ translate(0f, high - roofHigh + 1); scale(wide * 1.01f, roofHigh / ROOF_HIGH, Offset.Zero) }) { drawPath(roofs, colours.wall) }
-            drawCircle(RiffRadio.lamp.copy(alpha = lamp?.value ?: 1f), LAMP_SIZE * density, Offset(LAMP_AT * wide, high - roofHigh * .96f))
         }
-    }.padding(top = inset + RiffSpace.tight, start = RiffRadio.edge)) {
-        Column { Text(string(R.string.radio), color = White, style = RiffRadio.title, modifier = Modifier.semantics { heading() }); Text(line, color = White.copy(alpha = .92f), style = RiffRadio.line) }
+    }) {
+        // The lamp blinks in a layer of its own, so the sky behind it is drawn once.
+        Spacer(Modifier.matchParentSize().graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha; alpha = lamp?.let { toAndFro(it.value, LAMP_MS, 1f, .25f) } ?: 1f }.drawBehind {
+            drawCircle(RiffRadio.lamp, LAMP_SIZE * density, Offset(LAMP_AT * size.width / ROOF_WIDE, (inset + RiffRadio.skyAll).toPx() - RiffRadio.roof.toPx() * .96f)) })
+        Column(Modifier.padding(top = inset + RiffSpace.tight, start = RiffRadio.edge)) { Text(string(R.string.radio), color = White, style = RiffRadio.title, modifier = Modifier.semantics { heading() }); Text(line, color = White.copy(alpha = .92f), style = RiffRadio.line) }
     }
 }
 private const val LAMP_MS = 1400; private const val LAMP_SIZE = 3.6f; private const val LAMP_AT = 240f; private const val ROOF_WIDE = 393f; private const val ROOF_HIGH = 132f

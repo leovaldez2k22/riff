@@ -10,6 +10,7 @@
  */
 package com.musicglass.personal
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -129,9 +130,13 @@ private val LISTEN_TABS = listOf("Home", "Podcasts", "Radio", "Library", "Search
             }
         }
     }
-    val p = collapseProgress().coerceIn(0f, 1f)
-    val expandedAlpha = chromeCollapseExpandedTabsAlpha(p)
-    val collapsedAlpha = chromeCollapseIconAlpha(p)
+    // Read while laying out and drawing: a bar that shrinks is not made anew for each frame of it.
+    fun p() = latestCollapse().coerceIn(0f, 1f)
+    fun expandedAlpha() = chromeCollapseExpandedTabsAlpha(p())
+    fun collapsedAlpha() = chromeCollapseIconAlpha(p())
+    val tabsShown by remember { derivedStateOf { expandedAlpha() > .01f } }
+    val iconShown by remember { derivedStateOf { collapsedAlpha() > .01f } }
+    val mostlyShut by remember { derivedStateOf { expandedAlpha() < .5f } }
     val tabsLayer = rememberLayerBackdrop()
     DisposableEffect(page) { page.kyantReaders++; onDispose { page.kyantReaders-- } }
     BoxWithConstraints(Modifier.fillMaxWidth().height(height).pointerInput(rightToLeft, density, height, main) {
@@ -189,7 +194,6 @@ private val LISTEN_TABS = listOf("Home", "Podcasts", "Radio", "Library", "Search
         }
     }) {
         val mainWidth = maxWidth - height - RiffLiquidTabs.barGap
-        val leftNavWidth = lerpDp(mainWidth, height, p)
         val slot = mainWidth / main
         val barWidth = with(density) { maxWidth.toPx() }
         val barHeight = with(density) { height.toPx() }
@@ -211,29 +215,29 @@ private val LISTEN_TABS = listOf("Home", "Podcasts", "Radio", "Library", "Search
         val barLeft = if (rightToLeft) with(density) { (height + RiffLiquidTabs.barGap).toPx() } else 0f
         val searchLeft = if (rightToLeft) 0f else with(density) { (mainWidth + RiffLiquidTabs.barGap).toPx() }
         // The bar people see and touch: plain tabs on Kyant glass that grows while the pill is pressed, with Kyant's glow.
-        Row(Modifier.fillMaxSize().graphicsLayer { translationX = frame().panelShift * expandedAlpha }, horizontalArrangement = Arrangement.SpaceBetween) {
-            Surface(shape = capsule, color = Color.Transparent, modifier = Modifier.width(leftNavWidth).height(height).testTag(barTag)
+        Row(Modifier.fillMaxSize().graphicsLayer { translationX = frame().panelShift * expandedAlpha() }, horizontalArrangement = Arrangement.SpaceBetween) {
+            Surface(shape = capsule, color = Color.Transparent, modifier = Modifier.movingWidth { lerpDp(mainWidth, height, p()) }.height(height).testTag(barTag)
                 .riffGlass(GlassRole.Bar, kyant = true, kyantLayer = {
-                    val s = lerp(1f, 1f + grow / size.width.coerceAtLeast(1f), frame().press * expandedAlpha); scaleX = s; scaleY = s
+                    val s = lerp(1f, 1f + grow / size.width.coerceAtLeast(1f), frame().press * expandedAlpha()); scaleX = s; scaleY = s
                 }).kyantGlow(barLeft) { frame() }) {
                 Box(Modifier.fillMaxSize()) {
-                    if (expandedAlpha > .01f) {
+                    if (tabsShown) {
                         Row(Modifier.align(Alignment.CenterStart).requiredWidth(mainWidth).fillMaxHeight()
-                            .graphicsLayer { alpha = expandedAlpha }, verticalAlignment = Alignment.CenterVertically) {
+                            .graphicsLayer { alpha = expandedAlpha() }, verticalAlignment = Alignment.CenterVertically) {
                             tabs.take(main).forEachIndexed { index, tab ->
                                 NavItem(tab, active == index, !largeText, Modifier.weight(1f), tinted = false, accent = accent) { choose(index) }
                             }
                         }
                     }
-                    if (collapsedAlpha > .01f) {
+                    if (iconShown) {
                         Box(Modifier.fillMaxSize().testTag("nav_collapsed_expand")
                             .semantics {
                                 contentDescription = string(R.string.expand_navigation_bar)
                                 role = Role.Button
                                 onClick { onExpandNav(); true }
                             }.graphicsLayer {
-                                alpha = collapsedAlpha
-                                val s = lerp(.82f, 1f, collapsedAlpha); scaleX = s; scaleY = s
+                                alpha = collapsedAlpha()
+                                val s = lerp(.82f, 1f, collapsedAlpha()); scaleX = s; scaleY = s
                             }, contentAlignment = Alignment.Center) {
                             Icon(tabs[lastMain].icon, contentDescription = null,
                                 tint = if (active < main) accent else White,
@@ -244,7 +248,7 @@ private val LISTEN_TABS = listOf("Home", "Podcasts", "Radio", "Library", "Search
             }
             Surface(shape = CircleShape, color = Color.Transparent, modifier = Modifier.size(height).testTag(searchTag).riffGlass(GlassRole.Button, kyant = true)
                 .kyantGlow(searchLeft) { frame() }) {
-                NavItem(tabs[main], active == main, false, Modifier.fillMaxSize(), tinted = expandedAlpha < .5f, accent = accent) {
+                NavItem(tabs[main], active == main, false, Modifier.fillMaxSize(), tinted = mostlyShut, accent = accent) {
                     choose(main)
                     onExpandNav()
                 }
@@ -253,22 +257,25 @@ private val LISTEN_TABS = listOf("Home", "Podcasts", "Radio", "Library", "Search
         // Kyant's hidden copy: never seen on its own, recorded for the pill to read. As in the demo its glass is the
         // resting pill's height (56 of 64 dp there), so the popped pill, taller than the bar, bends that glass's lit top
         // and bottom edges into bands inside it; and it carries the bar's glow, so the light goes on inside the pill.
-        if (expandedAlpha > .01f) {
+        // Of its two parts only the one the pill is on, or near, is drawn: glass that nobody reads costs as much as glass that is seen.
+        fun near(left: Float, wide: Float): Boolean { val f = frame(); val reach = f.width / 2 * maxOf(f.scaleX, 1f) + barHeight / 2; val at = f.centerX - f.panelShift; return at + reach > left && at - reach < left + wide }
+        val barWide = with(density) { mainWidth.toPx() }
+        if (tabsShown) {
             Row(Modifier.fillMaxSize().clearAndSetSemantics {}.alpha(0f).layerBackdrop(tabsLayer).graphicsLayer { translationX = frame().panelShift },
                 horizontalArrangement = Arrangement.spacedBy(RiffLiquidTabs.barGap), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(mainWidth).height(copyHeight).tabsCopyGlass(pageLayer, capsule, style, bends) { frame().press }.kyantGlow(barLeft) { frame() }) {
+                Box(Modifier.width(mainWidth).height(copyHeight).drawWithContent { if (near(barLeft, barWide)) drawContent() }.tabsCopyGlass(pageLayer, capsule, style, bends) { frame().press }.kyantGlow(barLeft) { frame() }) {
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                         tabs.take(main).forEach { tab -> MagnifiedFace(tab, !largeText, accent, Modifier.weight(1f)) { frame().press } }
                     }
                 }
-                Box(Modifier.width(height).height(copyHeight), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(height).height(copyHeight).drawWithContent { if (near(searchLeft, barHeight)) drawContent() }, contentAlignment = Alignment.Center) {
                     Box(Modifier.size(copyHeight).tabsCopyGlass(pageLayer, CircleShape, style, bends) { frame().press }
                         .kyantGlow(searchLeft + inset) { frame() }) {
                         MagnifiedFace(tabs[main], false, accent, Modifier.fillMaxSize()) { frame().press }
                     }
                 }
             }
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = expandedAlpha }) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = expandedAlpha() }) {
                 KyantBottomPill({ frame() }, pageLayer, tabsLayer, barHeight, bends)
             }
         }

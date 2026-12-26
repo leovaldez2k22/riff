@@ -45,6 +45,8 @@ internal fun automixPlanFields(plan: SmartPlan, songOut: Boolean, songIn: Boolea
 
 /** How often, in silence-watch turns (250 ms while playing), a stream's cached tail is looked for. */
 private const val CACHED_TAIL_EVERY = 8
+/** How many quarters of a second pass at once while nobody wants silence skipped. */
+private const val SELDOM_STEPS = 4
 /** How far a cached file's length may be from the player's before its tail is not trusted. */
 private const val CACHED_LENGTH_SLACK_MS = 2_000L
 
@@ -321,10 +323,14 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         }
     }
     private fun silenceKey(main: Player) = "${main.currentMediaItemIndex}:${main.currentMediaItem?.mediaId}"
+    private fun followSkipAll(main: ExoPlayer) {
+        val skipAll = if (PlaybackModes.watches(main.currentMediaItem)) PlaybackModes.watchSkipsSilence else boostPrefs.getBoolean(SKIP_ALL_SILENCE_KEY, false)
+        if (main.skipSilenceEnabled != skipAll) main.skipSilenceEnabled = skipAll
+    }
     private fun watchSilence(main: ExoPlayer) {
         analyseAround(main)
         main.addListener(object : Player.Listener {
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = analyseAround(main)
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { followSkipAll(main); analyseAround(main) }
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = analyseAround(main)
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) sought = silenceKey(main) to newPosition.positionMs
@@ -334,15 +340,17 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         silenceMonitor = scope.launch {
             var ticks = 0
             while (true) {
-                runtime.wait(if (main.isPlaying) 250 else 2_000)
-                val skipAll = if (PlaybackModes.watches(main.currentMediaItem)) PlaybackModes.watchSkipsSilence else boostPrefs.getBoolean(SKIP_ALL_SILENCE_KEY, false)
-                if (main.skipSilenceEnabled != skipAll) main.skipSilenceEnabled = skipAll
+                // Four times a second only while the end of a song is listened for; the rest is as well looked at once.
+                val steps = if (boostPrefs.getBoolean(SKIP_END_SILENCE_KEY, false)) 1 else SELDOM_STEPS
+                runtime.wait(if (main.isPlaying) 250L * steps else 2_000L)
+                followSkipAll(main)
                 val skipEnd = boostPrefs.getBoolean(SKIP_END_SILENCE_KEY, false)
                 silenceWatch.enabled = skipEnd
                 if (!main.isPlaying) continue
                 val item = main.currentMediaItem ?: continue
                 // A stream's tail, once the player has cached it to the end (about 50 s ahead of what is heard).
-                if (++ticks % CACHED_TAIL_EVERY == 0 && item.localConfiguration?.customCacheKey != null) {
+                val round = ticks / CACHED_TAIL_EVERY; ticks += steps
+                if (ticks / CACHED_TAIL_EVERY != round && item.localConfiguration?.customCacheKey != null) {
                     analyse(item, "tail", main.duration)
                     // Its start too, once it has played to the end, kept for the next time it comes up next.
                     if (main.duration > 0 && main.duration - main.currentPosition < ANALYSIS_TAIL_MS) analyse(item, "head", main.duration)

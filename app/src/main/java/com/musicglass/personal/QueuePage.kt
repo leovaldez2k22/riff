@@ -124,10 +124,9 @@ private const val QUEUE_CLOCK_SLACK_MS = 20_000L
                         if (state.queueMixes.isNotEmpty()) QueueMixChips(state.queueMixes, state.queueMix, playback::chooseQueueMix)
                     }
                 } }
-                rows.forEachIndexed { place, entry ->
-                    if (place == heading) autoplay()
-                    val away = place - playingAt
-                    item(queueRowKey(queue, entry.index, entry.value), contentType = if (away == 0) "playing" else "song") {
+                fun part(from: Int, to: Int) = items(to - from, { rows[from + it].let { row -> queueRowKey(queue, row.index, row.value) } }, { if (from + it == playingAt) "playing" else "song" }) { nth ->
+                    val place = from + nth; val entry = rows[place]; val away = place - playingAt
+                    run {
                         if (away == 0) QueuePlayingRow(playback, provider, entry.value, history, drag, rows, artworkModifier, onClose, onLike, onMore, onMoreBounds)
                         else {
                             val at = starts.getOrNull(away - 1)?.takeIf { away > 0 }
@@ -142,6 +141,9 @@ private const val QUEUE_CLOCK_SLACK_MS = 20_000L
                         }
                     }
                 }
+                val split = heading?.takeIf { it in rows.indices } ?: rows.size
+                part(0, split)
+                if (split < rows.size) { autoplay(); part(split, rows.size) }
                 // Nothing of autoplay's is left to come: its mixes are still there to choose from.
                 if (heading == null && state.queueMixes.isNotEmpty() && drag.key == null) autoplay()
                 if (hasNext && state.queueLoading) item("queue_loading") { QueueNote(string(R.string.finding_more_music), Modifier.testTag("queue_loading_more")) }

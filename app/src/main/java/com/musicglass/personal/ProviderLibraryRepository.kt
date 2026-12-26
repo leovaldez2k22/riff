@@ -31,7 +31,7 @@ internal class ProviderLibraryRepository(private val session: ProviderSessionMan
     private suspend fun <T> providerResult(block: suspend () -> T): Result<T> = session.providerResult(block)
     private val collectionCache get() = catalog.collectionCache
     private fun feedKey(key: String) = catalog.feedKey(key)
-    private suspend fun requestCatalog(browseId: String, token: String? = null) = catalog.requestCatalog(browseId, token)
+    private suspend fun requestCatalog(browseId: String, token: String? = null, paced: Boolean = false) = catalog.requestCatalog(browseId, token, paced = paced)
     private fun dropCollection(id: String) = catalog.dropCollection(id)
     private suspend fun completeCollectionFresh(id: String, sort: CollectionSortEndpoint? = null) = catalog.completeCollectionFresh(id, sort)
     private fun libraryArtwork(page: CatalogPage) = catalog.libraryArtwork(page)
@@ -74,18 +74,18 @@ internal class ProviderLibraryRepository(private val session: ProviderSessionMan
         if(token!=null) libraryCatalogFresh(kind,token).getOrThrow()
         else collectionCache.get(feedKey("library:$libraryRevision:$kind")) {libraryArtwork(libraryCatalogFresh(kind).getOrThrow())}
     }
-    private suspend fun libraryCatalogFresh(kind: String, token: String? = null): Result<CatalogPage> = providerResult {
+    private suspend fun libraryCatalogFresh(kind: String, token: String? = null, paced: Boolean = false): Result<CatalogPage> = providerResult {
         check(signedIn) { string(R.string.sign_in_to_view_your_youtube_music_2) }
         // Q18-080: Liked songs is the Liked music playlist (VLLM). The library's Songs list keeps a song after it is unliked.
         if(kind=="Favorites") return@providerResult catalog.likedSongsPage(token).getOrThrow().let {CatalogPage(it.tracks.map(ProviderTrack::homeCard),it.nextToken)}
         requestCatalog(when(kind) { "Playlists" -> "FEmusic_liked_playlists"; "Albums" -> "FEmusic_liked_albums"
-            "Artists" -> "FEmusic_library_corpus_track_artists"; "Podcasts" -> "FEmusic_library_non_music_audio_list"; "All" -> "FEmusic_library_landing"; else -> "FEmusic_liked_videos" },token)
+            "Artists" -> "FEmusic_library_corpus_track_artists"; "Podcasts" -> "FEmusic_library_non_music_audio_list"; "All" -> "FEmusic_library_landing"; else -> "FEmusic_liked_videos" },token,paced)
     }
     suspend fun scanLibraryPlaylists():Result<List<ProviderHomeCard>> = providerResult {
         val revision=authRevision
-        var page=libraryCatalogFresh("Playlists").getOrThrow()
+        var page=libraryCatalogFresh("Playlists",paced=true).getOrThrow()
         val cards=page.cards.toMutableList();val seen=mutableSetOf<String>()
-        while(page.next!=null && seen.add(page.next!!) && cards.size<LIBRARY_PLAYLIST_SCAN_LIMIT) {page=libraryCatalogFresh("Playlists",page.next).getOrThrow();cards.addAll(page.cards)}
+        while(page.next!=null && seen.add(page.next!!) && cards.size<LIBRARY_PLAYLIST_SCAN_LIMIT) {page=libraryCatalogFresh("Playlists",page.next,paced=true).getOrThrow();cards.addAll(page.cards)}
         check(revision==authRevision) {string(R.string.account_changed_while_scanning_library)}
         val latest=libraryArtwork(CatalogPage(cards)).cards.filter {it.kind==CatalogKind.Playlist}.distinctBy {it.key()}
         val old=cachedLibrary("Playlists")?.cards.orEmpty()

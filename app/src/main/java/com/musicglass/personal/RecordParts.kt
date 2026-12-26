@@ -91,12 +91,12 @@ internal fun softenPixels(pixels: IntArray, width: Int, height: Int, radius: Int
 @Composable internal fun EqualizerMark(playing: Boolean, modifier: Modifier = Modifier) {
     val moving = playing && rememberMayMove()
     val heights = if (moving) {
-        val swing = rememberInfiniteTransition(label = "equaliser") // motion: music-timed
-        listOf(700, 560, 820).map { ms -> swing.animateFloat(.3f, 1f, infiniteRepeatable(tween(ms, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bar") }
-    } else remember { listOf(.45f, .8f, .6f).map { mutableFloatStateOf(it) } }
+        val now = rememberCalmClock() // motion: music-timed
+        remember { listOf<() -> Float>({ toAndFro(now.value, 700, .3f, 1f) }, { toAndFro(now.value, 560, .3f, 1f) }, { toAndFro(now.value, 820, .3f, 1f) }) }
+    } else remember { listOf<() -> Float>({ .45f }, { .8f }, { .6f }) }
     Box(modifier.size(RiffRecord.equalizer).drawBehind {
         val w = size.width / 5
-        heights.forEachIndexed { i, h -> val tall = size.height * h.value
+        heights.forEachIndexed { i, h -> val tall = size.height * h()
             drawRoundRect(Color.White, Offset(i * w * 2, (size.height - tall) / 2), geometry(w, tall), androidx.compose.ui.geometry.CornerRadius(w / 2)) }
     })
 }

@@ -125,7 +125,7 @@ internal class YouTubeMusicProvider(context: Context,
     fun checkFeedWindow()=catalog.checkFeedWindow()
     fun discardPageMemory() {catalog.discardPageMemory();library.discardPageMemory()}
     /** Android asked for memory back; see [ProviderCatalogRepository.trimPageMemory]. */
-    fun trimPageMemory()=catalog.trimPageMemory()
+    fun trimPageMemory():Int {streams.trimMemory();return catalog.trimPageMemory()}
     suspend fun discover(query:String)=catalog.discover(query,null,"All")
     suspend fun discover(query:String,filter:String)=catalog.discover(query,null,filter)
     suspend fun discoverExact(query:String)=catalog.discover(query,null,"All",exact=true)
@@ -144,6 +144,9 @@ internal class YouTubeMusicProvider(context: Context,
     fun givesLiveSound()=streams.givesLiveSound()
     suspend fun radioChannel(channel:RadioChannel)=catalog.radioChannel(channel)
     suspend fun homeSections()=catalog.homeSections("")
+    suspend fun homeWithForgotten()=catalog.homeWithForgotten()
+    /** For what Riff asks by itself: one after the other, apart from what was tapped. */
+    suspend fun inLine()=catalog.inLine()
     override suspend fun homeSections(mood:String)=catalog.homeSections(mood)
     fun homeHasMore(mood: String = "") = catalog.homeHasMore(mood)
     fun invalidateHome(mood: String = "") = catalog.invalidateHome(mood)

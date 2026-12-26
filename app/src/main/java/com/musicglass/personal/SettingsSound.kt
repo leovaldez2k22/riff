@@ -68,9 +68,8 @@ import kotlin.math.sin
 /** Time for the settings' little moving pictures, a frame at a time while shown; still under reduced motion. */
 @Composable internal fun rememberLoopClock(): () -> Long {
     val motion = LocalMotionPolicy.current
-    var now by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(motion.reduced) { if (!motion.reduced) while (true) withFrameMillis { now = it } }
-    return { now }
+    val now = rememberCalmClock(!motion.reduced)
+    return { now.value }
 }
 
 /** Sound: what shapes the audio itself — equalizer, normalize volume, and the booster dial (Phase S, 0.40.0). */

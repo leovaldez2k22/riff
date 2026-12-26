@@ -1,5 +1,10 @@
 package com.musicglass.personal
 
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
+import android.os.SystemClock
 import com.metrolist.innertubex.bodyAsTextLimited
 import com.metrolist.innertubex.extraction.PoTokenResult
 import com.metrolist.innertubex.extraction.TokenProvider
@@ -38,6 +43,10 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import android.content.Context
 
+/** A browser that no song needed for this long goes; when memory is short, after [TOKEN_BROWSER_SPARE_MS]. */
+internal const val TOKEN_BROWSER_IDLE_MS = 15 * 60_000L
+internal const val TOKEN_BROWSER_SPARE_MS = 60_000L
+
 /** Who an attestation was made for, the page that holds its minter, and how long it lasts. */
 private class Attested(val visitor: String, val cookie: String?, val runtime: AndroidTokenRuntime) {
     var playerToken = ""
@@ -75,6 +84,9 @@ internal class AndroidStreamTokenProvider(
     /** The scripts' turns: what a given-up one still finds out is then not taken for the answer to the next. */
     private var turn = 0
     @Volatile private var closed = false
+    private val idle = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var letting: Job? = null
+    @Volatile private var usedAtMs = 0L
 
     override suspend fun getPoToken(
         videoId: String,
@@ -166,6 +178,7 @@ internal class AndroidStreamTokenProvider(
                     }
                     made.remove(one)
                     made.add(one)
+                    usedAtMs = SystemClock.elapsedRealtime(); letGoLater()
                     StartupDiagnostics.point(StartupDiagnostics.Stage.TokenReady, StartupDiagnostics.Kind.Token)
                     stage = "video"
                     val gvs = mint(runtime, videoId)
@@ -195,7 +208,9 @@ internal class AndroidStreamTokenProvider(
             }
         }
 
+    /** The browser is built on the thread that draws, so one that nobody waits for yet is built once the screen has come to rest. */
     override suspend fun prewarm(cookie: String?) {
+        ScreenRest.wait()
         withContext(Dispatchers.IO) {
             StartupDiagnostics.locked(mutex, StartupDiagnostics.Stage.TokenLock, StartupDiagnostics.Kind.Token) {
                 check(!closed) { "Token provider is closed" }
@@ -204,6 +219,7 @@ internal class AndroidStreamTokenProvider(
                     try {
                         AndroidTokenRuntime(context).also { spare = it }.evaluate("'ready'")
                         onEvent("token_browser_ready")
+                        usedAtMs = SystemClock.elapsedRealtime(); letGoLater()
                     } catch (error: CancellationException) {
                         if (error is kotlinx.coroutines.TimeoutCancellationException) {
                             reset()
@@ -226,8 +242,19 @@ internal class AndroidStreamTokenProvider(
 
     override suspend fun invalidateAttestation() = withContext(Dispatchers.IO) { StartupDiagnostics.locked(mutex, StartupDiagnostics.Stage.TokenLock, StartupDiagnostics.Kind.Token) { reset() } }
 
+    /** Lets the browsers go when none was needed for [unusedMs]. The next song signed out then waits for a new one. */
+    fun letGo(unusedMs: Long) {
+        if (SystemClock.elapsedRealtime() - usedAtMs < unusedMs || !mutex.tryLock()) return
+        try { if (spare != null || made.isNotEmpty()) { reset(); onEvent("token_browser_let_go") } } finally { mutex.unlock() }
+    }
+    private fun letGoLater() {
+        letting?.cancel()
+        letting = idle.launch { delay(TOKEN_BROWSER_IDLE_MS); letGo(TOKEN_BROWSER_IDLE_MS) }
+    }
+
     fun dispose() {
         closed = true
+        idle.cancel()
         if (mutex.tryLock()) {
             try { try { reset() } finally { http.close() } } finally { mutex.unlock() }
         } else {
