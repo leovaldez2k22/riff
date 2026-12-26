@@ -48,6 +48,7 @@ import com.musicglass.personal.string
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.aspectRatio
 
 /** What the bin offers: which list, and for YouTube's own a second question. */
 private enum class PastAsks { Which, There }
@@ -56,10 +57,10 @@ private enum class PastAsks { Which, There }
  * What was watched, by day: the account's own history at YouTube with what this phone saw just now at its top, or this
  * phone's list alone when nobody is signed in or YouTube sends nothing.
  */
-@Composable internal fun WatchHistoryScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
-    val feed = model.past; val signedIn = model.signedIn; val withShorts = model.choices.shortsIn(WatchIn.History); val places = model.kept(null as List<WatchPlace>?) { places(model.owner) }
+@Composable internal fun WatchHistoryScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit, onlyShorts: Boolean = false) {
+    val feed = model.past; val signedIn = model.signedIn; val withShorts = onlyShorts || model.choices.shortsIn(WatchIn.History); val places = model.kept(null as List<WatchPlace>?) { places(model.owner) }
     val zone = remember { ZoneId.systemDefault() }; val today = LocalDate.now(zone); val list = rememberLazyListState(); val gone by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 0 } }
-    var typed by rememberSaveable { mutableStateOf("") }; var part by rememberSaveable { mutableStateOf<Boolean?>(null) }; var asks by remember { mutableStateOf<PastAsks?>(null) }; var more by remember { mutableStateOf(false) }
+    var typed by rememberSaveable { mutableStateOf("") }; var part by rememberSaveable { mutableStateOf(if (onlyShorts) true else null) }; var asks by remember { mutableStateOf<PastAsks?>(null) }; var more by remember { mutableStateOf(false) }
     if (signedIn) LaunchedEffect(feed) { feed.fresh() }
     val page = feed.page; val words = typed.trim(); val seek = page?.seek
     // YouTube searches the whole history. Until it answers, and where it offers no search, what is loaded is looked through.
@@ -72,10 +73,10 @@ private enum class PastAsks { Which, There }
     val wipes = page?.clear?.takeIf { signedIn && watchActs }; val stops = page?.pause?.takeIf { signedIn && watchActs }; val resumes = page?.resume?.takeIf { signedIn && watchActs }
     fun turn(token: String, said: Int) = feed.act { model.acts.past(token).onSuccess { model.notice(string(said)); feed.start(again = true) }.onFailure { model.notice(it.message.orEmpty()) } }
     val any = all.isNotEmpty()
-    UnderBars(list, padding, stays = true, bars = { WatchTop(if (gone) string(R.string.history) else "", "watch_history_title", nav::back) {
+    UnderBars(list, padding, stays = true, bars = { WatchTop(if (gone) string(if (onlyShorts) R.string.watch_shorts_seen else R.string.history) else "", "watch_history_title", nav::back) {
         if (!places.isNullOrEmpty() || wipes != null) WatchRound(WatchSigns.Bin, string(R.string.watch_clear_history), "watch_history_clear") { asks = PastAsks.Which }
         if (stops != null || resumes != null) WatchRound(WatchSigns.DotsUp, string(R.string.watch_options), "watch_history_more") { more = true } } }) { under -> WatchRefresh(turns.loading, { if (signedIn) turns.start(again = true) }, under) { LazyColumn(Modifier.fillMaxSize().testTag("watch_history"), list, under) {
-        item("name") { Text(string(R.string.history), color = White, style = WatchLook.title, modifier = Modifier.padding(horizontal = WatchLook.inset, vertical = WatchLook.gap).semantics { heading() }) }
+        item("name") { Text(string(if (onlyShorts) R.string.watch_shorts_seen else R.string.history), color = White, style = WatchLook.title, modifier = Modifier.padding(horizontal = WatchLook.inset, vertical = WatchLook.gap).semantics { heading() }) }
         if (places == null) return@LazyColumn
         if (signedIn && WatchTold.refused > 0) item("refused") { PastNote(string(R.string.watch_history_not_taken), "watch_history_refused") }
         if (resumes != null) item("paused") { PastNote(string(R.string.watch_past_paused), "watch_history_paused") { PillAction(WatchSigns.Play, string(R.string.watch_past_resume), "watch_history_resume", enabled = !feed.acting) { turn(resumes, R.string.watch_past_goes_on) } } }
@@ -83,9 +84,9 @@ private enum class PastAsks { Which, There }
             else if (page != null && any) item("problem") { PastNote(string(R.string.watch_past_none_there), "watch_history_none_there") } }
         if (!any) { if (signedIn && feed.loading) item("first") { WatchRowsWaiting() } else item("empty") { ContentEmpty(string(R.string.watch_history_empty), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
         item("find") { PastField(typed) { typed = it } }
-        if (withShorts && (part != null || all.any { day -> day.entries.any { it.brief } })) item("kinds") { WatchChips(listOf(null, false, true), part, "watch_history_kind", { string(if (it == null) R.string.all else if (it) R.string.watch_shorts else R.string.watch_only_videos) }) { part = it } }
+        if (withShorts && !onlyShorts && (part != null || all.any { day -> day.entries.any { it.brief } })) item("kinds") { WatchChips(listOf(null, false, true), part, "watch_history_kind", { string(if (it == null) R.string.all else if (it) R.string.watch_shorts else R.string.watch_only_videos) }) { part = it } }
         if (days.isEmpty() && !turns.loading && model.sought?.loading != true) item("none") { ContentEmpty(string(R.string.watch_history_none), Modifier.padding(horizontal = WatchLook.edge)) }
-        val named = HashSet<String>(); days.forEachIndexed { at, day -> pastDay(if (named.add(day.title)) day.title else "${day.title}#$at", day, model, nav, onMenu) }
+        val named = HashSet<String>(); days.forEachIndexed { at, day -> pastDay(if (named.add(day.title)) day.title else "${day.title}#$at", day, model, nav, onMenu, onlyShorts) }
         if (turns.failure != null && turns.page != null) item("tail") { ContentProblem(turns.failure?.message, turns::retry, Modifier.padding(horizontal = WatchLook.edge)) }
         else if (turns.loading && turns.page?.next != null) item("tail") { Box(Modifier.fillMaxWidth().padding(WatchLook.under), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(WatchLook.menuIcon), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV) } }
     } } }
@@ -102,12 +103,15 @@ private enum class PastAsks { Which, There }
         null -> Unit
     }
 }
-private const val TYPED_MS = 600L; private const val LEAST_TYPED = 2
+private const val SHORTS_ACROSS = 3; private const val TYPED_MS = 600L; private const val LEAST_TYPED = 2
 
 /** A day: its name, its Shorts beside each other, and its videos. */
-private fun LazyListScope.pastDay(key: String, day: PastDay, model: WatchModel, nav: WatchNav, onMenu: (WatchVideo) -> Unit) {
+private fun LazyListScope.pastDay(key: String, day: PastDay, model: WatchModel, nav: WatchNav, onMenu: (WatchVideo) -> Unit, whole: Boolean) {
     if (day.title.isNotEmpty()) item("day:$key") { Box(arrives()) { WatchHeading(day.title, "watch_history_day") } }
-    val brief = day.entries.filter { it.brief }.distinctBy { it.id }; if (brief.isNotEmpty()) item("shorts:$key") { LazyRow(Modifier.padding(bottom = WatchLook.gap), contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+    val brief = day.entries.filter { it.brief }.distinctBy { it.id }
+    // On the page of Shorts alone all of a day are seen at once.
+    if (whole) items(brief.chunked(SHORTS_ACROSS), { "$key:${it.first().id}" }) { row -> Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap), Arrangement.spacedBy(WatchLook.gap)) { row.forEach { one -> one.asShort()?.let { WatchShortCard(it, Modifier.weight(1f).aspectRatio(9f / 16f), onMenu, onOpen = nav::openShort) } }; repeat(SHORTS_ACROSS - row.size) { Box(Modifier.weight(1f)) } } }
+    else if (brief.isNotEmpty()) item("shorts:$key") { LazyRow(Modifier.padding(bottom = WatchLook.gap), contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
         items(brief, { it.id }) { one -> one.asShort()?.let { WatchShortCard(it, Modifier.size(WatchLook.seenShortWide, WatchLook.seenShortHigh), onMenu, onOpen = nav::openShort) } } } }
     items(day.entries.filter { !it.brief }, { "$key:${it.item.key}" }) { one -> (one.item as? WatchVideo)?.let { video -> Box(arrives()) { WatchRow(video, model::play, onMenu, kind = RowKind.Seen) } } }
 }

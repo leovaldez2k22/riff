@@ -91,7 +91,7 @@ internal class BedClock(private val waits: () -> Boolean) {
         if (!waits() || short || ended) return true; val first = since?.takeIf { it.first == night } ?: (night to id).also { since = it }; return first.second != id }
 }
 
-private enum class Reminder { Break, Bed }
+private enum class Reminder { Break, Bed, Limit }
 
 /** What Watch does by itself while it is open: it takes the colour of the video when asked to, lets old history go, counts what is watched, and says when it is time for a break or for bed. */
 @Composable internal fun WatchHabits(model: WatchModel, nav: WatchNav) {
@@ -102,29 +102,33 @@ private enum class Reminder { Break, Bed }
     var says by remember(model) { mutableStateOf<Reminder?>(null) }; val rest = remember(model) { RestClock() }; val bed = remember(model) { BedClock { choices.on(WatchSwitch.BedWaits) } }; val time = remember(context) { WatchTime(context) }
     val night = remember(context) { context.getSharedPreferences("watch", Context.MODE_PRIVATE) }; var later by remember(model) { mutableStateOf(0L) }
     fun bedDue(id: String, ended: Boolean) = choices.on(WatchSwitch.Bed) && SystemClock.elapsedRealtime() >= later && bed.asks(bedNight(LocalDateTime.now(), choices.pick(WatchPick.BedFrom), choices.pick(WatchPick.BedTo)), night.getLong(BED_SAID, Long.MIN_VALUE), id, ended, model.shortPlays)
+    val spent = remember(model) { SpentClock({ one -> model.change { addSpent(model.owner, one) } }) }; val more = remember(model) { HashMap<String, Int>() }; var limit by remember(model) { mutableStateOf<DayLimit?>(null) }
     fun say(what: Reminder) { playback.pause(); says = what }
     // Only while a video is seen to play: listening with the screen off is neither watched nor interrupted.
     LaunchedEffect(model) { snapshotFlow { Triple(playback.state.watch && playback.state.playing && PlaybackModes.seen, playback.state.mediaId, playback.state.watch && playback.state.playback.status == PlaybackStatus.Ended) }.collectLatest { (plays, id, ended) ->
-        if (!plays) { rest.stops(SystemClock.elapsedRealtime()); if (ended && says == null && bedDue(id, ended = true)) say(Reminder.Bed); return@collectLatest }
+        if (!plays) { spent.flush(); rest.stops(SystemClock.elapsedRealtime()); if (ended && says == null && bedDue(id, ended = true)) say(Reminder.Bed); return@collectLatest }
         var at = SystemClock.elapsedRealtime(); rest.begins(at); if (says == null && bedDue(id, ended = false)) { say(Reminder.Bed); return@collectLatest }
-        while (true) { delay(LOOKS_MS); val now = SystemClock.elapsedRealtime(); val passed = now - at; at = now; if (!choices.on(WatchSwitch.Private)) time.add(passed); val due = rest.goes(passed, choices.pick(WatchPick.Rest)); if (says != null) continue
+        while (true) { delay(LOOKS_MS); val now = SystemClock.elapsedRealtime(); val passed = now - at; at = now; if (!choices.on(WatchSwitch.Private)) time.add(passed); val due = rest.goes(passed, choices.pick(WatchPick.Rest)); val of = model.spentOn(); if (of != null && !choices.on(WatchSwitch.Private)) spent.add(of.first, of.second, passed); if (says != null) continue
+            if (of != null) model.limitNow(of.first, spent.pending(of.first), more)?.let { limit = it; say(Reminder.Limit) }; if (says != null) continue
             if (bedDue(id, ended = false)) say(Reminder.Bed) else if (due) say(Reminder.Break) } } }
-    says?.let { what -> val bedtime = what == Reminder.Bed
+    if (says == Reminder.Limit) limit?.let { over -> fun leave() { says = null; model.full = false; if (over.of == SHORTS_SPENT) nav.choose(WatchRoot.Home) else model.close() }
+        LimitReached(over, ::leave) { says = null; more[over.of] = (more[over.of] ?: 0) + MORE_MINUTES; playback.resume() } }
+    says?.takeIf { it != Reminder.Limit }?.let { what -> val bedtime = what == Reminder.Bed
         fun done() { says = null; if (bedtime) bedNight(LocalDateTime.now(), choices.pick(WatchPick.BedFrom), choices.pick(WatchPick.BedTo))?.let { night.edit().putLong(BED_SAID, it.toEpochDay()).apply() } else rest.again() }
         WatchPanel(::done, full = true) { Reminds(bedtime, if (bedtime) string(R.string.watch_bed_said, LocalTime.now().format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))) else string(R.string.watch_break_said, timeWords(rest.minutes * 60_000L)),
             onMore = { if (bedtime) { says = null; later = SystemClock.elapsedRealtime() + MORE_MS } else done(); playback.resume() }, onDone = { done(); model.full = false; model.open = false }, onChange = { done(); model.full = false; model.open = false; nav.open(WatchRoute.Settings(WatchGroup.Rest)) }) } }
 }
-private const val LOOKS_MS = 5_000L; private const val MORE_MS = 600_000L; private const val BED_SAID = "bed_said"
+private const val MORE_MINUTES = 10; private const val LOOKS_MS = 5_000L; private const val MORE_MS = 600_000L; private const val BED_SAID = "bed_said"
 
 @Composable private fun Reminds(bedtime: Boolean, said: String, onMore: () -> Unit, onDone: () -> Unit, onChange: () -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.inset).padding(bottom = WatchLook.inset).testTag(if (bedtime) "watch_bed" else "watch_break"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
     RestScene(bedtime); Text(string(if (bedtime) R.string.watch_bed_title else R.string.watch_break_title), color = White, style = WatchLook.heading, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
     Text(said, color = WatchLook.dim, style = WatchLook.body, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = WatchLook.gap))
     Choice(string(if (bedtime) R.string.watch_bed_done else R.string.watch_break_done), "watch_rest_done", WatchLook.chosen, WatchLook.onChosen, onDone); Choice(string(if (bedtime) R.string.watch_bed_more else R.string.watch_break_on), "watch_rest_more", WatchLook.pill, White, onMore)
     Choice(string(R.string.watch_break_change), "watch_rest_change", Color.Transparent, WatchLook.accent, onChange) }
-@Composable private fun Choice(words: String, tag: String, ground: Color, ink: Color, onClick: () -> Unit) = Box(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clip(CircleShape).background(ground).clickable(role = Role.Button, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) { Text(words, color = ink, style = WatchLook.button) }
+@Composable internal fun Choice(words: String, tag: String, ground: Color, ink: Color, onClick: () -> Unit) = Box(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clip(CircleShape).background(ground).clickable(role = Role.Button, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) { Text(words, color = ink, style = WatchLook.button) }
 
 /** A pause that breathes slowly, or a moon among stars that twinkle. It stands still for who asked for less motion. */
-@Composable private fun RestScene(bedtime: Boolean) { val clock = rememberLoopClock(); val tint = WatchLook.accent
+@Composable internal fun RestScene(bedtime: Boolean) { val clock = rememberLoopClock(); val tint = WatchLook.accent
     Canvas(Modifier.size(WatchLook.heart)) { val t = clock() / 1000f; val r = size.minDimension / 2
         if (!bedtime) { val breath = .5f + .5f * sin(t * 2 * PI.toFloat() / BREATH_S)
             repeat(3) { ring -> drawCircle(tint.copy(alpha = .16f - .04f * ring), r * (.5f + (.12f + .05f * breath) * (ring + 1))) }; drawCircle(tint, r * (.5f + .04f * breath))

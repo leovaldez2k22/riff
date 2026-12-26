@@ -74,6 +74,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** A piece of a message: words, or a picture of the channel's own with its name. */
 @Immutable internal data class ChatPiece(val text: String, val picture: String? = null)
@@ -180,8 +182,10 @@ private const val CHAT_KEPT = 300
     /** Asks for that again and again until its caller is stopped, or the chat is over. */
     suspend fun counts(ask: suspend (String?) -> Result<Viewers>) = countViewers(ask, { over }) { watching = it }
     /** Runs until its caller is stopped, or the chat is over. */
-    suspend fun follow() { while (!over) { val what = next ?: return; val answer = ask(what); if (what != next) continue
-        answer.onSuccess { part -> take(part); if (next != what) return@onSuccess; next = part.next; if (part.next == null) over = true else delay(part.waitMs) }.onFailure { failure = it; if (lines.isEmpty()) return; delay(CHAT_WAIT_MS) } } }
+    /** The page and the window over other apps may both ask; only one of them does. */
+    private val asks = Mutex()
+    suspend fun follow() = asks.withLock { while (!over) { val what = next ?: return@withLock; val answer = ask(what); if (what != next) continue
+        answer.onSuccess { part -> take(part); if (next != what) return@onSuccess; next = part.next; if (part.next == null) over = true else delay(part.waitMs) }.onFailure { failure = it; if (lines.isEmpty()) return@withLock; delay(CHAT_WAIT_MS) } } }
 }
 
 /** One feed for the page's card and for the panel over it. */
@@ -201,7 +205,7 @@ private const val CHAT_KEPT = 300
 }
 
 /** Live chat over the page while the video plays on. It follows the newest message, and waits while the user reads further up. */
-@Composable internal fun WatchChat(feed: ChatFeed, model: WatchModel, nav: WatchNav, pulls: Modifier, watching: String = "", onClose: () -> Unit) {
+@Composable internal fun WatchChat(feed: ChatFeed, model: WatchModel, nav: WatchNav, pulls: Modifier, watching: String = "", replayed: Pair<WatchVideo, String>? = null, onClose: () -> Unit) {
     // What came with the page grows old while the chat runs on.
     val watched = feed.watching.ifBlank { watching }; val scope = rememberCoroutineScope(); val writes = watchActs && !feed.replay && !feed.over && (feed.write != null || !model.signedIn)
     val list = rememberLazyListState(); val atEnd = followsNewest(list, feed.lines.lastOrNull()?.id, feed.from)
@@ -214,6 +218,7 @@ private const val CHAT_KEPT = 300
                     if (watched.any(Char::isDigit)) { Icon(WatchSigns.Person, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.chipEdge)); Text(watched.substringBefore(' '), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, modifier = Modifier.semantics { contentDescription = watched }.testTag("watch_chat_watching")) } } }
             feed.more.board?.takeIf { model.signedIn && watchActs && !feed.replay }?.let { board -> var opens by remember { mutableStateOf(false) }; WatchRound(WatchSigns.Star, string(R.string.watch_chat_board), "watch_chat_board_open") { opens = true }; if (opens) ChatBoardSheet(board, pageOf(model), model) { opens = false } }
             if (feed.more.offers.isNotEmpty() && !feed.replay) { var opens by remember { mutableStateOf(false) }; WatchRound(WatchSigns.Thanks, string(R.string.watch_chat_support), "watch_chat_support") { opens = true }; if (opens) ChatShop(feed.more.offers, pageOf(model), model) { opens = false } }
+            if (!feed.replay) ChatOverButton(model) else if (replayed != null) { var busy by remember { mutableStateOf(false) }; WatchRound(WatchSigns.Clock, string(R.string.watch_busy), "watch_chat_busy") { busy = true }; if (busy) BusySheet(replayed.first, feed.sorts.getOrNull(1)?.token ?: replayed.second, model) { busy = false } }
             if (feed.sorts.size > 1) Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.watch_chat_filter), "watch_chat_sort") { sifts = true }, contentAlignment = Alignment.Center) { Icon(WatchSigns.Sliders, null, tint = White) }
             Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.close), "watch_chat_close", onClose), contentAlignment = Alignment.Center) { Icon(WatchSigns.Close, null, tint = White) }
         }

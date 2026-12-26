@@ -29,6 +29,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withTimeout
+import com.musicglass.personal.watch.Tapes
+import com.musicglass.personal.watch.TAPE_MOST_MS
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 
 /** Starts and shares the one run that fetches what is to be kept. */
 internal object Keeping {
@@ -62,41 +67,47 @@ internal object Keeping {
         context.getSystemService(JobScheduler::class.java).schedule(JobInfo.Builder(JOB, ComponentName(context, KeepJob::class.java)).setRequiredNetworkType(if (free) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(maxOf(30_000L, if (holds(context)) KeepRules.waitMs(context) else 0L)).setRequiresCharging(holds(context) && KeepRules.of(context).charging).setPersisted(true).build()) }
     fun done(context: Context) = context.getSystemService(JobScheduler::class.java).cancel(JOB)
     /** @return whether nothing waits any more. While another run goes on, that one takes up what is new. */
-    suspend fun run(context: Context, onNow: (Kept) -> Unit): Boolean {
-        if (!one.tryLock()) return true
-        try {
-            val store = KeepStore.get(context); val links = context.getSystemService(ConnectivityManager::class.java); val conditions = AppContainer.get(context).runtime.networkConditions
-            val http = KeepRun.client(JellyfinAccounts.api(context).streaming)
-            return KeepRun(store, http, { if (it.media.startsWith("yt:")) com.musicglass.personal.watch.videoKeepPlan(context, it) else jellyfinKeepPlan(context, it.copy(id = it.media)) }, { context.noBackupFilesDir.usableSpace }, { links.activeNetwork != null }, { store.ready(it) != null || KeepRules.hold(context, it) == null && (!it.film || !sparing(context) || conditions().unmetered) },
-                make = { it, from, begun, progress -> KeepCopy.make(context, it, from, begun, progress) }, drop = { KeepCopy.delete(context, it) },
-                cuts = { cutSources(context, http, it) != null }, cut = { it, files, begun, progress -> KeepCopy.cut(context, it, cutSources(context, http, files).orEmpty(), begun, progress) }).run({ KeepNotes.over(context, it); if (KeepStore.toCard(context)) apart.launch { store.move(it.id, card = true) } }, onNow)
-        } finally { one.unlock() }
+    suspend fun run(context: Context, onNow: (Kept) -> Unit): Boolean = if (!one.tryLock()) true else try { runs(context, { !it.tape }, onNow) } finally { one.unlock() }
+    /** A stream does not wait for its turn: each recording runs by itself, beside everything else. */
+    suspend fun tape(context: Context, id: String): Boolean = runs(context, { it.id == id }) {}
+    private suspend fun runs(context: Context, which: (Kept) -> Boolean, onNow: (Kept) -> Unit): Boolean {
+        val store = KeepStore.get(context); val links = context.getSystemService(ConnectivityManager::class.java); val conditions = AppContainer.get(context).runtime.networkConditions
+        val http = KeepRun.client(JellyfinAccounts.api(context).streaming)
+        return KeepRun(store, http, { if (it.tape) com.musicglass.personal.watch.tapePlan(context, http, it) else if (it.media.startsWith("yt:")) com.musicglass.personal.watch.videoKeepPlan(context, it) else jellyfinKeepPlan(context, it.copy(id = it.media)) }, { context.noBackupFilesDir.usableSpace }, { links.activeNetwork != null }, { which(it) && (it.tape || store.ready(it) != null || KeepRules.hold(context, it) == null && (!it.film || !sparing(context) || conditions().unmetered)) },
+            make = { it, from, begun, progress -> KeepCopy.make(context, it, from, begun, progress) }, drop = { KeepCopy.delete(context, it) },
+            cuts = { cutSources(context, http, it) != null }, cut = { it, files, begun, progress -> KeepCopy.cut(context, it, cutSources(context, http, files).orEmpty(), begun, progress) }).run({ KeepNotes.over(context, it); if (KeepStore.toCard(context)) apart.launch { store.toCardOrBack(it.id, card = true) } }, onNow)
     }
 }
 
 /** Fetches in the foreground, with a notification that can stop it. */
 internal class KeepService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate); private var work: Job? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate); private var work: Job? = null; private val tapes = HashMap<String, Job>(); private var awake: android.os.PowerManager.WakeLock? = null
     override fun onBind(intent: Intent?) = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val manager = getSystemService(NotificationManager::class.java)
+        if (intent?.action == STOP || intent?.action == PAUSE) { val store = KeepStore.get(this); val all = store.all.value.filter { it.moving }; val taping = all.filter { it.tape }.map { it.id }
+            // A recording ends with what it has; it can neither stand still nor is it thrown away.
+            if (taping.isNotEmpty()) { val others = all.filter { !it.tape }.map { it.id }; if (intent.action == STOP) { taping.forEach(Tapes::finish); store.remove(others) } else store.pause(others); return START_NOT_STICKY } }
         if (intent?.action == STOP) { val store = KeepStore.get(this); work?.cancel(); store.again { store.remove(store.all.value.filter { it.state == KeepState.Waiting }.map { it.id }) }; stopSelf(); return START_NOT_STICKY }
         if (intent?.action == PAUSE) { val store = KeepStore.get(this); store.pause(store.all.value.filter { it.moving }.map { it.id }); work?.cancel(); KeepNotes.paused(this); stopSelf(); return START_NOT_STICKY }
         if (intent?.action == AGAIN) { val id = intent.getStringExtra(ID); if (id != null) KeepNotes.clear(this, listOf(id)); KeepStore.get(this).goOn { if (id != null) it.id == id else it.state == KeepState.Paused } }
         KeepNotes.channel(this)
         try { startForeground(NOTE, KeepNotes.running(this, null)) } catch (_: RuntimeException) { Keeping.later(this); if (work?.isActive != true) stopSelf(); return START_NOT_STICKY }
+        scope.launch { val store = KeepStore.get(this@KeepService); store.settled(); store.all.value.filter { it.tape && it.state == KeepState.Waiting && tapes[it.id]?.isActive != true }.forEach { one -> stayAwake(); tapes[one.id] = launch { Keeping.tape(this@KeepService, one.id) } } }
         if (work?.isActive != true) work = scope.launch {
             var done = false; KeepNotes.unpaused(this@KeepService)
             val tells = launch { KeepStore.get(this@KeepService).all.map { all -> all.firstOrNull { it.state == KeepState.Running } }.distinctUntilChanged().conflate().collect { one -> if (one != null) manager.notify(NOTE, KeepNotes.running(this@KeepService, one)); delay(TELL_MS) } }
-            try { done = Keeping.run(this@KeepService) {} }
+            try { do { done = Keeping.run(this@KeepService) {}; KeepStore.get(this@KeepService).settled(); yield(); withTimeoutOrNull(TAPE_LOOK_MS) { tapes.values.toList().joinAll() } } while (tapes.values.any { it.isActive }) }
             finally { tells.cancel(); if (done) Keeping.done(this@KeepService) else Keeping.later(this@KeepService); work = null; stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
         }
         return START_NOT_STICKY
     }
     /** Android 15 limits how long this may run in a day; the job goes on with what is left. */
     override fun onTimeout(startId: Int, fgsType: Int) { work?.cancel(); Keeping.later(this); stopSelf() }
-    override fun onDestroy() { scope.cancel(); super.onDestroy() }
-    companion object { const val STOP = "stop"; const val PAUSE = "pause"; const val AGAIN = "again"; const val ID = "id"; const val NOTE = 742; private const val TELL_MS = 700L }
+    /** The phone would fall asleep with the screen off, and with it what is coming in. */
+    private fun stayAwake() { if (awake?.isHeld == true) return; awake = getSystemService(android.os.PowerManager::class.java).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "riff:tape").apply { setReferenceCounted(false); acquire(TAPE_MOST_MS) } }
+    override fun onDestroy() { scope.cancel(); awake?.takeIf { it.isHeld }?.release(); super.onDestroy() }
+    companion object { private const val TAPE_LOOK_MS = 4_000L; const val STOP = "stop"; const val PAUSE = "pause"; const val AGAIN = "again"; const val ID = "id"; const val NOTE = 742; private const val TELL_MS = 700L }
 }
 
 internal class KeepJob : JobService() {

@@ -119,12 +119,12 @@ class WatchListsToolsTest {
         val keep = KeepStore(phone, here) { card.takeIf { there } }; val one = Kept("yt:a", true, "A", high = 720)
         keep.add(listOf(one)); val folder = keep.folder("yt:a"); File(folder, KeepStore.MEDIA).writeText("picture"); File(folder, KeepStore.SOUND).writeText("sound"); File(folder, KeepStore.DONE).writeText("1")
         keep.change("yt:a") { it.copy(state = KeepState.Done, got = 12, size = 12) }
-        assertTrue(keep.move("yt:a", card = true))
+        assertTrue(keep.toCardOrBack("yt:a", card = true))
         assertTrue(keep.media("yt:a")!!.path.startsWith(card.path)); assertEquals("sound", keep.beside("yt:a", KeepStore.SOUND)!!.readText()); assertFalse(File(folder, KeepStore.MEDIA).exists())
         // Riff starts anew, once with the card and once without it: it is known either way.
         assertEquals(KeepState.Done to 12L, KeepStore(phone, here) { card }.of("yt:a")!!.let { it.state to it.got })
-        there = false; assertNull(keep.media("yt:a")); assertEquals(KeepState.Done, KeepStore(phone, here).of("yt:a")!!.state); assertFalse(keep.move("yt:a", card = false)); there = true
-        assertTrue(keep.move("yt:a", card = false)); assertEquals("picture", File(folder, KeepStore.MEDIA).readText()); assertFalse(keep.of("yt:a")!!.card)
-        keep.move("yt:a", card = true); keep.remove(listOf("yt:a")); assertTrue(card.walkTopDown().none { it.isFile })
+        there = false; assertNull(keep.media("yt:a")); assertEquals(KeepState.Done, KeepStore(phone, here).of("yt:a")!!.state); assertFalse(keep.toCardOrBack("yt:a", card = false)); there = true
+        assertTrue(keep.toCardOrBack("yt:a", card = false)); assertEquals("picture", File(folder, KeepStore.MEDIA).readText()); assertFalse(keep.of("yt:a")!!.card)
+        keep.toCardOrBack("yt:a", card = true); keep.remove(listOf("yt:a")); assertTrue(card.walkTopDown().none { it.isFile })
     }
 }

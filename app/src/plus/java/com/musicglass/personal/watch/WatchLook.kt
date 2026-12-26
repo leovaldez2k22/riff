@@ -53,6 +53,11 @@ internal object WatchLook {
     /** On the line of a video: the part that goes round, and a moment that was kept. */
     val loopLine = Color(0xFFFFD54A)
     val markLine = Color.White
+    /** Moments that comments name, and where the chat was busy. */
+    val talkLine = Color(0xFF7FD4FF)
+    val busyLine = Color(0xFFFF9F43)
+    /** The ground of a window over other apps. */
+    val over = Color(0xF0101010)
     /** The short bar a sheet is pulled by. */
     val handle = Color(0xFF5C5C5C)
     /** The two slides of full screen: daylight for brightness, blue for sound, fire past 100 %. */
@@ -226,6 +231,8 @@ internal object WatchLook {
     val chooseMore = TextStyle(fontFamily = InterFamily, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
     val introSkip = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
     val introEdge = 27.dp
+    val chatWide = 300.dp
+    val chatHigh = 260.dp
     val introRise = 16.dp
     /** Riff's name over Home. */
     val mark = TextStyle(fontFamily = font, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)

@@ -21,7 +21,7 @@ import kotlinx.coroutines.withContext
 
 internal enum class KeepState { Waiting, Running, Done, Failed, Paused }
 /** [Live]: a stream that has no end yet. [File]: the phone did not take the finished file. */
-internal enum class KeepTrouble { Space, Refused, Server, Live, File }
+internal enum class KeepTrouble { Space, Refused, Server, Live, File, Over }
 /** Subtitles that came apart from the film; [file] is in the same folder. */
 internal data class KeptWords(val file: String, val language: String?, val name: String, val first: Boolean)
 /**
@@ -37,7 +37,9 @@ internal data class Kept(val id: String, val film: Boolean, val title: String, v
     /** Only this part of it, as a file of its own. */
     val cut: KeptCut? = null,
     /** Its files lie on the SD card. */
-    val card: Boolean = false) {
+    val card: Boolean = false,
+    /** A live stream that is written down as it comes. */
+    val tape: Boolean = false) {
     /** An ordinary file on the phone, for every app, instead of one that only Riff has. */
     val phone: Boolean get() = id.startsWith(PHONE)
     /** The video or song itself, whichever of the two this is. */
@@ -97,7 +99,7 @@ internal class KeepStore(private val root: File, private val disk: Executor = Ex
      * Takes the video and its sound to the SD card, or back. The old files go only once the new ones are whole, and what is
      * known of it stays on the phone. False when it did not work; then everything is as it was.
      */
-    suspend fun move(id: String, card: Boolean): Boolean = withContext(Dispatchers.IO) { val one = of(id)?.takeIf { it.state == KeepState.Done && !it.phone && it.card != card } ?: return@withContext false; val far = onCard(id) ?: return@withContext false; val near = folder(id); val (from, to) = if (card) near to far else far to near
+    suspend fun toCardOrBack(id: String, card: Boolean): Boolean = withContext(Dispatchers.IO) { val one = of(id)?.takeIf { it.state == KeepState.Done && !it.phone && it.card != card } ?: return@withContext false; val far = onCard(id) ?: return@withContext false; val near = folder(id); val (from, to) = if (card) near to far else far to near
         val files = listOf(MEDIA, SOUND).map { File(from, it) }.filter { it.isFile }; if (files.isEmpty() || !to.isDirectory && !to.mkdirs() || to.usableSpace < files.sumOf { it.length() } + SPARE) return@withContext false
         val parts = files.map { File(to, "${it.name}.part") }
         try { files.zip(parts).forEach { (a, b) -> a.inputStream().use { input -> FileOutputStream(b).use { out -> val buffer = ByteArray(1 shl 20); while (true) { ensureActive(); val n = input.read(buffer); if (n < 0) break; out.write(buffer, 0, n) }; out.fd.sync() } }; if (b.length() != a.length()) throw java.io.IOException("Cut short") }
@@ -121,7 +123,7 @@ internal class KeepStore(private val root: File, private val disk: Executor = Ex
     private fun write(one: Kept) { val folder = folder(one.id); if (!folder.isDirectory) return
         val words = JSONArray().apply { one.words.forEach { put(JSONObject().put("file", it.file).put("language", it.language).put("name", it.name).put("first", it.first)) } }
         val text = JSONObject().put("id", one.id).put("film", one.film).put("title", one.title).put("by", one.by).put("album", one.album).put("seconds", one.seconds).put("artwork", one.artwork).put("order", one.order).put("state", one.state.name)
-            .put("trouble", one.trouble?.name).put("size", one.size).put("at", one.at).put("words", words).put("place", one.placeMs).put("unsent", one.unsent).put("high", one.high).put("source", one.source).put("out", one.out).put("card", one.card)
+            .put("trouble", one.trouble?.name).put("size", one.size).put("at", one.at).put("words", words).put("place", one.placeMs).put("unsent", one.unsent).put("high", one.high).put("source", one.source).put("out", one.out).put("card", one.card).put("tape", one.tape)
             .apply { one.cut?.let { put("cut_from", it.fromMs).put("cut_to", it.toMs).put("cut_moving", it.moving) } }.toString()
         val part = File(folder, "$ABOUT.part"); try { FileOutputStream(part).use { it.write(text.toByteArray()); it.fd.sync() }; Files.move(part.toPath(), File(folder, ABOUT).toPath(), StandardCopyOption.REPLACE_EXISTING) } catch (_: java.io.IOException) { part.delete() } }
     /** Without its note nobody can name what is in [folder] any more, so it goes. */
@@ -130,7 +132,7 @@ internal class KeepStore(private val root: File, private val disk: Executor = Ex
         val out = word("out"); val phone = j.getString("id").startsWith(PHONE); val media = File(folder, MEDIA); val done = if (phone) out != null && word("state") == KeepState.Done.name else (media.isFile || File(folder, CARD).isFile) && File(folder, DONE).isFile; val far = File(folder, CARD).isFile
         val state = if (done) KeepState.Done else KeepState.entries.firstOrNull { it.name == word("state") }?.takeUnless { it == KeepState.Done || it == KeepState.Running } ?: KeepState.Waiting
         Kept(j.getString("id"), j.getBoolean("film"), j.getString("title"), j.optString("by"), j.optString("album"), j.optInt("seconds"), word("artwork"), j.optInt("order"), state, KeepTrouble.entries.firstOrNull { it.name == word("trouble") },
-            if (done) { if (phone || far) j.optLong("size") else weight(folder) } else File(folder, "$MEDIA.part").length(), if (done && !phone && !far) weight(folder) else j.optLong("size"), j.optLong("at"), words, j.optLong("place"), j.optBoolean("unsent"), j.optInt("high"), word("source"), out, cut = if (j.has("cut_to")) KeptCut(j.optLong("cut_from"), j.optLong("cut_to"), j.optBoolean("cut_moving")) else null, card = far)
+            if (done) { if (phone || far) j.optLong("size") else weight(folder) } else File(folder, "$MEDIA.part").length(), if (done && !phone && !far) weight(folder) else j.optLong("size"), j.optLong("at"), words, j.optLong("place"), j.optBoolean("unsent"), j.optInt("high"), word("source"), out, cut = if (j.has("cut_to")) KeptCut(j.optLong("cut_from"), j.optLong("cut_to"), j.optBoolean("cut_moving")) else null, card = far, tape = j.optBoolean("tape"))
     } catch (_: java.io.IOException) { null } catch (_: org.json.JSONException) { folder.deleteRecursively(); null }
 
     companion object {

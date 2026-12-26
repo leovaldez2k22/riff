@@ -224,6 +224,7 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
                 // Two halves, so that nothing stands in the middle, where many phones have their camera.
                 Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = WatchLook.badgePadV)) { Row(Modifier.weight(1f), Arrangement.SpaceEvenly) {
                     Over(WatchSigns.Down, string(R.string.watch_shrink), "watch_shrink", Modifier) { touch.from = null; model.open = false }
+                    if (video.live) WatchTapeAction(video, model) { icon, words, tag, onClick -> Over(icon, words, "watch_over_$tag", Modifier) { touched++; onClick() } }
                     if (!video.live && !video.upcoming) WatchKeepAction(video, model) { icon, words, tag, onClick -> Over(icon, words, "watch_over_$tag", Modifier) { touched++; onClick() } }
                     if (!video.live && !ownServer(video.id)) AutoplaySwitch(model.choices.on(WatchSwitch.Autoplay), "watch_autoplay") { touched++; model.choices.set(WatchSwitch.Autoplay, it); model.notice(string(if (it) R.string.watch_autoplay_on else R.string.watch_autoplay_off)) } }
                 Row(Modifier.weight(1f), Arrangement.SpaceEvenly) {
@@ -254,7 +255,8 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
         if (!controls) FastPill(hold, model.choices.pick(WatchPick.Fast), "watch_fast", Modifier.align(Alignment.TopCenter))
         if (mine && model.choices.on(WatchSwitch.Facts)) WatchFacts(playback, video.id, Modifier.align(Alignment.TopStart).padding(top = WatchLook.touch, start = WatchLook.badgeEdge))
         // Below the buttons that may stand over the picture, for it reaches as high as they do.
-        if (!video.live && length > 0) SeekLine(playback, length, model.skipper?.marks.orEmpty() + model.tools.lineMarks, chapters, heat, controls, { scrub }, { scrub = it; controls = true; touched++ }, { moved -> if (moved) scrub?.let(playback::seekTo); scrub = null })
+        val said = if (video.live) emptyList() else rememberSaidMarks(video, length, model)
+        if (!video.live && length > 0) SeekLine(playback, length, model.skipper?.marks.orEmpty() + said + model.tools.lineMarks, chapters, heat, controls, { scrub }, { scrub = it; controls = true; touched++ }, { moved -> if (moved) scrub?.let(playback::seekTo); scrub = null })
         // Over the last seconds "Hide" may have this corner: then both stand a step higher.
         val ends by remember(playback, video.id) { derivedStateOf { !controls && mine && model.endsHidden != video.id && WatchEndings.of(video.id)?.over(playback.positionMs)?.isNotEmpty() == true } }
         SkipButton(model.skipper, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.badgeEdge, bottom = if (ends && ahead.to != null) WatchLook.nav + WatchLook.touch else WatchLook.nav))

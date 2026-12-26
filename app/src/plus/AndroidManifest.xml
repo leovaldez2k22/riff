@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Phase 6.2 (owner approved 25 Nov): Physical activity for Running mode step cadence, asked only when turned on. -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <!-- The chat of a live video in a small window over other apps. Android asks the user, and only once they want it. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- As in main: Android Auto search uses the media session; no activity accepts Assistant search. -->
     <!-- "Open in YouTube": whichever app answers YouTube's own address. -->
     <queries><intent><action android:name="android.intent.action.VIEW" /><data android:scheme="vnd.youtube" /></intent></queries>

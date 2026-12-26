@@ -215,7 +215,7 @@ import com.musicglass.personal.VideoWords
             RiffBackHandler(picks.on, motion.reduced) { picks.end() }
             PickBar(picks, model, Modifier.align(Alignment.BottomCenter).padding(horizontal = WatchLook.navEdge).padding(bottom = bars + WatchLook.navRise).widthIn(max = WatchLook.barMost))
             WatchTurns(model)
-            WatchHabits(model, nav)
+            WatchHabits(model, nav); ChatFloats(model)
             menu?.let { video -> WatchMenu(video, model, nav, context, { message, undo -> scope.launch { snackbar.currentSnackbarData?.dismiss()
                     if (snackbar.showSnackbar(message, string(R.string.undo), duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) undo() } }) { menu = null } }
             model.tuned?.let { OptionsSheet(model, it) { model.tuned = null } }
@@ -223,6 +223,7 @@ import com.musicglass.personal.VideoWords
             ToolSheets(model)
             WordSheet(model)
             model.why?.let { WhySheet(it, model, nav) { model.why = null } }
+            if (model.shortsDay) ShortsDaySheet(model) { model.shortsDay = false }
             if (model.picksHome) HomesSheet(model) { model.picksHome = false }
             model.limits?.let { (of, name) -> LimitSheet(of, name, model) { model.limits = null } }
             model.keeping?.let { WatchKeepSheet(it, model) { model.keeping = null } }
@@ -349,6 +350,8 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, WatchSi
         WatchMenuRow(WatchSigns.Save, string(R.string.watch_add_to_list), "watch_menu_lists") { onClose(); model.saving = video }
         val picks = LocalPicks.current; if (picks != null && !nav.onShorts) WatchMenuRow(WatchSigns.Tick, string(R.string.watch_pick_several), "watch_menu_pick") { onClose(); picks.begin(video) } }
     if (!video.live && !video.upcoming) WatchKeepAction(video, model, onClose) { icon, words, tag, onClick -> WatchMenuRow(icon, words, tag, onClick = onClick) }
+    if (video.live) WatchTapeAction(video, model, onClose) { icon, words, tag, onClick -> WatchMenuRow(icon, words, tag, onClick = onClick) }
+    ShortRows(video, model, nav, onClose)
     if (video.upcoming && !ownServer(video.id)) WatchRemindAction(video, model, onClose) { icon, words, tag, onClick -> WatchMenuRow(icon, words, tag, onClick = onClick) }
     WatchMenuRow(WatchSigns.Share, string(R.string.share), "watch_menu_share") { onClose(); model.share(context, video) }
     video.channelId?.let { id ->

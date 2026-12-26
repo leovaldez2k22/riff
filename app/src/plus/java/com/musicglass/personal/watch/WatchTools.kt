@@ -171,7 +171,9 @@ internal fun colourMatrix(light: Float, contrast: Float, colour: Float, warmth: 
     fun drop(mark: MomentMark) = model.change { drop(model.owner, ThingKind.Mark, mark.id) }
     /** Of the video that plays, for the line under it. */
     var marked by mutableStateOf<List<MomentMark>>(emptyList())
-    val lineMarks: List<BarMark> get() = listOfNotNull(loopFrom?.let { from -> BarMark(from, loopTo ?: (from + 1), WatchLook.loopLine) }) + marked.map { BarMark(it.atMs, it.atMs + 1, WatchLook.markLine) }
+    /** Where the chat of a stream was busy, and the chat that may go along over other apps. */
+    val busy = BusyHeld(); var chatOver by mutableStateOf(false); var chatAlong by mutableStateOf<ChatAlong?>(null)
+    val lineMarks: List<BarMark> get() = listOfNotNull(loopFrom?.let { from -> BarMark(from, loopTo ?: (from + 1), WatchLook.loopLine) }) + model.video?.let { busy.marks(it.id) }.orEmpty() + marked.map { BarMark(it.atMs, it.atMs + 1, WatchLook.markLine) }
 
     /** Everything that looks at what plays, for as long as Watch is open. */
     suspend fun runs() = coroutineScope {

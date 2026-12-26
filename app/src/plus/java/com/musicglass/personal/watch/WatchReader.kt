@@ -392,7 +392,7 @@ internal fun readComments(root: JsonElement?): WatchComments {
             own = author["isCurrentUser"].string == "true", editParams = (surface ?: model).first("updateCommentEndpoint")["updateCommentParams"].string ?: (surface ?: model).first("updateCommentReplyEndpoint")["updateReplyParams"].string,
             deleteAction = deletes(surface["menuCommand"]) ?: deletes(surface["menu"]) ?: deletes(model["menu"]) ?: deletes(entity["menu"]), answer = level > 0, level = level,
             report = asksReport(surface["menuCommand"]) ?: asksReport(surface["menu"]) ?: asksReport(model["menu"]) ?: asksReport(entity["menu"]),
-            extra = readTalkExtra(beside[model["commentSurfaceKey"].string], entity, behind(facts["translateButtonEntityKey"].string)))
+            makerSaid = thread.at("replies", "commentRepliesRenderer")["viewRepliesCreatorThumbnail"] != null, extra = readTalkExtra(beside[model["commentSurfaceKey"].string], entity, behind(facts["translateButtonEntityKey"].string)))
     }
     fun visit(node: JsonElement?) {
         when (node) {

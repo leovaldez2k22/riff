@@ -20,7 +20,8 @@ import okhttp3.Request
 /** One file to fetch. What is not [needed] may be missing afterwards. [whole]: the address gives a file as it is, so a broken transfer goes on where it stopped. */
 internal class KeepFile(val name: String, val url: String, val needed: Boolean = true, val whole: Boolean = true,
     /** For YouTube: its own headers, whether it is given in bounded pieces only, how long it is, and what pours it out when it has no address. */
-    val headers: Map<String, String>? = null, val ranged: Boolean = false, val length: Long = 0, val pour: (() -> Flow<ByteArray>)? = null)
+    val headers: Map<String, String>? = null, val ranged: Boolean = false, val length: Long = 0, /** What comes now is written behind what is there already, and whatever there is of it is a whole one. */
+    val grows: Boolean = false, val pour: (() -> Flow<ByteArray>)? = null)
 internal class KeepPlan(val files: List<KeepFile>, val headers: Map<String, String> = emptyMap(), val words: List<KeptWords> = emptyList(),
     /** Told when a transfer broke, before the plan is asked for again: addresses grow old. */
     val broke: () -> Unit = {})
@@ -91,14 +92,14 @@ internal class KeepRun(private val store: KeepStore, private val http: OkHttpCli
     private suspend fun bring(one: Kept, file: KeepFile, folder: File) = withContext(Dispatchers.IO) {
         val part = File(folder, "${file.name}.part"); val main = file.name == KeepStore.MEDIA
         // Only a file of the same length can be the same one.
-        if (!main || file.pour != null || file.length <= 0 || store.of(one.id)?.size != file.length) part.delete()
+        if (!file.grows && (!main || file.pour != null || file.length <= 0 || store.of(one.id)?.size != file.length)) part.delete()
         var got = part.length(); var checked = got; var told = clock(); var looked = told; if (room() - file.length * (if (one.phone) 2 else 1) < SPARE) throw KeepStopped(KeepTrouble.Space); if (main) store.change(one.id) { it.copy(got = got, size = file.length) }
         FileOutputStream(part, true).use { out ->
             suspend fun writeOut(data: ByteArray, count: Int) { coroutineContext.ensureActive(); try { out.write(data, 0, count) } catch (_: IOException) { throw KeepStopped(if (folder.isDirectory) KeepTrouble.Space else KeepTrouble.Server) }
                 got += count; if (got - checked > CHECK) { checked = got; if (room() < SPARE) throw KeepStopped(KeepTrouble.Space) }
                 if (clock() - looked > TELL_MS) { looked = clock(); goesOn(one) }
                 if (main && clock() - told > TELL_MS) { told = clock(); val now = got; store.change(one.id, keep = false) { it.copy(got = now) } } }
-            if (file.pour != null) try { file.pour.invoke().collect { writeOut(it, it.size) } } catch (e: CancellationException) { throw e } catch (e: KeepStopped) { throw e } catch (e: IOException) { throw e } catch (e: RuntimeException) { throw IOException("Broken stream", e) }
+            if (file.pour != null) try { file.pour.invoke().collect { writeOut(it, it.size) } } catch (e: CancellationException) { throw e } catch (e: KeepStopped) { if (!file.grows || got == 0L) throw e } catch (e: IOException) { throw e } catch (e: RuntimeException) { throw IOException("Broken stream", e) }
             else { val buffer = ByteArray(BUFFER)
                 while (true) { val end = got + PIECE - 1; val at = file.url.toHttpUrl().let { if (file.ranged) it.newBuilder().setQueryParameter("range", "$got-$end").build() else it }
                     val request = Request.Builder().url(at).apply { file.headers?.forEach { (k, v) -> header(k, v) }; if (!file.ranged) header("Range", "bytes=$got-$end") }.build(); val before = got

@@ -316,6 +316,8 @@ internal data class WatchComment(
     val extra: TalkExtra = TalkExtra(),
     /** The second of the video it is about, for one of the comments by moment. Those can be neither liked nor answered from here. */
     val moment: Int? = null,
+    /** Whoever made the video answered it. */
+    val makerSaid: Boolean = false,
 )
 
 @Immutable

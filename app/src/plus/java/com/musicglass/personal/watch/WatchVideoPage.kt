@@ -119,6 +119,7 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
     else LaunchedEffect(video.id, tries, video.title, video.views.isBlank()) { val had = details; if (had != null) { if (video.title != had.video.title || video.views.isBlank() && had.video.views.isNotBlank()) model.learned(had); return@LaunchedEffect }; failed = null; model.catalog.details(video.id).onSuccess { details = it; model.known = it; model.learned(it) }.onFailure { failed = it } }
     val chat = details?.chat?.takeIf { video.live }?.let { rememberChat(it, model, details?.channel?.id ?: video.channelId, video.id) }
         ?: details?.replay?.takeIf { !video.live && !own }?.let { rememberReplay(it, model, video.id, laid == Laid.Chat) }
+    LaunchedEffect(chat, video.id) { model.tools.chatAlong = chat?.takeIf { !it.replay }?.let { ChatAlong(it, video) } }
     val ask = details?.takeIf { !video.live && !video.upcoming && !own }?.let(model::ask)
     var lyrics by remember(video.id) { mutableStateOf(false) }; val songWords = rememberSongWords(model, video, !own && !video.live && model.choices.on(WatchSwitch.Lyrics) && musicKind(model, video).music); if (lyrics && songWords != null) LyricSheet(model, songWords) { lyrics = false }
     LaunchedEffect(model.asksParts) { if (model.asksParts) { model.asksParts = false; if (details != null) laid = Laid.About } }
@@ -176,7 +177,7 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
             if (ask != null) WatchRise(laid == Laid.Ask, "watch_ask", { laid = null }, Modifier.fillMaxSize()) { pulls -> AskSheet(ask, model, pulls, { laid = null }) { seconds -> playback.seekTo(seconds * 1000L) } }
             WatchRise(laid == Laid.Line, "watch_line", { laid = null }, Modifier.fillMaxSize()) { pulls -> LineSheet(model, video, pulls, onMenu) { laid = null } }
             WatchRise(model.listening, "watch_listening_sheet", { model.listening = false }, Modifier.fillMaxSize()) { pulls -> ListeningControls(video, details, model, pulls) { model.listening = false } }
-            if (chat != null) WatchRise(laid == Laid.Chat, "watch_chat", { laid = null }, Modifier.fillMaxSize()) { pulls -> WatchChat(chat, model, nav, pulls, video.views) { laid = null } }
+            if (chat != null) WatchRise(laid == Laid.Chat, "watch_chat", { laid = null }, Modifier.fillMaxSize()) { pulls -> WatchChat(chat, model, nav, pulls, video.views, details?.replay?.let { video to it }) { laid = null } }
         }
     } }
 }

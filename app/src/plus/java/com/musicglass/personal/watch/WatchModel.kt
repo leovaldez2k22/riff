@@ -215,6 +215,7 @@ internal interface WatchOver {
     fun ask(details: WatchDetails): VideoAsk = asking?.takeIf { it.videoId == details.video.id } ?: VideoAsk(details.video.id, details.summary, scope, extras::summary, if (signedIn && watchActs) acts::ask else null).also { asking = it }
     /** Everything over a Short is out of sight until it is asked for again. */
     var shortClear by mutableStateOf(false)
+    var shortsDay by mutableStateOf(false)
     /** Shorts play without sound until it is wanted again; nothing else is silent for it. */
     var shortMuted by mutableStateOf(false)
     /** The face of whoever wrote the post whose comments show; a post has no details of its own. */

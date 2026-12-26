@@ -127,21 +127,21 @@ Numbers are those of the list the owner has. `A` needs an account.
 
 | No. | Feature | State |
 |---|---|---|
-| 68 | Timestamps of comments on the seek bar | |
-| 69 | Only the creator's replies | |
-| 70 | Save a comment | |
-| 71 | Own comments (A) | |
-| 72 | A daily limit for Shorts | |
-| 73 | Open a Short in the normal player | |
-| 74 | A history just for Shorts | |
+| 68 | Timestamps of comments on the seek bar | built |
+| 69 | Only the creator's replies | built |
+| 70 | Save a comment | built |
+| 71 | Own comments (A) | built |
+| 72 | A daily limit for Shorts | built |
+| 73 | Open a Short in the normal player | built |
+| 74 | A history just for Shorts | built |
 
 ### Live
 
 | No. | Feature | State |
 |---|---|---|
-| 75 | Marks where the chat was busy | |
-| 76 | Chat over other apps | |
-| 77 | Record a live stream | |
+| 75 | Marks where the chat was busy | built |
+| 76 | Chat over other apps | built |
+| 77 | Record a live stream | built |
 
 ### Phone and other devices
 
@@ -164,7 +164,7 @@ Numbers are those of the list the owner has. `A` needs an account.
 |---|---|---|
 | 88 | Lock Watch with a fingerprint | |
 | 89 | Kids mode | |
-| 90 | Time limits per channel or topic | |
+| 90 | Time limits per channel or topic | built |
 | 91 | Year in Watch | |
 | 92 | Statistics by channel and topic | |
 | 93 | Data used per day | |

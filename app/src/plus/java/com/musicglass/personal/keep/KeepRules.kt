@@ -23,7 +23,7 @@ internal data class KeepRules(val charging: Boolean, val hours: Pair<Int, Int>?)
         private fun minute() = LocalTime.now().let { it.hour * 60 + it.minute }
         private fun plugged(context: Context) = context.getSystemService(BatteryManager::class.java)?.isCharging == true
         /** What a video still waits for, or null when it may be fetched. */
-        fun hold(context: Context, one: Kept): KeepHold? { if (!one.film || one.id in atOnce) return null; val rules = of(context); return if (!rules.open(minute())) KeepHold.Hours else if (rules.charging && !plugged(context)) KeepHold.Charging else null }
+        fun hold(context: Context, one: Kept): KeepHold? { if (!one.film || one.tape || one.id in atOnce) return null; val rules = of(context); return if (!rules.open(minute())) KeepHold.Hours else if (rules.charging && !plugged(context)) KeepHold.Charging else null }
         fun waitMs(context: Context): Long = of(context).waitMs(minute())
     }
 }

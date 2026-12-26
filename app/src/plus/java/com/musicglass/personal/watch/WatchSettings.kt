@@ -44,9 +44,9 @@ private val LAYOUT: Map<WatchGroup, List<SettingPart>> by lazy { mapOf(
     WatchGroup.Home to listOf(SettingPart(R.string.home, WatchPick.Previews, WatchSwitch.Continue, WatchSwitch.ContinueFirst), SettingPart(R.string.watch_part_lists, WatchSwitch.Places, WatchSwitch.DimSeen), SettingPart(R.string.watch_part_channels, WatchSwitch.ChannelVideos, WatchSwitch.News, WatchPick.Digest, WatchSwitch.Suggestions)),
     WatchGroup.Hide to listOf(SettingPart(R.string.watch_part_never, WatchSwitch.HideLive, WatchSwitch.HideMembers, WatchSwitch.HideMixes, WatchSwitch.HideMade), SettingPart(R.string.watch_part_too, WatchPick.Shorter, WatchPick.Longer, WatchPick.Fewer), SettingPart(R.string.watch_comments, WatchSwitch.WordsInTalk)),
     WatchGroup.Shorts to listOf(SettingPart(null, WatchSwitch.ShowShorts, WatchSwitch.ShortsNotHome, WatchSwitch.ShortsNotSubs, WatchSwitch.ShortsNotSearch, WatchSwitch.ShortsNotChannels, WatchSwitch.ShortsNotHistory),
-        SettingPart(R.string.watch_part_watching, WatchSwitch.ShortsDouble, WatchSwitch.ShortsGoOn, WatchSwitch.ShortsDark, WatchSwitch.ShortsSpeed, WatchPick.ShortsWifi, WatchPick.ShortsMobile), SettingPart(R.string.watch_part_screen, WatchSwitch.ShortsNoSubscribe, WatchSwitch.ShortsNumbers)),
+        SettingPart(R.string.watch_part_watching, WatchSwitch.ShortsDouble, WatchSwitch.ShortsGoOn, WatchSwitch.ShortsDark, WatchSwitch.ShortsSpeed, WatchPick.ShortsWifi, WatchPick.ShortsMobile), SettingPart(R.string.watch_part_screen, WatchSwitch.ShortsNoSubscribe, WatchSwitch.ShortsNumbers), SettingPart(R.string.watch_part_break, WatchPick.ShortsDay)),
     WatchGroup.Words to listOf(SettingPart(null, WatchSwitch.WordsQuiet, WatchSwitch.WordsTap, WatchSwitch.Lyrics, WatchPick.WordsLanguage, WatchPick.WordsAuto, WatchPick.WordsSecond), SettingPart(R.string.watch_part_look, WatchPick.WordsSize, WatchPick.WordsBehind, WatchPick.WordsColour, WatchSwitch.WordsWhole, WatchSwitch.WordsFloat)),
-    WatchGroup.Comments to listOf(SettingPart(R.string.watch_comments, WatchSwitch.Comments, WatchSwitch.CommentsBrief, WatchSwitch.CommentsTimed), SettingPart(R.string.watch_part_chat, WatchSwitch.ChatAll, WatchSwitch.ChatAuto, WatchSwitch.ChatReactions)),
+    WatchGroup.Comments to listOf(SettingPart(R.string.watch_comments, WatchSwitch.Comments, WatchSwitch.CommentsBrief, WatchSwitch.CommentsTimed, WatchSwitch.TalkMarks), SettingPart(R.string.watch_part_chat, WatchSwitch.ChatAll, WatchSwitch.ChatAuto, WatchSwitch.ChatReactions)),
     WatchGroup.Likes to listOf(SettingPart(R.string.watch_part_dislikes, WatchSwitch.Dislikes, WatchSwitch.DislikesPart, WatchSwitch.LikesGuessed), SettingPart(R.string.watch_part_calmer, WatchSwitch.ViewerTitles, WatchSwitch.RealPictures, WatchSwitch.Calm)),
     // What Watch keeps in its caches belongs here, as a part of its own after this one.
     WatchGroup.Downloads to listOf(SettingPart(null, WatchPick.KeepQuality, WatchSwitch.LaterKept, WatchSwitch.KeepCounts), SettingPart(R.string.watch_part_when, WatchSwitch.KeepCharging, WatchSwitch.KeepHours, WatchPick.KeepFrom, WatchPick.KeepTo), SettingPart(R.string.watch_part_gone, WatchSwitch.KeepUntilSeen, WatchPick.KeepDays)),
@@ -134,6 +134,7 @@ internal enum class WatchSwitch(override val key: String, override val group: Wa
     ChatAll("chat_all", WatchGroup.Comments, R.string.watch_set_chat_all, false),
     CommentsBrief("comments_brief", WatchGroup.Comments, R.string.watch_set_comments_brief, true, needs = Comments),
     CommentsTimed("comments_timed", WatchGroup.Comments, R.string.watch_set_comments_timed, false, R.string.watch_set_comments_timed_help, CommentsBrief),
+    TalkMarks("talk_marks", WatchGroup.Comments, R.string.watch_set_talk_marks, true, R.string.watch_set_talk_marks_help, Comments),
     Dislikes("dislikes", WatchGroup.Likes, R.string.watch_set_dislikes, true, R.string.watch_set_dislikes_help),
     DislikesPart("dislikes_part", WatchGroup.Likes, R.string.watch_set_dislikes_part, false, needs = Dislikes),
     LikesGuessed("likes_guessed", WatchGroup.Likes, R.string.watch_set_likes_guessed, true, R.string.watch_set_likes_guessed_help, Dislikes),
@@ -185,6 +186,7 @@ internal enum class WatchPick(override val key: String, override val group: Watc
     /** Lines of the picture; 0 leaves it to Riff. */
     QualityWifi("quality_wifi", WatchGroup.Playback, R.string.watch_set_quality_wifi, 1080, QUALITIES),
     QualityMobile("quality_mobile", WatchGroup.Playback, R.string.watch_set_quality_mobile, 1080, QUALITIES),
+    ShortsDay("shorts_day", WatchGroup.Shorts, R.string.watch_set_shorts_day, 0, listOf(0, 5, 10, 15, 30, 45, 60, 90, 120), WatchSwitch.ShowShorts),
     ShortsWifi("shorts_wifi", WatchGroup.Shorts, R.string.watch_set_quality_wifi, 1080, QUALITIES, WatchSwitch.ShowShorts),
     ShortsMobile("shorts_mobile", WatchGroup.Shorts, R.string.watch_set_quality_mobile, 1080, QUALITIES, WatchSwitch.ShowShorts),
     Speed("speed", WatchGroup.Playback, R.string.watch_set_speed, 100, listOf(50, 75, 100, 125, 150, 175, 200, 250, 300, 400, 600, 800)),
