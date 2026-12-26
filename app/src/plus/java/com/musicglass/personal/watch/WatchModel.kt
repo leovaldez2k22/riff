@@ -200,10 +200,28 @@ internal interface WatchOver {
     /** Rises when a remote control asks for the controls of full screen. */
     var asksControls by mutableIntStateOf(0)
     var open by mutableStateOf(false)
-    private var fills by mutableStateOf(false); private var willFill = false
+    private var fills by mutableStateOf(false)
+    /** Whether it should fill the screen: the picture is on its way there before [full] says so ([Widens]), if there is a page for it to come from ([staged]). */
+    var wide by mutableStateOf(false); private set
+    var staged = false
+    /** Full screen stays upright, for the page was pulled down into it; it turns only with the phone. */
+    var stands by mutableStateOf(false)
+    fun fillUpright() { stands = true; wide = true; if (!staged) swaps() }
+    /** Full screen takes over from the page, or gives back to it. */
+    fun swaps() {
+        if (wide == fills) return
+        if (wide && staged && PictureStill.moves && playback.state.playing && PlaybackModes.watch && tools.look == null && !tools.round) { hands = true; fills = true }
+        else if (hands) { hands = false; retaken++; fills = false }
+        else PictureStill.keep(playback.state.mediaId) { fills = wide }
+    }
+    /** Full screen is made ready under the page's picture, which plays on until the other surface has one of its own ([HandsOver]). */
+    var hands by mutableStateOf(false); private set
+    /** Rises when the page has to take its picture back from a surface that was about to have it. */
+    var retaken by mutableIntStateOf(0); private set
+    fun handed() { hands = false }
     /** Whether it fills the screen. What it shows as that changes is kept until the other surface shows it too. */
     var full: Boolean get() = fills
-        set(value) { if (!value) lock.open(); willFill = value; if (value != fills) PictureStill.keep(playback.state.mediaId) { fills = willFill } }
+        set(value) { if (!value) lock.open() else if (!wide) stands = false; wide = value; if (!value || !staged) swaps() }
     /** The finger that holds a picture, on its page, in full screen or in Shorts. */
     val fast = FastHold()
     private val prefs = context.getSharedPreferences("watch", Context.MODE_PRIVATE)

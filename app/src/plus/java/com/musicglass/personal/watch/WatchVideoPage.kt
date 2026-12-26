@@ -101,6 +101,8 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.input.pointer.changedToUp
 import com.musicglass.personal.quantity
 import androidx.compose.runtime.key
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.width
 
@@ -110,9 +112,10 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
 /**
  * Everything about the video that plays, under its picture, which stands over the first [below] of it. [moves] is what the
  * page does while it grows out of the bar or goes back into it. [side]: on a wide screen, the part of it beside the
- * picture, where what comes next, the comments and the chat have their place; 0 where there is none.
+ * picture, where what comes next, the comments and the chat have their place; 0 where there is none. [pulls] and [sinks]: the way
+ * to full screen, under a finger that pulls the page down and for all of the page.
  */
-@Composable internal fun WatchVideoPage(model: WatchModel, nav: WatchNav, below: Dp, side: Dp, moves: Modifier, onOptions: () -> Unit, onMenu: (WatchVideo) -> Unit) {
+@Composable internal fun WatchVideoPage(model: WatchModel, nav: WatchNav, below: Dp, side: Dp, pulls: NestedScrollConnection?, sinks: Modifier, moves: Modifier, onOptions: () -> Unit, onMenu: (WatchVideo) -> Unit) {
     val video = model.video ?: return; val playback = model.playback; val motion = LocalMotionPolicy.current
     var laid by remember(video.id) { mutableStateOf<Laid?>(null) }; var talkPart by remember(video.id) { mutableStateOf(TalkPart.Comments) }
     // The page is put together anew each time the video grows out of the bar; what it knew is still true.
@@ -139,7 +142,7 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
     // Another video on the same page comes in as a page does.
     val fresh = remember(video.id) { Animatable(0f) }; LaunchedEffect(fresh) { fresh.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, motion)) }
     val glow = rememberGlow(model, model.open && !model.full && PlaybackModes.picture)
-    CompositionLocalProvider(LocalGlow provides glow) { Box(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalGlow provides glow) { Box(Modifier.fillMaxSize().then(sinks)) {
         Box(Modifier.fillMaxSize().background(WatchLook.ground).padding(top = below).glows(glow).calmsGlow(glow))
         Box(Modifier.fillMaxSize().calmsGlow(glow)) {
             // Rows that scroll away and come back look as they were left.
@@ -157,7 +160,7 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
                 if (!quiet) feed?.let { watchTail(it) }
             }
             if (two) LazyColumn(Modifier.align(Alignment.TopEnd).width(side).fillMaxHeight().padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()).then(moves).testTag("watch_beside"), beside, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) { ahead(this) }
-            LazyColumn(Modifier.fillMaxSize().padding(top = below, end = side).then(moves).drawWithContent { clipRect(top = WatchLook.touch.toPx() * stands) { this@drawWithContent.drawContent() } }.graphicsLayer { alpha = fresh.value; translationY = (1f - fresh.value) * WatchLook.under.toPx() }.testTag("watch_details"), list, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
+            LazyColumn(Modifier.fillMaxSize().padding(top = below, end = side).then(if (pulls != null) Modifier.nestedScroll(pulls) else Modifier).then(moves).drawWithContent { clipRect(top = WatchLook.touch.toPx() * stands) { this@drawWithContent.drawContent() } }.graphicsLayer { alpha = fresh.value; translationY = (1f - fresh.value) * WatchLook.under.toPx() }.testTag("watch_details"), list, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
                 if (own) { serverBelow(film, model.line, video, model) { model.playLine(model.line, it) }; return@LazyColumn }
                 if (model.tools.strip != null) item("tools") { ToolBar(model, Modifier.fillMaxWidth()) }
                 if (model.twin.of != null) item("twin") { TwinPicture(model, Modifier.fillMaxWidth().aspectRatio(WIDE)) }

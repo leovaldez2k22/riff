@@ -3,6 +3,7 @@ package com.musicglass.personal
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.view.Choreographer
 import android.view.PixelCopy
 import android.view.SurfaceView
 import android.view.TextureView
@@ -36,6 +37,8 @@ internal object PictureStill {
     /** The surface that shows the picture is new and has had none yet: what lies behind it would be seen, which is black. */
     var bare by mutableStateOf(false); private set
     private var shown: View? = null; private var turn = 0
+    /** Whether a picture moves on a view that stays drawn while another surface is made ready, so that nothing has to stand still for it. */
+    val moves: Boolean get() = !bare && shown.let { it is TextureView && it.isAvailable }
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
     fun shows(view: View) { shown = view; bare = true }
@@ -47,7 +50,9 @@ internal object PictureStill {
     /** Keeps what the video [of] shows now, then does [go]: at once, or after the few milliseconds a surface of its own takes to be read. */
     fun keep(of: String, go: () -> Unit) {
         val view = shown; val mine = ++turn; var went = false
-        fun on(picture: Bitmap?) { if (went) return; went = true; if (picture != null && turn == mine) now = Kept(of, picture.asImageBitmap(), view?.scaleX ?: 1f); go() }
+        fun on(picture: Bitmap?) { if (went) return; went = true; if (picture != null && turn == mine) now = Kept(of, picture.asImageBitmap(), view?.scaleX ?: 1f)
+            // A surface of its own is gone from the screen the moment it is let go, before anything is drawn in its place: the still has to lie over it by then.
+            if (picture != null && view is SurfaceView) Choreographer.getInstance().run { postFrameCallback { postFrameCallback { go() } } } else go() }
         when {
             // A surface that has had no picture gives a black one, which would then stand over everything.
             bare -> on(null)

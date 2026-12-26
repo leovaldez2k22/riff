@@ -71,6 +71,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import com.musicglass.personal.RiffShell
@@ -227,7 +228,8 @@ internal fun talks(details: WatchDetails, video: WatchVideo) = video.live && det
     val around = remember { RoundLook() }; val round = model.tools.round && PlaybackModes.watch; SideEffect { slides.round = if (round) around else null }; val twin = model.twin.of != null
     // The comments stand beside the picture, which makes room for them.
     var jumps by remember(video.id) { mutableIntStateOf(0) }; val jumped = remember { intArrayOf(0) }; val ahead = rememberAhead(model, jumps, playback)
-    var talk by remember(video.id) { mutableStateOf(false) }; val upright = playback.state.videoAspectRatio < UPRIGHT && playback.state.mediaId == mediaIdOf(video.id)
+    var talk by remember(video.id) { mutableStateOf(false) }; val lies = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
+    val upright = playback.state.videoAspectRatio < UPRIGHT && playback.state.mediaId == mediaIdOf(video.id) || model.stands && !lies
     val aside by animateDpAsState(if (talk && !upright) WatchLook.talkWide else RiffShell.none, GlassMotion.timed(GlassMotion.screenMs, motion), label = "watch full aside")
     val below by animateFloatAsState(if (talk && upright) TALK_HIGH else 0f, GlassMotion.timed(GlassMotion.screenMs, motion), label = "watch full below")
     // Nothing that takes a touch is left beside or over a locked picture.
@@ -237,9 +239,9 @@ internal fun talks(details: WatchDetails, video: WatchVideo) = video.live && det
         var room by remember { mutableStateOf(IntSize.Zero) }; val glow = rememberGlow(model, PlaybackModes.picture, freeBeside(room.width.toFloat(), room.height.toFloat(), playback.state.videoAspectRatio))
         Box((if (twin && !upright) Modifier.fillMaxWidth(.5f).fillMaxHeight() else Modifier.fillMaxWidth().fillMaxHeight(if (twin) .5f else 1f - below)).padding(end = aside).onSizeChanged { room = it }) {
         CompositionLocalProvider(LocalFullScreenTint provides WatchLook.accent, LocalControlsStay provides model.choices.controlsMs, LocalControlsAsked provides model.asksControls, LocalWatchedMost provides remember(details) { details?.heat.orEmpty().map { it.part } }) { FullScreenPlayer(title = shownTitle(video.id, video.title), subtitle = video.channel, isLive = video.live, playback = remember(playback, model) { object : PlaybackGateway by playback { override fun setPlaybackSpeed(speed: Float) = model.pickSpeed(speed) } }, film = rememberFrames(model, video, if (playback.state.mediaId == mediaIdOf(video.id)) playback.state.durationMs else 0L, true), chapters = remember(details) { details?.chapters.orEmpty().map { Chapter(it.startSeconds * 1000L, it.title) } },
-            onSoundOnly = { PlaybackModes.watch = false; model.full = false }, onNotice = model.notice, onClose = { model.full = false }, backSeconds = model.choices.pick(WatchPick.DoubleTap), forwardSeconds = model.choices.pick(WatchPick.DoubleTap), slides = slides, marks = model.skipper?.marks.orEmpty() + model.tools.lineMarks, upright = upright, skipMark = { total -> if (total > 0) SideEffect { if (jumped[0] != total) { jumped[0] = total; jumps++ } } else jumped[0] = 0; JumpShade(total) },
+            onSoundOnly = { PlaybackModes.watch = false; model.full = false }, onNotice = model.notice, onClose = { model.full = false }, backSeconds = model.choices.pick(WatchPick.DoubleTap), forwardSeconds = model.choices.pick(WatchPick.DoubleTap), slides = slides, marks = model.skipper?.marks.orEmpty() + model.tools.lineMarks, upright = upright, free = model.stands, seen = !model.hands, skipMark = { total -> if (total > 0) SideEffect { if (jumped[0] != total) { jumped[0] = total; jumps++ } } else jumped[0] = 0; JumpShade(total) },
             lock = model.lock, unlock = { onUnlock -> UnlockPill(onUnlock) },
-            controls = { on -> DisposableEffect(Unit) { controls = true; onDispose { controls = false } }; WatchFullControls(on, video, details, model, talk, next.firstOrNull(), { more = true }, ahead) { talk = !talk } }) { zoom -> Box(Modifier.fillMaxSize().glows(glow, aside = true)); if (round && model.full && !LocalFloats.current) RoundPicture(playback, around, Modifier.fillMaxSize()) else if (!LocalFloats.current && model.full) NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom, ground = if (glow == null) Color.Black else Color.Transparent) else if (!model.full) LeavingStill(); FirstStill(playback, video) } }
+            controls = { on -> DisposableEffect(Unit) { controls = true; onDispose { controls = false } }; WatchFullControls(on, video, details, model, talk, next.firstOrNull(), { more = true }, ahead) { talk = !talk } }) { zoom -> Box(Modifier.fillMaxSize().glows(glow, aside = true)); if (round && model.full && !LocalFloats.current) RoundPicture(playback, around, Modifier.fillMaxSize()) else if (!LocalFloats.current && model.full) { if (!model.hands || lies || !turnsWide(model)) NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom, ground = if (glow == null) Color.Black else Color.Transparent, after = model.hands) } else if (!model.full) LeavingStill(); FirstStill(playback, video) } }
         val here = playback.state.mediaId == mediaIdOf(video.id)
         if (here && !locked) EndScreen(model, video, playback.state.durationMs, clear = !controls && !more && playback.state.playback.status != PlaybackStatus.Ended)
         if (model.choices.on(WatchSwitch.Facts)) WatchFacts(playback, video.id, Modifier.align(Alignment.TopStart).padding(top = WatchLook.nav, start = WatchLook.levelIn))

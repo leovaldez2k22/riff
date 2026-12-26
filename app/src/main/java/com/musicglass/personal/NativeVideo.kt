@@ -1,6 +1,7 @@
 package com.musicglass.personal
 
 import androidx.compose.ui.graphics.graphicsLayer
+import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.runtime.*
 import androidx.compose.foundation.background
@@ -33,6 +34,8 @@ import kotlinx.coroutines.flow.first
     blends: Boolean = false,
     /** Behind a picture that leaves room; without one what lies there shows. */
     ground: Color = Color.Black,
+    /** Another view shows the video for as long as this one has no surface to show it on. */
+    after: Boolean = false,
 ) {
     val context = LocalContext.current
     val frosted = LocalFrostedBackdrop.current
@@ -54,9 +57,15 @@ import kotlinx.coroutines.flow.first
         onDispose { hides?.let { it.surfaceViews-- } }
     }
     DisposableEffect(playback, surface, texture) {
-        if (texture != null) playback.attachVideo(texture) else playback.attachVideo(surface)
-        val view = texture ?: surface; PictureStill.shows(view)
-        onDispose { PictureStill.gone(view); if (texture != null) playback.detachVideo(texture) else playback.detachVideo(surface) }
+        val view = texture ?: surface
+        fun takes() { if (texture != null) playback.attachVideo(texture) else playback.attachVideo(surface); PictureStill.shows(view) }
+        val made = object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) { holder.removeCallback(this); takes() }
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+            override fun surfaceDestroyed(holder: SurfaceHolder) = Unit
+        }
+        if (after && texture == null && surface.holder.surface?.isValid != true) surface.holder.addCallback(made) else takes()
+        onDispose { surface.holder.removeCallback(made); PictureStill.gone(view); if (texture != null) playback.detachVideo(texture) else playback.detachVideo(surface) }
     }
     if (zoom != null) LaunchedEffect(zoom, surface, texture, look) {
         val view = texture ?: surface

@@ -44,6 +44,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +66,7 @@ import androidx.compose.ui.geometry.lerp as between
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -100,6 +101,14 @@ import kotlin.math.roundToInt
     var stands by mutableStateOf<() -> Pair<Rect, Size>?>({ null })
     /** The picture pulled up on its page: at 1 letting go opens full screen. */
     var pulled by mutableFloatStateOf(0f)
+    /** The way to full screen: 0 on its page, 1 over the whole screen, and in between ([Widens], [PullsWide]). */
+    var wide by mutableFloatStateOf(0f)
+    /** Which way the picture turns on that way: 1 to the right, -1 to the left, 0 not at all. */
+    var quarter by mutableIntStateOf(0)
+    /** How far the picture was pulled larger in full screen; 0 is as it opens. */
+    var grown by mutableFloatStateOf(0f)
+    /** A finger's whole way for that: as far as the page has to go. */
+    var wideReach: () -> Float = { 1f }
     /** How large the back gesture left the page; it shrinks on from there. */
     var leftAt by mutableStateOf<Float?>(null)
     /** The finger's whole way between bar and page, as Listen's player counts it. */
@@ -157,17 +166,25 @@ private enum class Pull { Shrinks, Lifts }
         val full = Rect(Offset((room - across) / 2, 0f), Size(across, across / WIDE)); val all = Rect(0f, 0f, wide, high)
         fun corner(of: MiniCorner): Rect = with(density) { val card = Size(WatchLook.miniWide.toPx(), WatchLook.mini.toPx()); val edge = maxOf(WatchLook.gap.toPx(), (wide - WatchLook.barMost.toPx()) / 2)
             cornerPlace(of, wide, high, card, edge, under + (WatchLook.bar + WatchLook.gap).toPx(), bars + WatchLook.gap.toPx() + (WatchLook.navRise + WatchLook.nav).toPx() * (1f - stage.folded()), rightToLeft) }
+        val across360 = (LocalPictureLook.current?.quarters ?: 0) % 2 != 0; val ratio by remember(model, video.id, across360) { derivedStateOf { model.playback.state.let { if (it.mediaId == mediaIdOf(video.id)) it.videoAspectRatio.coerceIn(.3f, 4f) else WIDE }.let { if (across360) 1f / it else it } } }
+        // A phone that has turned already shows the picture as it lies.
+        fun quarter() = if (high > wide) stage.quarter else 0
+        fun wideScale(box: Size) = widePlace(box, all.size, ratio, quarter() != 0).let { it.scale * if (stage.grown > 0f) stage.grown else fillsBy(it, model) }
         fun bar(): Rect = corner(stage.corner).translate(stage.shift)
         fun seat(): Rect = touch.from?.takeIf { model.open || stage.at > HERE } ?: bar()
         fun at() = minOf(stage.at * (1f - if (model.open) back.progress.value * BACK_SHRINKS else 0f), stage.leftAt ?: 1f)
-        SideEffect { stage.reach = { ((seat().top - full.top).coerceAtLeast(high * .3f) / .55f).toInt() }; stage.stands = { (if (model.full) all else if (model.open) full else corner(stage.corner)) to all.size } }
+        SideEffect { stage.wideReach = { (high - full.bottom).coerceAtLeast(high * .3f) }; stage.reach = { ((seat().top - full.top).coerceAtLeast(high * .3f) / .55f).toInt() }; stage.stands = { (if (model.full) all else if (model.open) full else corner(stage.corner)) to all.size } }
         if (there) Box(Modifier.fillMaxSize().graphicsLayer { val m = at(); if (m < 1f) { val from = touch.from?.takeIf { model.open } ?: bar(); shape = StageShape(between(from, all, m), lerp(WatchLook.miniPictureCorner.toPx(), 0f, m)); clip = true; alpha = motionRamp(m, 0f, .2f) } }
             .blockTouchesBelow().testTag("watch_video").semantics { paneTitle = video.title }) {
-            WatchVideoPage(model, nav, with(density) { full.bottom.toDp() }, with(density) { side.toDp() }, Modifier.graphicsLayer { val m = at(); translationY = lerp(seat().bottom, full.bottom, m) - full.bottom; alpha = motionRamp(m, .35f, .95f) }, { model.options = WatchOption.All }, onMenu) }
+            WatchVideoPage(model, nav, with(density) { full.bottom.toDp() }, with(density) { side.toDp() }, if (side > 0) null else rememberPullsWide(stage, model), 
+                // Moved only as it is drawn: the list in it measures the finger that pulls it, which has to be done on something that stands.
+                Modifier.graphicsLayer { alpha = 1f - motionRamp(stage.wide, .2f, 1f) }.drawWithContent { translate(top = stage.wide * stage.wideReach()) { this@drawWithContent.drawContent() } }, Modifier.graphicsLayer { val m = at(); translationY = lerp(seat().bottom, full.bottom, m) - full.bottom; alpha = motionRamp(m, .35f, .95f) }, { model.options = WatchOption.All }, onMenu) }
         WatchPicture(video, model, stage, there, { model.options = it }, Modifier.offset { IntOffset(full.left.roundToInt(), full.top.roundToInt()) }.size(with(density) { full.width.toDp() }, with(density) { full.height.toDp() })
             .drawWithContent { if (there || !hidden) drawContent() }.graphicsLayer {
-                val m = at(); val seat = seat(); val part = lerp(seat.width / size.width, 1f, m); val grown = part * (1f + stage.pulled * PULL_GROWS); transformOrigin = TransformOrigin(0f, 0f); scaleX = grown; scaleY = grown
-                translationX = lerp(seat.left, full.left, m) - full.left - (grown - part) * size.width / 2; translationY = lerp(seat.top, full.top, m) - full.top - (grown - part) * size.height / 2
+                val m = at(); val seat = seat(); val part = lerp(seat.width / size.width, 1f, m); val grown = part * (1f + stage.pulled * PULL_GROWS); val w = stage.wide
+                // From wherever it stands it goes to the middle of the screen, around its own middle.
+                val large = if (w > 0f) lerp(grown, wideScale(size), w) else grown; scaleX = large; scaleY = large; rotationZ = 90f * quarter() * w
+                translationX = lerp(lerp(seat.left, full.left, m) + part * size.width / 2, wide / 2, w) - full.left - size.width / 2; translationY = lerp(lerp(seat.top, full.top, m) + part * size.height / 2, high / 2, w) - full.top - size.height / 2
                 if (m < 1f) { shape = RoundedCornerShape(lerp(WatchLook.miniPictureCorner.toPx(), 0f, m) / part); clip = true } })
         if (!hidden) MiniParts(video, model, stage, ::corner, Modifier.offset { val seat = bar(); IntOffset(seat.left.roundToInt(), seat.top.roundToInt()) }.size(WatchLook.miniWide, WatchLook.mini).graphicsLayer { alpha = 1f - motionRamp(stage.at, 0f, .3f) })
     }
@@ -213,11 +230,13 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
             val side = sideOf(at, area); if (goesFurther(at, area)) skip(if (skipped > 0) step else -step) else if (count == 2) { controls = before[0]; if (!video.live) { if (side == 0) playback.toggle() else skip(side * step) } }
             else { before[0] = controls; controls = !controls; touched++ } } }
     Box(modifier.background(Color.Black).testTag("watch_picture").then(gestures)) {
-        if (mine && PlaybackModes.watch && !LocalFloats.current && !model.full) NativeSongVideo(playback, Modifier.fillMaxSize(), words = there, blends = true)
+        if (mine && PlaybackModes.watch && !LocalFloats.current && (!model.full || model.hands)) key(model.retaken) { NativeSongVideo(playback, Modifier.fillMaxSize(), words = there, blends = true) }
         // One surface serves the bar and the page, so the picture goes on moving both ways. Where that surface is new, as after
         // Shorts or a while of sound alone, the video's still stands until it has a picture, also while the bar grows into the page.
         val bare = pictureBare(playback); if (!came || bare && !model.full) WatchStill(video.id, Modifier.fillMaxSize())
         if (!there) return@Box
+        // On the way to full screen, too, only the picture is seen.
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - motionRamp(stage.wide, 0f, .15f) }) {
         // On the way to the bar only the picture is left.
         val settled by remember(stage) { derivedStateOf { stage.at >= SETTLED } }
         if (settled && mine && !model.full) EndScreen(model, video, length, clear = !controls && !ended && scrub == null)
@@ -266,7 +285,7 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
         JumpBackPill(model, Modifier.align(Alignment.BottomStart).padding(start = WatchLook.badgeEdge, bottom = if (controls) WatchLook.nav else WatchLook.badgeRise))
         if (model.tools.round && !controls) Text("360°", color = Color.White, style = WatchLook.length, modifier = Modifier.align(Alignment.TopEnd).padding(top = WatchLook.touch, end = WatchLook.badgeEdge).clip(CircleShape).background(WatchLook.badge).clickable(role = Role.Button) { uiHaptic(); model.full = true }.padding(horizontal = WatchLook.badgeEdge, vertical = WatchLook.badgePadH).testTag("watch_round_open"))
         if (!controls) JumpAhead(ahead, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.badgeEdge, bottom = if (ends) WatchLook.nav else WatchLook.badgeRise))
-    }
+        } }
 }
 
 /** A phone turned on its side while a video is open shows it in full screen, and turned back shows the page again. Where the phone does not turn by itself, nothing happens. */
@@ -280,7 +299,7 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
 /** What the video does while it moves in and out of its page. */
 @Composable internal fun StageMoves(stage: WatchStage, model: WatchModel) {
     val motion = LocalMotionPolicy.current; val touch = LocalWatchTouch.current
-    TurnsFull(model); SoundLost(model); FastWhile(model.fast, model.playback, model.choices.pick(WatchPick.Fast) / 100f)
+    TurnsFull(model); Widens(stage, model); SoundLost(model); FastWhile(model.fast, model.playback, model.choices.pick(WatchPick.Fast) / 100f)
     LaunchedEffect(stage) { stage.moves.morph.run() }
     LaunchedEffect(model, model.open, motion) { val left = stage.leftAt; if (!model.open && left != null) stage.moves.morph.settle(false, motion, fromDrag = left) else { stage.leftAt = null; stage.moves.sheetChanged(model.open && model.video != null, motion) } }
     LaunchedEffect(stage) { snapshotFlow { stage.at < HERE }.collect { if (it) stage.leftAt = null } }

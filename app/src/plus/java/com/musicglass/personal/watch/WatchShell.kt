@@ -205,7 +205,7 @@ import com.musicglass.personal.activity
         LaunchedEffect(nav.root, nav.route, folds) { collapse.reset() }
         val pageBack = RiffBackHandler(nav.canGoBack && !model.open, motion.reduced) { nav.back() }
         val videoBack = remember { arrayOfNulls<PredictiveBackState>(1) }
-        videoBack[0] = RiffBackHandler(model.open && !model.full, motion.reduced) { touch.from = null; stage.leftAt = (1f - (videoBack[0]?.progress?.value ?: 0f) * BACK_SHRINKS).takeIf { it < 1f }; model.open = false }
+        videoBack[0] = RiffBackHandler(model.open && !model.full && !model.wide, motion.reduced) { touch.from = null; stage.leftAt = (1f - (videoBack[0]?.progress?.value ?: 0f) * BACK_SHRINKS).takeIf { it < 1f }; model.open = false }
         StageMoves(stage, model)
         // Under a video that fills the screen the pages rest: nothing of them is drawn, and no glass reads them.
         val covered by remember(stage, model) { derivedStateOf { model.open && stage.at >= SETTLED && (videoBack[0]?.progress?.value ?: 0f) == 0f } }
@@ -221,13 +221,14 @@ import com.musicglass.personal.activity
             lastTalk[0]?.let { token -> Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(SHORT_TALK)) { WatchRise(talk != null, "watch_talk", { model.shortTalk = null }, Modifier.fillMaxSize(), { model.shortTalkHigh = it }) { pulls -> WatchTalk(token, model, nav, pulls, model.shortAbout, counts = true, maker = model.shortMaker) { model.shortTalk = null } } } }
             CompositionLocalProvider(LocalPictureLook provides seenBy(model.tools.look, model.choices.pick(WatchPick.Sight))) {
             WatchPlayer(stage, model, nav, videoBack[0]!!, keyboard, onMenu = { menu = it })
-            AnimatedVisibility(model.full && model.video != null, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.pressMs, motion))) {
+            // The picture of the page stands just where it does here, on the way in and out ([Widens]).
+            AnimatedVisibility(model.full && model.video != null, enter = EnterTransition.None, exit = if (model.open) ExitTransition.None else fadeOut(GlassMotion.exit(GlassMotion.pressMs, motion))) {
                 val shown = remember { model.video }; val video = model.video ?: shown ?: return@AnimatedVisibility
-                WatchFull(video, model.known?.takeIf { it.video.id == video.id }, model, nav, if (ownServer(video.id)) model.line.let { line -> line.drop(line.indexOfFirst { it.id == video.id } + 1) } else model.suggested) } }
+                Box(Modifier.graphicsLayer { alpha = if (model.hands) UNDER else 1f }) { WatchFull(video, model.known?.takeIf { it.video.id == video.id }, model, nav, if (ownServer(video.id)) model.line.let { line -> line.drop(line.indexOfFirst { it.id == video.id } + 1) } else model.suggested) }; HandsOver(model) } }
             WatchPictures(model.album)
             RiffBackHandler(picks.on, motion.reduced) { picks.end() }
             PickBar(picks, model, Modifier.align(Alignment.BottomCenter).padding(horizontal = WatchLook.navEdge).padding(bottom = bars + WatchLook.navRise).widthIn(max = WatchLook.barMost))
-            WatchTurns(model)
+            WatchTurns(model, stage)
             WatchHabits(model, nav); ChatFloats(model); SaysAloud(model)
             menu?.let { video -> WatchMenu(video, model, nav, context, { message, undo -> scope.launch { snackbar.currentSnackbarData?.dismiss()
                     if (snackbar.showSnackbar(message, string(R.string.undo), duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) undo() } }) { menu = null } }

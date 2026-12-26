@@ -518,4 +518,7 @@
     <string name="watch_lock_open">Unlock</string>
     <string name="watch_searches_missing">The searches you made on YouTube could not be loaded.</string>
     <string name="watch_searches_again">Try again</string>
+    <string name="watch_set_pull_opens">Pulling the page down opens full screen</string>
+    <string name="watch_set_pull_opens_help">Pull down on what stands under the video. It fills the screen upright and turns when you turn the phone</string>
+    <string name="watch_full_lie">Turn to the side</string>
 </resources>

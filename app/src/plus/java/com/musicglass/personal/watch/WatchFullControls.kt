@@ -117,7 +117,9 @@ internal class PlayWays(val previous: (() -> Unit)?, val next: (() -> Unit)?)
             LinePanes(offer, model.playback, {
                 if (!on.isLive) WordPane(playbackSpeedLabel(on.speed), string(R.string.playback_speed), "fs_speed") { uiHaptic(); model.options = WatchOption.Speed }
                 if (!ownServer(video.id)) { val now = model.qualityNow(video, PlaybackModes.quality); if (model.qualities(video)?.isEmpty() != true) WordPane(if (now == VideoQuality.Auto) string(now.labelRes) else "${now.maxHeight}", string(R.string.fs_quality), "watch_full_quality") { uiHaptic(); model.options = WatchOption.Quality } }
-            }) { PaneButton(WatchSigns.Narrow, string(R.string.leave_full_screen), "room_full_close", Modifier.padding(start = WatchLook.gap), onClick = on.leave) }
+            }) { // Upright because the page was pulled down: this turns it for a phone that does not turn by itself.
+                if (model.stands && LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp } && turnsWide(model, false)) PaneButton(WatchSigns.Wide, string(R.string.watch_full_lie), "watch_full_lie", Modifier.padding(start = WatchLook.gap)) { uiHaptic(); on.touched(); model.stands = false }
+                PaneButton(WatchSigns.Narrow, string(R.string.leave_full_screen), "room_full_close", Modifier.padding(start = WatchLook.gap), onClick = on.leave) }
         }
         on.timeline()
         Row(Modifier.fillMaxWidth().then(away), verticalAlignment = Alignment.CenterVertically) { Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {

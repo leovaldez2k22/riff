@@ -243,6 +243,14 @@ internal object WatchLook {
     val chooseMore = TextStyle(fontFamily = InterFamily, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
     val introSkip = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
     val introEdge = 27.dp
+    /** The words of the premiere belong to its picture: this is their size on a screen 360 dp wide, and they grow with it alone. */
+    val premiere = intro.copy(fontSize = 66.sp, lineHeight = 66.sp, fontWeight = FontWeight.Black, letterSpacing = (-3).sp)
+    val premiereName = premiere.copy(fontSize = 50.sp, lineHeight = 56.sp, letterSpacing = (-2.25).sp)
+    val premiereMore = introMore.copy(fontSize = 17.5.sp, fontWeight = FontWeight.Bold)
+    val premiereRise = 30.dp; val premiereWide = 360.dp; val premiereWait = 76.dp
+    val premiereLive = Color(0xFFFF2D46)
+    /** The light that runs over the name. */
+    val premiereShine = listOf(Color.White, Color(0xFFFFD27A), Color.White, Color(0xFF86CCFF), Color.White)
     val chatWide = 300.dp
     val chatHigh = 260.dp
     val introRise = 16.dp

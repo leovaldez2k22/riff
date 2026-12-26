@@ -104,6 +104,10 @@ internal class FullScreenControls(
     marks: List<BarMark> = emptyList(),
     /** Stands upright, for a picture taller than wide. */
     upright: Boolean = false,
+    /** Turns with the phone, as the rest of Riff does, whichever way it stands now. */
+    free: Boolean = false,
+    /** False while something else still lies over it: its controls come in once it is seen. */
+    seen: Boolean = true,
     controls: (@Composable BoxScope.(FullScreenControls) -> Unit)? = null,
     /** Shows what double taps skipped, in seconds and 0 for nothing, instead of the small words at the side. */
     skipMark: (@Composable BoxScope.(Int) -> Unit)? = null,
@@ -166,7 +170,7 @@ internal class FullScreenControls(
         }
     }
     val turnedBefore = remember(activity) { activity?.requestedOrientation }
-    LaunchedEffect(activity, upright) { activity?.requestedOrientation = if (upright) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE }
+    LaunchedEffect(activity, upright, free) { activity?.requestedOrientation = if (free) ActivityInfo.SCREEN_ORIENTATION_USER else if (upright) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE }
     DisposableEffect(activity) {
         if (activity == null) return@DisposableEffect onDispose {}
         val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
@@ -404,10 +408,10 @@ internal class FullScreenControls(
             }
         }
         if (motion.reduced) {
-            if (controlsVisible && !locked) controlsContent()
+            if (controlsVisible && !locked && seen) controlsContent()
         } else {
             AnimatedVisibility(
-                visible = controlsVisible && !locked,
+                visible = controlsVisible && !locked && seen,
                 enter = fadeIn(GlassMotion.timed(GlassMotion.pressMs, motion)),
                 exit = fadeOut(GlassMotion.exit(GlassMotion.pressMs, motion)),
             ) { controlsContent() }

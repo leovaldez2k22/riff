@@ -39,7 +39,7 @@ private val LAYOUT: Map<WatchGroup, List<SettingPart>> by lazy { mapOf(
     WatchGroup.Playback to listOf(SettingPart(R.string.watch_part_picture, WatchPick.QualityWifi, WatchPick.QualityMobile, WatchSwitch.Saver, WatchSwitch.KeepsQuality, WatchSwitch.Sharp, WatchSwitch.Hdr, WatchSwitch.Glow), SettingPart(R.string.watch_side_speed, WatchPick.Speed, WatchSwitch.KeepsSpeed, WatchPick.Fast, WatchSwitch.MusicNormal),
         SettingPart(R.string.watch_part_next, WatchSwitch.Autoplay, WatchSwitch.ListsGoOn, WatchSwitch.RepeatAll, WatchSwitch.Ends), SettingPart(R.string.watch_part_leaving, WatchSwitch.Floats, WatchSwitch.GoesOn), SettingPart(R.string.watch_part_spares, WatchPick.Battery, WatchPick.DataMost, WatchMore.Data)),
     WatchGroup.Sound to listOf(SettingPart(null, WatchSwitch.Original, WatchSwitch.Described, WatchSwitch.Evens, WatchSwitch.NoSilence, WatchPick.Late), SettingPart(R.string.watch_part_both, WatchMore.SoundWifi, WatchMore.SoundMobile, WatchMore.Equalizer, WatchMore.SoundEffects)),
-    WatchGroup.Gestures to listOf(SettingPart(R.string.watch_part_sliding, WatchPick.SlideLeft, WatchPick.SlideRight, WatchPick.SlideFar, WatchSwitch.AutoLight, WatchSwitch.KeepLight, WatchSwitch.Louder, WatchSwitch.Across), SettingPart(R.string.watch_part_swiping, WatchSwitch.UpOpens, WatchSwitch.DownLeaves),
+    WatchGroup.Gestures to listOf(SettingPart(R.string.watch_part_sliding, WatchPick.SlideLeft, WatchPick.SlideRight, WatchPick.SlideFar, WatchSwitch.AutoLight, WatchSwitch.KeepLight, WatchSwitch.Louder, WatchSwitch.Across), SettingPart(R.string.watch_part_swiping, WatchSwitch.UpOpens, WatchSwitch.PullOpens, WatchSwitch.DownLeaves),
         SettingPart(R.string.watch_part_tapping, WatchPick.DoubleTap, WatchSwitch.UndoSeek, WatchPick.Controls, WatchSwitch.Pinch, WatchSwitch.Fills, WatchSwitch.Felt)),
     WatchGroup.Home to listOf(SettingPart(R.string.home, WatchPick.Previews, WatchSwitch.Continue, WatchSwitch.ContinueFirst), SettingPart(R.string.watch_part_lists, WatchSwitch.Places, WatchSwitch.DimSeen), SettingPart(R.string.watch_part_channels, WatchSwitch.ChannelVideos, WatchSwitch.News, WatchPick.Digest, WatchSwitch.Suggestions)),
     WatchGroup.Hide to listOf(SettingPart(R.string.watch_part_never, WatchSwitch.HideLive, WatchSwitch.HideMembers, WatchSwitch.HideMixes, WatchSwitch.HideMade), SettingPart(R.string.watch_part_too, WatchPick.Shorter, WatchPick.Longer, WatchPick.Fewer), SettingPart(R.string.watch_comments, WatchSwitch.WordsInTalk)),
@@ -107,6 +107,7 @@ internal enum class WatchSwitch(override val key: String, override val group: Wa
     Louder("louder", WatchGroup.Gestures, R.string.watch_set_louder, true, R.string.watch_set_louder_help),
     Across("across", WatchGroup.Gestures, R.string.watch_set_across, true),
     UpOpens("up_opens", WatchGroup.Gestures, R.string.watch_set_up_opens, true),
+    PullOpens("pull_opens", WatchGroup.Gestures, R.string.watch_set_pull_opens, true, R.string.watch_set_pull_opens_help),
     DownLeaves("down_leaves", WatchGroup.Gestures, R.string.watch_set_down_leaves, true),
     Pinch("pinch", WatchGroup.Gestures, R.string.watch_set_pinch, true),
     // Another key than the first test builds had: what was switched on there no longer counts, videos open fitted (owner, 24 December).
