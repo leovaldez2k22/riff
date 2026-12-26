@@ -77,6 +77,7 @@ private enum class PastAsks { Which, There }
         if (stops != null || resumes != null) WatchRound(WatchSigns.DotsUp, string(R.string.watch_options), "watch_history_more") { more = true } } }) { under -> WatchRefresh(turns.loading, { if (signedIn) turns.start(again = true) }, under) { LazyColumn(Modifier.fillMaxSize().testTag("watch_history"), list, under) {
         item("name") { Text(string(R.string.history), color = White, style = WatchLook.title, modifier = Modifier.padding(horizontal = WatchLook.inset, vertical = WatchLook.gap).semantics { heading() }) }
         if (places == null) return@LazyColumn
+        if (signedIn && WatchTold.refused > 0) item("refused") { PastNote(string(R.string.watch_history_not_taken), "watch_history_refused") }
         if (resumes != null) item("paused") { PastNote(string(R.string.watch_past_paused), "watch_history_paused") { PillAction(WatchSigns.Play, string(R.string.watch_past_resume), "watch_history_resume", enabled = !feed.acting) { turn(resumes, R.string.watch_past_goes_on) } } }
         if (signedIn && !theirs && !feed.loading) { if (feed.failure != null) item("problem") { PastNote(string(R.string.watch_past_only_here), "watch_history_only_here") { PillAction(WatchSigns.Again, string(R.string.try_again), "watch_history_retry") { feed.retry() } } }
             else if (page != null && any) item("problem") { PastNote(string(R.string.watch_past_none_there), "watch_history_none_there") } }

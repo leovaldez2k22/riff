@@ -143,6 +143,8 @@ internal object WatchLook {
     val barMost = 600.dp
     val cardLeast = 340.dp
     val seekTouch = 28.dp
+    /** With the controls away a finger may begin this far above the line. */
+    val seekReach = 48.dp
     val seekDot = 7.dp
     val field = 52.dp
     val card = 18.dp

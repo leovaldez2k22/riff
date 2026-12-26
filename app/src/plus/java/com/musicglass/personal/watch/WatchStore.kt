@@ -27,19 +27,21 @@ internal const val SHORT_BEGUN_MS = 2_000L
  * What Watch keeps on the phone, apart for each account ([scope], the same key Listen uses): videos watched, channels
  * followed while signed out, and what was hidden. Every call reads or writes a file, so none belongs on the main thread.
  */
-internal class WatchStore(context: Context, name: String? = "watch.db") : SQLiteOpenHelper(context.applicationContext, name, null, 3) {
+internal class WatchStore(context: Context, name: String? = "watch.db") : SQLiteOpenHelper(context.applicationContext, name, null, 4) {
     /** Rises after every change, for screens that show what is kept. */
     var revision by mutableIntStateOf(0)
         private set
+    /** Something was changed by who keeps their things here from outside this class. */
+    internal fun changed() { revision++ }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE watched(scope TEXT NOT NULL,id TEXT NOT NULL,title TEXT NOT NULL,channel TEXT NOT NULL,channel_id TEXT,place INTEGER NOT NULL,length INTEGER NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(scope,id))")
         db.execSQL("CREATE INDEX watched_at ON watched(scope,at)")
         db.execSQL("CREATE TABLE followed(scope TEXT NOT NULL,id TEXT NOT NULL,name TEXT NOT NULL,avatar TEXT,at INTEGER NOT NULL,PRIMARY KEY(scope,id))")
         db.execSQL("CREATE TABLE hidden(scope TEXT NOT NULL,id TEXT NOT NULL,PRIMARY KEY(scope,id))")
-        lists(db)
+        lists(db); db.makeThings()
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) { if (oldVersion < 2) lists(db) else if (oldVersion < 3) ordered(db) }
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) { if (oldVersion < 2) lists(db) else if (oldVersion < 3) ordered(db); if (oldVersion < 4) db.makeThings() }
     /** Version 3: lists have a description, and their videos an order of the user's own. */
     private fun ordered(db: SQLiteDatabase) { db.execSQL("ALTER TABLE lists ADD COLUMN about TEXT NOT NULL DEFAULT ''"); db.execSQL("ALTER TABLE saved ADD COLUMN place INTEGER NOT NULL DEFAULT 0") }
     private fun lists(db: SQLiteDatabase) {

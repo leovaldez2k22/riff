@@ -88,17 +88,19 @@ import com.musicglass.personal.RiffBackHandler
     val here = !model.signedIn; val mine = model.mine; val later = string(R.string.watch_later)
     var asked by remember(video.id) { mutableStateOf<List<SaveList>?>(null) }; var failed by remember(video.id) { mutableStateOf(false) }; var naming by remember { mutableStateOf(false) }
     val own = model.kept(null as List<SaveList>?) { savedIn(model.owner, video.id) }
-    if (!here) LaunchedEffect(video.id) { model.acts.lists(video.id).onSuccess { asked = it }.onFailure { failed = true; model.notice(it.message.orEmpty()) } }
-    val lists = (if (here) own else asked)?.let { all -> if (all.any { it.id == LATER }) all.map { if (it.id == LATER) it.copy(name = later) else it }.sortedByDescending { it.id == LATER } else listOf(SaveList(LATER, later, false)) + all }
+    if (!here) LaunchedEffect(video.id) { model.acts.lists(video.id).onSuccess { asked = it; model.inLists.learn(video.id, it) }.onFailure { failed = true; model.notice(it.message.orEmpty()) } }
+    val lists = (if (here) own else asked)?.let { all -> if (all.any { it.id == LATER }) all.map { if (it.id == LATER) it.copy(name = later) else it } else listOf(SaveList(LATER, later, false)) + all }
+    // The order is that of the moment it opened: a list does not move away from under the finger that ticks it.
+    val order = remember(video.id, lists == null) { lists?.heldFirst()?.map { it.id }.orEmpty() }; val shown = lists?.sortedBy { one -> order.indexOf(one.id).let { if (it < 0) order.size else it } }
     if (naming) return NewList({ naming = false }, here) { name, privacy -> model.newList(name, privacy, video); onClose() }
     WatchPanel(onClose) {
         Text(string(R.string.watch_add_to_list), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
         Column(Modifier.animateContentSize(GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current))) {
         if (lists == null && !failed) listOf(.4f, .6f, .5f).forEach { share -> Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.menuRow).padding(horizontal = WatchLook.card), Arrangement.spacedBy(WatchLook.edge), Alignment.CenterVertically) { Box(Modifier.size(WatchLook.menuIcon).background(WatchLook.soft, CircleShape)); Box(Modifier.fillMaxWidth(share).height(WatchLook.badgeEdge).background(WatchLook.soft, RoundedCornerShape(WatchLook.barCorner))) } }
-        lists?.forEach { list -> val on = mine.saved["${list.id}|${video.id}"]?.takeIf { !here } ?: list.holds
+        shown?.forEach { list -> val on = mine.saved["${list.id}|${video.id}"]?.takeIf { !here } ?: list.holds
             Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.menuRow).toggleable(on, role = Role.Checkbox) { uiHaptic(if (it) HapticCue.ToggleOn else HapticCue.ToggleOff); model.save(list.id, video, it) }.padding(horizontal = WatchLook.card).testTag("watch_save_in:${list.id}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.edge)) {
                 Held(on)
-                Text(list.name, color = White, style = WatchLook.name, modifier = Modifier.weight(1f)) } } }
+                Column(Modifier.weight(1f)) { Text(list.name, color = White, style = WatchLook.name); if (on) Text(string(R.string.watch_list_has_it), color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.testTag("watch_save_has:${list.id}")) } } } }
         if (lists != null || failed) WatchMenuRow(WatchSigns.Plus, string(R.string.watch_new_list), "watch_new_list") { naming = true }
         Box(Modifier.size(WatchLook.gap))
     }

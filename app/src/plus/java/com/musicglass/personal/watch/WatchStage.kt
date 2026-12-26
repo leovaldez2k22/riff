@@ -253,11 +253,12 @@ private const val BEGINS_MS = 600L; private const val SKIP_SHOWS_MS = 1_100L
         if (waiting) CircularProgressIndicator(Modifier.align(Alignment.Center).size(WatchLook.bigPlayIcon), color = Color.White, strokeWidth = WatchLook.line)
         if (!controls) FastPill(hold, model.choices.pick(WatchPick.Fast), "watch_fast", Modifier.align(Alignment.TopCenter))
         if (mine && model.choices.on(WatchSwitch.Facts)) WatchFacts(playback, video.id, Modifier.align(Alignment.TopStart).padding(top = WatchLook.touch, start = WatchLook.badgeEdge))
+        // Below the buttons that may stand over the picture, for it reaches as high as they do.
+        if (!video.live && length > 0) SeekLine(playback, length, model.skipper?.marks.orEmpty(), chapters, heat, controls, { scrub }, { scrub = it; controls = true; touched++ }, { moved -> if (moved) scrub?.let(playback::seekTo); scrub = null })
         // Over the last seconds "Hide" may have this corner: then both stand a step higher.
         val ends by remember(playback, video.id) { derivedStateOf { !controls && mine && model.endsHidden != video.id && WatchEndings.of(video.id)?.over(playback.positionMs)?.isNotEmpty() == true } }
         SkipButton(model.skipper, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.badgeEdge, bottom = if (ends && ahead.to != null) WatchLook.nav + WatchLook.touch else WatchLook.nav))
         if (!controls) JumpAhead(ahead, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.badgeEdge, bottom = if (ends) WatchLook.nav else WatchLook.badgeRise))
-        if (!video.live && length > 0) SeekLine(playback, length, model.skipper?.marks.orEmpty(), chapters, heat, controls, { scrub }, { scrub = it; controls = true; touched++ }, { moved -> if (moved) scrub?.let(playback::seekTo); scrub = null })
     }
 }
 

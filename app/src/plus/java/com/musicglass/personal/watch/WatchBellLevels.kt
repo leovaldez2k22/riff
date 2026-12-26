@@ -69,6 +69,8 @@ private fun iconOf(row: JsonElement?): String? = row["icon"]["iconType"].string 
 internal fun readYouTubeBell(node: JsonElement?, root: JsonElement? = null): YouTubeBell? {
     val rows = (listOf("allMenuItemViewModel", "occasionalMenuItemViewModel", "noneMenuItemViewModel").flatMap { node.every(it) }.ifEmpty { node.every("listItemViewModel") + node.every("menuServiceItemRenderer") })
         .mapNotNull { row -> ((row.holding(BELL_COMMAND) ?: return@mapNotNull null)[BELL_COMMAND] as? JsonObject)?.takeIf { it["params"].string != null }?.let { row to SiteCommand(BELL_AT, it) } }
+        // A page may draw its head twice, large and folded: the same choice counts once.
+        .distinctBy { (_, way) -> way.body["params"].string }.let { all -> val known = all.map { (row, _) -> levelOf(iconOf(row)) }; if (null in known) all else all.distinctBy { (row, _) -> levelOf(iconOf(row)) } }
     if (rows.isEmpty()) return null
     // By their signs; where those are not known, by their order, which has been the same in every shape.
     val levels: List<BellLevel> = rows.mapNotNull { (row, _) -> levelOf(iconOf(row)) }.takeIf { it.distinct().size == rows.size } ?: BellLevel.entries.takeIf { rows.size == it.size } ?: return null
@@ -99,7 +101,7 @@ internal fun toneOf(phone: Boolean, level: BellLevel?): BellTone = if (phone || 
 @Composable internal fun BellLevels(channel: WatchChannel, model: WatchModel, close: () -> Unit) { val mine = model.mine; val bell = mine.bellOf(channel)
     var tries by remember { mutableIntStateOf(0) }; var failed by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(channel.id, tries, bell == null) { if (bell != null) return@LaunchedEffect; failed = null
-        model.catalog.channel(channel.id).onSuccess { page -> val found = page.channel.bell; if (found == null) failed = string(R.string.watch_bell_unknown) else mine.told[channel.id] = found }.onFailure { failed = it.message.orEmpty() } }
+        model.catalog.bellOn(channel.id).onSuccess { found -> if (found == null) failed = string(R.string.watch_bell_unknown) else mine.told[channel.id] = found }.onFailure { failed = it.message.orEmpty() } }
     val now = mine.levelOf(channel)
     Column(Modifier.fillMaxWidth().testTag("watch_bell_levels")) {
         BellHeading(string(R.string.watch_bell_youtube), string(R.string.watch_bell_youtube_help))
@@ -107,6 +109,14 @@ internal fun toneOf(phone: Boolean, level: BellLevel?): BellTone = if (phone || 
         else if (failed == null) WatchRowsWaiting(1)
         else { Text(failed.orEmpty(), color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.padding(horizontal = WatchLook.edge)); BellRow(WatchSigns.Again, string(R.string.watch_bell_again), "watch_bell_again") { tries++ } }
     } }
+
+/** The bell of the channel [id] from its own page, or else from the page of its latest video, which has it in another shape. Null when neither has one. */
+internal suspend fun WatchCatalog.bellOn(id: String): Result<YouTubeBell?> = channel(id).map { page ->
+    val own = page.channel.bell; val video = if (own != null) null else page.page.videos.firstOrNull { !it.upcoming && (it.channelId == null || it.channelId == id) }
+    val beside = video?.let { details(it.id).getOrNull()?.channel }?.takeIf { it.id == id }?.bell
+    if (com.musicglass.personal.BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "bell page=${own != null} followed=${page.channel.subscribed} videos=${page.page.videos.size} beside=${beside != null}")
+    own ?: beside
+}
 
 /** A line with a flat switch at its end: its name, and below it what it does. */
 @Composable internal fun BellSwitch(label: String, help: String, on: Boolean, tag: String, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.menuRow).toggleable(on, role = Role.Switch) { uiHaptic(if (it) HapticCue.ToggleOn else HapticCue.ToggleOff); onChange(it) }.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap).testTag(tag), Arrangement.spacedBy(WatchLook.under), Alignment.CenterVertically) {

@@ -130,7 +130,7 @@ internal interface WatchOver {
     fun asksSearched() { if (signedIn && !choices.on(WatchSwitch.Private) && seeking?.isActive != true) seeking = scope.launch { catalog.searched() } }
     /** What the phone kept of them is there at once; a moment after Watch opened, when its first page has come, they are read anew. */
     suspend fun readiesSearched() { if (!signedIn) return; withContext(Dispatchers.IO) { catalog.past.recall() }; delay(SEARCHED_MS); if (seeking == null) asksSearched() }
-    val acts = WatchActs(provider.sessionManager); val mine = WatchMine(acts, scope, notice)
+    val acts = WatchActs(provider.sessionManager); val mine = WatchMine(acts, scope, notice); val inLists = HeldIn(acts::lists)
     val signedIn = provider.signedIn
     /** The video being put in a list. */
     var saving by mutableStateOf<WatchVideo?>(null)

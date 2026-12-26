@@ -17,6 +17,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 
 /** A stretch of a video that was really seen, in milliseconds of the video. */
 internal data class SeenPart(val fromMs: Long, val toMs: Long) { val longMs: Long get() = toMs - fromMs }
@@ -83,7 +86,7 @@ internal class WatchTold(private val acts: WatchActs, private val scope: Corouti
             if (silent(it.id)) { it.mute = true; it.asking = false; log("not told: a download, and those do not count"); return@launch }
             val got = acts.ticket(it.id, stamp()); log("history ticket try=${it.tries} got=${got.isSuccess} went=${got.getOrNull()?.went != null}")
             // It may have become private, or been paused, while YouTube was asked.
-            val ticket = got.getOrNull()?.takeIf { _ -> said == null }; if (ticket != null) { log("history began told=${acts.begun(ticket, it.place).isSuccess}"); it.ticket = ticket; it.sent = now }
+            val ticket = got.getOrNull()?.takeIf { _ -> said == null }; if (ticket != null) { log("history began told=${acts.begun(ticket, it.place).isSuccess}"); it.ticket = ticket; it.sent = now; refused = 0 } else if (got.isFailure && it.tries >= MOST_TRIES) refused++
             it.asking = false }
             if (it.over && it.ticket != null) tell(it, now, last = true) } }
     private fun tell(it: Showing, now: Long, last: Boolean) { val ticket = it.ticket ?: return; val parts = it.parts.take(); it.sent = now; it.times++; if (parts.isEmpty()) return; val length = it.length
@@ -94,6 +97,8 @@ internal class WatchTold(private val acts: WatchActs, private val scope: Corouti
     companion object {
         private const val FLAPS_MS = 3_000L; private const val SOON_TIMES = 3; private const val SOON_MS = 10_000L; private const val EVERY_MS = 40_000L; private const val PAUSED_MS = 5_000L
         private const val MOST_TRIES = 3; private const val AGAIN_MS = 15_000L; private const val MOST_PARTS = 6
+        /** Videos in a row that YouTube would not take into the history, however often it was asked. */
+        var refused by mutableIntStateOf(0); private set
         private var shared: Pair<ProviderSessionManager, WatchTold>? = null
         /** The one for [session], the account Watch uses, on its pages and in the player. */
         fun of(context: Context, session: ProviderSessionManager): WatchTold { val app = context.applicationContext

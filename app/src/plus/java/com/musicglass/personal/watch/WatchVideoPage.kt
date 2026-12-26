@@ -98,6 +98,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.musicglass.personal.*
 import com.musicglass.personal.R
 import kotlinx.coroutines.delay
+import androidx.compose.ui.input.pointer.changedToUp
+import com.musicglass.personal.quantity
 
 /** Which sheet lies over the page of a video. */
 internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
@@ -193,19 +195,23 @@ private suspend fun com.musicglass.personal.jellyfin.JellyfinVideos.after(series
 private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideos, id: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { videos.one(com.musicglass.personal.jellyfin.JellyfinId.of(id)!!.item) }.getOrNull() }
 
 @Composable internal fun Over(icon: ImageVector, label: String, tag: String, modifier: Modifier, onClick: () -> Unit) = Box(modifier.size(WatchLook.touch).clip(CircleShape).clickable(role = Role.Button, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, label, tint = Color.White, modifier = Modifier.size(WatchLook.menuIcon)) }
-/** The line along the lower edge; a finger on it moves the video, and with the controls up it has a dot. */
+/** The line along the lower edge; a finger on it moves the video, also while the controls are away, and with them up it has a dot. */
 @Composable internal fun BoxScope.SeekLine(playback: PlaybackGateway, length: Long, marks: List<BarMark>, chapters: List<WatchChapter>, heat: List<Float>, grown: Boolean, scrub: () -> Long?, onScrub: (Long) -> Unit, onDone: (moved: Boolean) -> Unit) {
     var home by remember { mutableStateOf<Long?>(null) }
     val shown by rememberUpdatedState(grown); val parts by rememberUpdatedState(chapters); val name = string(R.string.position); val second by remember(playback) { derivedStateOf { playback.positionMs / 1000 } }
-    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(WatchLook.seekTouch).then(Modifier.pointerInput(length) { awaitEachGesture {
+    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(if (grown) WatchLook.seekTouch else WatchLook.seekReach).then(Modifier.pointerInput(length) { awaitEachGesture {
         val down = awaitFirstDown(); fun at(x: Float) = (length * (x / size.width).coerceIn(0f, 1f)).toLong()
-        // With the controls away only a finger drawn along it moves it: a tap or a pull is meant for the picture.
-        if (shown) down.consume() else awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
+        // With the controls away a finger drawn along it moves it too, and so does a tap on the line itself. A pull is meant for the picture, as is a tap above the line.
+        var tapped = false
+        if (shown) down.consume() else if (awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } == null) {
+            val up = currentEvent.changes.firstOrNull { it.id == down.id }?.takeIf { it.changedToUp() } ?: return@awaitEachGesture
+            if (down.position.y < size.height - WatchLook.seekTouch.toPx() || up.uptimeMillis - down.uptimeMillis > viewConfiguration.longPressTimeoutMillis) return@awaitEachGesture
+            up.consume(); tapped = true }
         // Each chapter the finger passes is felt.
         // Near where the video was when the finger came down, it is held at just that place.
         val snap = SeekSnap(playback.positionMs, (length * SNAP_PART).toLong()); home = snap.homeMs
         var part = -1; fun move(x: Float) { val to = snap.place(at(x)) { uiHaptic(HapticCue.Threshold) }; val now = parts.indexOfLast { it.startSeconds * 1000L <= to }; if (part >= 0 && now != part) uiHaptic(HapticCue.Mark); part = now; onScrub(to) }
-        move(down.position.x); horizontalDrag(down.id) { move(it.position.x); it.consume() }; home = null; onDone(!snap.held) } })
+        move(down.position.x); if (!tapped) horizontalDrag(down.id) { move(it.position.x); it.consume() }; home = null; onDone(!snap.held) } })
         .semantics { contentDescription = name; progressBarRangeInfo = ProgressBarRangeInfo((second * 1000f).coerceAtMost(length.toFloat()), 0f..length.toFloat()); setProgress { playback.seekTo(it.toLong()); true } }.testTag("watch_seek").drawBehind {
             val high = if (scrub() != null) WatchLook.line.toPx() * 2 else if (grown) WatchLook.line.toPx() else WatchLook.badgePadV.toPx(); val top = size.height - high
             if (scrub() != null) watchedMost(heat, top, WatchLook.pairHigh.toPx())
@@ -317,7 +323,7 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
         if (ask != null) LaunchedEffect(ask) { ask.look() }
         if (ask != null && (ask.canAsk || ask.summary.isNotBlank())) { val wanted = string(R.string.watch_ask_overview); Action(WatchSigns.Star, "", "watch_overview_open", spoken = string(R.string.watch_summary)) { onAsk(); if (ask.canAsk && ask.summary.isBlank() && ask.overview?.answer == null) ask.sumUp(wanted) } }
         if (!video.live) WatchKeepAction(video, model) { icon, words, tag, onClick -> Action(if (icon == WatchSigns.Load) WatchSigns.Arrow else icon, words, tag, onClick = onClick) }
-        if (watchActs || !model.signedIn) Action(WatchSigns.Save, string(R.string.watch_save), "watch_save") { model.saving = details?.video?.copy(seconds = maxOf(video.seconds, details.video.seconds)) ?: video }
+        if (watchActs || !model.signedIn) { val held = heldCount(model, video); Action(if (held > 0) WatchSigns.Saved else WatchSigns.Save, string(if (held > 0) R.string.watch_saved_already else R.string.watch_save), "watch_save", spoken = if (held > 0) quantity(R.plurals.watch_saved_in_n, held) else string(R.string.watch_save)) { model.saving = details?.video?.copy(seconds = maxOf(video.seconds, details.video.seconds)) ?: video } }
         Action(WatchSigns.Ears, string(R.string.watch_listening), "watch_listening_open") { model.listening = true }
         Action(WatchSigns.Sound, string(R.string.watch_sound_only), "watch_sound", chosen = !PlaybackModes.watch) { PlaybackModes.watch = !PlaybackModes.watch }
         Action(WatchSigns.Moon, string(R.string.sleep_timer), "watch_timer") { timer = true }

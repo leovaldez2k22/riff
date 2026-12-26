@@ -279,7 +279,7 @@ internal fun readChannel(root: JsonElement?, id: String): WatchChannelPage? {
     val facts = root.at("metadata", "channelMetadataRenderer"); val face = head["image"]["decoratedAvatarViewModel"].takeIf { it["liveData"] != null }
     val name = words(head.at("title", "dynamicTextViewModel", "text")).ifBlank { words(old["title"]) }.ifBlank { words(facts["title"]) }.ifBlank { return null }
     val channel = WatchChannel(id, name, picture(head["image"]) ?: picture(old["avatar"]) ?: picture(facts["avatar"]), rows.firstOrNull { it.startsWith("@") }.orEmpty(),
-        rows.firstOrNull { !it.startsWith("@") } ?: words(old["subscriberCountText"]), root.first("subscribeButtonRenderer")["subscribed"].string?.toBooleanStrictOrNull() ?: root.subscribedEntity(), words(facts["description"]),
+        rows.firstOrNull { !it.startsWith("@") } ?: words(old["subscriberCountText"]), (head ?: old).followedIn(root), words(facts["description"]),
         rows.filter { !it.startsWith("@") }.getOrNull(1).orEmpty(), knows(head.at("title", "dynamicTextViewModel", "text")) || knows(old["badges"]), face["liveData"] != null, face.first("watchEndpoint")["videoId"].string?.takeIf(::isVideoId), readYouTubeBell(root["header"], root))
     val tabs = root.at("contents").every("tabRenderer").mapNotNull { tab ->
         val title = words(tab["title"]); val params = tab.at("endpoint", "browseEndpoint", "params").string
@@ -302,6 +302,13 @@ internal fun WatchItem.by(channel: WatchChannel): WatchItem = when (this) {
     is WatchChannel, is WatchPost, is WatchAside -> this
 }
 internal fun JsonElement?.subscribedEntity(): Boolean? = this["frameworkUpdates"].first("subscriptionStateEntity")["subscribed"].string?.toBooleanStrictOrNull()
+/**
+ * Whether the channel this part of the page is about is followed. A page names many channels, those it recommends too, and [root] keeps
+ * the state of each under a key: only the one this part points to counts, or the only one there is.
+ */
+internal fun JsonElement?.followedIn(root: JsonElement?): Boolean? { first("subscribeButtonRenderer")["subscribed"].string?.toBooleanStrictOrNull()?.let { return it }
+    val keys = listOfNotNull(first("stateEntityStoreKey").string, first("subscribedEntityKey").string, first("subscribeState")["key"].string); val all = root["frameworkUpdates"].every("subscriptionStateEntity")
+    return (all.firstOrNull { it["key"].string in keys } ?: all.singleOrNull())["subscribed"].string?.toBooleanStrictOrNull() }
 
 internal fun readDetails(root: JsonElement?, id: String): WatchDetails? {
     val first = root.first("videoPrimaryInfoRenderer") ?: return null; val second = root.first("videoSecondaryInfoRenderer")
@@ -310,7 +317,7 @@ internal fun readDetails(root: JsonElement?, id: String): WatchDetails? {
     val makers = owner["navigationEndpoint"].first("listViewModel")["listItems"].list.mapNotNull { it["listItemViewModel"] }.mapNotNull { one -> val id = channelIdIn(one["title"]) ?: channelIdIn(one["rendererContext"]) ?: return@mapNotNull null; val facts = words(one["subtitle"]).filterNot { it in MARKS_OF_DIRECTION }.split(" • ", " · ").map { it.trim() }
         WatchChannel(id, words(one["title"]), picture(one["leadingAccessory"]), facts.firstOrNull { it.startsWith("@") }.orEmpty(), facts.firstOrNull { !it.startsWith("@") }.orEmpty(), one["trailingButtons"].first("subscribeState")["subscribed"].string?.toBooleanStrictOrNull(), verified = knows(one["title"])) }
     val channel = (makers.firstOrNull()?.id ?: channelIdIn(owner))?.let { WatchChannel(it, words(owner["title"] ?: owner["attributedTitle"]).filterNot { mark -> mark in MARKS_OF_DIRECTION }, picture(owner["thumbnail"]) ?: picture(owner["avatarStack"]) ?: makers.firstOrNull()?.avatar, subscribers = words(owner["subscriberCountText"]),
-        subscribed = second.at("subscribeButton").first("subscribed").string?.toBooleanStrictOrNull() ?: root.subscribedEntity(), verified = knows(owner["badges"]) || makers.isEmpty() && knows(owner["attributedTitle"]), bell = if (makers.size > 1) null else readYouTubeBell(second["subscribeButton"], root)) }
+        subscribed = second.at("subscribeButton").first("subscribed").string?.toBooleanStrictOrNull() ?: second.followedIn(root), verified = knows(owner["badges"]) || makers.isEmpty() && knows(owner["attributedTitle"]), bell = if (makers.size > 1) null else readYouTubeBell(second["subscribeButton"], root)) }
     val live = count["isLive"].string == "true"
     val video = WatchVideo(id, words(first["title"]).ifBlank { return null }, channel?.name.orEmpty(), channel?.id, channel?.avatar,
         words(count["shortViewCount"] ?: count["viewCount"]), words(first["relativeDateText"]), live = live, verified = channel?.verified == true, makers = makers.map { it.id }.takeIf { it.size > 1 }.orEmpty())

@@ -116,7 +116,9 @@ class WatchHistoryTest {
         for (s in 0..9) tick(s); signIn = 2; for (s in 10..18) tick(s); Thread.sleep(100); assertTrue(w.calls.isEmpty()); tick(19); tick(20); wait { w.stats("playback").size == 1 } }
     @Test fun aReportNamesItsChannelAndNeverGoesToAnother() = runBlocking {
         fun asked(who: String): Pair<ProviderWorld, WatchActs> = world(sync = "123") { ProviderWorld.Reply(if (it.endpoint == "player") """{"responseContext":{"mainAppWebResponseContext":{"datasyncId":"$who"}},""" + tracking.drop(1) else "") }.let { it to WatchActs(it.provider.sessionManager) }
-        val (w, acts) = asked("123||9"); assertTrue(acts.begun(acts.ticket("aaaaaaaaaa1", 20_801).getOrThrow(), 0).isSuccess); assertEquals("123", w.stats("playback").single().headers.first { it.first == "X-Goog-PageId" }.second); w.close()
+        val (w, acts) = asked("123||9"); assertTrue(acts.begun(acts.ticket("aaaaaaaaaa1", 20_801).getOrThrow(), 0).isSuccess); assertEquals("123", w.stats("playback").single().headers.first { it.first == "X-Goog-PageId" }.second)
+        // The address names the account too, as YouTube's own player does: the headers alone left it with the first one.
+        assertEquals("123", w.stats("playback").single().query["pageid"]); assertEquals("0", w.stats("playback").single().query["authuser"]); w.close()
         val (first, own) = asked("123||"); assertNull(own.ticket("aaaaaaaaaa1", 20_801).getOrThrow().page); first.close()
         val (other, theirs) = asked("9||"); assertTrue(theirs.ticket("aaaaaaaaaa1", 20_801).isFailure); assertEquals(1, other.calls.size)
     }

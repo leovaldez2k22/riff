@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="watch_list_has_it">Already in this playlist</string>
+    <string name="watch_saved_already">Saved</string>
+    <plurals name="watch_saved_in_n">
+        <item quantity="one">Saved in %d playlist</item>
+        <item quantity="other">Saved in %d playlists</item>
+    </plurals>
+    <string name="watch_history_not_taken">YouTube did not take what you watched into your history. Sign in to Watch again if this goes on.</string>
+</resources>

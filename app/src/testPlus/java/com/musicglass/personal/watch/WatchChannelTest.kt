@@ -105,6 +105,11 @@ class WatchChannelTest {
         assertEquals(BellLevel.All, told.now); assertNull(readYouTubeBell(json("{}")))
         assertEquals(BellTone.Rings, toneOf(false, BellLevel.All)); assertEquals(BellTone.Rings, toneOf(true, BellLevel.None)); assertEquals(BellTone.Some, toneOf(false, BellLevel.Some)); assertEquals(BellTone.Quiet, toneOf(false, null))
     }
+    @Test fun aBellThatIsDrawnTwiceIsOneBell() { val rows = listOf("ACTIVE" to "a", "NONE" to "s", "OFF" to "n"); val twice = listOf("x", "y").flatMap { way -> rows.map { (sign, to) -> row("NOTIFICATIONS_$sign", to + way) } }
+        assertEquals(BellLevel.entries.toSet(), readYouTubeBell(json("""{"m":[${twice.joinToString(",")}]}"""))!!.ways.keys) }
+    @Test fun followedIsWhatThePartsOwnKeySays() { val root = json("""{"frameworkUpdates":{"x":[{"subscriptionStateEntity":{"key":"other","subscribed":true}},{"subscriptionStateEntity":{"key":"k","subscribed":false}}]}}""")
+        assertEquals(false, json("""{"stateEntityStoreKey":"k"}""").followedIn(root)); assertEquals(true, json("""{"stateEntityStoreKey":"other"}""").followedIn(root)); assertNull("Several, and none of them named", json("{}").followedIn(root))
+        assertEquals(true, json("""{"subscribeButtonRenderer":{"subscribed":true}}""").followedIn(root)) }
     private fun row(icon: String, params: String, more: String = "") = """{"listItemViewModel":{"title":{"content":"x"},"leadingImage":{"sources":[{"clientResource":{"imageName":"$icon"}}]}$more,"rendererContext":{"commandContext":{"onTap":{"innertubeCommand":{"modifyChannelNotificationPreferenceEndpoint":{"params":"$params"}}}}}}}"""
     @Test fun aBellThatYouTubeDidNotTakeGoesBack() {
         val w = ProviderWorld(context).also { world = it }; var works = true; w.route = { ProviderWorld.Reply("{}", if (works) 200 else 400) }; val notes = mutableListOf<String>(); val mine = WatchMine(WatchActs(w.provider.sessionManager), CoroutineScope(Dispatchers.Unconfined)) { notes += it }

@@ -176,7 +176,9 @@ internal class WatchActs(private val session: ProviderSessionManager) {
         val account = account(); val url = ours(address.toHttpUrlOrNull()); check(ticket.revision == session.authRevision) { string(R.string.account_changed_while_saving) }
         // YouTube's own site sends them to itself, not to the place that is named for others.
         val full = url.newBuilder().apply { if (url.host == "s.youtube.com") host("www.youtube.com"); setQueryParameter("ver", "2"); setQueryParameter("cpn", ticket.mark); setQueryParameter("el", "detailpage"); setQueryParameter("c", ticket.client.clientName); setQueryParameter("cver", ticket.client.clientVersion)
-            setQueryParameter("rt", seconds((System.currentTimeMillis() - ticket.at).coerceAtLeast(0))); more() }.build()
+            setQueryParameter("rt", seconds((System.currentTimeMillis() - ticket.at).coerceAtLeast(0)))
+            // Several accounts share the cookies. YouTube's own player names the one it means in the address of every report; without that the first one gets it.
+            setQueryParameter("authuser", account.authUser.ifBlank { "0" }); (ticket.page ?: account.delegatedSessionId)?.takeIf { it.isNotBlank() }?.let { setQueryParameter("pageid", it) }; more() }.build()
         val response = session.http.get(full.toString()) { signed(account, client, ticket.page) }
         if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "history told ${full.encodedPath.substringAfterLast('/')} status=${response.status.value}")
         if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
