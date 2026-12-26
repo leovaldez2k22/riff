@@ -68,6 +68,8 @@ class BenchmarkFeed : ContentProvider() {
             CookieManager.getInstance().apply { setCookie("https://music.youtube.com", "SAPISID=fixture"); flush() }
             switches.edit().putBoolean("seeded", true).commit()
         }
+        // Riff opens on the side it was left on; every journey begins in Listen.
+        app.getSharedPreferences("watch", Context.MODE_PRIVATE).edit().putString("side", "Listen").commit()
         val audio = ToneServer(switches.getLong("latency", 0), switches.getLong("rate", 0))
         AppContainer.runtimeFor = { context ->
             RuntimeDependencies.android(context).copy(

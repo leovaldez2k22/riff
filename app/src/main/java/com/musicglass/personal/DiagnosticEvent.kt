@@ -36,7 +36,7 @@ internal class DiagnosticEvent private constructor(val text: String) {
         private val failureClass = Regex("[A-Z][A-Za-z0-9]{0,40}(Exception|Error)")
 
         private val numbers = setOf(
-            "pid", "epoch", "buffered_ms", "position_ms", "queue_index",
+            "listed", "pid", "epoch", "buffered_ms", "position_ms", "queue_index",
             "active_ms", "added", "at_kb", "ahead", "ahead_ms", "aliases", "asked", "at", "attempt", "attempts", "code", "conflicts", "copies",
             "count", "damaged", "delay_ms", "delta", "elapsed", "elapsedMs", "expired", "failed", "files", "filtered_shelves", "found", "gain_db", "headers",
             "hold_ms", "http", "importance", "imported", "index", "itag", "kbps", "left", "lookup", "loudness_db", "mainState", "malformed", "media",
@@ -56,7 +56,7 @@ internal class DiagnosticEvent private constructor(val text: String) {
             "entries", "songs", "mb", "over_7d_mb", "over_30d_mb", "over_90d_mb", "unheard", "unheard_mb", "downloaded",
             "downloaded_mb", "untagged", "never_heard", "aged")
         private val booleans = setOf(
-            "applied", "bg_restricted", "cached", "complete", "cookie", "dynamic_retry", "enabled", "hls", "idle", "init", "known", "loudness", "main", "mainPlaying",
+            "same", "saved", "applied", "bg_restricted", "cached", "complete", "cookie", "dynamic_retry", "enabled", "hls", "idle", "init", "known", "loudness", "main", "mainPlaying",
             "name", "owner_changed", "photo", "play_when_ready", "playing", "po_token", "power_save", "premium_hint", "preprocessed", "smart", "songs_chip",
             "task_removed", "wants", "hasSts")
         private val words = setOf(

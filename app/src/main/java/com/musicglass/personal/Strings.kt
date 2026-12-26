@@ -77,7 +77,7 @@ internal object DefaultStrings {
     private val entries: Map<String, Map<String, String>> by lazy {
         val loader = DefaultStrings::class.java.classLoader
         val shared = checkNotNull(loader?.getResourceAsStream("strings.xml")) { "Strings were asked for before the application started" }
-        val streams = listOfNotNull(shared, loader.getResourceAsStream("edition.xml"), loader.getResourceAsStream("watch.xml"), loader.getResourceAsStream("jellyfin.xml")) + WATCH_PARTS.mapNotNull { loader.getResourceAsStream("watch_$it.xml") }
+        val streams = listOfNotNull(shared, loader.getResourceAsStream("edition.xml"), loader.getResourceAsStream("watch.xml"), loader.getResourceAsStream("jellyfin.xml"), loader.getResourceAsStream("playlist_link.xml")) + WATCH_PARTS.mapNotNull { loader.getResourceAsStream("watch_$it.xml") }
         buildMap {
             for (stream in streams) {
                 val root = stream.use { DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(it).documentElement }

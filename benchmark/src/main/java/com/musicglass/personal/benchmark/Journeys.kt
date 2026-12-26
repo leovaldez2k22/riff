@@ -84,9 +84,9 @@ internal fun MacrobenchmarkScope.shown(tag: String): UiObject2 =
  * times in a row between finding and clicking it on the owner's phone, so the click used the node too late.
  */
 internal fun MacrobenchmarkScope.tap(tag: String) {
-    for (attempt in 1..5) {
+    for (attempt in 1..20) {
         try { val at = shown(tag).visibleCenter; device.click(at.x, at.y); break }
-        catch (stale: androidx.test.uiautomator.StaleObjectException) { if (attempt == 5) throw stale; android.os.SystemClock.sleep(200) }
+        catch (stale: androidx.test.uiautomator.StaleObjectException) { if (attempt == 20) throw stale; android.os.SystemClock.sleep(250) }
     }
     device.waitForIdle()
 }

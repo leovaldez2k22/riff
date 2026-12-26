@@ -21,6 +21,9 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class StorageScreenTest {
     @get:Rule val compose = createComposeRule()
+    // Another test class may have left downloads of its own behind.
+    @org.junit.Before fun fresh() = resetOfflineStoreForTest()
+    @org.junit.After fun gone() = resetOfflineStoreForTest()
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
 
     @Test fun `every store has its row, and the age choice is saved`() {

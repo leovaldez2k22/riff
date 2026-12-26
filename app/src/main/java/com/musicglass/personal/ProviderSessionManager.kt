@@ -181,7 +181,7 @@ internal class ProviderSessionManager(context: Context, internal val dependencie
         return withContext(dependencies.dispatchers.main) {
             if (authRevision != born) return@withContext signedIn && !detached
             val same = identity != null && identity == sessionPrefs.getString(COOKIE_IDENTITY, null)
-            playbackEvents.append("session_rejoin same=$same listed=${list.size} found=${found != null}")
+            playbackEvents.append("session_rejoin same=$same listed=${list.size} known=${found != null}")
             when {
                 identity == null -> { detachFromChangedCookies(); false }
                 found != null -> {
