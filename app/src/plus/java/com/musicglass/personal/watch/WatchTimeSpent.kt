@@ -126,12 +126,13 @@ private const val KEPT_MS = 300_000L
     Text(string(label), color = White, style = WatchLook.body, modifier = Modifier.weight(1f)); Text(timeWords(ms), color = White, style = WatchLook.button) } }
 
 /** A bar for each of seven days, today in Watch's colour. */
+private fun dayName(day: LocalDate, style: DayStyle): String = day.dayOfWeek.getDisplayName(style, Locale.getDefault())
 @Composable internal fun WeekBars(week: List<Long>, today: LocalDate, high: Dp, style: TextStyle, modifier: Modifier = Modifier) { val motion = LocalMotionPolicy.current; val most = (week.maxOrNull() ?: 0L).coerceAtLeast(1L)
     Row(modifier.fillMaxWidth().padding(top = WatchLook.gap), Arrangement.spacedBy(WatchLook.gap)) { week.forEachIndexed { i, ms -> val day = today.minusDays((week.lastIndex - i).toLong()); val last = i == week.lastIndex; val grown = remember { Animatable(if (motion.reduced) 1f else 0f) }; LaunchedEffect(Unit) { grown.animateTo(1f, GlassMotion.grown(i, motion)) }
-        val said = "${day.dayOfWeek.getDisplayName(DayStyle.FULL_STANDALONE, Locale.getDefault())}, ${timeWords(ms)}"
+        val said = "${dayName(day, DayStyle.FULL_STANDALONE)}, ${timeWords(ms)}"
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = said }, Arrangement.spacedBy(WatchLook.dot), Alignment.CenterHorizontally) { val ink = if (last) WatchLook.accent else WatchLook.stack
             Canvas(Modifier.fillMaxWidth().height(high)) { val tall = (size.height * ms / most * grown.value).coerceAtLeast(WatchLook.line.toPx()); drawRoundRect(ink, Offset(0f, size.height - tall), Size(size.width, tall), CornerRadius(minOf(WatchLook.dot.toPx(), tall / 2))) }
-            Text(day.dayOfWeek.getDisplayName(DayStyle.NARROW, Locale.getDefault()), color = if (last) White else WatchLook.dim, style = style) } } } }
+            Text(dayName(day, DayStyle.NARROW), color = if (last) White else WatchLook.dim, style = style) } } } }
 
 /** The way to that page from the user's own. */
 @Composable internal fun TimeRow(onOpen: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(horizontal = WatchLook.edge).testTag("watch_open_time"), Arrangement.spacedBy(WatchLook.card), Alignment.CenterVertically) {

@@ -169,6 +169,8 @@ not written, because a test in the app's own package runs with the app's user id
 - no key or credential file is inside;
 - and, for a signed APK, the certificate is the one pinned in `docs/release-signing.md`.
 
+Riff 1.0 adds, not in Riff Lite (27 December 2026): `LauncherWatch`, Watch's own icon, off until it is asked for in Watch's settings, which opens `MainActivity` as every icon does; `watch.WatchTile`, which only the system can bind; `SYSTEM_ALERT_WINDOW` for the chat of a live video over other apps, which works only once the user allows it in Android's settings; and `USE_BIOMETRIC` for Watch's lock.
+
 The lists in the script are the review: a new exported component or permission fails the check until someone
 adds it on purpose. For an unsigned APK the certificate line reads "not checked", which is not a pass.
 `scripts/build-release-candidate.ps1` already refuses to finish a release with another certificate; that check

@@ -109,6 +109,7 @@ internal val LocalPictureLook = androidx.compose.runtime.compositionLocalOf<Pict
  * Videos filmed all around, by what YouTube says of their files, and where a player tells how each picture is laid out while one
  * of them is looked at from within.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal object RoundPictures {
     private val known = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
     fun learn(id: String, round: Boolean) { if (round) known[id] = true }

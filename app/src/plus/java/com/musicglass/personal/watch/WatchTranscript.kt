@@ -105,7 +105,7 @@ internal fun wordsBody(name: String, lines: List<SpokenLine>): JsonObject = buil
 internal fun wordsIn(body: JsonObject): Pair<String, List<SpokenLine>> = body["name"].string.orEmpty() to body["lines"].list.mapNotNull { SpokenLine(it["from"].long ?: return@mapNotNull null, it["to"].long ?: return@mapNotNull null, listOf(0L to (it["said"].string ?: return@mapNotNull null))) }
 
 /** Takes a captions file for [video]. */
-internal suspend fun WatchModel.takeCaptions(context: Context, video: WatchVideo, from: Uri) { val read = withContext(Dispatchers.IO) { runCatching { val bytes = context.contentResolver.openInputStream(from)!!.use { it.readNBytes(CAPTION_BYTES) }
+internal suspend fun WatchModel.takeCaptions(context: Context, video: WatchVideo, from: Uri) { val read = withContext(Dispatchers.IO) { runCatching { val bytes = context.contentResolver.openInputStream(from)!!.use { it.atMost(CAPTION_BYTES) }
         val name = context.contentResolver.query(from, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }.orEmpty(); name to readCaptionFile(captionText(bytes)) }.getOrNull() }
     if (read == null || read.second.isEmpty()) { notice(string(R.string.watch_words_file_bad)); return }
     withContext(Dispatchers.IO) { store.keep(owner, Thing(ThingKind.Words, video.id, wordsBody(read.first.ifBlank { string(R.string.watch_words_own) }, read.second), System.currentTimeMillis())) }; words.own(video, read); PlaybackModes.captions = true; notice(string(R.string.watch_words_file_in)) }

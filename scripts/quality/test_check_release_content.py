@@ -126,14 +126,14 @@ class ManifestChecks(unittest.TestCase):
         self.assertTrue(bad(override, "plus", config(content.HTTPS_ONLY, extra="\n    E: debug-overrides (line=9)")))
 
     def test_a_new_exported_component_or_a_lost_permission_guard_fails(self):
-        self.assertTrue(any("reviewed six" in text for text in failures(manifest(body=component("activity", "com.musicglass.personal.ShareActivity", "true")))))
+        self.assertTrue(any("reviewed 6" in text for text in failures(manifest(body=component("activity", "com.musicglass.personal.ShareActivity", "true")))))
         unguarded = manifest()
         receiver = [item for item in unguarded.all("receiver") if item.get("name").endswith("ProfileInstallReceiver")][0]
         del receiver.attributes[A + "permission"]
-        self.assertTrue(any("reviewed six" in text for text in failures(unguarded)))
+        self.assertTrue(any("reviewed 6" in text for text in failures(unguarded)))
         unexported = manifest()
         [item for item in unexported.all("service") if item.get("name").endswith("MusicPlaybackService")][0].attributes[A + "exported"] = "false"
-        self.assertTrue(any("reviewed six" in text for text in failures(unexported)))
+        self.assertTrue(any("reviewed 6" in text for text in failures(unexported)))
         self.assertFalse(any("launcher" in text for text in failures(manifest(body=plus_launchers()))))
         self.assertTrue(any("launcher entries" in text for text in failures(manifest(body=plus_launchers(drop=content.LAUNCHER_DEFAULT)))))
         guarded = plus_launchers(drop="com.musicglass.personal.LauncherDTeal") + "\n" + launcher_alias("com.musicglass.personal.LauncherDTeal", permission="x.Y")
@@ -141,7 +141,7 @@ class ManifestChecks(unittest.TestCase):
         elsewhere = plus_launchers(drop="com.musicglass.personal.LauncherCBlue") + "\n" + launcher_alias("com.musicglass.personal.LauncherCBlue", target="x.Other")
         self.assertTrue(any("opens MainActivity unguarded" in text for text in failures(manifest(body=elsewhere))))
         stranger = component("activity-alias", "com.musicglass.personal.Shortcut", "true")
-        self.assertTrue(any("reviewed six" in text for text in failures(manifest(body=stranger))))
+        self.assertTrue(any("reviewed 6" in text for text in failures(manifest(body=stranger))))
         implicit = component("receiver", "com.musicglass.personal.Boot", None, extra="              E: intent-filter (line=41)")
         self.assertTrue(any("exported is stated" in text for text in failures(manifest(body=implicit))))
 

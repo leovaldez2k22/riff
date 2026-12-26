@@ -36,6 +36,12 @@ EXPORTED = {
     # Feature 27: only the system, holding this permission, can bind a Quick Settings tile.
     "com.musicglass.personal.PlaybackTile": "android.permission.BIND_QUICK_SETTINGS_TILE",
 }
+# Riff 1.0, not in Riff Lite: Watch's own icon, off until it is asked for in its settings, opens MainActivity as the
+# other icons do; and Watch's Quick Settings tile, which only the system can bind.
+PLUS_EXPORTED = {
+    "com.musicglass.personal.LauncherWatch": None,
+    "com.musicglass.personal.watch.WatchTile": "android.permission.BIND_QUICK_SETTINGS_TILE",
+}
 # Feature 21 & Phase 3 (Riff+): one launcher entry per icon design (16) and colour (16) = 256 aliases, all opening
 # MainActivity without a permission, exactly as MainActivity's own launcher entry did. Riff+ ships all 256, with only
 # A/Rose enabled by default; Riff ships none.
@@ -50,7 +56,8 @@ LAUNCHER_DEFAULT = "com.musicglass.personal.LauncherARose"
 # both editions. Asked only on Scan and never required to install. Checked per edition with the feature entry.
 CAMERA = "android.permission.CAMERA"
 # Phase 6.2 (owner approved 25 Nov): Physical activity for Running mode, Riff+ only.
-PLUS_PERMISSIONS = {"android.permission.ACTIVITY_RECOGNITION"}
+# Riff 1.0: the chat of a live video over other apps, special access the user grants in Android's settings; and Watch's lock.
+PLUS_PERMISSIONS = {"android.permission.ACTIVITY_RECOGNITION", "android.permission.SYSTEM_ALERT_WINDOW", "android.permission.USE_BIOMETRIC"}
 PERMISSIONS = {
     "android.permission.RECORD_AUDIO", "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK", "android.permission.INTERNET",
@@ -239,8 +246,9 @@ def check_manifest(manifest, package, rules, share_paths=None, edition=None, net
             exported[item.get("name")] = item.get("permission")
     add(aliases in (set(), LAUNCHER_ALIASES), f"launcher entries are none or the reviewed {len(LAUNCHER_ALIASES)}: " +
         ("yes" if aliases in (set(), LAUNCHER_ALIASES) else f"found {len(aliases)}"))
-    add(exported == EXPORTED, "exported components are the reviewed six: " +
-        ("yes" if exported == EXPORTED else "found " + ", ".join(sorted(f"{k} [{v}]" for k, v in exported.items()))))
+    reviewed = EXPORTED | (PLUS_EXPORTED if edition == "plus" else {})
+    add(exported == reviewed, f"exported components are the reviewed {len(reviewed)}: " +
+        ("yes" if exported == reviewed else "found " + ", ".join(sorted(f"{k} [{v}]" for k, v in exported.items()))))
     providers = manifest.all("provider")
     granting = [item for item in providers if item.get("grantUriPermissions") not in (None, "false")]
     add(all(item.get("exported") == "false" for item in providers), f"no provider is exported ({len(providers)} providers)")

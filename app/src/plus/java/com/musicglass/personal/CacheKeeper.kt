@@ -83,6 +83,7 @@ internal object CacheKeeper {
     fun state(context: Context): CacheState { val held = MusicDiskCache.cachedBytes(context); return CacheState(held, limit(context, held), prefs(context).getLong(CLEANED, 0L)) }
 
     private fun limit(context: Context, held: Long): Long { val room = StatFs(context.cacheDir.absolutePath); return cacheLimit(chosen(context), room.availableBytes, held, room.totalBytes) }
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun trim(context: Context) { if (!MusicDiskCache.isOpen) return; val keeper = MusicDiskCache.evictor ?: return; val cache = MusicDiskCache.get(context); keeper.most = limit(context, cache.cacheSpace); keeper.trim(cache) }
     private fun leave(context: Context, nowMs: Long = System.currentTimeMillis()) = leftovers(context.cacheDir, nowMs).forEach { it.deleteRecursively() }
 }

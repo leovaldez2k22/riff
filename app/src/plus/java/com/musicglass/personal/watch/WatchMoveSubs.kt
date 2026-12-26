@@ -67,10 +67,14 @@ internal fun channelsJson(all: List<WatchChannel>): String = buildJsonObject { p
 internal fun channelsCsv(all: List<WatchChannel>): String { fun cell(text: String) = if (text.any { it in ",\"\n" }) "\"" + text.replace("\"", "\"\"") + "\"" else text
     return "Channel Id,Channel Url,Channel Title\n" + all.joinToString("") { "${it.id},http://www.youtube.com/channel/${it.id},${cell(it.name)}\n" } }
 
+/** The first [most] bytes. Android has a function of its own for this only from 13 on. */
+internal fun java.io.InputStream.atMost(most: Int): ByteArray { val out = java.io.ByteArrayOutputStream(); val part = ByteArray(8 * 1024)
+    while (out.size() < most) { val read = read(part, 0, minOf(part.size, most - out.size())); if (read < 0) break; out.write(part, 0, read) }; return out.toByteArray() }
+
 /** Bringing channels in from elsewhere, and taking them along. */
 @Composable internal fun WatchMoveScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues) { val list = rememberLazyListState(); val context = LocalContext.current; val scope = rememberCoroutineScope(); val followed = followedChannels(model)
     var found by remember { mutableStateOf<List<WatchChannel>?>(null) }; var going by remember { mutableStateOf<Pair<Int, Int>?>(null) }; val here = followed.orEmpty().mapTo(HashSet()) { it.id }; val new = found.orEmpty().filter { it.id !in here }
-    val opens = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> if (from != null) scope.launch { val all = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(from)!!.use { readChannelsFile(it.readNBytes(FILE_BYTES).decodeToString()) } }.getOrDefault(emptyList()) }; if (all.isEmpty()) model.notice(string(R.string.watch_move_bad)) else found = all } }
+    val opens = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> if (from != null) scope.launch { val all = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(from)!!.use { readChannelsFile(it.atMost(FILE_BYTES).decodeToString()) } }.getOrDefault(emptyList()) }; if (all.isEmpty()) model.notice(string(R.string.watch_move_bad)) else found = all } }
     val json = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { to -> if (to != null) scope.launch { saveText(context, to, channelsJson(followed.orEmpty()), model) } }
     val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { to -> if (to != null) scope.launch { saveText(context, to, channelsCsv(followed.orEmpty()), model) } }
     /** With an account each is followed at YouTube, one after another and not in a rush. It ends with the first that YouTube turns down. */

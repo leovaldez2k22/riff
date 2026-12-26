@@ -30,14 +30,14 @@ import kotlinx.coroutines.flow.map
 @Composable internal fun kept(): Map<String, Kept> { val context = LocalContext.current; val all by remember(context) { KeepStore.get(context) }.all.collectAsStateWithLifecycle(); return remember(all) { all.associateBy { it.id } } }
 /** Only what is all here. How far another one is does not matter to who asks this, and changes twice a second. */
 @Composable internal fun keptDone(): List<Kept> { val context = LocalContext.current; val store = remember(context) { KeepStore.get(context) }; fun done(all: List<Kept>) = all.filter { it.state == KeepState.Done }
-    val some by remember(store) { store.all.map(::done).distinctUntilChanged() }.collectAsStateWithLifecycle(done(store.all.value)); return some }
+    val some by remember(store) { store.all.map(::done).distinctUntilChanged() }.collectAsStateWithLifecycle(remember(store) { done(store.all.value) }); return some }
 /** The same of one song, for a row of a long list. */
 @Composable internal fun kept(id: String): Kept? { val context = LocalContext.current; val store = remember(context) { KeepStore.get(context) }
     val one by remember(store, id) { store.all.map { all -> all.firstOrNull { it.id == id } }.distinctUntilChanged() }.collectAsStateWithLifecycle(store.of(id)); return one }
 
 /** Everything there is of one video: Riff's own, and the files that stand outside. */
 @Composable internal fun keptOf(media: String): List<Kept> { val context = LocalContext.current; val store = remember(context) { KeepStore.get(context) }; fun mine(all: List<Kept>) = all.filter { it.media == media }
-    val some by remember(store, media) { store.all.map(::mine).distinctUntilChanged() }.collectAsStateWithLifecycle(mine(store.all.value)); return some }
+    val some by remember(store, media) { store.all.map(::mine).distinctUntilChanged() }.collectAsStateWithLifecycle(remember(store, media) { mine(store.all.value) }); return some }
 
 /** How a song, an album or a film stands: nothing of it here, on its way, stopped by [trouble], or all here. */
 internal data class KeepSum(val done: Int, val moving: Int, val of: Int, val part: Int?, val trouble: KeepTrouble?) {
