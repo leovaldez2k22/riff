@@ -155,6 +155,7 @@ import kotlinx.coroutines.launch
     LaunchedEffect(model) { drainInbox(WatchInbox) { link -> when (link) {
         is WatchLink.Video -> model.play(WatchVideo(link.id, string(R.string.watch_video)), link.startMs)
         WatchLink.Home -> model.open = false
+        is WatchLink.Search -> { model.open = false; nav.seek(link.words) }
         is WatchLink.List -> nav.open(WatchRoute.Playlist(link.id, string(R.string.watch_playlist), link.start))
         is WatchLink.Channel -> nav.open(WatchRoute.Channel(link.id, ""))
         is WatchLink.Named -> model.extras.channelAt(link.path)?.let { nav.open(WatchRoute.Channel(it, link.path.substringAfter('/').removePrefix("@"))) } ?: model.notice(string(R.string.watch_link_no_channel))

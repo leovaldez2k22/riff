@@ -119,6 +119,7 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
     val chat = details?.chat?.takeIf { video.live }?.let { rememberChat(it, model, details?.channel?.id ?: video.channelId, video.id) }
         ?: details?.replay?.takeIf { !video.live && !own }?.let { rememberReplay(it, model, video.id, laid == Laid.Chat) }
     val ask = details?.takeIf { !video.live && !video.upcoming && !own }?.let(model::ask)
+    var lyrics by remember(video.id) { mutableStateOf(false) }; val songWords = rememberSongWords(model, video, !own && !video.live && model.choices.on(WatchSwitch.Lyrics) && musicKind(model, video).music); if (lyrics && songWords != null) LyricSheet(model, songWords) { lyrics = false }
     LaunchedEffect(model.asksParts) { if (model.asksParts) { model.asksParts = false; if (details != null) laid = Laid.About } }
     LaunchedEffect(video.id, chat != null) { if (chat != null && !chat.replay && model.choices.on(WatchSwitch.ChatAuto)) laid = Laid.Chat }
     // An answer to one's comment was tapped in the inbox: the comments come up with the page, once.
@@ -147,6 +148,7 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
                 item("about") { About(video, details, model) { laid = Laid.About } }
                 if (model.clip?.videoId == video.id) item("clip") { ClipLine(model::wholeVideo) }
                 item("actions") { Actions(video, details, model, nav, place, ask, { laid = Laid.Ask }, onOptions) }
+                val sung = songWords; if (sung != null) item("lyrics") { Box(arrives()) { LyricStrip(model, sung) { lyrics = true } } }
                 val at = model.line.indexOfFirst { it.id == video.id }; if (at >= 0 && model.line.size > 1) item("line") { LineCard(model, at) { laid = Laid.Line } }
                 details?.products?.takeIf { it.isNotEmpty() }?.let { all -> item("products") { Box(arrives()) { ProductShelf(all, model) { nav.open(WatchRoute.More(WatchPageKind.Shop, video.id)) } } } }
                 details?.tickets?.let { all -> item("tickets") { Box(arrives()) { TicketShelf(all, model) } } }
@@ -174,7 +176,7 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
     } }
 }
 /** The row of topics, and what stands over it on the page. */
-private const val TOPICS_ROW = "topics"; private val OVER_TOPICS = setOf("about", "clip", "actions", "line", "products", "tickets", "chat", "comments", "help:0", "help:1", "failed", "waiting")
+private const val TOPICS_ROW = "topics"; private val OVER_TOPICS = setOf("about", "clip", "actions", "lyrics", "line", "products", "tickets", "chat", "comments", "help:0", "help:1", "failed", "waiting")
 
 /** The list the video was opened from: what it is called, how far along it is, and what comes next. */
 @Composable private fun LineCard(model: WatchModel, at: Int, onOpen: () -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(WatchLook.badgeEdge).testTag("watch_line_card"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
@@ -268,7 +270,7 @@ private val HASH = Regex("(?<!\\S)#[\\p{L}\\p{N}_]+")
         if (details.chapters.isNotEmpty()) { item("chapters") { SheetPart(string(R.string.watch_chapters)); if (details.under.chapters.isNotEmpty()) Text(details.under.chapters, color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.padding(bottom = WatchLook.gap)); ChapterCards(video, details.chapters, model, onSeek) } }
         if (!video.live) item("transcript") { SheetPart(string(R.string.watch_transcript)); WideOutlined(string(R.string.watch_transcript_show), "watch_transcript_open", onTranscript) }
         details.under.parts.forEachIndexed { at, part -> item("under:$at") { UnderCards(part, model, nav, onMenu) } }
-        details.named.forEach { part -> item("named:${part.title}") { Column(Modifier.padding(top = WatchLook.edge)) { if (part.title.isNotBlank()) Text(part.title, color = White, style = WatchLook.heading, modifier = Modifier.semantics { heading() }); part.all.forEach { NamedRow(it) } } } }
+        details.named.forEach { part -> item("named:${part.title}") { Column(Modifier.padding(top = WatchLook.edge)) { if (part.title.isNotBlank()) Text(part.title, color = White, style = WatchLook.heading, modifier = Modifier.semantics { heading() }); part.all.forEach { one -> NamedRow(one, if (LocalWatchChoices.current?.onlySide == AppSide.Watch || part.all.none { it.about.isNotBlank() }) null else ({ model.findSong(one) })) } } } }
         items(details.under.rights.size) { at -> details.under.rights[at].let { (name, said) -> RightsRow(name, said) } }
         // The channel comes last, with how many follow it.
         items(makers(video, details), { "maker:${it.id}" }) { one -> Box(Modifier.padding(top = WatchLook.gap)) { WatchChannelRow(one, { nav.open(WatchRoute.Channel(it.id, it.name)) }) { FollowButton(one, model) } } }
@@ -318,6 +320,7 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
             if (up) Half(likes.orEmpty(), if (likes == null) string(R.string.watch_like) else string(R.string.watch_likes_x, likes), "watch_likes", if (rates) ({ rate(Rating.Up) }) else null) { Box(Modifier.likeBurst(cheer)) { LikeThumb(rating == Rating.Up, cheer, WatchLook.pillThumb, White) } }
             if (up && down) Box(Modifier.size(WatchLook.thinLine, WatchLook.card).background(Color.White.copy(alpha = .22f)))
             if (down) Half(about, if (count == null) string(R.string.watch_dislike) else string(R.string.watch_dislikes_x, shortNumber(count)), "watch_dislikes", if (rates) ({ rate(Rating.Down) }) else null) { Icon(if (rating == Rating.Down) WatchSigns.Disliked else WatchSigns.Dislike, null, tint = White, modifier = Modifier.size(WatchLook.pillThumb)) } }
+        if (musicKind(model, video) != MusicKind.None) Action(WatchSigns.Note, string(R.string.watch_play_in_listen), "watch_play_in_listen") { model.music.play(video.id, if (model.playback.state.mediaId == mediaIdOf(video.id)) model.playback.currentPositionMs() else 0) }
         Action(WatchSigns.Share, "", "watch_share", spoken = string(R.string.share)) { model.share(context, video) }
         if (details?.thanks == true) Action(WatchSigns.Heart, string(R.string.watch_thanks_short), "watch_thanks") { thanks = true }
         if (ask != null) LaunchedEffect(ask) { ask.look() }

@@ -7,4 +7,23 @@
         <item quantity="other">Saved in %d playlists</item>
     </plurals>
     <string name="watch_history_not_taken">YouTube did not take what you watched into your history. Sign in to Watch again if this goes on.</string>
+    <string name="watch_play_in_listen">Play in Listen</string>
+    <string name="watch_play_album_song">Play the album version in Listen</string>
+    <string name="watch_no_album_song">YouTube Music has no album version of this video.</string>
+    <string name="watch_save_in_listen">Add to a playlist in Listen</string>
+    <string name="watch_channel_in_listen">Open in Listen</string>
+    <string name="watch_the_video">Watch the video</string>
+    <string name="watch_in_watch">Open in Watch</string>
+    <string name="watch_artist_channel">Artist\'s channel in Watch</string>
+    <string name="watch_lyrics">Lyrics</string>
+    <string name="watch_lyrics_show">Show the lyrics</string>
+    <string name="watch_lyrics_from">Lyrics from %s</string>
+    <string name="watch_song_not_found">This song was not found in YouTube Music.</string>
+    <string name="watch_set_lyrics">Lyrics under music videos</string>
+    <string name="watch_set_lyrics_help">Shows the line that is sung below a music video.</string>
+    <string name="watch_podcasts">Podcasts</string>
+    <string name="watch_podcasts_none">Episodes you begin in Listen or in Watch stand here.</string>
+    <string name="watch_podcasts_go_on">Go on listening</string>
+    <string name="watch_podcasts_shows">Your shows</string>
+    <string name="watch_podcasts_more">More podcasts</string>
 </resources>

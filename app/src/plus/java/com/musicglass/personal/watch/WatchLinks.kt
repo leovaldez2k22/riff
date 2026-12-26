@@ -20,6 +20,8 @@ internal sealed interface WatchLink {
     data class Page(val route: WatchRoute.More) : WatchLink
     /** A few seconds of a video, by the id of the clip. */
     data class Clip(val id: String) : WatchLink
+    /** Words to be searched for. */
+    data class Search(val words: String) : WatchLink
     /** Watch itself, from its own icon. */
     data object Home : WatchLink
 }

@@ -35,6 +35,9 @@ internal object Edition : EditionFeatures {
     override fun FilmFull(film: FullFilm, picture: @androidx.compose.runtime.Composable androidx.compose.foundation.layout.BoxScope.(VideoZoom) -> Unit) = com.musicglass.personal.watch.ListenFull(film, picture)
     @androidx.compose.runtime.Composable
     override fun FilmOver(scope: androidx.compose.foundation.layout.BoxScope, playback: PlaybackGateway, onFull: () -> Unit) = scope.ListenOver(playback, onFull)
+    override fun placeBeside(context: Context, scope: String, id: String, heardAt: Long) = com.musicglass.personal.watch.placeForListen(context, com.musicglass.personal.watch.WatchAccounts.get(context).owner(scope), id, heardAt)
+    @androidx.compose.runtime.Composable
+    override fun WatchActions(track: ProviderTrack?, artistId: String?, atMs: () -> Long, onDone: () -> Unit) = com.musicglass.personal.watch.SongWatchActions(track, artistId, atMs, onDone)
     override val statsCommand = GET_NERD_STATS
     override val statsUi: EditionStatsUi = PlusStatsUi
     override fun createStats(): EditionPlaybackStats = NerdStatsCollector()

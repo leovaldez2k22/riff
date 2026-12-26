@@ -490,6 +490,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                     ContinueOnLaptopAction(onNotice) {moreExpanded=false}
                     // Encore keys a play by its media id, so a file on the phone has a history too; live radio has none.
                     if(!state.live) EncoreHistoryAction(EncoreKind.SONG,state.mediaId,state.title) {moreExpanded=false}
+                    if (state.source == "YouTube Music" && !state.live) Edition.WatchActions(providerTrack(), providerTrack().artistId, { playback.currentPositionMs() }) { moreExpanded = false }
                     // Owner, 9 November 2026: the star, the queue and the library have their own buttons; one Share asks
                     // which link; Never play also tells YouTube Music; the sound tools sit together under Playback tools.
                     val options = if (state.source == "YouTube Music")

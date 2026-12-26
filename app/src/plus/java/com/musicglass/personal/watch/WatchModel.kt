@@ -106,6 +106,9 @@ internal interface WatchOver {
         stacks = stacks + (root to (stack + route).takeLast(DEEPEST)); val here = root to stack.size
         // Shorts take the player, so there is no video to come back to.
         if (video != null && route !is WatchRoute.Short) left[here] = video else left.remove(here) }
+    /** Words that are to be searched for as soon as the search page shows; it takes them from here. */
+    var seeks by mutableStateOf<String?>(null)
+    fun seek(words: String) { seeks = words; stacks = stacks - WatchRoot.Search; if (root != WatchRoot.Search) { over?.leaves(); root = WatchRoot.Search } }
     /** The account pages lie over everything while this is set, and it is what they were opened for. */
     var account by mutableStateOf<com.musicglass.personal.SignInAsk?>(null)
     /** Watch from its beginning, after somebody signed in. */
@@ -130,7 +133,7 @@ internal interface WatchOver {
     fun asksSearched() { if (signedIn && !choices.on(WatchSwitch.Private) && seeking?.isActive != true) seeking = scope.launch { catalog.searched() } }
     /** What the phone kept of them is there at once; a moment after Watch opened, when its first page has come, they are read anew. */
     suspend fun readiesSearched() { if (!signedIn) return; withContext(Dispatchers.IO) { catalog.past.recall() }; delay(SEARCHED_MS); if (seeking == null) asksSearched() }
-    val acts = WatchActs(provider.sessionManager); val mine = WatchMine(acts, scope, notice); val inLists = HeldIn(acts::lists)
+    val acts = WatchActs(provider.sessionManager); val mine = WatchMine(acts, scope, notice); val inLists = HeldIn(acts::lists); val music = ToMusic(scope, catalog::musicKind, catalog::albumSong)
     val signedIn = provider.signedIn
     /** The video being put in a list. */
     var saving by mutableStateOf<WatchVideo?>(null)
@@ -323,7 +326,7 @@ internal interface WatchOver {
             }
             // YouTube is asked at once, while the phone looks where the video was left. One that is kept here needs no asking.
             var early: Deferred<Result<ProviderStream>>? = if (KeepStore.get(context).of(mediaIdOf(chosen.id)) != null) null else async { provider.resolve(chosen.id, chosen.live, video = true) }
-            val from = if (chosen.live) 0L else if (startMs > 0) startMs else waited ?: withContext(Dispatchers.IO) { runCatching { store.place(owner, chosen.id) }.getOrDefault(0L) }
+            val from = if (chosen.live) 0L else if (startMs > 0) startMs else waited ?: withContext(Dispatchers.IO) { runCatching { sharedPlace(context, store, owner, chosen.id) }.getOrDefault(0L) }
             if (!chosen.live && withContext(Dispatchers.IO) { KeepStore.get(context).media(mediaIdOf(chosen.id)) != null }) { early?.cancel(); if (video?.id == chosen.id) { starting = false; handOver(chosen, from) }; return@launch }
             clock.at("looked")
             val stream = found { val first = early; early = null; first?.await() ?: provider.resolve(chosen.id, chosen.live, video = true) }

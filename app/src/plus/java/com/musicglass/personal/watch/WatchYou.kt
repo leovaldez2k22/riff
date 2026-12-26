@@ -119,6 +119,7 @@ internal fun library(found: List<WatchPlaylist>, liked: WatchPlaylist, later: Wa
         else { items(rows, { it.key }) { one -> Box(arrives()) { LibraryRow(one, model, { asked = one }) { nav.open(one.route) } } }
             if (signedIn) watchTail(feed) }
         if (only == null || only == ONLY_KEPT) item("kept") { LibraryPlace(WatchSigns.Load, string(R.string.watch_downloads), here.firstOrNull()?.id, "watch_open_kept") { nav.open(WatchRoute.Server("kept")) } }
+        if (only == null) item("podcasts") { LibraryPlace(WatchSigns.Voice, string(R.string.watch_podcasts), null, "watch_open_podcasts") { nav.open(WatchRoute.More(WatchPageKind.Podcasts)) } }
         if (only == null) profile?.handle?.takeIf { it.isNotBlank() }?.let { handle -> item("own") { LibraryPlace(WatchSigns.Play, string(R.string.watch_own_videos), null, "watch_open_own") { scope.launch { model.ownVideos(handle)?.let { nav.open(WatchRoute.Playlist(it, string(R.string.watch_own_videos))) } } } } }
         if (only == null && signedIn) { item("clips") { LibraryPlace(WatchSigns.Again, string(R.string.watch_clips), null, "watch_open_clips") { nav.open(WatchRoute.More(WatchPageKind.Clips, title = context.getString(R.string.watch_clips))) } }
             item("memberships") { LibraryPlace(WatchSigns.Star, string(R.string.watch_memberships), null, "watch_open_memberships") { nav.open(WatchRoute.More(WatchPageKind.Place, PlaceRef(MEMBERSHIPS).saved, context.getString(R.string.watch_memberships))) } }

@@ -9,7 +9,7 @@ The owner asked for five repairs and all 96 features of the list given on 26 Dec
 | 1 | History does not register | Two accounts share Google's cookies. YouTube's own player names the account in the address of each report (`authuser`, `pageid`); Riff named it in the headers only, so the reports of the second account went astray although the answer was 204. | built; the owner's second account has to show it |
 | 2 | "YouTube did not say how its bell is set" | Not proven: build 13 logs nothing of it. A head drawn twice gave six choices where three were expected, which is read now; the page of the channel's latest video is asked where its own page has no bell; the log says what came. Also mended: "subscribed" was read from the first channel on the page, which may be another one. | built |
 | 3 | Seek bar while it is white | A tap was meant for the picture. Now a tap on the line and a drag from up to 48 dp above the edge move the video. | built |
-| 4 | Play in Listen | YouTube Music's `player` names `musicVideoType` (OMV, ATV, UGC, PODCAST_EPISODE, or none). | feature 61 |
+| 4 | Play in Listen | YouTube Music's `player` names `musicVideoType` (OMV, ATV, UGC, PODCAST_EPISODE, or none). | built, feature 61 |
 | 5 | Which playlists have the video | `get_add_to_playlist` says so; the sheet names them first and says it, and Save shows it before the sheet is opened. | built |
 
 ## Features
@@ -115,13 +115,13 @@ Numbers are those of the list the owner has. `A` needs an account.
 
 | No. | Feature | State |
 |---|---|---|
-| 61 | Play in Listen | |
-| 62 | Watch the video, from any song in Listen | |
-| 63 | An artist's channel from Listen, and the reverse | |
-| 64 | Add a music video to a Listen playlist | |
-| 65 | Live lyrics under music videos | |
-| 66 | Name the songs used in a video | |
-| 67 | Podcasts shared by both sides, one place | |
+| 61 | Play in Listen | built: a button under a video YouTube Music has; it goes on in Listen at the same second, as the video or as the song of the album |
+| 62 | Watch the video, from any song in Listen | built: in the menu of every song in Listen, and under what plays there |
+| 63 | An artist's channel from Listen, and the reverse | built: in the song menu of Listen and on the channel page of Watch |
+| 64 | Add a music video to a Listen playlist | built: in the save sheet |
+| 65 | Live lyrics under music videos | built: a line under the video, and all of them in a sheet; can be turned off |
+| 66 | Name the songs used in a video | built: the names YouTube gives can be tapped, played in Listen or looked for |
+| 67 | Podcasts shared by both sides, one place | built: one page for both sides, and an episode goes on where the other side left it |
 
 ### Comments and Shorts
 

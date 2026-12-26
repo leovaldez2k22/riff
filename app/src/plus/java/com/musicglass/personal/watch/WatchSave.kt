@@ -92,6 +92,7 @@ import com.musicglass.personal.RiffBackHandler
     val lists = (if (here) own else asked)?.let { all -> if (all.any { it.id == LATER }) all.map { if (it.id == LATER) it.copy(name = later) else it } else listOf(SaveList(LATER, later, false)) + all }
     // The order is that of the moment it opened: a list does not move away from under the finger that ticks it.
     val order = remember(video.id, lists == null) { lists?.heldFirst()?.map { it.id }.orEmpty() }; val shown = lists?.sortedBy { one -> order.indexOf(one.id).let { if (it < 0) order.size else it } }
+    var inListen by remember { mutableStateOf(false) }; if (inListen) return com.musicglass.personal.PlaylistPicker(video.asTrack(), onClose, model.notice)
     if (naming) return NewList({ naming = false }, here) { name, privacy -> model.newList(name, privacy, video); onClose() }
     WatchPanel(onClose) {
         Text(string(R.string.watch_add_to_list), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
@@ -102,6 +103,8 @@ import com.musicglass.personal.RiffBackHandler
                 Held(on)
                 Column(Modifier.weight(1f)) { Text(list.name, color = White, style = WatchLook.name); if (on) Text(string(R.string.watch_list_has_it), color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.testTag("watch_save_has:${list.id}")) } } } }
         if (lists != null || failed) WatchMenuRow(WatchSigns.Plus, string(R.string.watch_new_list), "watch_new_list") { naming = true }
+        // Listen may have another account, and it has playlists of the phone.
+        if (musicKind(model, video).music) WatchMenuRow(WatchSigns.Note, string(R.string.watch_save_in_listen), "watch_save_in_listen") { inListen = true }
         Box(Modifier.size(WatchLook.gap))
     }
 }

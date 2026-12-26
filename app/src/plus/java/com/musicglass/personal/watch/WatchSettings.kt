@@ -44,7 +44,7 @@ private val LAYOUT: Map<WatchGroup, List<SettingPart>> by lazy { mapOf(
     WatchGroup.Hide to listOf(SettingPart(R.string.watch_part_never, WatchSwitch.HideLive, WatchSwitch.HideMembers, WatchSwitch.HideMixes, WatchSwitch.HideMade), SettingPart(R.string.watch_part_too, WatchPick.Shorter, WatchPick.Longer, WatchPick.Fewer)),
     WatchGroup.Shorts to listOf(SettingPart(null, WatchSwitch.ShowShorts, WatchSwitch.ShortsNotHome, WatchSwitch.ShortsNotSubs, WatchSwitch.ShortsNotSearch, WatchSwitch.ShortsNotChannels, WatchSwitch.ShortsNotHistory),
         SettingPart(R.string.watch_part_watching, WatchSwitch.ShortsDouble, WatchSwitch.ShortsGoOn, WatchSwitch.ShortsDark, WatchSwitch.ShortsSpeed, WatchPick.ShortsWifi, WatchPick.ShortsMobile), SettingPart(R.string.watch_part_screen, WatchSwitch.ShortsNoSubscribe, WatchSwitch.ShortsNumbers)),
-    WatchGroup.Words to listOf(SettingPart(null, WatchSwitch.WordsQuiet, WatchPick.WordsLanguage, WatchPick.WordsAuto, WatchPick.WordsSecond), SettingPart(R.string.watch_part_look, WatchPick.WordsSize, WatchPick.WordsBehind, WatchPick.WordsColour, WatchSwitch.WordsWhole, WatchSwitch.WordsFloat)),
+    WatchGroup.Words to listOf(SettingPart(null, WatchSwitch.WordsQuiet, WatchSwitch.Lyrics, WatchPick.WordsLanguage, WatchPick.WordsAuto, WatchPick.WordsSecond), SettingPart(R.string.watch_part_look, WatchPick.WordsSize, WatchPick.WordsBehind, WatchPick.WordsColour, WatchSwitch.WordsWhole, WatchSwitch.WordsFloat)),
     WatchGroup.Comments to listOf(SettingPart(R.string.watch_comments, WatchSwitch.Comments, WatchSwitch.CommentsBrief, WatchSwitch.CommentsTimed), SettingPart(R.string.watch_part_chat, WatchSwitch.ChatAll, WatchSwitch.ChatAuto, WatchSwitch.ChatReactions)),
     WatchGroup.Likes to listOf(SettingPart(R.string.watch_part_dislikes, WatchSwitch.Dislikes, WatchSwitch.DislikesPart, WatchSwitch.LikesGuessed), SettingPart(R.string.watch_part_calmer, WatchSwitch.ViewerTitles, WatchSwitch.RealPictures, WatchSwitch.Calm)),
     // What Watch keeps in its caches belongs here, as a part of its own after this one.
@@ -76,6 +76,7 @@ internal enum class WatchSwitch(override val key: String, override val group: Wa
     RepeatAll("repeat_all", WatchGroup.Playback, R.string.watch_set_repeat_all, false),
     Autoplay("autoplay", WatchGroup.Playback, R.string.watch_set_autoplay, false, R.string.watch_set_autoplay_help),
     WordsQuiet("words_quiet", WatchGroup.Words, R.string.watch_set_words_quiet, false),
+    Lyrics("lyrics", WatchGroup.Words, R.string.watch_set_lyrics, true, R.string.watch_set_lyrics_help),
     WordsWhole("words_whole", WatchGroup.Words, R.string.watch_set_words_whole, false, R.string.watch_set_words_whole_help),
     WordsFloat("words_float", WatchGroup.Words, R.string.watch_set_words_float, true),
     KeepCounts("keep_counts", WatchGroup.Downloads, R.string.watch_set_keep_counts, false, R.string.watch_set_keep_counts_help),

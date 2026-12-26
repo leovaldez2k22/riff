@@ -53,7 +53,8 @@ internal fun HttpRequestBuilder.signed(account: InnerTube.SessionSnapshot, clien
 }
 
 /** The site [client] belongs to: its requests go there, and are signed for it. */
-internal fun hostOf(client: YouTubeClient) = if (client.clientName == "MWEB") PHONE_HOST else SITE
+internal fun hostOf(client: YouTubeClient) = when (client.clientName) { "MWEB" -> PHONE_HOST; "WEB_REMIX" -> MUSIC_HOST; else -> SITE }
+internal const val MUSIC_HOST = "https://music.youtube.com"
 internal const val SITE = "https://www.youtube.com"
 
 /** Whether Watch may change anything at YouTube. Off in a release until the owner has tried it with an account of their own. */

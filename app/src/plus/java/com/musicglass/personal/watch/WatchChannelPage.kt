@@ -151,6 +151,7 @@ private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private co
         known?.links?.forEach { (name, url) -> Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(role = Role.Button) { uiHaptic(); open(url) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
             Icon(WatchSigns.Link, null, tint = WatchLook.accent, modifier = Modifier.size(WatchLook.roundIcon)); Text(name, color = WatchLook.accent, style = WatchLook.name, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
         (known?.facts ?: listOf(page.channel.subscribers, page.channel.videos)).filter { it.isNotBlank() }.forEach { Text(it, color = WatchLook.dim, style = WatchLook.body) }
+        if (LocalWatchChoices.current?.onlySide != AppSide.Watch) WideOutlined(string(R.string.watch_channel_in_listen), "watch_channel_in_listen") { onClose(); com.musicglass.personal.SharedLinkInbox.pending.value = com.musicglass.personal.SharedTarget.Collection(page.channel.id) }
         WideOutlined(string(R.string.watch_report_channel), "watch_channel_report") { onClose(); model.report(Reporting(ReportWhat.Channel, page.channel.name, "https://www.youtube.com/channel/${page.channel.id}/about", ask = known?.report)) }
     }
 }

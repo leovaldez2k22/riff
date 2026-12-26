@@ -93,6 +93,7 @@ internal enum class WatchOption { All, Quality, Speed, Words, Sound, More }
                 val follows = model.choices.on(WatchSwitch.Autoplay)
                 if (model.tuned == null) WatchMenuRow(WatchSigns.Next, string(R.string.watch_set_autoplay), "watch_option_autoplay", string(if (follows) R.string.watch_on else R.string.watch_off)) { model.choices.set(WatchSwitch.Autoplay, !follows) }
                 WatchMenuRow(WatchSigns.Moon, string(R.string.sleep_timer), "watch_option_timer") { timer = true }
+                if (musicKind(model, video) == MusicKind.Official) WatchMenuRow(WatchSigns.Note, string(R.string.watch_play_album_song), "watch_option_album_song") { onClose(); model.music.playAlbum(video.id) { model.notice(string(R.string.watch_no_album_song)) } }
             }
         }
     } }

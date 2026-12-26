@@ -28,6 +28,11 @@ internal interface EditionFeatures {
     /** 1.0: whether the phone's status bar stays while the app is open. */
     /** A link from another app the edition opens itself; Riff's own way with it is skipped then. */
     fun takesLink(context: android.content.Context, link: String): Boolean = false
+    /** Where the other side left the episode [id], if it played it after [heardAt]; null otherwise. Not on the main thread. */
+    fun placeBeside(context: Context, scope: String, id: String, heardAt: Long): Long? = null
+    /** What the menu of a song or of an artist in Listen has of the other side: its video, and the artist's channel. [atMs] is where the song is. */
+    @androidx.compose.runtime.Composable
+    fun WatchActions(track: ProviderTrack?, artistId: String?, atMs: () -> Long, onDone: () -> Unit) = Unit
     val statusBar: Boolean get() = true
     /** The app was opened with [intent], before anything is shown of it. */
     fun opened(intent: android.content.Intent?) = Unit

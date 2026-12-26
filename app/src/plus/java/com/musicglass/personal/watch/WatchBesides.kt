@@ -77,9 +77,10 @@ internal fun openInYouTube(context: Context, id: String): Boolean {
     return false }
 
 /** Who is spoken of, or what is played, with a face for each. */
-@Composable internal fun NamedRow(one: WatchNamedOne) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).padding(vertical = WatchLook.headingTop), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
+@Composable internal fun NamedRow(one: WatchNamedOne, onListen: (() -> Unit)? = null) = Row(Modifier.fillMaxWidth().then(if (onListen == null) Modifier else Modifier.clickable(onClickLabel = string(R.string.watch_play_in_listen), role = Role.Button) { uiHaptic(); onListen() }.testTag("watch_named:${one.name}")).heightIn(min = WatchLook.touch).padding(vertical = WatchLook.headingTop), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
     Box(Modifier.size(WatchLook.touch).clip(RoundedCornerShape(WatchLook.gap)).background(WatchLook.soft)) { if (one.picture != null) AsyncImage(one.picture, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
-    Column(Modifier.weight(1f)) { Text(one.name, color = White, style = WatchLook.name, maxLines = 1, overflow = TextOverflow.Ellipsis); if (one.about.isNotBlank()) Text(one.about, color = WatchLook.dim, style = WatchLook.small, maxLines = 2, overflow = TextOverflow.Ellipsis) } }
+    Column(Modifier.weight(1f)) { Text(one.name, color = White, style = WatchLook.name, maxLines = 1, overflow = TextOverflow.Ellipsis); if (one.about.isNotBlank()) Text(one.about, color = WatchLook.dim, style = WatchLook.small, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    if (onListen != null) Icon(WatchSigns.Note, null, tint = White, modifier = Modifier.size(WatchLook.menuIcon)) }
 @Composable internal fun NoteCard(note: WatchNote, onOpen: (String) -> Unit) = Column(Modifier.fillMaxWidth().padding(top = WatchLook.gap).clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).then(note.url?.let { url -> Modifier.clickable(onClickLabel = string(R.string.watch_learn_more), role = Role.Button) { uiHaptic(); onOpen(url) } } ?: Modifier).padding(WatchLook.badgeEdge).testTag("watch_note")) {
     if (note.title.isNotBlank()) Text(note.title, color = White, style = WatchLook.button); Text(note.text, color = White.copy(alpha = .86f), style = WatchLook.small) }
 

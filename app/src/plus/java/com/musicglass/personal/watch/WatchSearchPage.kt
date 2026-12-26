@@ -149,6 +149,7 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
         noKeys(); val video = linkedVideo(clean); if (video != null) { model.play(WatchVideo(video, string(R.string.watch_video))); return }
         if (clean.lowercase() in gone) { gone = gone - clean.lowercase(); keepGone(context, gone) }
         if (clean != asked) sift = SearchSift(); field.setTextAndPlaceCursorAtEnd(clean); asked = clean; if (!model.choices.on(WatchSwitch.Private)) { keep(listOf(clean) + recent); model.catalog.past.again(clean) } }
+    LaunchedEffect(nav.seeks) { nav.seeks?.let { nav.seeks = null; ask(it) } }
     val voice = remember(context) { VoiceSearchController(context) }; DisposableEffect(voice) { onDispose { voice.close() } }; fun listen() = voice.start { ask(it) }
     val mayListen = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) listen() else voice.permissionDenied() }
     LaunchedEffect(voice.message, voice.listening) { voice.message?.takeIf { !voice.listening }?.let(model.notice) }
@@ -164,7 +165,7 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
     val list = rememberLazyListState(); feed?.let { LoadsMore(list, it) }; LaunchedEffect(asked, kind, sift) { list.scrollToItem(0) }
     TapAgain(nav, list) { runCatching { focus.requestFocus() } }
     // Nothing was asked yet: the field is ready to be typed in at once, as at YouTube.
-    LaunchedEffect(Unit) { if (asked.isEmpty() && !model.open) runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { if (asked.isEmpty() && nav.seeks == null && !model.open) runCatching { focus.requestFocus() } }
     LaunchedEffect(model.video?.id) { val id = model.video?.id; if (id != null && asked.isNotEmpty() && !model.choices.on(WatchSwitch.Private) && feed?.page?.videos.orEmpty().any { it.id == id }) keepPicture(context, asked, id, recent) }
     val typing = focused && typed.isNotBlank() && typed != asked; val hidden = model.kept(emptySet()) { hidden(model.owner) }; val results = feed != null && !typing && !(focused && typed.isBlank())
     val seen = LocalWatchPlaces.current; val preview = rememberPreview(model, list, model.open || !results || model.playback.state.wantsPlayback, live = { id -> feed?.page?.videos.orEmpty().any { it.id == id && it.live } }) { key -> feed?.page?.videos.orEmpty().firstOrNull { it.key == key && !it.upcoming }?.id }

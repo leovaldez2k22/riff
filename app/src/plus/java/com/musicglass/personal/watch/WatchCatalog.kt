@@ -142,10 +142,10 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
     suspend fun searchIn(id: String, words: String): Result<WatchPage> = session.providerResult { readPage(site("browse") { put("browseId", id); put("params", IN_CHANNEL); put("query", words.trim().take(100)) }.at("contents")) }.onWatch()
 
     /** Asks YouTube's site itself, as the account that is signed in. */
-    internal suspend fun site(what: String, fill: JsonObjectBuilder.() -> Unit): JsonElement = siteAs(client, what, false, fill)
+    internal suspend fun site(what: String, fill: JsonObjectBuilder.() -> Unit): JsonElement = siteAs(client, what, false, fill = fill)
     /** The same as one of YouTube's other apps; [english] for an answer whose words are read and not shown. */
-    private suspend fun siteAs(client: YouTubeClient, what: String, english: Boolean, fill: JsonObjectBuilder.() -> Unit): JsonElement {
-        val revision = session.authRevision; val account = if (signedIn) session.innerTube.sessionSnapshot().takeIf { !it.cookie.isNullOrBlank() && !it.sapisid.isNullOrBlank() } else null
+    private suspend fun siteAs(client: YouTubeClient, what: String, english: Boolean, alone: Boolean = false, fill: JsonObjectBuilder.() -> Unit): JsonElement {
+        val revision = session.authRevision; val account = if (signedIn && !alone) session.innerTube.sessionSnapshot().takeIf { !it.cookie.isNullOrBlank() && !it.sapisid.isNullOrBlank() } else null
         val who = session.json.encodeToJsonElement(client.toContext(session.innerTube.locale, account?.visitorData ?: session.innerTube.visitorData, account?.dataSyncId))
         val body = buildJsonObject { put("context", if (english) who.inEnglish() else who); fill() }
         val response = session.http.post("${hostOf(client)}/youtubei/v1/$what?prettyPrint=false") { if (account != null) signed(account, client); setBody(TextContent(body.toString(), ContentType.Application.Json)) }
@@ -159,6 +159,8 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
         val root = try { site(what, fill) } catch (e: ProviderHttpException) { if (none == null || e.status != 400 && e.status != 404) throw e; null }
         if (root == null) none!! else read(root)
     }.onWatch()
+    /** What YouTube Music says, asked by nobody in particular: it is the same for everyone. */
+    internal suspend fun <T : Any> music(what: String, read: (JsonElement) -> T, fill: JsonObjectBuilder.() -> Unit): Result<T> = session.providerResult { read(siteAs(YouTubeClient.WEB_REMIX, what, false, alone = true, fill = fill)) }.onWatch()
     /** What was learnt of YouTube's own places while Watch is open. */
     val places = PlacesKept()
 

@@ -331,7 +331,7 @@ class MusicPlaybackService : MediaLibraryService() {
             Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        mainPlayer = player; AppContainer.get(this).let {c->serviceScope.launch {c.followEpisodePlaces()};episodes=EpisodeKeeper(serviceScope,player,c.episodePlaces,{offline.currentScope},{historyEnabled(this)},runtime.clocks::wallTimeMillis,EncoreWriter::post)}
+        mainPlayer = player; AppContainer.get(this).let {c->serviceScope.launch {c.followEpisodePlaces()};episodes=EpisodeKeeper(serviceScope,player,c.episodePlaces,{offline.currentScope},{historyEnabled(this)},runtime.clocks::wallTimeMillis,{id,at->withContext(Dispatchers.IO) {runCatching {Edition.placeBeside(this@MusicPlaybackService,offline.currentScope,id,at)}.getOrNull()}},EncoreWriter::post)}
         liveLocalAudioPositionMs = { player.currentPosition.coerceAtLeast(0L) }
         provider.onAppReturn = {mainPlayer?.let(sources::readySelected)}
         val shown = WaitingSessionPlayer(player) { recovery.masksError }.also {
