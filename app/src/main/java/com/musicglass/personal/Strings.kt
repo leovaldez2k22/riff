@@ -70,7 +70,7 @@ class RiffApplication : Application() {
  */
 internal object DefaultStrings {
     /** Watch keeps the words of its larger parts apart; an edition without them has no such file. */
-    private val WATCH_PARTS = listOf("history", "player", "places", "channels", "lists", "video", "find", "talk", "pages", "accounts")
+    private val WATCH_PARTS = listOf("history", "player", "places", "channels", "lists", "video", "find", "talk", "pages", "accounts", "more14")
     private val names: Map<Int, String> by lazy {
         (R.string::class.java.fields.asSequence() + R.plurals::class.java.fields.asSequence()).associate { it.getInt(null) to it.name }
     }

@@ -60,3 +60,10 @@ Both editions are free and share one package, version and signing key, so instal
 - **Lists.** Playlists play in order or shuffled, and the list stays at hand under the video. Autoplay, off at first, names the next video eight seconds before it starts.
 - **History** stands by day, can be searched, and can be paused.
 - **Private mode** keeps nothing.
+- **The player's tools.** Loop a part, step by frame, bookmarks with notes, clips and GIFs, mirror, turn and zoom, colours, sound only, and what each channel remembers.
+- **Captions** in two languages, a transcript that can be searched, and the look you like.
+- **Subscriptions** in groups with a bell for each channel, and videos that download by themselves.
+- **Playlists** that fill themselves, copies and merges, and a queue that can be dragged and saved.
+- **Listen and Watch together.** Play a music video in Listen, watch a song's video, and one place for podcasts.
+- **Outside the app.** Widgets, a tile, shortcuts on the icon, keyboard and gamepad, two panes on tablets, the sound of videos in Android Auto.
+- **Yours.** Lock Watch, kids mode, time limits, statistics, data used, a simple mode, options for colours and screen readers, and Year in Watch.

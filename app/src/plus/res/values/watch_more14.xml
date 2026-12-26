@@ -3,8 +3,8 @@
     <string name="watch_list_has_it">Already in this playlist</string>
     <string name="watch_saved_already">Saved</string>
     <plurals name="watch_saved_in_n">
-        <item quantity="one">Saved in %d playlist</item>
-        <item quantity="other">Saved in %d playlists</item>
+        <item quantity="one">Saved in %1$d playlist</item>
+        <item quantity="other">Saved in %1$d playlists</item>
     </plurals>
     <string name="watch_history_not_taken">YouTube did not take what you watched into your history. Sign in to Watch again if this goes on.</string>
     <string name="watch_play_in_listen">Play in Listen</string>
@@ -17,7 +17,7 @@
     <string name="watch_artist_channel">Artist\'s channel in Watch</string>
     <string name="watch_lyrics">Lyrics</string>
     <string name="watch_lyrics_show">Show the lyrics</string>
-    <string name="watch_lyrics_from">Lyrics from %s</string>
+    <string name="watch_lyrics_from">Lyrics from %1$s</string>
     <string name="watch_song_not_found">This song was not found in YouTube Music.</string>
     <string name="watch_set_lyrics">Lyrics under music videos</string>
     <string name="watch_set_lyrics_help">Shows the line that is sung below a music video.</string>
@@ -38,7 +38,7 @@
     <string name="watch_tool_stop">Stop after</string>
     <plurals name="watch_stop_n">
         <item quantity="one">This video</item>
-        <item quantity="other">%d videos</item>
+        <item quantity="other">%1$d videos</item>
     </plurals>
     <string name="watch_stopped_after">Stopped, as you asked</string>
     <string name="watch_tool_channel">This channel</string>
@@ -49,8 +49,8 @@
     <string name="watch_loop_short">A loop needs at least a second</string>
     <string name="watch_frame_back">Back</string>
     <string name="watch_frame_on">Next</string>
-    <string name="watch_back_to_x">Back to %s</string>
-    <string name="watch_mark_at_x">Bookmark at %s</string>
+    <string name="watch_back_to_x">Back to %1$s</string>
+    <string name="watch_mark_at_x">Bookmark at %1$s</string>
     <string name="watch_mark_hint">Add a note, if you like</string>
     <string name="watch_mark_kept">Bookmarked</string>
     <string name="watch_mark_edit">Change the note</string>
@@ -72,8 +72,8 @@
     <string name="watch_part_to">To</string>
     <string name="watch_part_here">Now</string>
     <string name="watch_part_gif">GIF</string>
-    <string name="watch_part_gif_most">A GIF is at most %d seconds long</string>
-    <string name="watch_part_long_x">%s long</string>
+    <string name="watch_part_gif_most">A GIF is at most %1$d seconds long</string>
+    <string name="watch_part_long_x">%1$s long</string>
     <string name="watch_part_began">Saving the part. You will find it in Downloads.</string>
     <string name="watch_picture_saved">Picture saved in Pictures / Riff</string>
     <string name="watch_picture_not">The picture could not be saved</string>
@@ -90,8 +90,8 @@
     <string name="watch_set_order">Buttons under a video</string>
     <string name="watch_set_order_help">Choose their order and which ones you see</string>
     <string name="watch_order_first">Back to how they were</string>
-    <string name="watch_order_away_x">Hide %s</string>
-    <string name="watch_order_back_x">Show %s</string>
+    <string name="watch_order_away_x">Hide %1$s</string>
+    <string name="watch_order_back_x">Show %1$s</string>
     <string name="watch_study">Study list</string>
     <string name="watch_study_none">No words yet. Tap a word in the captions, or hold a line of a transcript, and keep it.</string>
     <string name="watch_study_save">Save the list as a file</string>
@@ -124,36 +124,36 @@
     <string name="watch_file_saved">Saved</string>
     <string name="watch_file_not">That did not work</string>
     <plurals name="watch_digest_n">
-        <item quantity="one">%d new video today</item>
-        <item quantity="other">%d new videos today</item>
+        <item quantity="one">%1$d new video today</item>
+        <item quantity="other">%1$d new videos today</item>
     </plurals>
     <plurals name="watch_focus_minutes">
-        <item quantity="one">%d minute</item>
-        <item quantity="other">%d minutes</item>
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
     </plurals>
     <plurals name="watch_move_done">
-        <item quantity="one">%d channel followed</item>
-        <item quantity="other">%d channels followed</item>
+        <item quantity="one">%1$d channel followed</item>
+        <item quantity="other">%1$d channels followed</item>
     </plurals>
     <plurals name="watch_move_follow">
-        <item quantity="one">Follow %d channel</item>
-        <item quantity="other">Follow %d channels</item>
+        <item quantity="one">Follow %1$d channel</item>
+        <item quantity="other">Follow %1$d channels</item>
     </plurals>
     <plurals name="watch_move_found">
-        <item quantity="one">%d channel found</item>
-        <item quantity="other">%d channels found</item>
+        <item quantity="one">%1$d channel found</item>
+        <item quantity="other">%1$d channels found</item>
     </plurals>
     <plurals name="watch_n_channels">
-        <item quantity="one">%d channel</item>
-        <item quantity="other">%d channels</item>
+        <item quantity="one">%1$d channel</item>
+        <item quantity="other">%1$d channels</item>
     </plurals>
     <plurals name="watch_search_fresh">
-        <item quantity="one">%d new</item>
-        <item quantity="other">%d new</item>
+        <item quantity="one">%1$d new</item>
+        <item quantity="other">%1$d new</item>
     </plurals>
     <plurals name="watch_seen_done">
-        <item quantity="one">%d video marked as watched</item>
-        <item quantity="other">%d videos marked as watched</item>
+        <item quantity="one">%1$d video marked as watched</item>
+        <item quantity="other">%1$d videos marked as watched</item>
     </plurals>
     <string name="watch_fetch">Download new videos</string>
     <string name="watch_fetch_off_x">New videos of %1$s are no longer downloaded</string>
@@ -352,8 +352,8 @@
     <string name="watch_smart_words">Words in the title, parted by commas</string>
     <string name="watch_tidy_out">Take out</string>
     <plurals name="watch_busy_minute">
-        <item quantity="one">%d message a minute</item>
-        <item quantity="other">%d messages a minute</item>
+        <item quantity="one">%1$d message a minute</item>
+        <item quantity="other">%1$d messages a minute</item>
     </plurals>
     <string name="watch_busy">Where the chat was busy</string>
     <string name="watch_busy_looks">Looking along the chat…</string>
@@ -364,7 +364,7 @@
     <string name="watch_chat_over_on">Show the chat over other apps</string>
     <string name="watch_limit_more">10 more minutes</string>
     <string name="watch_limit_reached">That\'s it for today</string>
-    <string name="watch_limit_reached_x">You reached the limit you set for %s.</string>
+    <string name="watch_limit_reached_x">You reached the limit you set for %1$s.</string>
     <string name="watch_said">Comments</string>
     <string name="watch_said_drop">Remove from saved</string>
     <string name="watch_said_everything">See everything you wrote, at Google</string>
@@ -383,10 +383,10 @@
     <string name="watch_talk_maker">From the creator</string>
     <string name="watch_tape">Record</string>
     <string name="watch_tape_begins">Recording to Downloads, up to 5 hours</string>
-    <string name="watch_tape_end_x">Stop recording · %s</string>
+    <string name="watch_tape_end_x">Stop recording · %1$s</string>
     <string name="watch_tape_ends">The recording is being saved</string>
     <string name="watch_tape_none">This stream can\'t be recorded</string>
-    <string name="watch_tape_now_x">Recording · %s</string>
+    <string name="watch_tape_now_x">Recording · %1$s</string>
     <string name="watch_car">Videos</string>
     <string name="watch_car_on">Go on watching</string>
     <string name="watch_way_search">Search YouTube</string>

@@ -172,5 +172,22 @@ Numbers are those of the list the owner has. `A` needs an account.
 | 95 | TalkBack and colour-blind options | built: actions on every video for TalkBack, chapters said aloud, marks that are easy to tell apart, and three filters for the picture |
 | 96 | Battery saver for long videos | built: 720p, below 20 % 480p, without glow and previews; never while charging |
 
+## Not proven, said plainly
+
+- **History (repair 1) and the bell (repair 2).** Only the owner's account can show them. A 204 answer does not prove that a view was added.
+- **On a real device or stream:** Android TV (85), chat over other apps (76), recording a live stream (77, only where picture and sound come together, up to 5 hours; Android 15 allows 6 hours a day), a real 360 degree video (15), an SD card (60), fingerprint (88) and screen pinning (89), sending to the computer (80).
+- **From a signed-in account:** copying and merging playlists (49), Watch later offline (54), own comments (71: what was written in Riff, older ones by Google's page), the token for "sign-in only" parts of a channel (33), the switch for hidden videos (48), the history in Year in Watch (91).
+- **79:** the Wi-Fi sync needs a computer with Riff in between. It keeps and hands on Watch's records, and Riff for Windows shows none of them.
+- **93:** Android keeps one number for all of Riff. What Listen loads while Watch is open is counted with it.
+- **37** is an ordinary search. **12**, **40** existed before.
+
+## Calls made alone, open to change
+
+- Kids mode shows no Shorts and no live videos, counts its own time and leaves nothing in the history.
+- The lock is only before Watch; Listen stays open. A phone without a screen lock can't use it.
+- Statistics begin with this build, because no time was kept by channel before.
+- Year in Watch reads the YouTube history only when its button is pressed.
+- Simple mode keeps Save, Share, Download and Options under a video.
+
 ## Log
 - 26 December: features 1–43 written. Focused tests: 85 run, 1 failed (the test scrolled in a menu that does not scroll; mended). Static checks 0.
