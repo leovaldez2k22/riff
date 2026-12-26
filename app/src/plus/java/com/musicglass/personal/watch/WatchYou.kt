@@ -110,6 +110,7 @@ internal fun library(found: List<WatchPlaylist>, liked: WatchPlaylist, later: Wa
             if (recent.isEmpty()) Text(string(R.string.watch_history_empty), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge))
             else LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.badgeEdge)) { items(recent, { it.key }) { WatchContinueCard(it, { one -> if (one.short) nav.openShort(WatchShort(one.id, one.title, one.views, one.channelId)) else model.play(one) }, onMenu, dots = true) } }
             TimeRow { nav.open(WatchRoute.More(WatchPageKind.Time)) } }
+        item("last_line") { LastLineRow(model) }
         item("lists") { if (signedIn) Headed(string(R.string.watch_you_library), "watch_you_playlists:all") { nav.open(WatchRoute.Playlists) } else WatchHeading(string(R.string.watch_you_library), "watch_you_playlists") }
         item("chips") { LazyRow(Modifier.fillMaxWidth().testTag("watch_you_chips"), contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
             item { WatchChip(string(order.label), false, "watch_you_order", arrow = true) { ordering = true } }
@@ -122,6 +123,7 @@ internal fun library(found: List<WatchPlaylist>, liked: WatchPlaylist, later: Wa
         if (only == null) item("marks") { LibraryPlace(WatchSigns.Saved, string(R.string.watch_marks), null, "watch_open_marks") { nav.open(WatchRoute.More(WatchPageKind.Marks)) } }
         if (only == null) item("surprise") { LibraryPlace(WatchSigns.Shuffle, string(R.string.watch_surprise), null, "watch_open_surprise") { scope.launch { model.surprise()?.let { model.play(it) } ?: model.notice(string(R.string.watch_surprise_none)) } } }
         if (only == null) item("study") { LibraryPlace(WatchSigns.Words, string(R.string.watch_study), null, "watch_open_study") { nav.open(WatchRoute.More(WatchPageKind.Study)) } }
+        if (only == null) item("smart") { LibraryPlace(WatchSigns.Star, string(R.string.watch_smart), null, "watch_open_smart") { nav.open(WatchRoute.More(WatchPageKind.Smart)) } }
         if (only == null) item("podcasts") { LibraryPlace(WatchSigns.Voice, string(R.string.watch_podcasts), null, "watch_open_podcasts") { nav.open(WatchRoute.More(WatchPageKind.Podcasts)) } }
         if (only == null) profile?.handle?.takeIf { it.isNotBlank() }?.let { handle -> item("own") { LibraryPlace(WatchSigns.Play, string(R.string.watch_own_videos), null, "watch_open_own") { scope.launch { model.ownVideos(handle)?.let { nav.open(WatchRoute.Playlist(it, string(R.string.watch_own_videos))) } } } } }
         if (only == null && signedIn) { item("clips") { LibraryPlace(WatchSigns.Again, string(R.string.watch_clips), null, "watch_open_clips") { nav.open(WatchRoute.More(WatchPageKind.Clips, title = context.getString(R.string.watch_clips))) } }

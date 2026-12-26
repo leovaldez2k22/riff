@@ -189,7 +189,7 @@ internal fun amid(videos: List<WatchVideo>, posts: List<WatchPost>, most: Long):
 private suspend fun ofChannel(model: WatchModel, id: String): Result<WatchPage> = model.catalog.channel(id, VIDEOS_TAB).map { it.page }
 internal const val VIDEOS_TAB = "EgZ2aWRlb3PyBgQKAjoA"
 /** Signed out there is no list of everyone's newest, so each channel is asked, and their videos are put in order of age. */
-private suspend fun newest(model: WatchModel, channels: List<WatchChannel>): Result<WatchPage> = coroutineScope {
+internal suspend fun newest(model: WatchModel, channels: List<WatchChannel>): Result<WatchPage> = coroutineScope {
     val answers = channels.takeLast(MOST_ASKED).map { async { ofChannel(model, it.id) } }.awaitAll()
     if (answers.isNotEmpty() && answers.all { it.isFailure }) Result.failure(answers.first().exceptionOrNull()!!)
     else Result.success(WatchPage(listOf(WatchShelf("", answers.flatMap { it.getOrNull()?.videos.orEmpty().take(EACH) }.sortedBy { ageOf(it.age) }))))

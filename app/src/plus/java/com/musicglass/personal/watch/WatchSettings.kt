@@ -49,7 +49,7 @@ private val LAYOUT: Map<WatchGroup, List<SettingPart>> by lazy { mapOf(
     WatchGroup.Comments to listOf(SettingPart(R.string.watch_comments, WatchSwitch.Comments, WatchSwitch.CommentsBrief, WatchSwitch.CommentsTimed), SettingPart(R.string.watch_part_chat, WatchSwitch.ChatAll, WatchSwitch.ChatAuto, WatchSwitch.ChatReactions)),
     WatchGroup.Likes to listOf(SettingPart(R.string.watch_part_dislikes, WatchSwitch.Dislikes, WatchSwitch.DislikesPart, WatchSwitch.LikesGuessed), SettingPart(R.string.watch_part_calmer, WatchSwitch.ViewerTitles, WatchSwitch.RealPictures, WatchSwitch.Calm)),
     // What Watch keeps in its caches belongs here, as a part of its own after this one.
-    WatchGroup.Downloads to listOf(SettingPart(null, WatchPick.KeepQuality, WatchSwitch.LaterKept, WatchSwitch.KeepUntilSeen, WatchSwitch.KeepCounts)),
+    WatchGroup.Downloads to listOf(SettingPart(null, WatchPick.KeepQuality, WatchSwitch.LaterKept, WatchSwitch.KeepCounts), SettingPart(R.string.watch_part_when, WatchSwitch.KeepCharging, WatchSwitch.KeepHours, WatchPick.KeepFrom, WatchPick.KeepTo), SettingPart(R.string.watch_part_gone, WatchSwitch.KeepUntilSeen, WatchPick.KeepDays)),
     // A switch for news of uploads belongs here, as a part of its own at the end.
     WatchGroup.Rest to listOf(SettingPart(null, WatchMore.Watched, WatchMore.Focus), SettingPart(R.string.watch_part_break, WatchPick.Rest, WatchPick.Break), SettingPart(R.string.watch_part_bed, WatchSwitch.Bed, WatchPick.BedFrom, WatchPick.BedTo, WatchSwitch.BedWaits)),
     WatchGroup.Privacy to listOf(SettingPart(R.string.history, WatchSwitch.Private, WatchSwitch.PauseHistory, WatchPick.KeepHistory), SettingPart(R.string.watch_part_links, WatchSwitch.Straight, WatchSwitch.Links)),
@@ -89,6 +89,8 @@ internal enum class WatchSwitch(override val key: String, override val group: Wa
     Ends("end_screens", WatchGroup.Playback, R.string.watch_set_ends, true, R.string.watch_set_ends_help),
     LaterKept("later_kept_on", WatchGroup.Downloads, R.string.watch_set_later_kept, false, R.string.watch_set_later_kept_help),
     WordsInTalk("words_in_talk", WatchGroup.Hide, R.string.watch_set_words_in_talk, true, R.string.watch_set_words_in_talk_help),
+    KeepCharging("keep_charging", WatchGroup.Downloads, R.string.watch_set_keep_charging, false, R.string.watch_set_keep_charging_help),
+    KeepHours("keep_hours", WatchGroup.Downloads, R.string.watch_set_keep_hours, false, R.string.watch_set_keep_hours_help),
     KeepUntilSeen("keep_until_seen", WatchGroup.Downloads, R.string.watch_set_until_seen, false, R.string.watch_set_until_seen_help),
     ListsGoOn("lists_go_on", WatchGroup.Playback, R.string.watch_set_lists_go_on, true, R.string.watch_set_lists_go_on_help),
     Floats("floats", WatchGroup.Playback, R.string.watch_set_floats, true, R.string.watch_set_floats_help),
@@ -168,6 +170,10 @@ internal enum class WatchPick(override val key: String, override val group: Watc
     ShortParts("skip_shortest", WatchGroup.Skipping, R.string.watch_set_short_parts, 0, listOf(0, 1, 2, 3, 5, 10, 20, 30), WatchSwitch.Parts),
     /** Lines of a new download; 0 is sound only and -1 asks each time. */
     KeepQuality("keep_quality", WatchGroup.Downloads, R.string.watch_set_keep_quality, -1, listOf(-1, 2160, 1080, 720, 480, 0)),
+    KeepFrom("keep_from", WatchGroup.Downloads, R.string.watch_set_bed_from, 60, HALF_HOURS, WatchSwitch.KeepHours),
+    KeepTo("keep_to", WatchGroup.Downloads, R.string.watch_set_bed_to, 6 * 60, HALF_HOURS, WatchSwitch.KeepHours),
+    /** Days after a download was watched to its end; 0 keeps it. */
+    KeepDays("keep_days", WatchGroup.Downloads, R.string.watch_set_keep_days, 0, listOf(0, 1, 3, 7, 14, 30)),
     Digest("digest", WatchGroup.Home, R.string.watch_set_digest, 0, listOf(0) + (6..23)),
     WordsLanguage("words_language", WatchGroup.Words, R.string.watch_set_words_language, 0, WORD_LANGUAGES.indices.toList()),
     /** 0 always, 1 only when there are no others, 2 never. */
@@ -227,7 +233,8 @@ internal enum class WatchPick(override val key: String, override val group: Watc
         this == Ahead -> string(if (answer == 0) R.string.watch_far_normal else R.string.watch_ahead_more)
         this == Controls && answer == 0 -> string(R.string.watch_until_tapped)
         this == Rest -> if (answer == 0) string(R.string.watch_off) else quantity(R.plurals.watch_minutes, answer)
-        this == BedFrom || this == BedTo -> LocalTime.of(answer / 60, answer % 60).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+        this == BedFrom || this == BedTo || this == KeepFrom || this == KeepTo -> LocalTime.of(answer / 60, answer % 60).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+        this == KeepDays -> if (answer == 0) string(R.string.watch_words_never) else quantity(R.plurals.watch_days_after, answer)
         this == KeepHistory -> if (answer == 0) string(R.string.watch_words_never) else quantity(R.plurals.watch_months, answer)
         this == Break -> if (answer == 0) string(R.string.watch_no_limit) else quantity(R.plurals.watch_videos, answer)
         answers === QUALITIES -> string(qualityOf(answer).labelRes)

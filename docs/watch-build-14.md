@@ -88,28 +88,28 @@ Numbers are those of the list the owner has. `A` needs an account.
 
 | No. | Feature | State |
 |---|---|---|
-| 44 | Select several videos | |
-| 45 | Download a whole playlist | |
-| 46 | Save the queue as a playlist | |
-| 47 | Total and remaining time of a playlist | |
-| 48 | Find duplicate or deleted videos | |
-| 49 | Copy or merge playlists (A) | |
-| 50 | Smart playlists | |
-| 51 | Drag to reorder the queue | |
-| 52 | Bring back the last queue | |
+| 44 | Select several videos | Built: "Choose several" in a video's menu, with queue, playlists, downloads, share and watched for all of them |
+| 45 | Download a whole playlist | Built: "Download all" in a playlist, asks only for what is not here yet |
+| 46 | Save the queue as a playlist | Built: "Save as playlist" in the queue |
+| 47 | Total and remaining time of a playlist | Built: whole time and what is left, in playlists and the queue |
+| 48 | Find duplicate or deleted videos | Built: finds doubles, and videos that are gone; YouTube's switch for hidden videos is not proven on a real list |
+| 49 | Copy or merge playlists (A) | Built: copy or merge into another playlist (account) |
+| 50 | Smart playlists | Built: smart playlists by words, channels, length and age |
+| 51 | Drag to reorder the queue | Built: drag in the queue |
+| 52 | Bring back the last queue | Built: the last queue comes back, in the queue and in You |
 
 ### Downloads
 
 | No. | Feature | State |
 |---|---|---|
-| 53 | Download new videos of chosen channels | |
-| 54 | Keep Watch later offline (A) | |
-| 55 | Download only a part | |
-| 56 | Download at set hours or while charging | |
-| 57 | Delete some days after watching | |
-| 58 | Folders and sorting | |
-| 59 | Save only the sound to Listen's library | |
-| 60 | Move downloads to an SD card | |
+| 53 | Download new videos of chosen channels | Built with the bell of a channel: new videos download by themselves |
+| 54 | Keep Watch later offline (A) | Built: Watch later stays on the phone (account) |
+| 55 | Download only a part | Built: "Save a part" |
+| 56 | Download at set hours or while charging | Built: only while charging, or between two hours |
+| 57 | Delete some days after watching | Built: watched downloads go after some days |
+| 58 | Folders and sorting | Built: folders and six orders |
+| 59 | Save only the sound to Listen's library | Built: "Only the sound, into Listen" |
+| 60 | Move downloads to an SD card | Built: to the SD card and back, where the phone has one |
 
 ### Listen and Watch together
 

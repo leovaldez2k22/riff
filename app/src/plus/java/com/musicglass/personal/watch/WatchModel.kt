@@ -125,9 +125,9 @@ internal interface WatchOver {
 }
 
 /** What Watch holds for one account while it is open: its lists, what plays, and what the phone keeps. */
-@Stable internal class WatchModel(private val context: Context, val provider: YouTubeMusicProvider, val playback: PlaybackGateway, val store: WatchStore,
+@Stable internal class WatchModel(internal val appContext: Context, val provider: YouTubeMusicProvider, val playback: PlaybackGateway, val store: WatchStore,
     private val scope: CoroutineScope, internal val extras: WatchExtras = WatchExtras.shared, val notice: (String) -> Unit) {
-    val catalog = WatchCatalog(provider.sessionManager)
+    private val context get() = appContext; val catalog = WatchCatalog(provider.sessionManager)
     /** What can be done with a video beyond watching it, and a second one beside it. */
     val tools by lazy { WatchTools(context, this, scope) }; val twin by lazy { WatchTwin(context, this, scope) }
     private var seeking: Job? = null
@@ -272,6 +272,11 @@ internal interface WatchOver {
     fun postsOf(channel: String): List<WatchPost> = written[channel].orEmpty()
     /** The latest posts of [channels], each asked once while Watch is open. */
     suspend fun learnPosts(channels: List<String>) = coroutineScope { channels.filter { it !in written }.forEach { id -> launch { writing.acquire(); try { if (id !in written) catalog.channel(id, POSTS_TAB).onSuccess { page -> written[id] = page.page.items.filterIsInstance<WatchPost>().take(POSTS_EACH) } } finally { writing.release() } } } }
+    /** Another order of what plays now; [key] right behind [after], or first without one. */
+    fun moveInLine(key: String, after: String?) { val one = line.firstOrNull { it.key == key } ?: return; val rest = line.filter { it.key != key }; val at = if (after == null) -1 else rest.indexOfFirst { it.key == after }.also { if (it < 0) return }; line = rest.take(at + 1) + one + rest.drop(at + 1); lineOn = null }
+    /** What is still to come, in no order. */
+    fun mixLine() { val at = line.indexOfFirst { it.id == video?.id }; line = line.take(at + 1) + line.drop(at + 1).shuffled() }
+    fun clearLine() { line = emptyList(); lineName = ""; lineOn = null; queued = emptySet() }
     fun unqueue(gone: WatchVideo) { if (gone.id == video?.id) return; queued = queued - gone.id; line = line.filter { it.id != gone.id }.let { if (it.size > 1) it else emptyList() } }
     /** What the next button brings: the rest of the list, or the first suggestion. */
     val following: WatchVideo? get() { val now = video ?: return null; val at = line.indexOfFirst { it.id == now.id }; return line.getOrNull(at + 1)?.takeIf { at >= 0 } ?: suggested.firstOrNull { !it.live && !it.upcoming && it.id != now.id } }
@@ -526,7 +531,7 @@ internal interface WatchOver {
     /** The videos that were watched to their end on this phone. */
     fun finished(then: (Set<String>) -> Unit) { scope.launch { then(withContext(Dispatchers.IO) { runCatching { store.places(owner) }.getOrDefault(emptyList()) }.filter { it.finished }.mapTo(HashSet()) { it.video.id }) } }
     /** A list to be changed. It belongs to Watch, not to a page: what was asked for is heard out when the page is left. */
-    fun edit(id: String, title: String) = ListEdit(if (onPhone(id)) PhoneList(id, store, owner, title) else SiteList(id, catalog, acts) { mine.ratings[it] = Rating.None }, scope, { forget("playlist:$id", "playlists") }, notice)
+    fun edit(id: String, title: String) = ListEdit(if (onPhone(id)) PhoneList(id, store, owner, title, extras::there) else SiteList(id, catalog, acts) { mine.ratings[it] = Rating.None }, scope, { forget("playlist:$id", "playlists") }, notice)
     fun newList(name: String, privacy: String, video: WatchVideo) {
         if (!signedIn) change { val id = ON_PHONE + UUID.randomUUID(); val now = System.currentTimeMillis(); makeList(owner, id, name, now); save(owner, id, video, true, now) }
         else scope.launch { acts.makeList(name, privacy, video.id).onSuccess { feeds.remove("playlists"); notice(string(R.string.watch_list_made_x, name)) }.onFailure { notice(it.message.orEmpty()) } }

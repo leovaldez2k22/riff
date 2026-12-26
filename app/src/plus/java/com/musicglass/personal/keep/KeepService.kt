@@ -50,12 +50,16 @@ internal object Keeping {
     /** At the app's start: what it was stopped in goes on. */
     fun started(context: Context) { resume(context); val app = context.applicationContext; apart.launch { look(app) } }
     fun resume(context: Context) { val app = context.applicationContext; val store = KeepStore.get(app); store.again { if (store.next() != null) start(app) } }
-    fun start(context: Context) {
+    fun start(context: Context) { if (holds(context)) return later(context)
         try { context.startForegroundService(Intent(context, KeepService::class.java)) } catch (_: RuntimeException) { /* Not allowed from the background: the job below does it. */ }
         later(context)
     }
+    /** Nothing that waits may be fetched yet: the job wakes Riff when it may, and until then nothing shows. */
+    private fun holds(context: Context) = KeepStore.get(context).all.value.filter { it.state == KeepState.Waiting }.let { all -> all.isNotEmpty() && all.all { KeepRules.hold(context, it) != null } }
+    /** Fetches [id] now, whatever hours or charging were asked for. */
+    fun now(context: Context, id: String) { KeepRules.now(id); start(context) }
     fun later(context: Context) { val free = KeepStore.get(context).all.value.none { it.state == KeepState.Waiting && !it.film } && sparing(context)
-        context.getSystemService(JobScheduler::class.java).schedule(JobInfo.Builder(JOB, ComponentName(context, KeepJob::class.java)).setRequiredNetworkType(if (free) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(30_000).setPersisted(true).build()) }
+        context.getSystemService(JobScheduler::class.java).schedule(JobInfo.Builder(JOB, ComponentName(context, KeepJob::class.java)).setRequiredNetworkType(if (free) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(maxOf(30_000L, if (holds(context)) KeepRules.waitMs(context) else 0L)).setRequiresCharging(holds(context) && KeepRules.of(context).charging).setPersisted(true).build()) }
     fun done(context: Context) = context.getSystemService(JobScheduler::class.java).cancel(JOB)
     /** @return whether nothing waits any more. While another run goes on, that one takes up what is new. */
     suspend fun run(context: Context, onNow: (Kept) -> Unit): Boolean {
@@ -63,9 +67,9 @@ internal object Keeping {
         try {
             val store = KeepStore.get(context); val links = context.getSystemService(ConnectivityManager::class.java); val conditions = AppContainer.get(context).runtime.networkConditions
             val http = KeepRun.client(JellyfinAccounts.api(context).streaming)
-            return KeepRun(store, http, { if (it.media.startsWith("yt:")) com.musicglass.personal.watch.videoKeepPlan(context, it) else jellyfinKeepPlan(context, it.copy(id = it.media)) }, { context.noBackupFilesDir.usableSpace }, { links.activeNetwork != null }, { !it.film || store.ready(it) != null || !sparing(context) || conditions().unmetered },
+            return KeepRun(store, http, { if (it.media.startsWith("yt:")) com.musicglass.personal.watch.videoKeepPlan(context, it) else jellyfinKeepPlan(context, it.copy(id = it.media)) }, { context.noBackupFilesDir.usableSpace }, { links.activeNetwork != null }, { store.ready(it) != null || KeepRules.hold(context, it) == null && (!it.film || !sparing(context) || conditions().unmetered) },
                 make = { it, from, begun, progress -> KeepCopy.make(context, it, from, begun, progress) }, drop = { KeepCopy.delete(context, it) },
-                cuts = { cutSources(context, http, it) != null }, cut = { it, files, begun, progress -> KeepCopy.cut(context, it, cutSources(context, http, files).orEmpty(), begun, progress) }).run({ KeepNotes.over(context, it) }, onNow)
+                cuts = { cutSources(context, http, it) != null }, cut = { it, files, begun, progress -> KeepCopy.cut(context, it, cutSources(context, http, files).orEmpty(), begun, progress) }).run({ KeepNotes.over(context, it); if (KeepStore.toCard(context)) apart.launch { store.move(it.id, card = true) } }, onNow)
         } finally { one.unlock() }
     }
 }

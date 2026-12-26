@@ -116,6 +116,9 @@ internal class WatchExtras(private val sponsorBlock: HttpUrl = "https://sponsor.
     /** Whether a new video is there to be watched, live now, or still to begin. What is not told counts as there. */
     suspend fun kindOf(videoId: String): UploadKind { val root = YouTubeClient.WEB.let { web -> post("player", web.clientName, web.clientVersion, web.userAgent) { put("videoId", videoId) } }; val video = root["videoDetails"]
         return if (video["isUpcoming"].string == "true" || root.at("playabilityStatus", "status").string == "LIVE_STREAM_OFFLINE") UploadKind.Waits else if (video["isLive"].string == "true" || root.first("liveBroadcastDetails")["isLiveNow"].string == "true") UploadKind.Live else UploadKind.Video }
+    /** Whether a video is still there for everyone; null when nobody answered. One that may not be shown elsewhere (401) is there. */
+    suspend fun there(videoId: String): Boolean? = try { runInterruptible(Dispatchers.IO) { client.newCall(Request.Builder().url(youTube.newBuilder().addPathSegment("oembed").addQueryParameter("url", "https://www.youtube.com/watch?v=$videoId").addQueryParameter("format", "json").build()).header("User-Agent", YouTubeClient.WEB.userAgent).build()).execute().use { when (it.code) { in 200..299, 401 -> true; 400, 403, 404 -> false; else -> null } } } }
+        catch (e: CancellationException) { throw e } catch (_: IOException) { null }
     /** The channel a handle belongs to. */
     suspend fun channelOf(handle: String): String? = channelAt("@" + handle.removePrefix("@"))
     /** The channel whose page is at [path] of YouTube. */

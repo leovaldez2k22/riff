@@ -188,14 +188,6 @@ private const val TOPICS_ROW = "topics"; private val OVER_TOPICS = setOf("tools"
     Icon(WatchSigns.List, null, tint = White, modifier = Modifier.size(WatchLook.menuIcon)); val after = model.line.getOrNull(at + 1)
     Column(Modifier.weight(1f)) { Text(if (after == null) string(R.string.watch_line_last) else string(R.string.watch_line_next_x, shownTitle(after.id, after.title)), color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(listOf(model.lineName.ifBlank { if (model.queued.isEmpty()) "" else string(R.string.watch_queue) }, "${at + 1}/${model.line.size}").filter { it.isNotBlank() }.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
-@Composable private fun ColumnScope.LineSheet(model: WatchModel, now: WatchVideo, pulls: Modifier, onMenu: (WatchVideo) -> Unit, onClose: () -> Unit) {
-    SheetHeading(model.lineName.ifBlank { string(if (model.queued.isEmpty()) R.string.watch_up_next else R.string.watch_queue) }, "watch_line_close", pulls, onClose); val at = model.line.indexOfFirst { it.id == now.id }; val list = rememberLazyListState((at - 1).coerceAtLeast(0))
-    LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watch_line_list"), list, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
-        items(model.line, { it.key }) { one -> Box(if (one.id == now.id) Modifier.background(WatchLook.soft) else Modifier) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { WatchRow(one, { model.playLine(model.line, it, model.lineName) }, onMenu) }
-                if (one.id in model.queued && one.id != now.id) Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.watch_queue_remove), "watch_unqueue:${one.id}") { model.unqueue(one) }, contentAlignment = Alignment.Center) { Icon(WatchSigns.Close, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.roundIcon)) } } } } }
-}
-
 /** Every episode of [series], or nothing when the server does not answer. */
 private suspend fun com.musicglass.personal.jellyfin.JellyfinVideos.after(series: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { episodes(series) }.getOrDefault(emptyList()) }.map { it.asVideo() }
 /** What the server says of [id]; null when it does not answer. */

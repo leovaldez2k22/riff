@@ -137,7 +137,7 @@ import com.musicglass.personal.VideoWords
     val motion = rememberMotionPolicy(accessibility.reduceMotion, accessibility.motionPace)
     // Glass is for the bar and the shrunk video alone, over the pages; everything else in Watch is flat (owner, 24 December).
     val backdrop = rememberRiffBackdrop(); val glass = rememberGlassStyle(accessibility); val flat = remember(glass) { glass.copy(quality = GlassQuality.Solid) }
-    val touch = remember { WatchTouch() }; val stage = remember(model) { WatchStage(model.miniCorner) { model.miniCorner = it } }; val collapse = remember { ChromeCollapseController() }
+    val picks = remember(model) { WatchPicks() }; val touch = remember { WatchTouch() }; val stage = remember(model) { WatchStage(model.miniCorner) { model.miniCorner = it } }; val collapse = remember { ChromeCollapseController() }
     var menu by remember { mutableStateOf<WatchVideo?>(null) }
     DisposableEffect(model) { onDispose { model.gone() } }
     // What plays was asked for in the name of who was signed in, and ends with them; the user's own server knows nothing of YouTube's accounts.
@@ -152,8 +152,11 @@ import com.musicglass.personal.VideoWords
     val floating = floats(model, stage)
     LaunchedEffect(model) { model.readiesNext() }
     LaunchedEffect(model) { model.tools.runs() }
+    LaunchedEffect(model) { model.keepsLine() }
     // What looks for news by itself is planned as it is asked for; a test has no accounts and plans nothing.
-    if (accounts != null) { val digest = model.choices.pick(WatchPick.Digest); val keepsLater = model.choices.on(WatchSwitch.LaterKept); LaunchedEffect(model, digest, keepsLater) { WatchDaily.plan(context) } }
+    if (accounts != null) { val digest = model.choices.pick(WatchPick.Digest); val keepsLater = model.choices.on(WatchSwitch.LaterKept); val days = model.choices.pick(WatchPick.KeepDays); LaunchedEffect(model, digest, keepsLater, days) { WatchDaily.plan(context) }
+        // Other rules for downloads: what waited may go on now.
+        val rules = listOf(WatchSwitch.KeepCharging, WatchSwitch.KeepHours).map(model.choices::on) to listOf(WatchPick.KeepFrom, WatchPick.KeepTo).map(model.choices::pick); LaunchedEffect(rules) { com.musicglass.personal.keep.Keeping.resume(context) } }
     val wordTaps = model.choices.on(WatchSwitch.WordsTap); DisposableEffect(model, wordTaps) { VideoWords.onWord = if (!wordTaps) null else { line, word -> playback.pause(); model.words.ask(line, word, playback.currentPositionMs()) }; onDispose { VideoWords.onWord = null } }
     DisposableEffect(model, model.choices.wordsHigh) { VideoWords.high = model.choices.wordsHigh; onDispose { VideoWords.high = 0f } }
     LaunchedEffect(model) { model.readiesSearched() }
@@ -177,7 +180,7 @@ import com.musicglass.personal.VideoWords
     // Read as it changes: with the screen off nothing here is composed again.
     LaunchedEffect(model) { snapshotFlow { PlaybackModes.seen }.collect { seen -> if (!seen && model.video != null && playback.state.watch && !model.choices.on(WatchSwitch.GoesOn)) playback.pause(); if (model.choices.on(WatchSwitch.ShortsDark)) model.circles(seen) } }
     LaunchedEffect(model, model.choices.revision) { model.wish(); if (model.choices.on(WatchSwitch.HideMade)) { val had = MadeChannels.now != null; if (MadeChannels.ready(context) && !had) model.choices.stir() } }
-    CompositionLocalProvider(LocalFloats provides floating, LocalMotionPolicy provides motion, LocalAccessibilitySettings provides accessibility, LocalWatchChoices provides model.choices, LocalReminds provides model, LocalWatchPlaces provides watched, LocalRiffBackdrop provides backdrop, LocalPageBackdrop provides null, LocalWatchTouch provides touch, LocalWatchAccounts provides accounts, LocalChannelDoor provides remember(model, nav) { ChannelDoor(model, nav) }, LocalGlassStyle provides flat, LocalFlatGlass provides true,
+    CompositionLocalProvider(LocalPicks provides picks, LocalFloats provides floating, LocalMotionPolicy provides motion, LocalAccessibilitySettings provides accessibility, LocalWatchChoices provides model.choices, LocalReminds provides model, LocalWatchPlaces provides watched, LocalRiffBackdrop provides backdrop, LocalPageBackdrop provides null, LocalWatchTouch provides touch, LocalWatchAccounts provides accounts, LocalChannelDoor provides remember(model, nav) { ChannelDoor(model, nav) }, LocalGlassStyle provides flat, LocalFlatGlass provides true,
         LocalProblemTint provides WatchLook.accent, LocalFrostedBackdrop provides null, LocalFrostedIntensity provides -1f, LocalPageFont provides WatchLook.font) { RiffTheme { MaterialTheme(typography = WatchLook.type) {
         val density = LocalDensity.current; val keyboard = WindowInsets.ime.getBottom(density) > 0
         // While a Short plays the video that was watched waits out of sight; it is back in the bar once Shorts are left.
@@ -198,7 +201,7 @@ import com.musicglass.personal.VideoWords
                 GlassScene(backdrop) { Box(Modifier.fillMaxSize().nestedScroll(collapse.connection).pageBackPreview(pageBack)) { WatchPages(model, nav, bottom, onListen, onMenu = { menu = it }) }
                     // Every page but the settings has a bar of its own under the clock.
                     if (!shorts) EdgeFades(accessibility.solidControls, atTop = nav.route is WatchRoute.Settings) } }
-            if (!keyboard && !covered && !(shorts && model.shortClear)) CompositionLocalProvider(LocalGlassStyle provides glass, LocalFlatGlass provides false) { WatchChrome(model, nav, stage, collapse, bars + WatchLook.navRise, Modifier.align(Alignment.BottomCenter).padding(horizontal = WatchLook.navEdge).padding(bottom = bars + WatchLook.navRise).widthIn(max = WatchLook.barMost)) }
+            if (!keyboard && !covered && !picks.on && !(shorts && model.shortClear)) CompositionLocalProvider(LocalGlassStyle provides glass, LocalFlatGlass provides false) { WatchChrome(model, nav, stage, collapse, bars + WatchLook.navRise, Modifier.align(Alignment.BottomCenter).padding(horizontal = WatchLook.navEdge).padding(bottom = bars + WatchLook.navRise).widthIn(max = WatchLook.barMost)) }
             // A Short's comments come up over the bar, as far as leaves a good part of it to be seen.
             val talk = model.shortTalk; val lastTalk = remember { arrayOfNulls<String>(1) }; if (talk != null) lastTalk[0] = talk
             if (talk != null) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.close)) { model.shortTalk = null })
@@ -209,6 +212,8 @@ import com.musicglass.personal.VideoWords
                 val shown = remember { model.video }; val video = model.video ?: shown ?: return@AnimatedVisibility
                 WatchFull(video, model.known?.takeIf { it.video.id == video.id }, model, nav, if (ownServer(video.id)) model.line.let { line -> line.drop(line.indexOfFirst { it.id == video.id } + 1) } else model.suggested) } }
             WatchPictures(model.album)
+            RiffBackHandler(picks.on, motion.reduced) { picks.end() }
+            PickBar(picks, model, Modifier.align(Alignment.BottomCenter).padding(horizontal = WatchLook.navEdge).padding(bottom = bars + WatchLook.navRise).widthIn(max = WatchLook.barMost))
             WatchTurns(model)
             WatchHabits(model, nav)
             menu?.let { video -> WatchMenu(video, model, nav, context, { message, undo -> scope.launch { snackbar.currentSnackbarData?.dismiss()
@@ -341,7 +346,8 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, WatchSi
         val later = if (model.signedIn) model.mine.saved["$LATER|${video.id}"] ?: (list?.id == LATER) else kept.any { it.id == LATER && it.holds }
         WatchMenuRow(WatchSigns.Clock, string(if (later) R.string.watch_not_later else R.string.watch_later), "watch_menu_later") { onClose(); model.save(LATER, video, !later); model.notice(string(if (later) R.string.watch_removed_later else R.string.watch_saved_later)) }
         if (list != null && list.id != LATER && list.id != LIKED_LIST && model.changes(list.id)) WatchMenuRow(WatchSigns.Close, string(R.string.watch_remove_from_x, list.title), "watch_menu_remove") { onClose(); model.save(list.id, video, false) }
-        WatchMenuRow(WatchSigns.Save, string(R.string.watch_add_to_list), "watch_menu_lists") { onClose(); model.saving = video } }
+        WatchMenuRow(WatchSigns.Save, string(R.string.watch_add_to_list), "watch_menu_lists") { onClose(); model.saving = video }
+        val picks = LocalPicks.current; if (picks != null && !nav.onShorts) WatchMenuRow(WatchSigns.Tick, string(R.string.watch_pick_several), "watch_menu_pick") { onClose(); picks.begin(video) } }
     if (!video.live && !video.upcoming) WatchKeepAction(video, model, onClose) { icon, words, tag, onClick -> WatchMenuRow(icon, words, tag, onClick = onClick) }
     if (video.upcoming && !ownServer(video.id)) WatchRemindAction(video, model, onClose) { icon, words, tag, onClick -> WatchMenuRow(icon, words, tag, onClick = onClick) }
     WatchMenuRow(WatchSigns.Share, string(R.string.share), "watch_menu_share") { onClose(); model.share(context, video) }

@@ -115,7 +115,7 @@ import com.musicglass.personal.RiffBackHandler
 internal const val LATER = "WL"
 internal val PRIVACY = listOf(Triple("PRIVATE", R.string.watch_private_list, R.string.watch_private_list_help), Triple("UNLISTED", R.string.watch_unlisted, R.string.watch_unlisted_help), Triple("PUBLIC", R.string.watch_public, R.string.watch_public_help))
 
-@Composable private fun NewList(onClose: () -> Unit, here: Boolean, onCreate: (String, String) -> Unit) = WatchPanel(onClose) {
+@Composable internal fun NewList(onClose: () -> Unit, here: Boolean, onCreate: (String, String) -> Unit) = WatchPanel(onClose) {
     var name by remember { mutableStateOf("") }; var privacy by remember { mutableStateOf(PRIVACY.first()) }; val said = string(R.string.watch_list_name); val focus = remember { FocusRequester() }; LaunchedEffect(Unit) { focus.requestFocus() }
     Column(Modifier.imePadding()) {
         Text(string(R.string.watch_new_list), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))

@@ -76,6 +76,7 @@ import com.musicglass.personal.uiHaptic
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import androidx.compose.runtime.DisposableEffect
 
 /** A shelf of a channel or an account page: its name, then its things in the way that suits them. */
 internal fun LazyListScope.shelf(at: Int, shelf: WatchShelf, model: WatchModel, nav: WatchNav, onMenu: (WatchVideo) -> Unit, of: String? = null, opened: MutableMap<Int, Boolean> = HashMap(), all: (() -> Unit)? = null) {
@@ -96,7 +97,7 @@ private const val SHELF_ROWS = 4
 /** The videos of a playlist and what can be done with it. A mix ([WatchMix]) has the same page without what needs an end or an owner: it is not sorted, searched or changed. */
 @Composable internal fun WatchPlaylistScreen(route: WatchRoute.Playlist, model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
     val here = model.onPhone(route.id); val mix = isMix(route.id); val context = LocalContext.current; var part by rememberSaveable { mutableStateOf<Boolean?>(null) }; var sought by rememberSaveable { mutableStateOf<String?>(null) }
-    var order by remember(route.id) { mutableStateOf(ListOrder.kept(context, route.id)) }; var ordering by remember { mutableStateOf(false) }; var asked by remember { mutableStateOf<String?>(null) }
+    var order by remember(route.id) { mutableStateOf(ListOrder.kept(context, route.id)) }; var ordering by remember { mutableStateOf(false) }; var asked by remember { mutableStateOf<String?>(null) }; var menu by remember { mutableStateOf(false) }; val picks = LocalPicks.current
     val feed = remember(model, route.id) { model.feed("playlist:${route.id}") { token -> if (here) Result.success(WatchPage()) else if (token == null) model.catalog.playlist(route.id, route.start) else model.catalog.more(token) } }
     LaunchedEffect(feed) { feed.start() }; val hidden = model.kept(emptySet<String>()) { hidden(model.owner) }; val asides = remember(model, route.id, feed.page?.proposedOn) { feed.page?.proposedOn?.let { on -> model.feed("proposed:$on") { token -> model.catalog.more(token ?: on) } } }
     val list = rememberLazyListState(); LoadsMore(list, feed); val own = if (here) model.kept(null as List<ListRow>?) { rows(model.owner, route.id) } else null; val about = if (here) model.kept(null as Pair<String, String>?) { listAbout(model.owner, route.id) } else null
@@ -110,7 +111,8 @@ private const val SHELF_ROWS = 4
     val rest = feed.page?.next?.takeIf { !here && order == ListOrder.Own && sought.isNullOrBlank() }
     UnderBars(list, padding, WatchLook.bar + if (sought != null) WatchLook.touch + WatchLook.gap else RiffShell.none, stays = true, bars = { WatchTop(if (gone || sought != null) name else "", "watch_playlist_top", nav::back) {
             if (!mix) WatchRound(if (sought == null) WatchSigns.Seek else WatchSigns.Close, string(if (sought == null) R.string.watch_find_in_list else R.string.watch_find_in_list_close), "watch_playlist_search") { sought = if (sought == null) "" else null }
-            if (!mix && model.changes(route.id, facts)) WatchRound(WatchSigns.Pencil, string(R.string.watch_edit_list), "watch_playlist_edit") { nav.open(WatchRoute.More(WatchPageKind.EditList, route.id, name)) } }
+            if (!mix && model.changes(route.id, facts)) WatchRound(WatchSigns.Pencil, string(R.string.watch_edit_list), "watch_playlist_edit") { nav.open(WatchRoute.More(WatchPageKind.EditList, route.id, name)) }
+            if (videos.isNotEmpty()) WatchRound(WatchSigns.Dots, string(R.string.watch_options), "watch_playlist_more") { menu = true } }
         sought?.let { words -> FindField(words) { sought = it } } }) { under -> WatchRefresh(feed.loading, { if (!here) feed.start(again = true) }, under) { LazyColumn(Modifier.fillMaxSize().testTag("watch_playlist_page"), list, under) {
         if (sought == null) item("head") { ListHead(name, about?.second?.takeIf { it.isNotBlank() }?.let { WatchListHead("", null, emptyList(), it) } ?: feed.page?.head, videos, nav, model, feed.page?.next != null, plain, route.id) { all -> model.playLine(all, all.first(), name, rest) } }
         if (sought == null && route.id == LIKED_LIST && videos.isNotEmpty()) item("kinds") { WatchChips(listOf(null, false, true), part, "watch_playlist_kind", { string(if (it == null) R.string.all else if (it) R.string.watch_shorts else R.string.watch_only_videos) }) { part = it } }
@@ -121,6 +123,8 @@ private const val SHELF_ROWS = 4
         items(shown, { it.key }) { Box(arrives()) { WatchRow(it, { chosen -> model.playLine(shown, chosen, name, rest.takeIf { part == null }) }, onMenu) } }; watchTail(feed)
         if (!here && !mix && sought == null && part == null && feed.page?.next == null) proposals(feed.page, asides, rows.mapTo(HashSet()) { it.video.id } + hidden, model, onMenu)
     } } }
+    if (picks != null) { val page = PickPage(route.id, shown, model.changes(route.id, facts) && !mix); LaunchedEffect(page) { picks.page = page }; DisposableEffect(picks) { onDispose { picks.page = null } } }
+    if (menu) ListMenu(route.id, name, model, videos, feed.page?.next != null && !here, { menu = false })
     if (ordering) WatchPanel({ ordering = false }) { fun pick(to: ListOrder) { ordering = false; order = to; ListOrder.keep(context, route.id, to) }
         Text(string(R.string.watch_sort_title), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgePadV))
         Text(string(if (sorts.isEmpty()) R.string.watch_sort_here else R.string.watch_sort_kept), color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
@@ -148,7 +152,8 @@ private fun LazyListScope.proposals(page: WatchPage?, more: WatchFeed?, not: Set
     Text(name, color = White, style = WatchLook.title, maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() }.testTag("watch_playlist_title"))
     if (!plain && head != null && head.by.isNotBlank()) ListPeople(head, nav)
     val facts = head?.facts.orEmpty().ifEmpty { if (videos.isEmpty() || more) emptyList() else listOf(quantity(R.plurals.watch_n_videos, videos.size)) }
-    if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small, textAlign = TextAlign.Center)
+    val long = listTimeWords(videos, more)
+    if (facts.isNotEmpty() || long.isNotEmpty()) Text((facts + long).filter { it.isNotEmpty() }.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small, textAlign = TextAlign.Center)
     if (!head?.about.isNullOrBlank()) Text(head!!.about, color = WatchLook.dim, style = WatchLook.body, maxLines = if (whole) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.watch_read_more)) { whole = !whole })
     if (isMix(id)) Text(string(R.string.watch_mix_about), color = WatchLook.dim, style = WatchLook.small, textAlign = TextAlign.Center, modifier = Modifier.testTag("watch_mix_about"))
     val playable = videos.filter { !it.upcoming }

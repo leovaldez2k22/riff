@@ -49,6 +49,8 @@ internal enum class ThingKind(val key: String, val shared: Boolean = true) {
     Words("words", shared = false),
     /** Videos that were called watched, all in one. */
     Seen("seen"),
+    /** The queue as it stands, and the one before it. */
+    Queue("queue", shared = false),
     /** Data used on a day. */
     Data("data", shared = false),
 }

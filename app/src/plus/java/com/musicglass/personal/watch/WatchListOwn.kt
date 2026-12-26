@@ -94,6 +94,8 @@ private suspend fun WatchActs.alter(list: String, actions: List<JsonElement>, pa
 internal suspend fun WatchActs.renameList(list: String, name: String) = alter(list, listOf(action(NAME) { put("playlistName", name.trim().take(LIST_NAME_LONGEST)) }))
 internal suspend fun WatchActs.describeList(list: String, about: String) = alter(list, listOf(action(ABOUT) { put("playlistDescription", about.trim().take(LIST_ABOUT_LONGEST)) }))
 internal suspend fun WatchActs.showList(list: String, to: String) = alter(list, listOf(action(WHO) { put("playlistPrivacy", to) }))
+/** Several videos at the end of a list, in one request. */
+internal suspend fun WatchActs.putIn(list: String, videos: List<String>) = alter(list, videos.map { id -> action("ACTION_ADD_VIDEO") { put("addedVideoId", id) } })
 /** Without a name for its place a video goes by its own, and then every time it stands there. */
 internal suspend fun WatchActs.takeOut(list: String, rows: List<ListRow>) = alter(list, rows.map { row -> row.setId?.let { action(REMOVE) { put("setVideoId", it) } } ?: action("ACTION_REMOVE_VIDEO_BY_VIDEO_ID") { put("removedVideoId", row.video.id) } })
 /** Puts the place [setId] right behind [after], or before [before] when it is to be the first. */
@@ -138,6 +140,8 @@ internal interface ListPlace {
     suspend fun shift(key: String, rows: List<ListRow>): Result<Unit>
     suspend fun obey(command: JsonObject): Result<Unit>
     suspend fun throwAway(): Result<Unit>
+    /** Those of [rows], or hidden among them, that can no longer be watched. */
+    suspend fun lost(rows: List<ListRow>): Result<List<ListRow>>
 }
 
 internal class SiteList(private val id: String, private val catalog: WatchCatalog, private val acts: WatchActs, private val onUnliked: (String) -> Unit = {}) : ListPlace {
@@ -152,9 +156,13 @@ internal class SiteList(private val id: String, private val catalog: WatchCatalo
         return if (setId == null) Result.failure(IllegalStateException(string(R.string.watch_not_accepted))) else acts.moveInList(id, setId, rows.getOrNull(at - 1)?.setId, rows.getOrNull(at + 1)?.setId) }
     override suspend fun obey(command: JsonObject) = acts.obey(id, command)
     override suspend fun throwAway() = acts.deleteList(id)
+    override suspend fun lost(rows: List<ListRow>): Result<List<ListRow>> { val all = ArrayList<ListRow>(); var next: String? = null; var pages = 0
+        do { val page = catalog.playlist(id, next, ::readOwnList, WITH_LOST).getOrElse { return Result.failure(it) }; all += page.rows; val before = next; next = page.next.takeIf { it != before } } while (next != null && ++pages < LOST_PAGES)
+        return Result.success(lostOf(rows, all)) }
 }
 
-internal class PhoneList(private val id: String, private val store: WatchStore, private val owner: String, private val title: String) : ListPlace {
+private const val LOST_PAGES = 60
+internal class PhoneList(private val id: String, private val store: WatchStore, private val owner: String, private val title: String, private val there: suspend (String) -> Boolean? = { null }) : ListPlace {
     private suspend fun <T> kept(what: WatchStore.() -> T): Result<T> = withContext(Dispatchers.IO) { runCatching { store.what() } }
     override suspend fun load(token: String?) = kept { val made = id != LATER; val about = if (made) listAbout(owner, id) else null; OwnList(about?.first ?: title, about?.second.orEmpty(), ListFacts(mine = true, moves = true, deletes = made), rows(owner, id)) }
     override suspend fun rename(name: String) = kept { renameList(owner, id, name) }
@@ -164,6 +172,7 @@ internal class PhoneList(private val id: String, private val store: WatchStore, 
     override suspend fun shift(key: String, rows: List<ListRow>) = kept { orderList(owner, id, rows.map { it.video.id }) }
     override suspend fun obey(command: JsonObject) = Result.success(Unit)
     override suspend fun throwAway() = kept { dropList(owner, id) }
+    override suspend fun lost(rows: List<ListRow>) = Result.success(lostHere(rows, there))
 }
 
 /** The account's liked videos, at YouTube. */
@@ -212,6 +221,9 @@ internal const val LIKED_LIST = "LL"
     fun toBottom(key: String) { scope.launch { if (!whole()) { notice(failure?.message.orEmpty()); return@launch }; val rows = list?.rows.orEmpty().filter { it.key != key }; rows.lastOrNull()?.let { move(key, it.key) } } }
     /** YouTube puts the list in another order, and sends it anew. */
     fun sort(to: ListSort) = change({ it.copy(facts = it.facts.copy(sorts = it.facts.sorts.map { one -> one.copy(chosen = one.title == to.title) })) }, ::again) { place.obey(to.command) }
+    /** What stands in the list twice, once all of it is known. */
+    fun doubles(then: (List<ListRow>) -> Unit) { scope.launch { if (!whole()) notice(failure?.message.orEmpty()) else then(doublesOf(list?.rows.orEmpty())) } }
+    fun lost(then: (List<ListRow>) -> Unit) { scope.launch { if (!whole()) notice(failure?.message.orEmpty()) else place.lost(list?.rows.orEmpty()).onSuccess(then).onFailure { notice(it.message.orEmpty()); then(emptyList()) } } }
     /** Takes out what was watched: with YouTube's own command where it sent one, otherwise each of those that are known to be. */
     fun removeWatched(seen: Set<String>, none: () -> Unit) { val clears = known?.facts?.clears; fun over(row: ListRow) = row.video.watched >= SEEN_WHOLE || row.video.id in seen
         if (clears != null) { change({ it.copy(rows = it.rows.filterNot(::over)) }, ::again) { place.obey(clears) }; return }

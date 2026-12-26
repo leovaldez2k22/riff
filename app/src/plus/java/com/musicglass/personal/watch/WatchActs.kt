@@ -118,7 +118,8 @@ internal class WatchActs(private val session: ProviderSessionManager) {
     suspend fun save(listId: String, videoId: String, on: Boolean): Result<Unit> = send("browse/edit_playlist", true, { put("playlistId", listId); putJsonArray("actions") { addJsonObject {
         if (on) { put("action", "ACTION_ADD_VIDEO"); put("addedVideoId", videoId) } else { put("action", "ACTION_REMOVE_VIDEO_BY_VIDEO_ID"); put("removedVideoId", videoId) } } } }) { accepted(it["status"].string == DONE) }
     /** @return the id of the new list. */
-    suspend fun makeList(name: String, privacy: String, videoId: String?): Result<String> = send("playlist/create", true, { put("title", name.trim().take(NAME_LONGEST)); put("privacyStatus", privacy); if (videoId != null) putJsonArray("videoIds") { add(videoId) } }) {
+    suspend fun makeList(name: String, privacy: String, videoId: String?): Result<String> = makeList(name, privacy, listOfNotNull(videoId))
+    suspend fun makeList(name: String, privacy: String, videos: List<String>): Result<String> = send("playlist/create", true, { put("title", name.trim().take(NAME_LONGEST)); put("privacyStatus", privacy); if (videos.isNotEmpty()) putJsonArray("videoIds") { videos.forEach { add(it) } } }) {
         checkNotNull(it["playlistId"].string) { string(R.string.watch_not_accepted) } }
 
     /** [params] came with the page of comments. The comment as YouTube shows it, when it sends it back. */

@@ -75,6 +75,7 @@ import com.musicglass.personal.ownServer
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 import kotlinx.coroutines.launch
+import com.musicglass.personal.keep.KeepRules
 
 /** A video to keep, at most [high] lines tall; 0 is its sound alone. */
 internal fun WatchVideo.toKeep(high: Int) = Kept(mediaIdOf(id), film = true, title, channel, seconds = seconds, high = high, source = channelId)
@@ -132,6 +133,8 @@ private fun Kept.sharpness() = if (soundOnly) string(R.string.keep_audio_file) e
         Column(Modifier.padding(horizontal = WatchLook.edge), Arrangement.spacedBy(WatchLook.gap)) {
             Kind(WatchSigns.Play, string(R.string.keep_video), string(if (server) R.string.keep_original else R.string.keep_video_help), if (server) "" else size(choice.high), !sound, "keep_kind:video") { choice = choice.copy(sound = false) }
             if (!server) Kind(WatchSigns.Ears, string(R.string.keep_audio), string(R.string.keep_audio_help), size(0), sound, "keep_kind:audio") { choice = choice.copy(sound = true) } }
+        // Among the phone's music it stands in Listen under the songs of the phone, with its title and channel written in it.
+        if (!server) this@WatchPanel.WatchMenuRow(WatchSigns.Note, string(R.string.keep_into_listen), "keep_into_listen") { onClose(); uiHaptic(HapticCue.Confirm); keepVideo(context, video, 0, outside = true, model) }
         Text(string(R.string.keep_where), color = WatchLook.dim, style = WatchLook.button, modifier = Modifier.padding(horizontal = WatchLook.card).padding(top = WatchLook.inset, bottom = WatchLook.badgePadV))
         WatchChoiceRow(string(R.string.keep_in_riff), !outside, "keep_place:riff", string(R.string.keep_in_riff_help)) { outside = false }
         WatchChoiceRow(string(R.string.keep_on_phone), outside, "keep_place:phone", string(R.string.keep_on_phone_help, KeepCopy.folderName(context, sound))) { outside = true }
@@ -152,19 +155,22 @@ private fun Kept.sharpness() = if (soundOnly) string(R.string.keep_audio_file) e
 /** Everything Watch keeps on the phone: YouTube's videos and films of the user's own server, in Riff or as files of their own. */
 @Composable internal fun WatchKeptScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues) {
     val context = LocalContext.current; val scope = rememberCoroutineScope(); val motion = LocalMotionPolicy.current; val all = kept(); val mine = remember(all) { all.values.filter { it.film }.sortedByDescending { it.at } }
-    var chosen by remember { mutableStateOf<String?>(null) }; var place by rememberSaveable { mutableStateOf<Boolean?>(null) }; var going by remember { mutableStateOf<Kept?>(null) }; val both = mine.any { it.phone } && mine.any { !it.phone }; val shown = if (both && place != null) mine.filter { it.phone == place } else mine
+    var chosen by remember { mutableStateOf<String?>(null) }; var place by rememberSaveable { mutableStateOf<Boolean?>(null) }; var going by remember { mutableStateOf<Kept?>(null) }; val both = mine.any { it.phone } && mine.any { !it.phone }; var folder by rememberSaveable { mutableStateOf<String?>(null) }; var order by remember { mutableStateOf(KeptOrder.kept(context)) }; val folders = model.kept(emptyList()) { keepFolders() }; var moves by remember { mutableStateOf<Kept?>(null) }
+    val shown = order.of(mine.filter { (!both || place == null || it.phone == place) && (folder == null || folders.firstOrNull { one -> one.id == folder }?.of?.contains(it.id) == true) })
     val wifi = remember(mine.any { it.state == KeepState.Waiting }) { Keeping.waitsForWifi(context) }
     // A file deleted in the gallery is not here either.
     LifecycleResumeEffect(Unit) { val looks = scope.launch { Keeping.look(context) }; onPauseOrDispose { looks.cancel() } }
     UnderTop(string(R.string.watch_downloads), "watch_kept_title", nav, padding, "watch_kept") {
         if (mine.isEmpty()) { item("empty") { ContentEmpty(string(R.string.watch_no_downloads), Modifier.padding(horizontal = WatchLook.edge)) }; item("find") { Box(Modifier.padding(horizontal = WatchLook.edge)) { PillAction(WatchSigns.Seek, string(R.string.watch_find_videos), "watch_kept_find") { nav.choose(WatchRoot.Search) } } }; return@UnderTop }
         if (both) item("places") { WatchChips(listOf(null, false, true), place, "watch_kept_place", { string(when (it) { null -> R.string.all; false -> R.string.keep_in_riff; true -> R.string.keep_on_phone }) }) { place = it } }
+        item("shelf") { KeptShelf(folders, folder, order, model, { folder = it }) { order = it } }
+        if (shown.isEmpty()) item("folder_empty") { ContentEmpty(string(R.string.watch_folder_empty), Modifier.padding(horizontal = WatchLook.edge)) }
         item("size") { Text(string(R.string.watch_downloads_size, sizeOf(context, shown)), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap)) }
         items(shown, { it.id }) { one -> Column(arrives()) { WatchRow(one.asKeptVideo(), { if (one.state != KeepState.Done) chosen = one.id else if (one.phone) show(context, one, model) else model.play(it) }, { chosen = one.id })
             Row(Modifier.padding(horizontal = WatchLook.edge), Arrangement.spacedBy(WatchLook.badgePadH), Alignment.CenterVertically) {
                 if (one.soundOnly) Icon(WatchSigns.Ears, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.chipEdge).testTag("watch_kept_audio"))
                 if (one.phone) Icon(WatchSigns.Open, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.chipEdge).testTag("watch_kept_outside"))
-                Text(standing(one, wifi) ?: listOf(if (one.phone) string(R.string.keep_on_phone) else "", one.sharpness(), sizeOf(context, listOf(one))).filter { it.isNotEmpty() }.joinToString(" · "), color = when (one.state) { KeepState.Failed -> WatchLook.record; KeepState.Done, KeepState.Paused -> WatchLook.dim; else -> WatchLook.accent }, style = WatchLook.small, modifier = Modifier.testTag("watch_kept_state")) }
+                Text((if (one.state == KeepState.Waiting) KeepRules.hold(context, one)?.let(::holdWords) else null) ?: standing(one, wifi) ?: listOf(if (one.phone) string(R.string.keep_on_phone) else "", one.sharpness(), sizeOf(context, listOf(one))).filter { it.isNotEmpty() }.joinToString(" · "), color = when (one.state) { KeepState.Failed -> WatchLook.record; KeepState.Done, KeepState.Paused -> WatchLook.dim; else -> WatchLook.accent }, style = WatchLook.small, modifier = Modifier.testTag("watch_kept_state")) }
             AnimatedVisibility(one.state == KeepState.Running, enter = expandVertically(GlassMotion.timed(GlassMotion.selectionMs, motion)) + fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = shrinkVertically(GlassMotion.exit(GlassMotion.selectionMs, motion)) + fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) { Far(one) }
             Box(Modifier.height(WatchLook.gap)) } }
     }
@@ -176,9 +182,11 @@ private fun Kept.sharpness() = if (soundOnly) string(R.string.keep_audio_file) e
             KeepState.Waiting, KeepState.Running -> WatchMenuRow(WatchSigns.Pause, string(R.string.keep_pause), "keep_pause") { close(); Keeping.pause(context, listOf(one.id)) }
             KeepState.Done -> if (one.phone) { WatchMenuRow(WatchSigns.Open, string(R.string.keep_open), "keep_open") { close(); show(context, one, model) }; WatchMenuRow(WatchSigns.Share, string(R.string.share), "keep_share") { close(); show(context, one, model, share = true) } }
                 else WatchMenuRow(WatchSigns.Open, string(R.string.keep_copy), "keep_copy", KeepCopy.folderName(context, one.soundOnly)) { close(); val copy = one.outside(); if (all[copy.id]?.state == KeepState.Done) model.notice(string(R.string.keep_there)) else { Keeping.add(context, listOf(copy)); model.notice(string(R.string.keep_began_phone, KeepCopy.folderName(context, one.soundOnly))) } } }
+        KeptMore(one, model, close) { moves = it }
         if (one.phone && one.state == KeepState.Done) WatchMenuRow(WatchSigns.Bin, string(R.string.keep_delete_file), "keep_delete") { close(); going = one }
         else WatchMenuRow(WatchSigns.Close, string(if (one.moving) R.string.keep_stop else R.string.keep_remove), "keep_remove") { close(); uiHaptic(HapticCue.Confirm); Keeping.remove(context, listOf(one.id)) }
         Box(Modifier.padding(WatchLook.gap)) } }
+    moves?.let { FolderSheet(it, folders, model) { moves = null } }
     // Other apps and the gallery lose it as well, so this asks.
     going?.let { one -> FrostedAlertDialog({ going = null }, { Text(string(R.string.keep_delete_file)) }, { Text(string(R.string.keep_delete_ask, one.title)) },
         { TextButton({ going = null; uiHaptic(HapticCue.Confirm); scope.launch { if (!Keeping.erase(context, one)) model.notice(string(R.string.keep_delete_failed)) } }, Modifier.testTag("keep_delete_yes")) { Text(string(R.string.delete)) } }, { TextButton({ going = null }) { Text(string(R.string.cancel)) } }) }

@@ -93,6 +93,7 @@ class WatchListEditTest {
         override suspend fun remove(rows: List<ListRow>) = answer("remove ${rows.joinToString("") { it.key.removePrefix("set-") }}")
         override suspend fun shift(key: String, rows: List<ListRow>) = answer("move ${key.removePrefix("set-")} ${rows.joinToString("") { it.key.removePrefix("set-") }}")
         override suspend fun obey(command: JsonObject) = answer("obey"); override suspend fun throwAway() = answer("delete")
+        override suspend fun lost(rows: List<ListRow>) = Result.success(rows.filter { it.key.removePrefix("set-") in gone }); var gone = emptySet<String>()
     }
     private val notes = mutableListOf<String>()
     private suspend fun CoroutineScope.opened(place: Paper): ListEdit { val edit = ListEdit(place, this) { notes += it }; edit.start(); while (edit.list == null) yield(); return edit }

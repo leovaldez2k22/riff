@@ -62,7 +62,8 @@ private const val FETCH_AT_ONCE = 3; private const val TAKEN_KEPT = 60; private 
 
 /** Downloads by itself: the new videos of the channels it was asked for, and Watch later. The rules of downloads (Wi-Fi, hours, charging) count for these as for all. */
 internal class KeepNew(private val context: Context, private val store: WatchStore, private val owner: String, private val catalog: WatchCatalog) { private val choices = WatchChoices(context)
-    suspend fun run() { channels(); later() }
+    suspend fun run() { channels(); later(); over() }
+    private suspend fun over() { val days = choices.pick(WatchPick.KeepDays); if (days == 0) return; val here = KeepStore.get(context); here.settled(); val gone = seenOff(here.all.value, store.places(owner), System.currentTimeMillis(), days); if (gone.isNotEmpty()) Keeping.remove(context, gone.map { it.id }) }
     private fun high() = KeepCopy.high(context) ?: 720
     private suspend fun channels() { for (one in store.things(owner, ThingKind.Fetch)) { val since = one.body["since"].long ?: one.at; val taken = one.body["taken"].list.mapNotNull { it.string }; val name = one.body["name"].string.orEmpty()
         val found = WatchExtras.shared.uploads(Bell(one.id, name, null, owner, since)); if (found is Look.Refused) return; val new = toFetch((found as? Look.Found)?.uploads.orEmpty(), since, taken.toSet()).filter { WatchExtras.shared.kindOf(it.id) == UploadKind.Video }; if (new.isEmpty()) continue

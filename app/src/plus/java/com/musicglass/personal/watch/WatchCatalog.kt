@@ -120,8 +120,8 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
         ask({ session.innerTube.browse(client, browseId = if (id.startsWith("VL")) id else "VL$id", setLogin = signedIn) }, ::readPage)
 
     /** The same page, or what [token] continues, for whoever wants more of it than its videos. */
-    suspend fun <T> playlist(id: String, token: String?, read: (JsonElement) -> T): Result<T> =
-        ask({ session.innerTube.browse(client, browseId = (if (id.startsWith("VL")) id else "VL$id").takeIf { token == null }, continuation = token, setLogin = signedIn) }, read)
+    suspend fun <T> playlist(id: String, token: String?, read: (JsonElement) -> T, params: String? = null): Result<T> =
+        ask({ session.innerTube.browse(client, browseId = (if (id.startsWith("VL")) id else "VL$id").takeIf { token == null }, params = params.takeIf { token == null }, continuation = token, setLogin = signedIn) }, read)
 
     /** Everything under a playing video. */
     suspend fun details(videoId: String): Result<WatchDetails> =

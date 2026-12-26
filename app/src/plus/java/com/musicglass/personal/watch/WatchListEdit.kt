@@ -112,7 +112,8 @@ private const val ROW = ListDrag.ROW
                     if (own.facts.deletes) Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { WatchMenuRow(WatchSigns.Bin, string(R.string.watch_delete_list), "watch_delete_list") { if (!edit.going) part = EditPart.Delete } }
                         if (edit.going) CircularProgressIndicator(Modifier.padding(end = WatchLook.inset).size(WatchLook.card), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV) }
                 } else Text(own.name.ifBlank { route.title }, color = White, style = WatchLook.title, modifier = Modifier.padding(horizontal = WatchLook.inset, vertical = WatchLook.gap).testTag("watch_edit_plain"))
-                if (later && rows.isNotEmpty()) WatchMenuRow(WatchSigns.Tick, string(R.string.watch_edit_watched), "watch_edit_watched") { part = EditPart.Watched } } }
+                if (later && rows.isNotEmpty()) WatchMenuRow(WatchSigns.Tick, string(R.string.watch_edit_watched), "watch_edit_watched") { part = EditPart.Watched }
+                if (rows.isNotEmpty() && !liked) TidyRows(edit, phone) } }
             if (rows.isEmpty()) { item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
             val back = own.facts.sorts.firstOrNull { it.own }?.takeIf { !own.facts.ownOrder && !liked }
             item("help") { Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.inset).padding(bottom = WatchLook.gap), Arrangement.spacedBy(WatchLook.gap)) {

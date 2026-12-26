@@ -43,7 +43,7 @@ internal object WatchDaily {
     @Volatile var app: Context? = null; private set
     suspend fun plan(context: Context) { app = context.applicationContext; val jobs = context.getSystemService(JobScheduler::class.java) ?: return; val choices = WatchChoices(context); val hour = choices.pick(WatchPick.Digest)
         val container = AppContainer.get(context); container.stateReady.await(); val owner = WatchAccounts.get(context).provider.storageScopeKey(); val store = WatchStore.get(context)
-        val wanted = hour > 0 || store.things(owner, ThingKind.Search).isNotEmpty() || store.things(owner, ThingKind.Fetch).isNotEmpty() || choices.on(WatchSwitch.LaterKept)
+        val wanted = hour > 0 || store.things(owner, ThingKind.Search).isNotEmpty() || store.things(owner, ThingKind.Fetch).isNotEmpty() || choices.on(WatchSwitch.LaterKept) || choices.pick(WatchPick.KeepDays) > 0
         if (!wanted) { jobs.cancel(JOB); return }
         // Channels that are downloaded are looked at more often than once a day.
         val often = store.things(owner, ThingKind.Fetch).isNotEmpty() || choices.on(WatchSwitch.LaterKept); val now = LocalDateTime.now(); val at = nextHour(if (hour > 0) hour else USUAL, now); val whole = java.time.Duration.between(now, at).toMillis().let { if (often) minOf(it, TimeUnit.HOURS.toMillis(OFTEN_HOURS)) else it }
