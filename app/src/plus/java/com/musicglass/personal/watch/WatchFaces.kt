@@ -17,6 +17,8 @@ import androidx.compose.ui.unit.DpSize
 import com.musicglass.personal.R
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
+import androidx.compose.foundation.combinedClickable
+import com.musicglass.personal.HapticCue
 
 /** The way to a channel from wherever its face or its name stands. What would lie over the channel goes ([WatchNav.over]): the video shrinks, full screen ends, the comments of a post or a Short close. */
 internal class ChannelDoor(private val model: WatchModel, private val nav: WatchNav) {
@@ -26,8 +28,8 @@ internal class ChannelDoor(private val model: WatchModel, private val nav: Watch
 internal val LocalChannelDoor = staticCompositionLocalOf<ChannelDoor?> { null }
 
 /** Makes a face the way to its channel. Where YouTube does not say whose it is, and for what lies on the user's own server, it stays a picture. */
-@Composable internal fun Modifier.toChannel(id: String?, name: String, shape: Shape = CircleShape): Modifier { val door = LocalChannelDoor.current
-    return if (door == null || id.isNullOrBlank()) this else clip(shape).clickable(onClickLabel = string(R.string.watch_open_channel), role = Role.Button) { uiHaptic(); door.open(id, name) } }
+@Composable internal fun Modifier.toChannel(id: String?, name: String, shape: Shape = CircleShape, onHold: (() -> Unit)? = null): Modifier { val door = LocalChannelDoor.current
+    return if (door == null || id.isNullOrBlank()) this else clip(shape).combinedClickable(onClickLabel = string(R.string.watch_open_channel), role = Role.Button, onLongClick = onHold?.let { hold -> { uiHaptic(HapticCue.Peek); hold() } }) { uiHaptic(); door.open(id, name) } }
 /** The same for a name in a line of text. */
 @Composable internal fun Modifier.nameToChannel(id: String?, name: String): Modifier = toChannel(id, name, RoundedCornerShape(WatchLook.badgeCorner))
 

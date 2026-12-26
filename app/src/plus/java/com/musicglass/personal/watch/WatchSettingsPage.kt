@@ -200,7 +200,7 @@ internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetti
                 part.rows.forEach { which -> val usable = which.needs?.let(choices::on) != false; when (which) {
                     is WatchSwitch -> SetTurn(string(which.label), which.help?.let { string(it) }, choices.on(which), usable, "watch_set:${which.key}", lit(which.key)) { set(which, it) }
                     is WatchPick -> SetLine(string(which.label), which.words(choices.pick(which)), usable, "watch_pick:${which.key}", lit(which.key), WatchLook.accent, which.help?.let { string(it) }) { asks = SetQuestion(string(which.label), which.answers.map { it to which.words(it) }, choices.pick(which)) { choices.set(which, it) } }
-                    is WatchMore -> MoreRow(which, model, lit(which.key), { nav.open(WatchRoute.More(WatchPageKind.Time)) }) { asks = it } } } } } } }
+                    is WatchMore -> MoreRow(which, model, lit(which.key), { nav.open(WatchRoute.More(WatchPageKind.Time)) }, { nav.open(WatchRoute.More(WatchPageKind.Order)) }) { asks = it } } } } } } }
         when (group) {
             WatchGroup.Skipping -> { item("parts") { SetHeading(string(R.string.watch_set_each_part), "watch_set_each_part")
                 SetCard { PartKind.entries.forEach { kind -> Row(Modifier.fillMaxWidth().usable(choices.on(WatchSwitch.Parts)).heightIn(min = WatchLook.setRow).clickable(choices.on(WatchSwitch.Parts), role = Role.Button) { uiHaptic(); asked = kind }.padding(horizontal = SetLook.edge, vertical = WatchLook.badgeRise).testTag("watch_part:${kind.key}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
@@ -242,7 +242,7 @@ internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetti
 }
 private const val SHINE_MS = 1_600
 /** A phone without a file picker says so. */
-private fun tried(model: WatchModel, open: () -> Unit) { try { open() } catch (_: ActivityNotFoundException) { model.notice(string(R.string.watch_copy_not_saved)) } }
+internal fun tried(model: WatchModel, open: () -> Unit) { try { open() } catch (_: ActivityNotFoundException) { model.notice(string(R.string.watch_copy_not_saved)) } }
 private suspend fun writeCopy(context: Context, to: Uri, text: String): Boolean = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(to, "wt")!!.use { it.write(text.toByteArray()) } }.isSuccess }
 private suspend fun readCopy(context: Context, from: Uri): String? = withContext(Dispatchers.IO) { try { context.contentResolver.openInputStream(from)?.source()?.buffer()?.use { file -> file.request(MOST_BYTES.toLong()); file.buffer.readUtf8() } } catch (_: java.io.IOException) { null } catch (_: SecurityException) { null } }
 private const val MOST_BYTES = 1 shl 20

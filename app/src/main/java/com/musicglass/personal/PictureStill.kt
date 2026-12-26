@@ -59,6 +59,14 @@ internal object PictureStill {
             else -> on(null)
         }
     }
+
+    /** The picture that is shown now, in the video's own [width] and [height] where they are known; null where there is none. */
+    fun take(width: Int?, height: Int?, done: (Bitmap?) -> Unit) { val view = shown; if (bare || view == null || view.width <= 0 || view.height <= 0) return done(null)
+        try { val into = Bitmap.createBitmap(width ?: view.width, height ?: view.height, Bitmap.Config.ARGB_8888)
+            when { view is TextureView && view.isAvailable -> done(view.getBitmap(into))
+                view is SurfaceView && view.holder.surface?.isValid == true -> PixelCopy.request(view, into, { result -> done(into.takeIf { result == PixelCopy.SUCCESS }) }, main)
+                else -> done(null) }
+        } catch (_: RuntimeException) { done(null) } catch (_: OutOfMemoryError) { done(null) } }
 }
 private const val REACHES_SCREEN_MS = 48L
 /** Nothing waits longer than this for the picture. */

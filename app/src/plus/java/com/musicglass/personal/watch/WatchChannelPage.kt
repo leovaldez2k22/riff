@@ -81,7 +81,7 @@ import androidx.compose.ui.platform.LocalDensity
 
 /** A channel: who it is, then its own tabs, each in the order the user picks. */
 @Composable internal fun WatchChannelScreen(route: WatchRoute.Channel, model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
-    var tab by rememberSaveable { mutableStateOf<String?>(route.tab.ifBlank { null }) }; var sought by rememberSaveable { mutableStateOf<String?>(null) }; var about by remember { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf<String?>(route.tab.ifBlank { null }) }; var sought by rememberSaveable { mutableStateOf<String?>(null) }; var holds by remember { mutableStateOf(false) }; var about by remember { mutableStateOf(false) }
     var front by remember(route.id) { mutableStateOf(model.channelKept(route.id)) }; var failed by remember(route.id) { mutableStateOf<Throwable?>(null) }; var tries by remember { mutableIntStateOf(0) }
     LaunchedEffect(route.id, tries) { failed = null; if (front == null) model.catalog.channel(route.id).onSuccess { model.keepChannel(route.id, it); front = it }.onFailure { failed = it } }
     val page = front; val shorts = model.choices.shortsIn(WatchIn.Channel); val tabs = remember(page, shorts) { page?.tabs.orEmpty().filter { it.params != null && it.title.isNotBlank() && (shorts || it.title != SHORTS) } }
@@ -96,7 +96,7 @@ import androidx.compose.ui.platform.LocalDensity
     CompositionLocalProvider(LocalOwnPage provides true) { WatchGround { Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).comesIn(sought != null)) {
         // The bar and the tabs below it stay; everything else goes under them.
         WatchTop(if (gone) page?.channel?.name ?: route.name else "", "watch_channel_top", nav::back) { if (page != null) { WatchRound(WatchSigns.SeekPerson, string(R.string.watch_find_in_channel), "watch_channel_find") { sought = if (sought == null) "" else null }
-            WatchRound(WatchSigns.Seek, string(R.string.search), "watch_channel_search") { nav.choose(WatchRoot.Search) }; WatchRound(WatchSigns.DotsUp, string(R.string.watch_options), "watch_channel_dots") { about = true } } }
+            WatchRound(WatchSigns.Seek, string(R.string.search), "watch_channel_search") { nav.choose(WatchRoot.Search) }; WatchRound(WatchSigns.DotsUp, string(R.string.watch_options), "watch_channel_dots") { holds = true } } }
         sought?.let { words -> InChannel(words, { sought = it }, route.id, page?.channel, model, nav, PaddingValues(bottom = padding.calculateBottomPadding()), onMenu) { sought = null }; return@Column }
         WatchRefresh(renews || state.now?.feed?.loading == true, ::renew, PaddingValues(), Modifier.fillMaxWidth().weight(1f)) { BoxWithConstraints { val density = LocalDensity.current; val tall = with(density) { (constraints.maxHeight - if (tabs.size > 1) WatchLook.touch.roundToPx() else 0).coerceAtLeast(1).toDp() }
         LazyColumn(Modifier.fillMaxSize().nestedScroll(state.outer).testTag("watch_channel_page"), list) {
@@ -113,6 +113,7 @@ import androidx.compose.ui.platform.LocalDensity
                 if (page != null && (channel.about.isNotBlank() || page.more != null)) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(WatchLook.badgeCorner)).clickable(onClickLabel = string(R.string.watch_about_channel), role = Role.Button) { uiHaptic(); about = true }.testTag("watch_channel_about"), verticalAlignment = Alignment.Bottom) {
                     Text(channel.about.trim().lineSequence().filter { it.isNotBlank() }.joinToString(" ").ifBlank { string(R.string.watch_about_channel) }, color = WatchLook.dim, style = WatchLook.body, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)); Text("  " + string(R.string.watch_more), color = White, style = WatchLook.body) }
                 if (page != null) FollowButton(channel, model, wide = true)
+                ChannelNote(channel, model)
                 if (page != null && (page.joins != null || page.shop)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(WatchLook.gap)) {
                     if (page.joins != null) GreyPill(string(R.string.watch_join), "watch_channel_join", Modifier.weight(1f), WatchSigns.Person) { nav.open(WatchRoute.More(WatchPageKind.Join, route.id, channel.name)) }
                     if (page.shop) GreyPill(string(R.string.watch_store), "watch_channel_store", Modifier.weight(1f), WatchSigns.Bag) { nav.open(WatchRoute.More(WatchPageKind.Shop, route.id, channel.name)) } } } }
@@ -124,6 +125,7 @@ import androidx.compose.ui.platform.LocalDensity
         item("pages") { ChannelPages(tabs, pager, state, tall, page, model, nav, padding.calculateBottomPadding(), onMenu) }
         } } }
     } } }
+    if (holds) ChannelMenu(page?.channel ?: WatchChannel(route.id, route.name), model, nav) { holds = false }
     if (about && page != null) WatchPanel({ about = false }, full = true) { ChannelAbout(page, model) { about = false } }
 }
 private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private const val SHORTS = "Shorts"

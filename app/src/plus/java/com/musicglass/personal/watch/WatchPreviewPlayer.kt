@@ -44,13 +44,15 @@ import kotlinx.coroutines.launch
 
 /** The video in the middle of Home moves, without a sound until it is asked for one. One small player of its own does it, so nothing that plays is touched. */
 @OptIn(UnstableApi::class) @kotlin.OptIn(ExperimentalSabrApi::class)
-@Stable internal class WatchPreview(private val context: Context, private val provider: YouTubeMusicProvider, private val scope: CoroutineScope) {
+@Stable internal class WatchPreview(private val context: Context, private val provider: YouTubeMusicProvider, private val scope: CoroutineScope,
+    /** It stands beside a video that plays: it goes on until it is closed, and never asks for the sound of the phone alone. */
+    private val beside: Boolean = false) {
     /** The video it is for, and whether its picture is there yet. */
     var of by mutableStateOf<String?>(null); private set
     var moves by mutableStateOf(false); private set
     var ratio by mutableFloatStateOf(16f / 9); private set
     /** Whether it says nothing; kept for the next ones too. */
-    var quiet by mutableStateOf(prefs(context).getBoolean(QUIET, true)); private set
+    var quiet by mutableStateOf(beside || prefs(context).getBoolean(QUIET, true)); private set
     /** Where it is and how long it is, for the line under it; what is live has neither, and opens at what goes on now. */
     var atMs by mutableLongStateOf(0L); private set
     var lengthMs by mutableLongStateOf(0L); private set
@@ -59,26 +61,30 @@ import kotlinx.coroutines.launch
     private var job: Job? = null; private var piece: String? = null
     private val http by lazy { OkHttpStreamDataSource.client() }; private val sabr = lazy { HttpClient(OkHttp) { engine { sharePlaybackConnections() } } }
     private val made = lazy { ExoPlayer.Builder(context).setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(4_000, 10_000, 500, 1_500).build()).build().apply {
-        repeatMode = Player.REPEAT_MODE_ONE; trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build(); sounds()
+        repeatMode = if (beside) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE; trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build(); sounds()
         addListener(object : Player.Listener { override fun onRenderedFirstFrame() { moves = of != null }
             override fun onVideoSizeChanged(size: VideoSize) { if (size.height > 0) ratio = size.width * size.pixelWidthHeightRatio / size.height }
             override fun onPlayerError(error: PlaybackException) = stop() }) } }
 
     /** Only one that is heard asks other apps to be silent. */
-    private fun ExoPlayer.sounds() { setAudioAttributes(HEARD, !quiet); trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, quiet).build() }
-    fun hush(on: Boolean) { quiet = on; touched = true; prefs(context).edit().putBoolean(QUIET, on).apply(); if (made.isInitialized()) made.value.sounds() }
+    private fun ExoPlayer.sounds() { setAudioAttributes(HEARD, !quiet && !beside); trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, quiet).build() }
+    fun hush(on: Boolean) { quiet = on; touched = true; if (!beside) prefs(context).edit().putBoolean(QUIET, on).apply(); if (made.isInitialized()) made.value.sounds() }
     fun seek(ms: Long) { if (!made.isInitialized() || lengthMs <= 0) return; touched = true; atMs = ms.coerceIn(0, lengthMs - 1); made.value.seekTo(atMs) }
     /** Where the page of [id] goes on from: here once it was touched or has gone on for a while, unless it was [begun] before. */
     fun placeOf(id: String, begun: Boolean): Long = if (of != id || !moves || !touched && (begun || atMs < SEEN_MS)) 0L else atMs
 
-    fun show(id: String?, live: Boolean = false) { if (id == of) return; stop(); of = id ?: return
+    fun show(id: String?, live: Boolean = false) { if (id == of) return; stop(); of = id ?: return; touched = beside
         job = scope.launch {
             val stream = provider.resolve(id, live, video = true, maxVideoHeight = LINES).getOrNull(); val source = stream?.let(::source); if (of != id || source == null) { if (of == id) of = null; return@launch }
-            made.value.apply { setMediaSource(source); prepare(); play() }
+            made.value.apply { setMediaSource(source, first); prepare(); if (!stood) play() }; first = 0
             // Whoever looks at it may well open it: then its page begins at once.
             launch { provider.resolve(id, live, video = true) }
             // It invites, it does not replace: after a while the still is back, unless someone listens or moved it.
             var left = LONG_MS; while (left > 0 || touched || !quiet) { if (!live) made.value.let { atMs = it.currentPosition; lengthMs = it.duration.coerceAtLeast(0) }; delay(TICK_MS); left -= TICK_MS }; stop() } }
+    /** Where it begins, told before it has come or after. */
+    private var first = 0L; private var stood = false
+    fun begin(ms: Long) { if (moves) seek(ms) else first = ms.coerceAtLeast(0) }
+    fun stand(on: Boolean) { stood = on; if (made.isInitialized()) made.value.playWhenReady = !on }
     fun stop() { job?.cancel(); job = null; of = null; moves = false; touched = false; atMs = 0; lengthMs = 0; if (made.isInitialized()) made.value.apply { stop(); clearMediaItems() }
         // Pieces are kept under the stream's name, so each stream has its own and lets go of it.
         piece?.let { SabrAcquisitions.close("sabrvideo:$it"); SabrAcquisitions.close("sabr:$it") }; piece = null }

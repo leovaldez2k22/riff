@@ -38,7 +38,9 @@ internal class KeepStopped(val trouble: KeepTrouble) : Exception(trouble.name)
 internal class KeepRun(private val store: KeepStore, private val http: OkHttpClient, private val plan: suspend (Kept) -> KeepPlan, private val room: () -> Long, private val online: () -> Boolean, private val allowed: (Kept) -> Boolean = { true },
     private val retryMs: Long = 3_000, private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     /** Makes the one file that is to stand outside Riff, and takes a half one away. */
-    private val make: suspend (Kept, List<File>, (String) -> Unit, (Float) -> Unit) -> Pair<String, Long> = { _, _, _, _ -> throw KeepStopped(KeepTrouble.File) }, private val drop: (String) -> Unit = {}) {
+    private val make: suspend (Kept, List<File>, (String) -> Unit, (Float) -> Unit) -> Pair<String, Long> = { _, _, _, _ -> throw KeepStopped(KeepTrouble.File) }, private val drop: (String) -> Unit = {},
+    /** Makes a part of a video straight from where it lies, so that no more is fetched than that; false where it cannot. */
+    private val cuts: (KeepPlan) -> Boolean = { false }, private val cut: suspend (Kept, KeepPlan, (String) -> Unit, (Float) -> Unit) -> Pair<String, Long> = { _, _, _, _ -> throw KeepStopped(KeepTrouble.File) }) {
     /** @return false when something still waits, for a connection or for a better one. */
     suspend fun run(onOver: (Kept) -> Unit = {}, onNow: (Kept) -> Unit = {}): Boolean {
         while (true) {
@@ -59,6 +61,7 @@ internal class KeepRun(private val store: KeepStore, private val http: OkHttpCli
         store.ready(one)?.let { return putOut(one, it) }
         val folder = store.folder(one.id); var left = TRIES; var files: KeepPlan? = null
         while (true) { try { val now = files ?: plan(one).also { files = it }
+                if (one.cut != null && cuts(now)) return putOut(one, emptyList(), again = true) { begun, progress -> cut(one, now, begun, progress) }
                 for (file in now.files) { if (File(folder, file.name).isFile) continue
                     try { if (file.pour != null || file.ranged || file.headers != null) bring(one, file, folder) else get(one, file, now.headers, folder) }
                     catch (e: IOException) { if (file.needed) throw e } catch (e: KeepStopped) { if (file.needed) throw e } }
@@ -72,14 +75,14 @@ internal class KeepRun(private val store: KeepStore, private val http: OkHttpCli
     }
 
     /** Out of Riff's own files the one that every app can open. */
-    private suspend fun putOut(one: Kept, from: List<File>): Kept? {
+    private suspend fun putOut(one: Kept, from: List<File>, again: Boolean = false, work: suspend ((String) -> Unit, (Float) -> Unit) -> Pair<String, Long> = { begun, progress -> make(one, from, begun, progress) }): Kept? {
         one.out?.let { withContext(Dispatchers.IO) { drop(it) } }
         if (room() - from.sumOf { it.length() } < SPARE) throw KeepStopped(KeepTrouble.Space)
         store.change(one.id, keep = false) { it.copy(saving = 0) }; var told = 0; var begun: String? = null; var whole = false
-        try { val (at, size) = make(one, from, { where -> begun = where; store.change(one.id) { it.copy(out = where) } }) { part -> val now = (part * 100).toInt().coerceIn(0, 99); if (now != told) { told = now; goesOn(one); store.change(one.id, keep = false) { it.copy(saving = now) } } }
+        try { val (at, size) = work({ where -> begun = where; store.change(one.id) { it.copy(out = where) } }) { part -> val now = (part * 100).toInt().coerceIn(0, 99); if (now != told) { told = now; goesOn(one); store.change(one.id, keep = false) { it.copy(saving = now) } } }
             goesOn(one); store.placed(one.id, at, size); whole = true; return one.copy(state = KeepState.Done, trouble = null, out = at, got = size, size = size)
         } catch (e: CancellationException) { throw e } catch (e: KeepStopped) { throw e } catch (e: KeepHeld) { throw e }
-        catch (_: Exception) { coroutineContext.ensureActive(); throw KeepStopped(if (room() < SPARE) KeepTrouble.Space else KeepTrouble.File) }
+        catch (e: Exception) { coroutineContext.ensureActive(); if (again && e is IOException) throw e; throw KeepStopped(if (room() < SPARE) KeepTrouble.Space else KeepTrouble.File) }
         finally { if (!whole) { begun?.let { withContext(NonCancellable + Dispatchers.IO) { drop(it) } }; store.change(one.id) { it.copy(out = null, saving = null) } } }
     }
     private fun goesOn(one: Kept) { store.of(one.id).let { if (it == null || it.state == KeepState.Paused) throw KeepHeld() } }

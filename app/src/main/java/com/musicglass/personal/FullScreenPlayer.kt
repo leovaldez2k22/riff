@@ -127,7 +127,7 @@ internal class FullScreenControls(
     var chaptersOpen by remember { mutableStateOf(false) }
     var outputOpen by remember { mutableStateOf(false) }
     // Pinch zoom (owner, 12 December 2026): fit to 3x, a strong vibration at full screen, one finger moves a zoomed picture.
-    val zoom = remember { VideoZoom() }
+    val zoom = remember(slides) { VideoZoom(slides?.zoomMost ?: VIDEO_ZOOM_MAX) }
     var pinching by remember { mutableStateOf(false) }
     var zoomPill by remember { mutableStateOf(false) }
     var zoomPillTick by remember { mutableIntStateOf(0) }

@@ -202,11 +202,11 @@ private data class TalkPage(val part: TalkPart, val title: String, val token: St
         sent.onSuccess { said -> answered = null; if (said != null && to != null && to.first.level > 0) branches[to.second]?.put(to.first.id, listOf(said.copy(level = to.first.level + 1))) else if (said != null) { val at = to?.second; mine[at] = if (at == null) listOf(said) + mine[at].orEmpty() else mine[at].orEmpty() + said; if (at != null && at !in branches) (all?.list.orEmpty() + mine[null].orEmpty()).firstOrNull { it.id == at }?.let(::unfold) }; model.notice(string(R.string.watch_posted)); if (to == null) list.scrollToItem(0) }.onFailure { model.notice(it.message.orEmpty()) }; return sent.isSuccess }
     // Looking for a word goes through what is there and a few pages more; further on only when asked.
     var pages by remember(from, sought) { mutableIntStateOf(0) }; var far by remember(from, sought) { mutableIntStateOf(LOOKS) }
-    val fits = remember(all, sought) { all?.list.orEmpty().filter { it.level == 0 && it.says(sought.orEmpty()) } }; val rests = !sought.isNullOrBlank() && pages >= far
+    val without = if (model.choices.on(WatchSwitch.WordsInTalk)) model.choices.hiddenWords else emptyList(); val fits = remember(all, sought, without) { all?.list.orEmpty().filter { it.level == 0 && it.says(sought.orEmpty()) && !it.names(without) } }; val rests = !sought.isNullOrBlank() && pages >= far
     LaunchedEffect(list, from, sought, far) { snapshotFlow { list.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 4 } to all?.next }.collect { (near, next) -> if (near && next != null && !asking && failed == null && (sought.isNullOrBlank() || pages < far)) { pages++; ask(next) } } }
     // Read here and not while the list is filled, which would not notice replies that come later.
     val trees = branches.values.associate { branch -> val new = mine[branch.top.id].orEmpty(); val known = new.mapTo(HashSet()) { it.id }
-        branch.top.id to hung((branch.all.filter { it.id !in known } + new).filter { it.id !in model.mine.removed }, branch.longer.keys.toSet()) { it in folded }.let { rows -> rows.zip(rails(rows.map { minOf(it.deep, DEEPEST) })) } }
+        branch.top.id to hung((branch.all.filter { it.id !in known && !it.names(without) } + new).filter { it.id !in model.mine.removed }, branch.longer.keys.toSet()) { it in folded }.let { rows -> rows.zip(rails(rows.map { minOf(it.deep, DEEPEST) })) } }
     /** A comment and, while they are open, its replies as a tree whose branches fold. */
     fun LazyListScope.talk(one: WatchComment) {
         val branch = branches[one.id]; val new = mine[one.id].orEmpty(); val rows = trees[one.id].orEmpty()
@@ -326,3 +326,6 @@ private fun Modifier.joined(depth: Int, on: Int, at: Dp): Modifier = drawBehind 
 }
 @Composable private fun Mark(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, tag: String, onClick: () -> Unit) = Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, name, tint = White, modifier = Modifier.size(WatchLook.card)) }
 private const val COMMENT_LINES = 4
+
+/** Whether a comment, or who wrote it, has one of the words that the user does not want to see. */
+internal fun WatchComment.names(words: List<String>): Boolean = words.any { text.contains(it, ignoreCase = true) || author.contains(it, ignoreCase = true) }

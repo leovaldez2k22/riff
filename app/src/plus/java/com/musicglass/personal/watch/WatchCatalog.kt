@@ -1,6 +1,9 @@
 package com.musicglass.personal.watch
 
 import kotlinx.serialization.SerializationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
@@ -38,6 +41,8 @@ internal enum class WatchList(val browseId: String) {
 }
 
 /** What a search is narrowed to, with YouTube's own marks for it. */
+/** Videos of the week, the most watched first. */
+private val POPULAR_WEEK = SearchSift(mapOf(SiftPart.Type to 1, SiftPart.Date to 3, SiftPart.Order to 3))
 internal enum class WatchFilter(val params: String?) {
     All(null), Videos("EgIQAQ%3D%3D"), Shorts("EgIQCQ%3D%3D"), Channels("EgIQAg%3D%3D"), Playlists("EgIQAw%3D%3D"), Live("EgJAAQ%3D%3D"),
     Long("EgIYAg%3D%3D"), Week("EgIIAw%3D%3D"), Captions("EgIoAQ%3D%3D")
@@ -49,7 +54,7 @@ internal enum class WatchFilter(val params: String?) {
  */
 internal class WatchCatalog(private val session: ProviderSessionManager) {
     private val client = YouTubeClient.WEB
-    private val signedIn get() = session.signedIn
+    internal val signedIn get() = session.signedIn
     private val tree = ReplyTree(session).also { it.attach() }
 
     /** Only reads: an answer that broke off on its way is asked for once more before anyone is told. */
@@ -141,12 +146,19 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
     /** What a channel has on [words]. */
     suspend fun searchIn(id: String, words: String): Result<WatchPage> = session.providerResult { readPage(site("browse") { put("browseId", id); put("params", IN_CHANNEL); put("query", words.trim().take(100)) }.at("contents")) }.onWatch()
 
+    /** The most watched of this week to each of [words] as the site of [country] finds it, one of each in turn. It is asked by nobody in particular, so that no account colours it. */
+    suspend fun popular(country: String, words: List<String>, token: String?): Result<WatchPage> = session.providerResult { val place = session.innerTube.locale.copy(gl = country)
+        suspend fun weekly(fill: JsonObjectBuilder.() -> Unit) = readPage(siteAs(client, "search", false, alone = true, place = place, fill = fill))
+        if (token != null) weekly { put("continuation", token) } else coroutineScope { val all = words.map { async { session.providerResult { weekly { put("query", it); put("params", java.net.URLDecoder.decode(POPULAR_WEEK.params, "UTF-8")) } } } }.awaitAll()
+            if (all.all { it.isFailure }) throw all.first().exceptionOrNull()!!; val pages = all.mapNotNull { it.getOrNull() }
+            WatchPage(listOf(WatchShelf("", interleaved(pages.map { it.videos }).distinctBy { it.id })), pages.singleOrNull()?.next) } }.onWatch()
+
     /** Asks YouTube's site itself, as the account that is signed in. */
     internal suspend fun site(what: String, fill: JsonObjectBuilder.() -> Unit): JsonElement = siteAs(client, what, false, fill = fill)
     /** The same as one of YouTube's other apps; [english] for an answer whose words are read and not shown. */
-    private suspend fun siteAs(client: YouTubeClient, what: String, english: Boolean, alone: Boolean = false, fill: JsonObjectBuilder.() -> Unit): JsonElement {
+    private suspend fun siteAs(client: YouTubeClient, what: String, english: Boolean, alone: Boolean = false, place: com.metrolist.innertubex.models.YouTubeLocale = session.innerTube.locale, fill: JsonObjectBuilder.() -> Unit): JsonElement {
         val revision = session.authRevision; val account = if (signedIn && !alone) session.innerTube.sessionSnapshot().takeIf { !it.cookie.isNullOrBlank() && !it.sapisid.isNullOrBlank() } else null
-        val who = session.json.encodeToJsonElement(client.toContext(session.innerTube.locale, account?.visitorData ?: session.innerTube.visitorData, account?.dataSyncId))
+        val who = session.json.encodeToJsonElement(client.toContext(place, account?.visitorData ?: session.innerTube.visitorData, account?.dataSyncId))
         val body = buildJsonObject { put("context", if (english) who.inEnglish() else who); fill() }
         val response = session.http.post("${hostOf(client)}/youtubei/v1/$what?prettyPrint=false") { if (account != null) signed(account, client); setBody(TextContent(body.toString(), ContentType.Application.Json)) }
         if (response.status.value >= 400) throw ProviderHttpException(response.status.value)

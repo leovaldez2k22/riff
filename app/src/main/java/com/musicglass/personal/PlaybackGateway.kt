@@ -115,6 +115,7 @@ internal interface PlaybackGateway {
     /** The same for a picture drawn into the window itself, where glass lies over it. */
     fun attachVideo(texture:android.view.TextureView) {}
     fun detachVideo(texture:android.view.TextureView) {}
+    fun attachVideo(/** What a view of its own draws from; null takes it away. */ surface:android.view.Surface?) {}
     fun removeQueueItem(index: Int)
     /** Feature 26: puts a removed song back at [index]; songs from YouTube Music only (a file on the phone is not re-added). */
     fun restoreQueueEntry(entry: QueueEntry, index: Int) {}
@@ -271,7 +272,6 @@ internal class MusicPlaybackGateway(context: Context,
             }
         }, appContext.mainExecutor)
     }
-
     private fun withPlayer(command: (MediaController) -> Unit) {
         if (closed) return
         val current = controller
@@ -493,6 +493,7 @@ internal class MusicPlaybackGateway(context: Context,
         withPlayer {if(videoSurface!==texture) {videoSurface=texture;it.setVideoTextureView(texture)}}
     }
     override fun detachVideo(texture:android.view.TextureView)=withPlayer {if(videoSurface===texture) {videoSurface=null;it.clearVideoSurface()}}
+    override fun attachVideo(surface:android.view.Surface?)=withPlayer {videoSurface=null;if(surface==null) it.clearVideoSurface() else it.setVideoSurface(surface)}
     override fun stageLive(track:ProviderTrack) {embeddedId="yt:${track.videoId}";embeddedPlaying=false;refresh();sendCatalogQueue(listOf(track),0,false);onLivePlay?.invoke(track)}
     override fun playAlbum(tracks: List<ProviderTrack>, index: Int) {
         if (wifiSyncLink?.playSelectionOnLaptop(tracks, index) == true) return
@@ -674,7 +675,6 @@ internal class MusicPlaybackGateway(context: Context,
         disconnect()
     }
 }
-
 /** Play/pause decides on what the user sees. Idle and ended always mean play (Q18-063). */
 internal fun toggleShouldPause(isPlaying: Boolean, playWhenReady: Boolean, idle: Boolean, ended: Boolean = false): Boolean =
     !idle && !ended && (isPlaying || playWhenReady)

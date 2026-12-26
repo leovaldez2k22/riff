@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 
 /** The smaller pages of Watch, each in a file of its own. */
-internal enum class WatchPageKind { Hashtag, Sound, Explore, Place, Films, Games, Game, Feed, Inbox, Join, Shop, EditList, Time, Clips, Notices, Podcasts }
+internal enum class WatchPageKind { Hashtag, Sound, Explore, Place, Films, Games, Game, Feed, Inbox, Join, Shop, EditList, Time, Clips, Notices, Podcasts, Marks, Order, Study, Groups, Move, Quiet, Popular }
 
 @Composable internal fun WatchMoreScreen(route: WatchRoute.More, model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) = when (route.page) {
     WatchPageKind.Hashtag -> WatchHashtagScreen(route, model, nav, padding, onMenu)
@@ -22,5 +22,12 @@ internal enum class WatchPageKind { Hashtag, Sound, Explore, Place, Films, Games
     WatchPageKind.Clips -> WatchClipsScreen(route, model, nav, padding)
     WatchPageKind.Notices -> WatchNoticeSettingsScreen(model, nav, padding)
     WatchPageKind.Podcasts -> WatchPodcastsScreen(model, nav, padding, onMenu)
+    WatchPageKind.Marks -> WatchMarksScreen(model, nav, padding)
+    WatchPageKind.Study -> WatchStudyScreen(model, nav, padding)
+    WatchPageKind.Groups -> WatchGroupsScreen(model, nav, padding)
+    WatchPageKind.Move -> WatchMoveScreen(model, nav, padding)
+    WatchPageKind.Quiet -> WatchQuietScreen(model, nav, padding)
+    WatchPageKind.Popular -> WatchPopularScreen(model, nav, padding, onMenu)
+    WatchPageKind.Order -> WatchOrderScreen(model, nav, padding)
     WatchPageKind.Time -> WatchTimeScreen(route, model, nav, padding, onMenu)
 }

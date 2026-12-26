@@ -62,7 +62,7 @@ import com.musicglass.personal.uiHaptic
 import java.time.LocalDate
 
 /** The rows of Watch's settings that are kept outside of them. [ask] opens their answers. */
-@Composable internal fun MoreRow(which: WatchMore, model: WatchModel, modifier: Modifier, onTime: () -> Unit = {}, ask: (SetQuestion) -> Unit) {
+@Composable internal fun MoreRow(which: WatchMore, model: WatchModel, modifier: Modifier, onTime: () -> Unit = {}, onOrder: () -> Unit = {}, ask: (SetQuestion) -> Unit) {
     val context = LocalContext.current; val whole = LocalAccessibilitySettings.current; val tag = "watch_set:${which.key}"; val help = which.help?.let { string(it) }
     @Composable fun turn(on: Boolean, onChange: (Boolean) -> Unit) = SetTurn(string(which.label), help, on, true, tag, modifier, onChange)
     @Composable fun line(value: String, usable: Boolean = true, onOpen: () -> Unit) = SetLine(string(which.label), value, usable, tag, modifier, WatchLook.accent, help, onOpen)
@@ -82,6 +82,8 @@ import java.time.LocalDate
             line(string(if (sound.enabled) R.string.watch_set_sound_saver else names[now.ordinal]), !sound.enabled) { ask(SetQuestion(string(which.label), names.mapIndexed { i, name -> i to string(name) }, now.ordinal) { sound.updateNetworkQuality(metered, SongQuality.entries[it]) }) } }
         WatchMore.Equalizer -> { val kept = remember(context) { EqualizerSettings.prefs(context) }; var on by remember { mutableStateOf(EqualizerSettings.read(kept).enabled) }; turn(on) { on = it; EqualizerSettings.write(kept, EqualizerSettings.read(kept).copy(enabled = it)) } }
         WatchMore.SoundEffects -> { var open by remember { mutableStateOf(false) }; line("") { open = true }; if (open) PlusSoundSheetDialog { open = false } }
+        WatchMore.Focus -> { var open by remember { mutableStateOf(false) }; line(string(if (model.choices.focusing) R.string.watch_on else R.string.watch_off)) { open = true }; if (open) FocusSheet(model) { open = false } }
+        WatchMore.Order -> line("", onOpen = onOrder)
         WatchMore.Watched -> WatchedPart(modifier.clickable(role = Role.Button) { uiHaptic(); onTime() }.testTag(tag))
     }
 }

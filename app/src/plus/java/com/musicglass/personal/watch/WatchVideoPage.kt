@@ -100,6 +100,7 @@ import com.musicglass.personal.R
 import kotlinx.coroutines.delay
 import androidx.compose.ui.input.pointer.changedToUp
 import com.musicglass.personal.quantity
+import androidx.compose.runtime.key
 
 /** Which sheet lies over the page of a video. */
 internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
@@ -129,7 +130,7 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
     val feed = remember(video.id, details, topic) { topic?.token?.let { first -> model.feed("next:${video.id}:${topic?.title}") { token -> model.catalog.moreRelated(token ?: first) } } ?: details?.related?.let { first -> model.feed("next:${video.id}") { token -> if (token == null) Result.success(first) else model.catalog.moreRelated(token) } } }
     LaunchedEffect(feed) { feed?.start() }
     val hidden = model.kept(emptySet()) { hidden(model.owner) }
-    val sieve = model.choices.sieve(WatchIn.Next); val next = remember(feed?.page, hidden, sieve) { feed?.page?.without(hidden)?.sifted(sieve)?.items.orEmpty() }
+    val sieve = model.choices.sieve(WatchIn.Next); val quiet = model.choices.focusing; val next = remember(feed?.page, hidden, sieve, quiet) { feed?.page?.takeIf { !quiet }?.without(hidden)?.sifted(sieve)?.items.orEmpty() }
     LaunchedEffect(next) { model.suggested = next.filterIsInstance<WatchVideo>() }
     // Another video on the same page comes in as a page does.
     val fresh = remember(video.id) { Animatable(0f) }; LaunchedEffect(fresh) { fresh.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, motion)) }
@@ -139,11 +140,15 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
         Box(Modifier.fillMaxSize().calmsGlow(glow)) {
             // Rows that scroll away and come back look as they were left.
             val list = rememberLazyListState(); val place = remember(video.id) { ScrollState(0) }; LaunchedEffect(video.id) { list.scrollToItem(0) }
+            // The bar of a tool and a second video come in above everything else: the page goes up to them, or nobody would see them.
+            val above = model.tools.strip != null || model.twin.of != null; LaunchedEffect(above) { if (above) { if (motion.reduced) list.scrollToItem(0) else list.animateScrollToItem(0) } }
             feed?.let { LoadsMore(list, it) }
             // The topics stand over what comes next. Once they reach the picture they stay there, and the list ends below them.
             val moved by remember(list) { derivedStateOf { list.layoutInfo.visibleItemsInfo.let { seen -> seen.firstOrNull { it.key == TOPICS_ROW }?.let { it.offset <= 0 } ?: (seen.firstOrNull()?.key.let { it != null && it !in OVER_TOPICS }) } } }; val named = topics.size > 1 && details != null && moved; val stands by animateFloatAsState(if (named) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, motion), label = "topics")
             LazyColumn(Modifier.fillMaxSize().padding(top = below).then(moves).drawWithContent { clipRect(top = WatchLook.touch.toPx() * stands) { this@drawWithContent.drawContent() } }.graphicsLayer { alpha = fresh.value; translationY = (1f - fresh.value) * WatchLook.under.toPx() }.testTag("watch_details"), list, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
                 if (own) { serverBelow(film, model.line, video, model) { model.playLine(model.line, it) }; return@LazyColumn }
+                if (model.tools.strip != null) item("tools") { ToolBar(model, Modifier.fillMaxWidth()) }
+                if (model.twin.of != null) item("twin") { TwinPicture(model, Modifier.fillMaxWidth().aspectRatio(WIDE)) }
                 details?.under?.help?.forEachIndexed { at, panel -> item("help:$at") { HelpCard(panel, model) } }
                 item("about") { About(video, details, model) { laid = Laid.About } }
                 if (model.clip?.videoId == video.id) item("clip") { ClipLine(model::wholeVideo) }
@@ -159,7 +164,7 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
                 else if (details == null) item("waiting") { WatchWaiting(2) }
                 if (topics.size > 1 && details != null) item(TOPICS_ROW) { Box(Modifier.padding(vertical = WatchLook.headingTop).graphicsLayer { alpha = 1f - stands }) { (topic ?: topics.firstOrNull { it.selected } ?: topics.first()).let { chosen -> WatchChips(topics, chosen, "watch_topics_row", { it.title }) { topic = it.takeIf { one -> !one.selected } } } } }
                 items(rows, { it.key }) { Box(arrives()) { WatchAny(it, model, nav, onMenu) } }
-                feed?.let { watchTail(it) }
+                if (!quiet) feed?.let { watchTail(it) }
             }
             if (stands > 0f) Box(Modifier.padding(top = below).graphicsLayer { alpha = stands }) { val chosen = topic ?: topics.firstOrNull { it.selected } ?: topics.firstOrNull(); if (chosen != null) WatchChips(topics, chosen, "watch_topics", { it.title }) { topic = it.takeIf { one -> !one.selected } } }
         }
@@ -176,7 +181,7 @@ internal enum class Laid { About, Talk, Chat, Line, Transcript, Ask }
     } }
 }
 /** The row of topics, and what stands over it on the page. */
-private const val TOPICS_ROW = "topics"; private val OVER_TOPICS = setOf("about", "clip", "actions", "lyrics", "line", "products", "tickets", "chat", "comments", "help:0", "help:1", "failed", "waiting")
+private const val TOPICS_ROW = "topics"; private val OVER_TOPICS = setOf("tools", "twin", "about", "clip", "actions", "lyrics", "line", "products", "tickets", "chat", "comments", "help:0", "help:1", "failed", "waiting")
 
 /** The list the video was opened from: what it is called, how far along it is, and what comes next. */
 @Composable private fun LineCard(model: WatchModel, at: Int, onOpen: () -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(WatchLook.badgeEdge).testTag("watch_line_card"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
@@ -320,17 +325,23 @@ private fun makers(video: WatchVideo, details: WatchDetails?): List<WatchChannel
             if (up) Half(likes.orEmpty(), if (likes == null) string(R.string.watch_like) else string(R.string.watch_likes_x, likes), "watch_likes", if (rates) ({ rate(Rating.Up) }) else null) { Box(Modifier.likeBurst(cheer)) { LikeThumb(rating == Rating.Up, cheer, WatchLook.pillThumb, White) } }
             if (up && down) Box(Modifier.size(WatchLook.thinLine, WatchLook.card).background(Color.White.copy(alpha = .22f)))
             if (down) Half(about, if (count == null) string(R.string.watch_dislike) else string(R.string.watch_dislikes_x, shortNumber(count)), "watch_dislikes", if (rates) ({ rate(Rating.Down) }) else null) { Icon(if (rating == Rating.Down) WatchSigns.Disliked else WatchSigns.Dislike, null, tint = White, modifier = Modifier.size(WatchLook.pillThumb)) } }
-        if (musicKind(model, video) != MusicKind.None) Action(WatchSigns.Note, string(R.string.watch_play_in_listen), "watch_play_in_listen") { model.music.play(video.id, if (model.playback.state.mediaId == mediaIdOf(video.id)) model.playback.currentPositionMs() else 0) }
-        Action(WatchSigns.Share, "", "watch_share", spoken = string(R.string.share)) { model.share(context, video) }
-        if (details?.thanks == true) Action(WatchSigns.Heart, string(R.string.watch_thanks_short), "watch_thanks") { thanks = true }
         if (ask != null) LaunchedEffect(ask) { ask.look() }
-        if (ask != null && (ask.canAsk || ask.summary.isNotBlank())) { val wanted = string(R.string.watch_ask_overview); Action(WatchSigns.Star, "", "watch_overview_open", spoken = string(R.string.watch_summary)) { onAsk(); if (ask.canAsk && ask.summary.isBlank() && ask.overview?.answer == null) ask.sumUp(wanted) } }
-        if (!video.live) WatchKeepAction(video, model) { icon, words, tag, onClick -> Action(if (icon == WatchSigns.Load) WatchSigns.Arrow else icon, words, tag, onClick = onClick) }
-        if (watchActs || !model.signedIn) { val held = heldCount(model, video); Action(if (held > 0) WatchSigns.Saved else WatchSigns.Save, string(if (held > 0) R.string.watch_saved_already else R.string.watch_save), "watch_save", spoken = if (held > 0) quantity(R.plurals.watch_saved_in_n, held) else string(R.string.watch_save)) { model.saving = details?.video?.copy(seconds = maxOf(video.seconds, details.video.seconds)) ?: video } }
-        Action(WatchSigns.Ears, string(R.string.watch_listening), "watch_listening_open") { model.listening = true }
-        Action(WatchSigns.Sound, string(R.string.watch_sound_only), "watch_sound", chosen = !PlaybackModes.watch) { PlaybackModes.watch = !PlaybackModes.watch }
-        Action(WatchSigns.Moon, string(R.string.sleep_timer), "watch_timer") { timer = true }
-        Action(WatchSigns.Gear, string(R.string.watch_options), "watch_more_options", onClick = onOptions)
+        val live = video.live; model.choices.buttons.forEach { (one, shown) -> if (shown) key(one) { when (one) {
+            PlayerButton.Listen -> if (musicKind(model, video) != MusicKind.None) Action(WatchSigns.Note, string(R.string.watch_play_in_listen), "watch_play_in_listen") { model.music.play(video.id, if (model.playback.state.mediaId == mediaIdOf(video.id)) model.playback.currentPositionMs() else 0) }
+            PlayerButton.Share -> Action(WatchSigns.Share, "", "watch_share", spoken = string(R.string.share)) { model.share(context, video) }
+            PlayerButton.Thanks -> if (details?.thanks == true) Action(WatchSigns.Heart, string(R.string.watch_thanks_short), "watch_thanks") { thanks = true }
+            PlayerButton.Ask -> if (ask != null && (ask.canAsk || ask.summary.isNotBlank())) { val wanted = string(R.string.watch_ask_overview); Action(WatchSigns.Star, "", "watch_overview_open", spoken = string(R.string.watch_summary)) { onAsk(); if (ask.canAsk && ask.summary.isBlank() && ask.overview?.answer == null) ask.sumUp(wanted) } }
+            PlayerButton.Keep -> if (!live) WatchKeepAction(video, model) { icon, words, tag, onClick -> Action(if (icon == WatchSigns.Load) WatchSigns.Arrow else icon, words, tag, onClick = onClick) }
+            PlayerButton.Save -> if (watchActs || !model.signedIn) { val held = heldCount(model, video); Action(if (held > 0) WatchSigns.Saved else WatchSigns.Save, string(if (held > 0) R.string.watch_saved_already else R.string.watch_save), "watch_save", spoken = if (held > 0) quantity(R.plurals.watch_saved_in_n, held) else string(R.string.watch_save)) { model.saving = details?.video?.copy(seconds = maxOf(video.seconds, details.video.seconds)) ?: video } }
+            PlayerButton.Way -> Action(WatchSigns.Ears, string(R.string.watch_listening), "watch_listening_open") { model.listening = true }
+            PlayerButton.Sound -> Action(WatchSigns.Sound, string(R.string.watch_sound_only), "watch_sound", chosen = !PlaybackModes.watch) { PlaybackModes.watch = !PlaybackModes.watch }
+            PlayerButton.Timer -> Action(WatchSigns.Moon, string(R.string.sleep_timer), "watch_timer") { timer = true }
+            PlayerButton.Mark -> if (!live) Action(WatchSigns.Saved, string(R.string.watch_tool_mark), "watch_mark_now") { model.tools.sheet = ToolSheet.Mark }
+            PlayerButton.Loop -> if (!live) Action(WatchSigns.Loop, string(R.string.watch_tool_loop), "watch_loop_now", chosen = model.tools.loops) { model.tools.strip = ToolStrip.Loop }
+            PlayerButton.Picture -> if (PlaybackModes.watch) Action(WatchSigns.Copy, string(R.string.watch_tool_picture), "watch_picture_now") { model.tools.picture() }
+            // The way to everything else can be moved, not lost.
+            PlayerButton.Options -> Action(WatchSigns.Gear, string(R.string.watch_options), "watch_more_options", onClick = onOptions) } } }
+        if (model.choices.buttons.none { it.first == PlayerButton.Options && it.second }) Action(WatchSigns.Gear, "", "watch_more_options", spoken = string(R.string.watch_options), onClick = onOptions)
     }
 }
 /** One half of the pill of likes and dislikes. What it draws may reach past its edges, so only the touch is cut to shape. */

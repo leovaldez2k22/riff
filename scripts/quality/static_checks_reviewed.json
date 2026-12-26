@@ -22,7 +22,7 @@
     {"file": "AccountScreen.kt", "contains": "CookieManager.getInstance().setAccept", "reason": "Turns cookies on for the sign-in WebView this screen hosts. It reads no cookie; the session is read by ProviderSessionManager."}
   ],
   "position": [
-    {"file": "WatchBesides.kt", "contains": "derivedStateOf { all?.indexOfLast { it.startMs <= playback.positionMs }", "reason": "Inside derivedStateOf: the lit line of the transcript changes with what is said, not on every tick."},
+    {"file": "WatchTranscript.kt", "contains": "derivedStateOf { shown.indexOfLast { it.startMs + shift <= playback.positionMs }", "reason": "Inside derivedStateOf: the lit line of the transcript changes with what is said, not on every tick."},
     {"file": "WatchBesides.kt", "contains": "derivedStateOf { all.indexOfLast { it.startSeconds * 1000L <= playback.positionMs }", "reason": "Inside derivedStateOf: the edge moves when a new chapter begins, not on every tick."},
     {"file": "WatchFull.kt", "contains": "fromMs = playback.positionMs", "reason": "Read once, when a finger begins to slide sideways."},
     {"file": "FullScreenPlayer.kt", "contains": "snap = SeekSnap(playback.positionMs", "reason": "Read once, when a finger takes hold of the line."},

@@ -78,7 +78,7 @@ private fun renderedVideo(node: JsonElement): WatchVideo? {
         seconds = if (live) 0 else clockSeconds(words(node["lengthText"] ?: status["text"])), live = live, upcoming = event != null,
         watched = overlays.firstNotNullOfOrNull { it.at("thumbnailOverlayResumePlaybackRenderer", "percentDurationWatched").string?.toIntOrNull() } ?: 0,
         members = badges.any { it["style"].string == "BADGE_STYLE_TYPE_MEMBERS_ONLY" },
-        marks = badges.filter { it.at("icon", "iconType").string == null }.map { words(it["label"]) }.filter { it.isNotBlank() }, refuse = refusal(node),
+        marks = badges.filter { it.at("icon", "iconType").string == null }.map { words(it["label"]) }.filter { it.isNotBlank() }, refuse = refusal(node), refuseMaker = refusal(node, NOT_THEIRS),
         short = status["style"].string == "SHORTS" || node["navigationEndpoint"].first("reelWatchEndpoint") != null,
         startsAt = event["startTime"].string?.toLongOrNull()?.times(1000) ?: 0L, premiere = premieres(words(event["upcomingEventText"])),
         // Behind the names of several it would not say whose it is.
@@ -91,8 +91,11 @@ private fun momentIn(all: JsonElement?): WatchMoment? {
 }
 
 /** "Not interested" in the menu of a card, in the older and the newer of YouTube's two shapes. */
-private fun refusal(node: JsonElement): String? = node["menu"].every("menuServiceItemRenderer").firstOrNull { it.at("icon", "iconType").string == NOT_WANTED }.first("feedbackToken").string
-    ?: node["metadata"].every("listItemViewModel").firstOrNull { it["leadingImage"].first("imageName").string == NOT_WANTED }.first("feedbackToken").string
+/** A word against a channel stands beside the one against the video; the same sign means something else in other menus, so alone it is not taken. */
+private fun refusal(node: JsonElement, sign: String = NOT_WANTED): String? { val old = node["menu"].every("menuServiceItemRenderer"); val new = node["metadata"].every("listItemViewModel")
+    fun JsonElement.icon() = at("icon", "iconType").string ?: this["leadingImage"].first("imageName").string
+    return listOf(old, new).firstNotNullOfOrNull { all -> all.takeIf { it.any { one -> one.icon() == NOT_WANTED } }?.firstOrNull { it.icon() == sign }.first("feedbackToken").string } }
+private const val NOT_THEIRS = "REMOVE"
 private const val NOT_WANTED = "NOT_INTERESTED"
 
 /** One word under a title. Beside a video YouTube shortens them to "3M" and "1y ago", and says them in full only for a screen reader. */
@@ -127,7 +130,7 @@ private fun lockup(node: JsonElement): WatchItem? {
                 if (alone != null) "" else facts.getOrNull(0).orEmpty(), alone ?: facts.getOrNull(1).orEmpty(), if (live) 0 else badges.firstNotNullOfOrNull { b -> clockSeconds(words(b["text"])).takeIf { it > 0 } } ?: 0, live,
                 upcoming = upcoming,
                 watched = node["contentImage"].first("thumbnailOverlayProgressBarViewModel")["startPercent"].string?.toFloatOrNull()?.toInt() ?: 0,
-                members = signs.any { it["badgeStyle"].string == "BADGE_MEMBERS_ONLY" }, marks = signs.filter { it["badgeStyle"].string != "BADGE_MEMBERS_ONLY" }.map { words(it["badgeText"]) }.filter { it.isNotBlank() }, refuse = refusal(node),
+                members = signs.any { it["badgeStyle"].string == "BADGE_MEMBERS_ONLY" }, marks = signs.filter { it["badgeStyle"].string != "BADGE_MEMBERS_ONLY" }.map { words(it["badgeText"]) }.filter { it.isNotBlank() }, refuse = refusal(node), refuseMaker = refusal(node, NOT_THEIRS),
                 startsAt = starts, premiere = facts.any(::premieres), verified = named && makers.isEmpty() && knows(head), makers = makers, reminder = if (upcoming) readReminder(node) else null)
         }
         "LOCKUP_CONTENT_TYPE_PLAYLIST", "LOCKUP_CONTENT_TYPE_ALBUM", "LOCKUP_CONTENT_TYPE_PODCAST" ->

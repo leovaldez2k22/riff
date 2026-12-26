@@ -47,6 +47,8 @@ internal enum class ThingKind(val key: String, val shared: Boolean = true) {
     Folder("folder", shared = false),
     /** Captions of the user's own, by the video. */
     Words("words", shared = false),
+    /** Videos that were called watched, all in one. */
+    Seen("seen"),
     /** Data used on a day. */
     Data("data", shared = false),
 }

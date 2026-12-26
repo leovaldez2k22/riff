@@ -14,6 +14,8 @@
         <service android:name=".CacheKeeperJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- Looks for new videos of the channels whose bell is on. -->
         <service android:name=".watch.WatchNewsJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- Once a day: what is new from the channels that are followed, kept searches, and what is downloaded by itself. -->
+        <service android:name=".watch.WatchDailyJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".watch.WatchRemindJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".watch.WatchRemindAlarm" android:exported="false" />
         <!-- Plus bundles ONNX Runtime; its automatic telemetry initializer must never run. -->

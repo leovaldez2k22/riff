@@ -50,6 +50,9 @@ internal object WatchLook {
     val chooseWatch: Color get() = tinted(Color(0xFF06225F), tintFromBlue(accent))
     val slot = Color.White.copy(alpha = .08f)
     val live: Color get() = accent
+    /** On the line of a video: the part that goes round, and a moment that was kept. */
+    val loopLine = Color(0xFFFFD54A)
+    val markLine = Color.White
     /** The short bar a sheet is pulled by. */
     val handle = Color(0xFF5C5C5C)
     /** The two slides of full screen: daylight for brightness, blue for sound, fire past 100 %. */

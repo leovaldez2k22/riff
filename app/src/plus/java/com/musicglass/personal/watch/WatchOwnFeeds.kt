@@ -133,17 +133,19 @@ private suspend fun WatchModel.sourcesOf(plan: FeedPlan): List<FeedSource> {
 }
 private fun WatchModel.searchFor(plan: FeedPlan, subject: String, keeps: (WatchVideo) -> Boolean) = FeedSource(keeps) { token -> catalog.search(plan.asks(subject), WatchFilter.All, token, plan.sift).map { it.page } }
 /** The list of [feed], kept while Watch is open. Other words make another list. */
-private fun WatchModel.own(feed: OwnFeed): WatchFeed { val plan = feedPlanOf(feed.words)
+internal fun WatchModel.own(feed: OwnFeed): WatchFeed { val plan = feedPlanOf(feed.words)
     val mixer = FeedMixer(plan, { withContext(Dispatchers.IO) { runCatching { store.places(owner).mapTo(HashSet<String>()) { it.video.id } }.getOrDefault(HashSet()) } }) { sourcesOf(plan) }
     return this.feed("own:${feed.id}:${feed.words}") { token -> mixer.load(token) } }
 
 // ---- on the screen
 
 /** The chips over Home: the way to Explore, the user's own feeds, YouTube's topics, and a way to describe another feed. */
-@Composable internal fun HomeChips(model: WatchModel, nav: WatchNav, topics: List<String>, topic: String?, onChoose: (String?) -> Unit) { val all = string(R.string.all); val words = if (topics.isEmpty()) emptyList() else (listOf(all) + topics).distinct()
+@Composable internal fun HomeChips(model: WatchModel, nav: WatchNav, topics: List<String>, topic: String?, onChoose: (String?) -> Unit) { val all = string(R.string.all); val words = if (topics.isEmpty()) emptyList() else (listOf(all) + topics).distinct(); val homes = model.kept(emptyList()) { profiles(model.owner) }; val profile = model.profile()
     LazyRow(Modifier.fillMaxWidth().testTag("watch_topic"), contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
         item("explore") { val name = string(R.string.watch_explore); Box(Modifier.sizeIn(minWidth = WatchLook.touch, minHeight = WatchLook.touch).clickable(role = Role.Button, onClick = hapticClick { nav.open(WatchRoute.More(WatchPageKind.Explore)) }).semantics { contentDescription = name }.testTag("watch_home_explore"), contentAlignment = Alignment.Center) {
             Box(Modifier.heightIn(min = WatchLook.chip).clip(RoundedCornerShape(WatchLook.chipCorner)).background(WatchLook.pill).padding(horizontal = WatchLook.gap, vertical = WatchLook.dot), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Explore, null, tint = White, modifier = Modifier.size(WatchLook.menuIcon)) } } }
+        // Which Home it is stands here once there is a choice.
+        if (homes.isNotEmpty() || model.choices.focusing) item("homes") { WatchChip(profile?.name ?: string(R.string.watch_home_usual), profile != null, "watch_homes", arrow = true) { model.picksHome = true } }
         items(model.ownFeeds.all, { "own:${it.id}" }) { one -> WatchChip(one.name, false, "watch_own:${one.id}") { nav.open(feedRoute(one)) } }
         items(words, { "topic:$it" }) { one -> WatchChip(one, one == (topic ?: all), "watch_topic:$one") { onChoose(one.takeIf { it != all }) } }
         if (!model.ownFeeds.full) item("new") { WatchChip(string(R.string.watch_feed_new_short), false, "watch_home_new_feed") { nav.open(WatchRoute.More(WatchPageKind.Feed)) } }

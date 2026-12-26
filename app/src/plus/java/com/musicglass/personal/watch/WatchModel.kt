@@ -128,6 +128,8 @@ internal interface WatchOver {
 @Stable internal class WatchModel(private val context: Context, val provider: YouTubeMusicProvider, val playback: PlaybackGateway, val store: WatchStore,
     private val scope: CoroutineScope, internal val extras: WatchExtras = WatchExtras.shared, val notice: (String) -> Unit) {
     val catalog = WatchCatalog(provider.sessionManager)
+    /** What can be done with a video beyond watching it, and a second one beside it. */
+    val tools by lazy { WatchTools(context, this, scope) }; val twin by lazy { WatchTwin(context, this, scope) }
     private var seeking: Job? = null
     /** Asks for the searches the account made before. It belongs to Watch and not to the search page: leaving that one must not call it off. */
     fun asksSearched() { if (signedIn && !choices.on(WatchSwitch.Private) && seeking?.isActive != true) seeking = scope.launch { catalog.searched() } }
@@ -167,6 +169,8 @@ internal interface WatchOver {
     /** The player's chapter was tapped: its page shows them. */
     var asksParts by mutableStateOf(false)
     var tuned by mutableStateOf<WatchVideo?>(null)
+    /** Whose daily limit is being set, by id and name; and whether the choice between Homes is open. */
+    var limits by mutableStateOf<Pair<String, String>?>(null); var picksHome by mutableStateOf(false); var why by mutableStateOf<WatchVideo?>(null)
     private val born = provider.authRevision
     @Volatile private var ownerLast = provider.storageScopeKey()
     /** Whose entries on this phone are shown and changed: the key the player writes them under, which may be known only a moment after the sign-in. Once another account is signed in this one no longer follows. */
@@ -180,7 +184,7 @@ internal interface WatchOver {
     val choices = WatchChoices(context)
     /** The feeds the user described themself. */
     val ownFeeds = OwnFeeds(context, owner)
-    val words = WatchWords(context, catalog, choices) { playback.state.mediaId to playback.currentPositionMs() }
+    val words = WatchWords(context, catalog, choices, { id -> store.thing(owner, ThingKind.Words, id)?.let { wordsIn(it.body) } }) { playback.state.mediaId to playback.currentPositionMs() }
     private val feeds = HashMap<String, WatchFeed>()
     fun feed(key: String, load: suspend (String?) -> Result<WatchPage>): WatchFeed = feeds.getOrPut(key) { WatchFeed(scope, load) }
 
@@ -286,7 +290,7 @@ internal interface WatchOver {
     private var going = false
     /** The video is over. True when another begins. */
     fun goOn(): Boolean {
-        val now = video?.takeIf { !shortPlays } ?: return false; if (choices.on(WatchSwitch.KeepUntilSeen)) KeepStore.get(context).let { if (it.of(mediaIdOf(now.id)) != null) it.remove(listOf(mediaIdOf(now.id))) }; val rest = line; val at = rest.indexOfFirst { it.id == now.id }
+        val now = video?.takeIf { !shortPlays } ?: return false; val last = tools.over(); if (choices.on(WatchSwitch.KeepUntilSeen)) KeepStore.get(context).let { if (it.of(mediaIdOf(now.id)) != null) it.remove(listOf(mediaIdOf(now.id))) }; if (last) return false; val rest = line; val at = rest.indexOfFirst { it.id == now.id }
         val after = rest.getOrNull(at + 1)?.takeIf { at >= 0 && (it.id in queued || choices.on(WatchSwitch.ListsGoOn)) }
         val next = after ?: suggested.firstOrNull { !it.live && !it.upcoming && it.id != now.id }?.takeIf { choices.on(WatchSwitch.Autoplay) } ?: return false
         // Watched on the page itself, a suggestion says first what it is; in the bar, in a list or with the screen off it just begins.
@@ -354,8 +358,9 @@ internal interface WatchOver {
     private fun leaves(next: String) { PlaybackModes.leaving = playback.state.mediaId.takeIf { it.isNotEmpty() && it != next } }
     /** The quality for this network and the speed for [chosen], before it is asked for. */
     fun ready(chosen: WatchVideo?, short: Boolean) {
-        shortQuality = short; set = qualityOf(choices.lines(MeteredNetwork.metered(context), short)); PlaybackModes.watchDecides = true; PlaybackModes.quality = set
-        wish(); PlaybackModes.watchSpeed = if (short) choices.shortSpeed else if (chosen == null || chosen.live) 1f else choices.speedFor(soundsLikeMusic(chosen)); PlaybackModes.watchSkipsSilence = !short && choices.on(WatchSwitch.NoSilence)
+        val own = if (short) null else tools.manner(chosen?.channelId)
+        shortQuality = short; set = own?.quality?.let(::qualityOf) ?: qualityOf(choices.lines(MeteredNetwork.metered(context), short)); PlaybackModes.watchDecides = true; PlaybackModes.quality = set
+        wish(); PlaybackModes.watchSpeed = if (short) choices.shortSpeed else if (own?.speed != null && chosen?.live != true) own.speed else if (chosen == null || chosen.live) 1f else choices.speedFor(soundsLikeMusic(chosen)); PlaybackModes.watchSkipsSilence = !short && choices.on(WatchSwitch.NoSilence)
     }
     /** What the settings ask of the next stream and of the player. */
     fun wish() { PlaybackModes.wishes = choices.wishes(SoftKinds.of, context.resources.configuration.isScreenHdr, Locale.getDefault().language, choices.saves(MeteredNetwork.metered(context))); PlaybackModes.watchEvens = choices.on(WatchSwitch.Evens); PlaybackModes.watchAhead = choices.pick(WatchPick.Ahead) == 1
@@ -363,10 +368,10 @@ internal interface WatchOver {
     fun unwish() { PlaybackModes.leaving = null; PlaybackModes.wishes = null; PlaybackModes.watchAhead = false; PlaybackModes.pictureLateUs = 0L }
     private var set = PlaybackModes.quality; private var shortQuality = false
     /** Another quality was picked while something played. */
-    fun picked(quality: VideoQuality) { if (quality == set) return; set = quality; if (choices.on(WatchSwitch.KeepsQuality) && quality.lines in WatchPick.QualityWifi.answers) choices.set(qualityPick(MeteredNetwork.metered(context), shortQuality), quality.lines) }
+    fun picked(quality: VideoQuality) { if (quality == set) return; set = quality; if (!shortQuality && tools.noted(quality)) return; if (choices.on(WatchSwitch.KeepsQuality) && quality.lines in WatchPick.QualityWifi.answers) choices.set(qualityPick(MeteredNetwork.metered(context), shortQuality), quality.lines) }
     fun pickSpeed(speed: Float) { fast.leaves(); playback.setPlaybackSpeed(speed); pickedSpeed(speed) }
     /** It stays for as long as this video does, also when that begins again. */
-    fun pickedSpeed(speed: Float) { PlaybackModes.watchSpeed = speed; if (shortId != null) choices.keptShortSpeed = speed else choices.keptSpeed = speed }
+    fun pickedSpeed(speed: Float) { PlaybackModes.watchSpeed = speed; if (shortId == null && tools.noted(speed)) return; if (shortId != null) choices.keptShortSpeed = speed else choices.keptSpeed = speed }
 
     /** Where films of the user's own server were left just now, until the server says so itself. */
     val left = mutableStateMapOf<String, Long>()
@@ -392,7 +397,7 @@ internal interface WatchOver {
             withTimeoutOrNull(10_000) { snapshotFlow { playback.state.mediaId }.first { it == chosen.id } }; playback.pause() } finally { coming = false } } }
         override fun go() = playback.resume(); override fun hold() = playback.pause(); override fun move(placeMs: Long) = playback.seekTo(placeMs)
     }
-    fun gone() { together.leave(); apart.launch { delay(3_000) }.invokeOnCompletion { apart.cancel() } }
+    fun gone() { twin.close(); together.leave(); apart.launch { delay(3_000) }.invokeOnCompletion { apart.cancel() } }
 
     /** A Short has the player; the video that was watched waits in the bar, at the place it was left. */
     var shortPlays by mutableStateOf(false); private set
@@ -482,7 +487,7 @@ internal interface WatchOver {
 
     /** The rest of what is known about the video once its page has come. */
     fun learned(details: WatchDetails) { store.learn(details.video); talks(details); if (video?.id == details.video.id) video = details.video.copy(channel = details.video.channel.ifBlank { video?.channel.orEmpty() }, channelId = details.video.channelId ?: video?.channelId, avatar = details.video.avatar ?: video?.avatar, live = video?.live == true || details.video.live, seconds = maxOf(details.video.seconds, video?.seconds ?: 0)) }
-    fun close() { callOff(); fast.leaves(); leftHere(); if (video?.let { ownServer(it.id) } == true) together.leave(); job?.cancel(); starting = false; failed = false; screenGain.value = 1f; playback.pause(); if (playback.state.watch) playback.clearProviderPlayback(); video = null; held = null; line = emptyList(); queued = emptySet(); open = false; full = false }
+    fun close() { twin.close(); callOff(); fast.leaves(); leftHere(); if (video?.let { ownServer(it.id) } == true) together.leave(); job?.cancel(); starting = false; failed = false; screenGain.value = 1f; playback.pause(); if (playback.state.watch) playback.clearProviderPlayback(); video = null; held = null; line = emptyList(); queued = emptySet(); open = false; full = false }
 
     /** The marked parts of the video, and how many disliked it: both an outside guess, both there only when they answer. */
     private var parts by mutableStateOf<WatchSkipper?>(null)
@@ -527,7 +532,7 @@ internal interface WatchOver {
         else scope.launch { acts.makeList(name, privacy, video.id).onSuccess { feeds.remove("playlists"); notice(string(R.string.watch_list_made_x, name)) }.onFailure { notice(it.message.orEmpty()) } }
     }
     /** Told to YouTube once the way back has gone from the screen; cancelled when it was taken. */
-    fun refuse(video: WatchVideo): Job? = video.refuse?.takeIf { signedIn && watchActs }?.let { token -> scope.launch { delay(REFUSED_MS); acts.notWanted(token) } }
+    fun refuse(video: WatchVideo, maker: Boolean = false): Job? = (if (maker) video.refuseMaker else video.refuse)?.takeIf { signedIn && watchActs }?.let { token -> scope.launch { delay(REFUSED_MS); acts.notWanted(token) } }
 
     /** Tells [WatchTold] every second where the video is while Watch is open; the player's service does it when it is not. What was watched before the account was known is given to it. */
     suspend fun tellHistory() { val report = if (signedIn && watchActs) WatchTold.of(context, provider.sessionManager) else null; var settled: String? = null

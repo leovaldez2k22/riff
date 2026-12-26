@@ -20,69 +20,69 @@ Numbers are those of the list the owner has. `A` needs an account.
 
 | No. | Feature | State |
 |---|---|---|
-| 1 | Loop a part between two points | |
-| 2 | Remember speed, quality and captions per channel | |
-| 3 | Bookmarks with notes at a moment | |
-| 4 | Step one frame at a time | |
-| 5 | Save a picture of the current frame | |
-| 6 | Save a part as a video or GIF | |
-| 7 | Free zoom and moving around the picture | |
-| 8 | Mirror or rotate the picture | |
-| 9 | Brightness, contrast and colour | |
-| 10 | Volume remembered per channel | |
-| 11 | Undo an accidental seek | |
-| 12 | Volume goes down slowly before the sleep timer ends | |
-| 13 | Stop after this video or after a set number | |
-| 14 | Audio descriptions | |
-| 15 | 360° videos | |
-| 16 | Two videos at once | |
-| 17 | Own order of the player's buttons | |
+| 1 | Loop a part between two points | built (menu of the video, Tools) |
+| 2 | Remember speed, quality and captions per channel | built, only for channels the user turns it on for |
+| 3 | Bookmarks with notes at a moment | built; all of them under You |
+| 4 | Step one frame at a time | built (Tools; the picture stands still first) |
+| 5 | Save a picture of the current frame | built, as a PNG in Pictures/Riff |
+| 6 | Save a part as a video or GIF | built, as MP4, sound or GIF; no more of the video is loaded than that part |
+| 7 | Free zoom and moving around the picture | built, up to 8 times |
+| 8 | Mirror or rotate the picture | built |
+| 9 | Brightness, contrast and colour | built |
+| 10 | Volume remembered per channel | built, with 2 |
+| 11 | Undo an accidental seek | built: a pill for a few seconds after a jump |
+| 12 | Volume goes down slowly before the sleep timer ends | existed: the fade in the sleep timer's sheet |
+| 13 | Stop after this video or after a set number | built, in the sleep timer |
+| 14 | Audio descriptions | built: used by itself where the video has such a track and the setting is on |
+| 15 | 360° videos | built; not yet looked at with a real 360Â° video on a phone |
+| 16 | Two videos at once | built; the second one is silent |
+| 17 | Own order of the player's buttons | built (settings, Look) |
 
 ### Captions and transcript
 
 | No. | Feature | State |
 |---|---|---|
-| 18 | Search inside the transcript | |
-| 19 | Copy or export the transcript | |
-| 20 | Load an own caption file | |
-| 21 | Move captions and adjust their timing | |
-| 22 | Tap a word to translate it | |
-| 23 | Save words to a study list | |
+| 18 | Search inside the transcript | built |
+| 19 | Copy or export the transcript | built, as text or as SRT |
+| 20 | Load an own caption file | built, SRT and VTT |
+| 21 | Move captions and adjust their timing | built |
+| 22 | Tap a word to translate it | built, on the phone itself, with the models Listen uses |
+| 23 | Save words to a study list | built, under You |
 
 ### Subscriptions
 
 | No. | Feature | State |
 |---|---|---|
-| 24 | Channel groups with feeds of their own | |
-| 25 | Import subscriptions (Google Takeout, NewPipe) | |
-| 26 | Export subscriptions | |
-| 27 | Filter Subscriptions by length or words | |
-| 28 | Mark all as watched | |
-| 29 | Pin favourite channels | |
-| 30 | Channels no longer watched | |
-| 31 | A daily digest instead of many notifications | |
-| 32 | Private notes on a channel | |
+| 24 | Channel groups with feeds of their own | built: chips in Subscriptions, each with its own feed |
+| 25 | Import subscriptions (Google Takeout, NewPipe) | built: Takeout CSV, NewPipe JSON and OPML. Signed in, Riff follows them one after another only after a tap |
+| 26 | Export subscriptions | built, as NewPipe JSON or CSV |
+| 27 | Filter Subscriptions by length or words | built |
+| 28 | Mark all as watched | built, on this phone; YouTube's own history stays as it is |
+| 29 | Pin favourite channels | built |
+| 30 | Channels no longer watched | built: 90 days, by this phone's history |
+| 31 | A daily digest instead of many notifications | built: once a day at an hour of the user's choice |
+| 32 | Private notes on a channel | built, on this phone |
 
 ### Home and discovery
 
 | No. | Feature | State |
 |---|---|---|
-| 33 | Not interested, and Don't recommend (A) | |
-| 34 | Several Home profiles | |
-| 35 | Focus mode | |
-| 36 | Pick a random video from the lists | |
-| 37 | Trending by country | |
-| 38 | Why am I seeing this? | |
-| 39 | Block words in comments | |
+| 33 | Not interested, and Don't recommend (A) | existed for "Not interested"; the channel part is new and its token was not seen in a recorded answer yet |
+| 34 | Several Home profiles | built |
+| 35 | Focus mode | built |
+| 36 | Pick a random video from the lists | built |
+| 37 | Trending by country | built as "Popular this week": YouTube refuses its old trending page (400) and the charts (403), so it is an ordinary search by country, asked without an account |
+| 38 | Why am I seeing this? | built, from what Riff itself knows |
+| 39 | Block words in comments | built |
 
 ### Search
 
 | No. | Feature | State |
 |---|---|---|
-| 40 | Voice search | |
-| 41 | Saved searches that tell of new results | |
-| 42 | One search over YouTube, downloads, history and Jellyfin | |
-| 43 | Search by pasting a link | |
+| 40 | Voice search | existed |
+| 41 | Saved searches that tell of new results | built, looked at once a day |
+| 42 | One search over YouTube, downloads, history and Jellyfin | built: "On this phone" above the results |
+| 43 | Search by pasting a link | built |
 
 ### Playlists and queue
 
@@ -115,7 +115,7 @@ Numbers are those of the list the owner has. `A` needs an account.
 
 | No. | Feature | State |
 |---|---|---|
-| 61 | Play in Listen | built: a button under a video YouTube Music has; it goes on in Listen at the same second, as the video or as the song of the album |
+| 61 | Play in Listen | built |
 | 62 | Watch the video, from any song in Listen | built: in the menu of every song in Listen, and under what plays there |
 | 63 | An artist's channel from Listen, and the reverse | built: in the song menu of Listen and on the channel page of Watch |
 | 64 | Add a music video to a Listen playlist | built: in the save sheet |
@@ -173,4 +173,4 @@ Numbers are those of the list the owner has. `A` needs an account.
 | 96 | Battery saver for long videos | |
 
 ## Log
-
+- 26 December: features 1–43 written. Focused tests: 85 run, 1 failed (the test scrolled in a menu that does not scroll; mended). Static checks 0.

@@ -371,7 +371,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         tailAudioEffects?.setGain(currentBoostGain())
         update()
     }
-    private fun normalizationFor(item: MediaItem?) = normalizationGain(if (PlaybackModes.watches(item)) PlaybackModes.watchEvens else boostPrefs.getBoolean(NORMALIZE_KEY, false), item?.entryId()?.let(entryLoudness::get))
+    private fun normalizationFor(item: MediaItem?) = (if (PlaybackModes.watches(item)) screenTrim.value else 1f) * normalizationGain(if (PlaybackModes.watches(item)) PlaybackModes.watchEvens else boostPrefs.getBoolean(NORMALIZE_KEY, false), item?.entryId()?.let(entryLoudness::get))
 
     /** May be called from a loader thread, usually before the entry's first audio is decoded. */
     fun learnLoudness(item: MediaItem, loudnessDb: Double?) {
@@ -403,7 +403,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
     fun start() {
         updateBoost()
         boostPrefs.registerOnSharedPreferenceChangeListener(boostListener)
-        scope.launch { screenGain.drop(1).collect { updateBoost() } }
+        scope.launch { screenGain.drop(1).collect { updateBoost() } }; scope.launch { screenTrim.drop(1).collect { update() } }
         editionAudio.start()
     }
     /** The main player's renderers, with the equalizer and then the booster in its PCM stage. */

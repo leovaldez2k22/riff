@@ -30,7 +30,9 @@ internal data class Kept(val id: String, val film: Boolean, val title: String, v
     /** For a video of YouTube's: how many lines tall it may be, 0 for its sound alone; and its channel. */
     val high: Int = 0, val source: String? = null,
     /** Where the file is that stands outside Riff ([phone]); until it is whole, the half of it. [saving]: how much of it is written, 0 to 100. */
-    val out: String? = null, val saving: Int? = null) {
+    val out: String? = null, val saving: Int? = null,
+    /** Only this part of it, as a file of its own. */
+    val cut: KeptCut? = null) {
     /** An ordinary file on the phone, for every app, instead of one that only Riff has. */
     val phone: Boolean get() = id.startsWith(PHONE)
     /** The video or song itself, whichever of the two this is. */
@@ -39,7 +41,7 @@ internal data class Kept(val id: String, val film: Boolean, val title: String, v
     val soundOnly: Boolean get() = !film || high == 0 && media.startsWith("yt:")
     val moving: Boolean get() = state == KeepState.Waiting || state == KeepState.Running
     /** The same video as a file of its own on the phone, at most [high] lines tall. Each height is another file. */
-    fun outside(high: Int = this.high) = copy(id = "$PHONE$high:$media", high = high, state = KeepState.Waiting, trouble = null, got = 0, size = 0, at = 0, words = emptyList(), placeMs = 0, unsent = false, out = null, saving = null)
+    fun outside(high: Int = this.high, cut: KeptCut? = null) = copy(id = "$PHONE$high${cut?.mark.orEmpty()}:$media", cut = cut, high = high, state = KeepState.Waiting, trouble = null, got = 0, size = 0, at = 0, words = emptyList(), placeMs = 0, unsent = false, out = null, saving = null)
     /** How much of it is here, 0 to 100, or null while its length is not known. */
     val part: Int? get() = if (state == KeepState.Done) 100 else if (size > 0) (got * 100 / size).toInt().coerceIn(0, 99) else null
 }
@@ -96,7 +98,8 @@ internal class KeepStore(private val root: File, private val disk: Executor = Ex
     private fun write(one: Kept) { val folder = folder(one.id); if (!folder.isDirectory) return
         val words = JSONArray().apply { one.words.forEach { put(JSONObject().put("file", it.file).put("language", it.language).put("name", it.name).put("first", it.first)) } }
         val text = JSONObject().put("id", one.id).put("film", one.film).put("title", one.title).put("by", one.by).put("album", one.album).put("seconds", one.seconds).put("artwork", one.artwork).put("order", one.order).put("state", one.state.name)
-            .put("trouble", one.trouble?.name).put("size", one.size).put("at", one.at).put("words", words).put("place", one.placeMs).put("unsent", one.unsent).put("high", one.high).put("source", one.source).put("out", one.out).toString()
+            .put("trouble", one.trouble?.name).put("size", one.size).put("at", one.at).put("words", words).put("place", one.placeMs).put("unsent", one.unsent).put("high", one.high).put("source", one.source).put("out", one.out)
+            .apply { one.cut?.let { put("cut_from", it.fromMs).put("cut_to", it.toMs).put("cut_moving", it.moving) } }.toString()
         val part = File(folder, "$ABOUT.part"); try { FileOutputStream(part).use { it.write(text.toByteArray()); it.fd.sync() }; Files.move(part.toPath(), File(folder, ABOUT).toPath(), StandardCopyOption.REPLACE_EXISTING) } catch (_: java.io.IOException) { part.delete() } }
     /** Without its note nobody can name what is in [folder] any more, so it goes. */
     private fun read(folder: File): Kept? = try { val j = JSONObject(File(folder, ABOUT).readText()); fun word(key: String) = j.optString(key).takeUnless { it.isEmpty() || it == "null" }
@@ -104,7 +107,7 @@ internal class KeepStore(private val root: File, private val disk: Executor = Ex
         val out = word("out"); val phone = j.getString("id").startsWith(PHONE); val media = File(folder, MEDIA); val done = if (phone) out != null && word("state") == KeepState.Done.name else media.isFile && File(folder, DONE).isFile
         val state = if (done) KeepState.Done else KeepState.entries.firstOrNull { it.name == word("state") }?.takeUnless { it == KeepState.Done || it == KeepState.Running } ?: KeepState.Waiting
         Kept(j.getString("id"), j.getBoolean("film"), j.getString("title"), j.optString("by"), j.optString("album"), j.optInt("seconds"), word("artwork"), j.optInt("order"), state, KeepTrouble.entries.firstOrNull { it.name == word("trouble") },
-            if (done) { if (phone) j.optLong("size") else weight(folder) } else File(folder, "$MEDIA.part").length(), if (done && !phone) weight(folder) else j.optLong("size"), j.optLong("at"), words, j.optLong("place"), j.optBoolean("unsent"), j.optInt("high"), word("source"), out)
+            if (done) { if (phone) j.optLong("size") else weight(folder) } else File(folder, "$MEDIA.part").length(), if (done && !phone) weight(folder) else j.optLong("size"), j.optLong("at"), words, j.optLong("place"), j.optBoolean("unsent"), j.optInt("high"), word("source"), out, cut = if (j.has("cut_to")) KeptCut(j.optLong("cut_from"), j.optLong("cut_to"), j.optBoolean("cut_moving")) else null)
     } catch (_: java.io.IOException) { null } catch (_: org.json.JSONException) { folder.deleteRecursively(); null }
 
     companion object {

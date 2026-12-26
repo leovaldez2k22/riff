@@ -316,10 +316,13 @@ class WatchScreenTest {
 }
 
 internal class NotedPlayer : PlaybackGateway {
-    override var state by mutableStateOf(PlaybackUiState()); override val positionMs = 0L; var pauses = 0; var played: ProviderTrack? = null
+    override var state by mutableStateOf(PlaybackUiState()); override val positionMs get() = place; var place by mutableStateOf(0L); val seeks = mutableListOf<Long>(); fun at(ms: Long) { place = ms }
+    /** The video comes to its end. */
+    fun end() { state = state.copy(playing = false, playback = state.playback.copy(status = com.musicglass.personal.PlaybackStatus.Ended)) }
+    var pauses = 0; var played: ProviderTrack? = null
     override fun toggle() { state = state.copy(playing = !state.playing, wantsPlayback = !state.wantsPlayback) } ; override fun setSleepTimer(minutes: Int) {} ; override fun pause() { pauses++; state = state.copy(playing = false, wantsPlayback = false) } ; var resumes = 0; override fun resume() { resumes++ } ; override fun next() {} ; override fun previous() {} ; override fun previousSong() {}
     var sought = 0L
-    override fun seekTo(positionMs: Long) { sought = positionMs } ; override fun toggleShuffle() {} ; override fun cycleRepeat() { state = state.copy(repeat = when (state.repeat) { 0 -> 2; 2 -> 1; else -> 0 }) } ; override fun moveQueueItem(from: Int, to: Int) {} ; override fun seekQueueItem(index: Int) {}
+    override fun seekTo(positionMs: Long) { sought = positionMs; seeks += positionMs; place = positionMs } ; override fun toggleShuffle() {} ; override fun cycleRepeat() { state = state.copy(repeat = when (state.repeat) { 0 -> 2; 2 -> 1; else -> 0 }) } ; override fun moveQueueItem(from: Int, to: Int) {} ; override fun seekQueueItem(index: Int) {}
     override fun enqueueProvider(track: ProviderTrack, stream: ProviderStream) {} ; override fun playSong(track: ProviderTrack) {} ; override fun restoreAudio(track: ProviderTrack, position: Long) {}
     override fun playAlbum(tracks: List<ProviderTrack>, index: Int) {} ; override fun playCollection(tracks: List<ProviderTrack>, index: Int, title: String, shuffle: Boolean) {} ; override fun stageLive(track: ProviderTrack) {}
     override fun replaceProvider(track: ProviderTrack, stream: ProviderStream, position: Long) {} ; override fun attachVideo(surface: android.view.SurfaceView?) {} ; override fun detachVideo(surface: android.view.SurfaceView) {}

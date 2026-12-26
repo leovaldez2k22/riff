@@ -59,7 +59,7 @@ import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 
 /** The pages of the options; the buttons for quality and speed open theirs at once. */
-internal enum class WatchOption { All, Quality, Speed, Words, Sound, More }
+internal enum class WatchOption { All, Quality, Speed, Words, Sound, Tools, More }
 
 /** Quality, speed, captions, sleep timer, sound only and repeat: a sheet that comes up from below, whose rows open in place. */
 @Composable internal fun OptionsSheet(model: WatchModel, video: WatchVideo, first: WatchOption = WatchOption.All, onClose: () -> Unit) {
@@ -85,8 +85,10 @@ internal enum class WatchOption { All, Quality, Speed, Words, Sound, More }
                 if (model.open && PlaybackModes.watch) WatchMenuRow(WatchSigns.Lock, string(R.string.watch_lock), "watch_option_lock") { onClose(); model.lock.close(); model.full = true }
                 if (model.open) WatchMenuRow(WatchSigns.Ears, string(R.string.watch_listening), "watch_option_listening") { onClose(); model.full = false; model.listening = true }
                 WatchMenuRow(WatchSigns.Sound, string(R.string.watch_sound_only), "watch_option_sound", string(if (PlaybackModes.watch) R.string.watch_off else R.string.watch_on)) { PlaybackModes.watch = !PlaybackModes.watch; onClose() }
+                WatchMenuRow(WatchSigns.Star, string(R.string.watch_tools), "watch_option_tools") { page = WatchOption.Tools }
                 WatchMenuRow(WatchSigns.Dots, string(R.string.watch_more_short), "watch_option_more") { page = WatchOption.More }
             }
+            WatchOption.Tools -> { Named(R.string.watch_tools, back); ToolRows(model, video, onClose) }
             WatchOption.More -> { Named(R.string.watch_more_short, back)
                 val repeats = playback.state.repeat
                 if (!video.live) WatchMenuRow(WatchSigns.Loop, string(R.string.watch_repeat), "watch_option_repeat", string(if (repeats == Player.REPEAT_MODE_OFF) R.string.watch_off else R.string.watch_on)) { model.repeats(repeats == Player.REPEAT_MODE_OFF) }

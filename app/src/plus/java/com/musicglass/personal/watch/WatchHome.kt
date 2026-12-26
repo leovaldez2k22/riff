@@ -95,14 +95,15 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun WatchHomeScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onListen: () -> Unit, onMenu: (WatchVideo) -> Unit) {
-    val choosing = !model.signedIn && model.topicsChosen.size < LEAST_TOPICS
+    val choosing = !model.signedIn && model.topicsChosen.size < LEAST_TOPICS && model.profile() == null
     var topic by rememberSaveable { mutableStateOf<String?>(null) }
-    val home = remember(model, model.topicsChosen) { model.home() }
+    val profile = model.profile(); val focus = model.choices.focusing
+    val home = remember(model, model.topicsChosen, profile) { profile?.let { model.own(it.feed) } ?: model.home() }; LaunchedEffect(profile) { if (profile != null) topic = null }
     val feed = topic?.let { chosen -> topicFeed(model, home, chosen) } ?: home
     val list = rememberLazyListState(); val all = kept()
     // Without internet Home has nothing of its own, but what is kept on the phone still plays.
     val here = remember(all) { all.values.filter { it.film && !it.phone && it.state == KeepState.Done }.sortedByDescending { it.at }.map { it.asKeptVideo() } }
-    LaunchedEffect(feed, choosing) { if (!choosing) feed.start() }
+    LaunchedEffect(feed, choosing, focus) { if (!choosing && !focus) feed.start() }
     LoadsMore(list, feed); TapAgain(nav, list) { feed.start(again = true) }
     val hidden = model.kept(emptySet()) { hidden(model.owner) }
     val places = model.kept(emptyList()) { places(model.owner, CONTINUE_LOOKED) }
@@ -116,7 +117,7 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
     // Once Home rests, the first Shorts are looked up, so that opening them does not wait.
     val soon by rememberUpdatedState(shorts); LaunchedEffect(picked, page != null) { if (page == null || !model.choices.on(WatchSwitch.ShowShorts)) return@LaunchedEffect; delay(SHORTS_SOON_MS); picked.start(); val first = snapshotFlow { picked.page }.first { it != null }?.without(hidden)?.items.orEmpty().filterIsInstance<WatchShort>().take(1)
         if (!model.shortPlays) model.readyShorts(null, (first + soon.take(1)).distinctBy { it.id }) }
-    val topics = if (model.signedIn) home.page?.topics.orEmpty().filter { it.token != null || it.selected }.map { it.title } else model.topicsChosen.map { string(it.label) }
+    val topics = if (profile != null || focus) emptyList() else if (model.signedIn) home.page?.topics.orEmpty().filter { it.token != null || it.selected }.map { it.title } else model.topicsChosen.map { string(it.label) }
     val limit = model.choices.pick(WatchPick.Break); var anyway by rememberSaveable { mutableStateOf(false) }; val rests = limit > 0 && model.choices.opened() >= limit && !anyway
     val beside = cardsBeside(); val movable = remember(videos) { videos.filter { !it.upcoming }.associate { it.key to it.id } }
     val preview = rememberPreview(model, list, model.open || rests || choosing || model.playback.state.wantsPlayback, live = { id -> videos.any { it.id == id && it.live } }) { movable[it] }
@@ -128,6 +129,7 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
         val turning = rememberPullToRefreshState(); val fresh = feed.loading && feed.page != null && feed.page?.next == null
         PullToRefreshBox(fresh, { feed.start(again = true) }, Modifier.fillMaxSize(), turning, indicator = { PullToRefreshDefaults.Indicator(turning, fresh, Modifier.align(Alignment.TopCenter).padding(top = under.calculateTopPadding()), containerColor = WatchLook.raised, color = WatchLook.accent) }) {
             LazyColumn(Modifier.fillMaxSize().testTag("watch_home"), state = list, contentPadding = under) {
+                if (focus) { item("focus") { FocusCard(model, nav) }; return@LazyColumn }
                 if (choosing) { item("topics") { TopicPicker(model) }; return@LazyColumn }
                 if (rests) { item("rests") { Column(Modifier.fillMaxWidth().padding(WatchLook.edge).testTag("watch_rests"), verticalArrangement = Arrangement.spacedBy(WatchLook.edge)) { Text(string(R.string.watch_rests, quantity(R.plurals.watch_videos, model.choices.opened())), color = White, style = WatchLook.heading); Text(string(R.string.watch_rests_help), color = WatchLook.dim, style = WatchLook.body)
                     PillAction(WatchSigns.Tick, string(R.string.watch_rests_anyway), "watch_rests_anyway") { anyway = true } } }; return@LazyColumn }

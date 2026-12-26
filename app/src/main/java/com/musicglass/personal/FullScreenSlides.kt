@@ -27,6 +27,8 @@ internal interface FullScreenSlides {
     val pinches: Boolean get() = true
     val fills: Boolean get() = false
     val felt: Boolean get() = true
+    /** How many times its size a picture can be pulled to. */
+    val zoomMost: Float get() = VIDEO_ZOOM_MAX
     /** What is shown of a slide, over the picture and under the controls; [bare] while those are away. */
     @Composable fun BoxScope.Marks(bare: Boolean)
 }
@@ -55,6 +57,8 @@ internal data class BarMark(val startMs: Long, val endMs: Long, val color: andro
 
 /** Loudness past the phone's own, asked for by a screen for as long as it shows a video; 1 is none. The booster in Settings is apart. */
 internal val screenGain = MutableStateFlow(1f)
+/** Below 1 what Watch plays is quieter than the phone is set to, as was asked for a channel. */
+internal val screenTrim = MutableStateFlow(1f)
 /** Watch's Shorts are silent for as long as they play; what is not Watch's is always heard ([PictureSwitch]). */
 internal val screenMute = MutableStateFlow(false)
 

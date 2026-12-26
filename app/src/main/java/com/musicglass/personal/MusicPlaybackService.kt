@@ -243,6 +243,7 @@ class MusicPlaybackService : MediaLibraryService() {
             PictureSwitch(serviceScope, this, this@MusicPlaybackService, queue::reloadPicture)
             setHandleAudioBecomingNoisy(true)
             nerdStats?.let { addAnalyticsListener(it.listener) }
+            setVideoFrameMetadataListener(RoundPictures.frames)
             addAnalyticsListener(StartupAudioListener())
             audio.attach(this)
             routeWatch = RouteWatch(this@MusicPlaybackService, this, events) { (castPlayer ?: this@apply).deviceInfo.playbackType == androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_LOCAL }

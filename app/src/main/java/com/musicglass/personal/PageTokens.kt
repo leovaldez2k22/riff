@@ -540,7 +540,7 @@ internal object RiffEncorePage {
 internal object RiffWords {
     val box = Color.Black.copy(alpha = .72f)
     val corner = 6.dp; val side = 8.dp; val above = 3.dp; val rise = 14.dp
-    val wideFrom = 560.dp; const val PART = .86f; const val SECOND = .78f
+    val wideFrom = 560.dp; const val PART = .86f; const val SECOND = .78f; const val HIGHEST = .74f
     /** In a small floating window the words shrink with it, down to a readable least. */
     val tinyUnder = 320.dp; const val LEAST = .6f
     /** White, yellow, green and blue. */

@@ -84,6 +84,7 @@ import com.musicglass.personal.R
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
 import kotlinx.coroutines.delay
+import com.musicglass.personal.quantity
 
 private const val RECENT_WORDS = 12
 internal fun recentWords(context: Context): List<String> = prefs(context).getString("searches", null).orEmpty().split('\n').let(::tidyWords)
@@ -146,7 +147,8 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
         while (!focused && SystemClock.uptimeMillis() < until) { val up = view.rootWindowInsets?.isVisible(ime) == true; if (came && !up) return@launch
             if (up) { came = true; view.windowInsetsController?.hide(ime); context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(view.windowToken, 0) }; delay(TYPING_MS) } } }
     fun ask(words: String) { val clean = words.trim(); if (clean.isEmpty()) return
-        noKeys(); val video = linkedVideo(clean); if (video != null) { model.play(WatchVideo(video, string(R.string.watch_video))); return }
+        noKeys(); if (kind == Found.All || clean != asked) watchLinkOf(clean)?.takeIf { it !is WatchLink.Search && it != WatchLink.Home }?.let { WatchInbox.value = it; return }
+        val video = linkedVideo(clean); if (video != null) { model.play(WatchVideo(video, string(R.string.watch_video))); return }
         if (clean.lowercase() in gone) { gone = gone - clean.lowercase(); keepGone(context, gone) }
         if (clean != asked) sift = SearchSift(); field.setTextAndPlaceCursorAtEnd(clean); asked = clean; if (!model.choices.on(WatchSwitch.Private)) { keep(listOf(clean) + recent); model.catalog.past.again(clean) } }
     LaunchedEffect(nav.seeks) { nav.seeks?.let { nav.seeks = null; ask(it) } }
@@ -159,6 +161,7 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
     val feed = if (asked.isEmpty()) null else remember(model, named) { val words = asked; val filter = kind.filter; val with = sift; val only = exact
         model.feed(named) { token -> model.catalog.search(words, filter, token, with, only).map { answer -> if (token == null) model.catalog.places.around[named] = answer.around; answer.page } } }
     LaunchedEffect(feed) { feed?.start() }
+    val kept = model.kept(emptyList()) { searches(model.owner) }; val here = hereFor(asked, model); var allHere by remember(asked) { mutableStateOf(false) }
     // The keyboard put away with the back gesture leaves the cursor in the field: that is the end of typing as well.
     val ime = WindowInsets.ime; val keys = ime.getBottom(LocalDensity.current) > 0; var hadKeys by remember { mutableStateOf(false) }
     LaunchedEffect(keys) { if (hadKeys && !keys) focusManager.clearFocus(); hadKeys = keys }
@@ -185,6 +188,10 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
         if (typing) { items(offered, { "o:$it" }) { Box(arrives()) { WordsRow(WatchSigns.Seek, added(it, typed), it, null, onAsk = { ask(it) }) { field.setTextAndPlaceCursorAtEnd("$it ") } } }; return@LazyColumn }
         if (!results || feed == null) {
             item("explore") { ExploreRow(nav) }
+            if (kept.isNotEmpty()) { item("kept") { WatchHeading(string(R.string.watch_searches), "watch_searches", WatchSigns.BellRing) }
+                items(kept, { "k:${it.id}" }) { one -> Row(Modifier.fillMaxWidth().then(arrives()).heightIn(min = WatchLook.touch).clickable(role = Role.Button) { uiHaptic(); if (one.fresh > 0) model.change { keep(model.owner, one.looked().thing()) }; ask(one.words); if (one.fresh > 0) sift = NEWEST }.padding(start = WatchLook.edge).testTag("watch_kept_search:${one.id}"), Arrangement.spacedBy(WatchLook.gap), Alignment.CenterVertically) {
+                    Text(one.words, color = White, style = WatchLook.name, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)); if (one.fresh > 0) Text(quantity(R.plurals.watch_search_fresh, one.fresh), color = WatchLook.accent, style = WatchLook.small)
+                    WatchRound(WatchSigns.Close, string(R.string.watch_remove_x, one.words), "watch_kept_search_drop:${one.id}") { model.keepSearch(one.words, false) } } } }
             if (before.isEmpty()) item("none") { ContentEmpty(string(R.string.watch_search_empty), Modifier.padding(horizontal = WatchLook.edge)) }
             else { val stills = pictures(context); itemsIndexed(before, { _, it -> "r:$it" }) { i, words -> Box(arrives().then(if (i == 0) Modifier.testTag("watch_recent") else Modifier)) { WordsRow(WatchSigns.Before, AnnotatedString(words), words, stills[words], onHold = { forgets = words }, onAsk = { ask(words) }) { field.setTextAndPlaceCursorAtEnd("$words ") } } } }
             return@LazyColumn
@@ -192,7 +199,7 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
         around?.help?.forEachIndexed { at, panel -> item("help:$at") { HelpCard(panel, model) } }
         around?.correction?.let { fix -> item("correction") { CorrectionPart(fix, ::ask) { exact = it } } }
         if (kind == Found.All && !sift.any) around?.card?.let { card -> item("card") { Box(arrives()) { SearchCardPart(card, model, nav, onMenu, ::ask) } } }
-        if (kind == Found.All && !sift.any) item("server") { WatchServerFound(asked, nav) }
+        if (kind == Found.All && !sift.any) { item("server") { WatchServerFound(asked, nav) }; hereRows(here, allHere, model, onMenu) { allHere = true } }
         if (watchFirst(feed)) return@LazyColumn
         val found = feed.page?.without(hidden)?.sifted(model.choices.sieve(WatchIn.Search))?.items.orEmpty().filter { kind != Found.Unseen || it is WatchVideo && maxOf(seen[it.id] ?: 0, it.watched) == 0 }; val shorts = found.filterIsInstance<WatchShort>()
         if (found.isEmpty() && (around?.card == null || kind != Found.All || sift.any)) item("empty") { ContentEmpty(string(R.string.watch_search_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
@@ -209,7 +216,8 @@ private enum class Found(val label: Int, val filter: WatchFilter) { All(R.string
         // Only what was found can be asked for again; over the field's words there is nothing to pull.
         if (results && feed != null) WatchRefresh(feed.loading, { feed.start(again = true) }, under) { Page() } else Page()
     } }
-    if (more) WatchFloatingMenu(string(R.string.watch_options), { more = false }) { close -> WatchMenuRow(null, string(R.string.watch_filters), "watch_search_filters") { close(); sifting = true } }
+    if (more) WatchFloatingMenu(string(R.string.watch_options), { more = false }) { close -> WatchMenuRow(null, string(R.string.watch_filters), "watch_search_filters") { close(); sifting = true }
+        val told = kept.any { it.id == asked.lowercase() }; WatchMenuRow(if (told) WatchSigns.BellOff else WatchSigns.Bell, string(if (told) R.string.watch_search_untell else R.string.watch_search_tell), "watch_search_keep") { close(); model.keepSearch(asked, !told) } }
     if (sifting) SiftWindow(sift, { sifting = false }) { sifting = false; kind = Found.All; sift = it }
     forgets?.let { words -> WatchFloatingMenu(words, { forgets = null }) { close -> WatchMenuRow(WatchSigns.Close, string(R.string.watch_remove_x, words), "watch_forget:$words") { close(); forget(words) } } }
 }

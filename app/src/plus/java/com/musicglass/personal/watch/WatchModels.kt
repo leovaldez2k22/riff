@@ -29,6 +29,8 @@ internal data class WatchVideo(
     val marks: List<String> = emptyList(),
     /** Tells YouTube that it is not wanted; only on the lists of someone signed in. */
     val refuse: String? = null,
+    /** The same for "Don't recommend channel". */
+    val refuseMaker: String? = null,
     /** A Short that YouTube lists among ordinary videos. */
     val short: Boolean = false,
     /** When an upcoming one begins, in milliseconds since 1970; 0 when YouTube does not say. [premiere]: a finished video that is shown to all at once then. */

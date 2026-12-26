@@ -27,6 +27,12 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import java.util.Locale
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.runtime.remember
 
 internal enum class WordsBehind { Box, Shadow, Nothing }
 /** How the words are drawn: their size as a share of the usual one, what is behind them, and which of [RiffWords.colours]. */
@@ -40,6 +46,10 @@ internal object VideoWords {
     /** What stands along the lower edge of the picture, over which the words then rise. */
     var over by mutableStateOf(RiffShell.none)
     var look by mutableStateOf(WordsLook())
+    /** How far up the picture they stand, from 0 at its lower edge to 1. */
+    var high by mutableFloatStateOf(0f)
+    /** Told of the word a finger is put on, with its line; null where words are only to be read. */
+    var onWord by mutableStateOf<((line: String, word: String) -> Unit)?>(null)
     /** The language wanted first; empty for the phone's. */
     var language by mutableStateOf("")
     /** What the stream has itself, which of it shows, and which one the user picked. */
@@ -72,10 +82,14 @@ internal fun ExoPlayer.chooseWords(tracks: Tracks = currentTracks) {
     val look = VideoWords.look; val motion = LocalMotionPolicy.current; val over by animateDpAsState(VideoWords.over, GlassMotion.timed(GlassMotion.selectionMs, motion), label = "words rise")
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         val style = (if (maxWidth > RiffWords.wideFrom) RiffWords.wide.here(RiffWords.wideKept) else RiffWords.small.here(RiffWords.smallKept)).let { val size = look.size * (maxWidth / RiffWords.tinyUnder).coerceIn(RiffWords.LEAST, 1f); it.copy(fontSize = it.fontSize * size, lineHeight = it.lineHeight * size, shadow = if (look.behind == WordsBehind.Shadow) RiffWords.shadow else null) }
-        Column(Modifier.padding(bottom = RiffWords.rise + over).widthIn(max = maxWidth * RiffWords.PART).clip(RoundedCornerShape(RiffWords.corner)).background(if (look.behind == WordsBehind.Box) RiffWords.box else Color.Transparent).padding(horizontal = RiffWords.side, vertical = RiffWords.above).testTag("video_words"),
+        Column(Modifier.padding(bottom = RiffWords.rise + over + (maxHeight - over) * (VideoWords.high * RiffWords.HIGHEST)).widthIn(max = maxWidth * RiffWords.PART).clip(RoundedCornerShape(RiffWords.corner)).background(if (look.behind == WordsBehind.Box) RiffWords.box else Color.Transparent).padding(horizontal = RiffWords.side, vertical = RiffWords.above).testTag("video_words"),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            if (first.isNotEmpty()) Text(first, color = RiffWords.colours.getOrElse(look.colour) { White }, style = style, textAlign = TextAlign.Center)
+            if (first.isNotEmpty()) Text(tapped(first), color = RiffWords.colours.getOrElse(look.colour) { White }, style = style, textAlign = TextAlign.Center)
             if (second.isNotEmpty()) Text(second, color = White.copy(alpha = RiffWords.SECOND), style = style, textAlign = TextAlign.Center)
         }
     }
 }
+
+/** The line with every word of it to be tapped, where somebody listens for that. */
+@Composable private fun tapped(line: String): AnnotatedString { val tell = VideoWords.onWord ?: return AnnotatedString(line)
+    return remember(line, tell) { buildAnnotatedString { append(line); Regex("[\\p{L}\\p{M}\\p{N}'’-]+").findAll(line).forEach { word -> addLink(LinkAnnotation.Clickable("word", TextLinkStyles()) { tell(line, word.value) }, word.range.first, word.range.last + 1) } } } }

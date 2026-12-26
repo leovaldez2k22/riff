@@ -63,6 +63,7 @@ internal object KeepCopy {
      * one can be found again. @return where it is, and how large.
      */
     suspend fun make(context: Context, one: Kept, from: List<File>, begun: (String) -> Unit, progress: (Float) -> Unit): Pair<String, Long> = withContext(Dispatchers.IO) {
+        if (one.cut != null) return@withContext cut(context, one, from.map { CutSource(Uri.fromFile(it), null) }, begun, progress)
         // One that Riff was closed in left this behind.
         context.cacheDir.listFiles { _, name -> name.startsWith(HALF) }?.forEach { it.delete() }
         val parts = ArrayList<File>(); fun part() = File(context.cacheDir, "$HALF${UUID.randomUUID()}").also(parts::add)
@@ -76,15 +77,26 @@ internal object KeepCopy {
             else intoNewFile(context, one, shape(from.single()), begun) { out -> pour(from.single(), out, progress) }
         } finally { parts.forEach { it.delete() } }
     }
+    /** Only a part of [one], out of [from]: a video, its sound alone, or a picture that moves. */
+    suspend fun cut(context: Context, one: Kept, from: List<CutSource>, begun: (String) -> Unit, progress: (Float) -> Unit): Pair<String, Long> = withContext(Dispatchers.IO) { val part = requireNotNull(one.cut)
+        if (!part.moving && !one.soundOnly) return@withContext intoNewFile(context, one, "mp4", begun) { out -> cutInto(context, from, part, out, picture = true, sound = true, leads = false, progress) }
+        val half = File(context.cacheDir, "$HALF${UUID.randomUUID()}"); val plain = File(context.cacheDir, "$HALF${UUID.randomUUID()}")
+        try { val lead = FileOutputStream(half).use { cutInto(context, from, part, it, picture = part.moving, sound = !part.moving, leads = part.moving) { far -> progress(far * .5f) } }
+            if (part.moving) intoNewFile(context, one, "gif", begun) { out -> java.io.BufferedOutputStream(out).let { gifOf(half, lead, part.lengthMs, it) { far -> progress(.5f + far * .5f) } } }
+            else { val whole = if (m4aNeedsConversion(half) == true) { convertToAac(half, plain, part.lengthMs) { progress(.5f + it * .4f) }; plain } else half; intoNewFile(context, one, "m4a", begun) { out -> pour(whole, out) { progress(.9f + it * .1f) } } }
+        } finally { half.delete(); plain.delete() } }
+    /** A picture named [name] among the phone's others, written by [fill]. */
+    suspend fun picture(context: Context, name: String, fill: (FileOutputStream) -> Unit) { intoNewFile(context, Kept("picture", film = true, name), "png", {}) { fill(it) } }
+
     private suspend fun pour(from: File, to: FileOutputStream, progress: (Float) -> Unit) = from.inputStream().use { input -> val buffer = ByteArray(1 shl 20); val all = from.length().coerceAtLeast(1); var got = 0L
         while (true) { currentCoroutineContext().ensureActive(); val n = input.read(buffer); if (n < 0) break; to.write(buffer, 0, n); got += n; progress(got.toFloat() / all) } }
 
     /** Opens the new file where the user wants it, and takes it away again when [fill] fails. Until it is whole no other app sees it. */
     private suspend fun intoNewFile(context: Context, one: Kept, kind: String, begun: (String) -> Unit, fill: suspend (FileOutputStream) -> Unit): Pair<String, Long> {
-        val type = when (kind) { "mp4" -> "video/mp4"; "m4a" -> "audio/mp4"; "mkv" -> "video/x-matroska"; else -> "video/mp2t" }; val resolver = context.contentResolver; val tree = folder(context); val name = copyName(one.title, one.by)
+        val type = when (kind) { "mp4" -> "video/mp4"; "m4a" -> "audio/mp4"; "mkv" -> "video/x-matroska"; "gif" -> "image/gif"; "png" -> "image/png"; else -> "video/mp2t" }; val resolver = context.contentResolver; val tree = folder(context); val name = copyName(one.title, one.by)
         val target = if (tree != null) DocumentsContract.createDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)), type, "$name.$kind")
-            else { val sound = kind == "m4a"; val shelf = if (sound) MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) else MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                val path = (if (sound) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES) + "/Riff/"
+            else { val sound = kind == "m4a"; val still = kind == "gif" || kind == "png"; val shelf = if (still) MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) else if (sound) MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) else MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                val path = (if (still) Environment.DIRECTORY_PICTURES else if (sound) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES) + "/Riff/"
                 val taken = resolver.query(shelf, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), "${MediaStore.MediaColumns.RELATIVE_PATH}=?", arrayOf(path), null)?.use { c -> buildSet { while (c.moveToNext()) c.getString(0)?.let { add(it.lowercase()) } } }.orEmpty()
                 resolver.insert(shelf, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, freeName(name, kind, taken)); put(MediaStore.MediaColumns.MIME_TYPE, type); put(MediaStore.MediaColumns.RELATIVE_PATH, path); put(MediaStore.MediaColumns.IS_PENDING, 1)
                     if (!sound) put(MediaStore.MediaColumns.DATE_TAKEN, System.currentTimeMillis()) }) }

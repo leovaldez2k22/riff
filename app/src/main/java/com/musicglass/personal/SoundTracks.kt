@@ -14,7 +14,7 @@ import kotlinx.serialization.json.contentOrNull
 import java.util.concurrent.ConcurrentHashMap
 
 /** One language a video is spoken in: its [id] at YouTube ("de.10"), and what YouTube calls it. */
-internal data class SoundTrack(val id: String, val name: String, val original: Boolean)
+internal data class SoundTrack(val id: String, val name: String, val original: Boolean, /** Somebody tells what is to be seen. */ val described: Boolean = false)
 
 private val ORIGINAL_WORD = Regex("\\s*\\(?\\boriginal\\b\\)?\\s*$", RegexOption.IGNORE_CASE)
 internal fun soundTrackId(format: JsonObject): String? = ((format["audioTrack"] as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull
@@ -24,8 +24,13 @@ internal fun soundTracks(answer: JsonElement?): List<SoundTrack> =
     (((answer as? JsonObject)?.get("streamingData") as? JsonObject)?.get("adaptiveFormats") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter(::audioFormat)
         .mapNotNull { one -> val id = soundTrackId(one)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val name = ((one["audioTrack"] as? JsonObject)?.get("displayName") as? JsonPrimitive)?.contentOrNull.orEmpty()
-            SoundTrack(id, name.replace(ORIGINAL_WORD, "").ifBlank { name.ifBlank { id.substringBefore('.') } }, ORIGINAL_TAG.containsMatchIn(formatTags(one)) || name.contains("original", true)) }
+            SoundTrack(id, name.replace(ORIGINAL_WORD, "").ifBlank { name.ifBlank { id.substringBefore('.') } }, ORIGINAL_TAG.containsMatchIn(formatTags(one)) || name.contains("original", true), DESCRIBED_TAG.containsMatchIn(formatTags(one)) || name.contains("descriptive", true)) }
         .groupBy { it.id }.map { (_, same) -> same.firstOrNull { it.original } ?: same.first() }.sortedByDescending { it.original }
+
+private val DESCRIBED_TAG = Regex("(?:^|[:;&])acont=descriptive(?:$|[:;&])")
+/** Whether the video of [answer] was filmed all around. */
+internal fun roundPicture(answer: JsonObject): Boolean = ((answer["streamingData"] as? JsonObject)?.get("adaptiveFormats") as? JsonArray).orEmpty()
+    .any { one -> ((one as? JsonObject)?.get("projectionType") as? JsonPrimitive)?.contentOrNull.let { it != null && it != "RECTANGULAR" } }
 
 /**
  * The languages of the videos that were asked for, learned from the very answers they play from, and the one that was picked
@@ -46,7 +51,7 @@ internal object SoundTracks {
 
     fun learn(answer: JsonObject) {
         val id = ((answer["videoDetails"] as? JsonObject)?.get("videoId") as? JsonPrimitive)?.contentOrNull ?: return
-        learn(id, soundTracks(answer))
+        learn(id, soundTracks(answer)); RoundPictures.learn(id, roundPicture(answer))
     }
     /** Answers to different clients differ; together they say what there is. An empty one says nothing. */
     fun learn(videoId: String, tracks: List<SoundTrack>) {

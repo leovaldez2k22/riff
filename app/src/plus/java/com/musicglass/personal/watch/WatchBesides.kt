@@ -84,29 +84,6 @@ internal fun openInYouTube(context: Context, id: String): Boolean {
 @Composable internal fun NoteCard(note: WatchNote, onOpen: (String) -> Unit) = Column(Modifier.fillMaxWidth().padding(top = WatchLook.gap).clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.pill).then(note.url?.let { url -> Modifier.clickable(onClickLabel = string(R.string.watch_learn_more), role = Role.Button) { uiHaptic(); onOpen(url) } } ?: Modifier).padding(WatchLook.badgeEdge).testTag("watch_note")) {
     if (note.title.isNotBlank()) Text(note.title, color = White, style = WatchLook.button); Text(note.text, color = White.copy(alpha = .86f), style = WatchLook.small) }
 
-/** Everything that is said in the video, with its times; the line that is said now is lit, and a tap goes to one. */
-@Composable internal fun ColumnScope.TranscriptSheet(video: WatchVideo, model: WatchModel, pulls: Modifier, onClose: () -> Unit) {
-    SheetHeading(string(R.string.watch_transcript), "watch_transcript_close", pulls, onClose)
-    var lines by remember(video.id) { mutableStateOf<List<SpokenLine>?>(null) }; var failed by remember(video.id) { mutableStateOf<Throwable?>(null) }; var tries by remember(video.id) { mutableStateOf(0) }
-    LaunchedEffect(video.id, tries) { failed = null; model.words.offer(video); val all = model.words.tracks.orEmpty()
-        val track = model.words.chosen?.let { it to null } ?: chooseTrack(all, wordLanguage(model.choices.pick(WatchPick.WordsLanguage)), 0) ?: all.firstOrNull()?.let { it to null }
-        if (track == null) lines = emptyList() else model.catalog.spoken(track.first, track.second).onSuccess { lines = it.whole() }.onFailure { failed = it } }
-    val all = lines; val list = rememberLazyListState(); val playback = model.playback
-    val now by remember(all) { derivedStateOf { all?.indexOfLast { it.startMs <= playback.positionMs } ?: -1 } }
-    // It goes along with the video until a finger takes it.
-    LaunchedEffect(now) { if (now > 1 && !list.isScrollInProgress && list.layoutInfo.visibleItemsInfo.any { it.index in now - 2..now }) list.animateScrollToItem(now - 1) }
-    LaunchedEffect(all) { if (all != null && now > 1) list.scrollToItem(now - 1) }
-    if (failed != null) ContentProblem(failed?.message, { tries++ }, Modifier.padding(horizontal = WatchLook.edge))
-    else if (all == null) Box(Modifier.fillMaxWidth().padding(WatchLook.under), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(WatchLook.menuIcon), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV) }
-    else if (all.isEmpty()) Text(string(R.string.watch_transcript_none), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.edge))
-    else LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watch_transcript_list"), list, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
-        itemsIndexed(all) { at, line -> Row(Modifier.fillMaxWidth().background(if (at == now) WatchLook.soft else androidx.compose.ui.graphics.Color.Transparent).clickable(role = Role.Button) { uiHaptic(); playback.seekTo(line.startMs) }.heightIn(min = WatchLook.touch).padding(horizontal = WatchLook.edge, vertical = WatchLook.gap), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
-            Box(Modifier.width(WatchLook.touch)) { Text(clock((line.startMs / 1000).toInt()), color = WatchLook.accent, style = WatchLook.small, modifier = Modifier.clip(CircleShape)) }
-            Text(line.parts.joinToString("") { it.second }.trim(), color = if (at == now) White else White.copy(alpha = .8f), style = WatchLook.body, modifier = Modifier.weight(1f)) } } }
-}
-/** Lines with words in them, each once: captions made by a machine carry some of them twice. */
-internal fun List<SpokenLine>.whole(): List<SpokenLine> { var before = ""; return filter { line -> val said = line.parts.joinToString("") { it.second }.trim(); (said.isNotEmpty() && said != before).also { if (it) before = said } } }
-
 @Composable internal fun SheetPart(name: String) = Text(name, color = White, style = WatchLook.heading, modifier = Modifier.padding(top = WatchLook.inset, bottom = WatchLook.badgeEdge).semantics { heading() })
 /** What its maker wrote, on a card of its own: the first lines, and all of it once asked for. */
 @Composable internal fun Written(details: WatchDetails, onSeek: (Int) -> Unit, onOpen: (String) -> Unit) { var whole by rememberSaveable(details.description) { mutableStateOf(false) }; var cut by remember(details) { mutableStateOf(false) }; var turned by rememberSaveable(details.description) { mutableStateOf(false) }; val context = LocalContext.current; val other = if (turned) WatchTranslations.of(context).known(details.description) else null

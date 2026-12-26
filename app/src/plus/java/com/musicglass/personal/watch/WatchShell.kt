@@ -99,6 +99,8 @@ import com.musicglass.personal.R
 import com.musicglass.personal.defaultVideoQuality
 import com.musicglass.personal.mediaIdOf
 import kotlinx.coroutines.launch
+import com.musicglass.personal.LocalPictureLook
+import com.musicglass.personal.VideoWords
 
 /** Watch, from its own tabs to the video that plays. [onListen] goes back to the music side. */
 @Composable internal fun WatchApp(onListen: () -> Unit) {
@@ -144,11 +146,16 @@ import kotlinx.coroutines.launch
         if (other && playback.state.watch && !ownServer(playback.state.mediaId.removePrefix("yt:"))) { playback.pause(); playback.clearProviderPlayback() } else model.adopt() }
     LaunchedEffect(playback.state.error) { playback.state.error?.let { if (playback.state.watch) snackbar.showSnackbar(it) } }
     LaunchedEffect(model, model.video?.id) { model.video?.let { model.askAround(it) } }
-    LaunchedEffect(model, model.video?.id, PlaybackModes.words, model.words.chosen, model.choices.revision) { model.video?.let { model.words.follow(it) } }
+    LaunchedEffect(model, model.video?.id, PlaybackModes.words, model.words.chosen, model.words.mine, model.choices.revision) { model.video?.let { model.words.follow(it) } }
     val whenQuiet = model.choices.on(WatchSwitch.WordsQuiet); LaunchedEffect(whenQuiet) { if (whenQuiet) watchQuiet(context) }
     LaunchedEffect(model) { model.tellHistory() }
     val floating = floats(model, stage)
     LaunchedEffect(model) { model.readiesNext() }
+    LaunchedEffect(model) { model.tools.runs() }
+    // What looks for news by itself is planned as it is asked for; a test has no accounts and plans nothing.
+    if (accounts != null) { val digest = model.choices.pick(WatchPick.Digest); val keepsLater = model.choices.on(WatchSwitch.LaterKept); LaunchedEffect(model, digest, keepsLater) { WatchDaily.plan(context) } }
+    val wordTaps = model.choices.on(WatchSwitch.WordsTap); DisposableEffect(model, wordTaps) { VideoWords.onWord = if (!wordTaps) null else { line, word -> playback.pause(); model.words.ask(line, word, playback.currentPositionMs()) }; onDispose { VideoWords.onWord = null } }
+    DisposableEffect(model, model.choices.wordsHigh) { VideoWords.high = model.choices.wordsHigh; onDispose { VideoWords.high = 0f } }
     LaunchedEffect(model) { model.readiesSearched() }
     // Who is signed in was only ever asked for by Listen's Home, so Watch, opened first, did not know.
     val online = provider.sessionState; LaunchedEffect(model, provider.signedIn, online) { if (provider.signedIn && provider.accountProfile == null) provider.profile() }
@@ -165,7 +172,7 @@ import kotlinx.coroutines.launch
     // Listen's own quality comes back when Watch is left.
     DisposableEffect(model) { model.ready(model.video, short = false); onDispose { model.unwish(); PlaybackModes.watchDecides = false; PlaybackModes.quality = defaultVideoQuality(context) } }
     LaunchedEffect(model) { snapshotFlow { PlaybackModes.quality }.collect { model.picked(it) } }
-    val watched = model.kept(emptyMap()) { places(model.owner).associate { it.video.id to it.video.watched } }
+    val watched = model.kept(emptyMap()) { calledSeen(model.owner).associateWith { 100 } + places(model.owner).associate { it.video.id to it.video.watched } }
     SkipsParts(model.skipper, playback, mediaIdOf(model.video?.id.orEmpty()))
     // Read as it changes: with the screen off nothing here is composed again.
     LaunchedEffect(model) { snapshotFlow { PlaybackModes.seen }.collect { seen -> if (!seen && model.video != null && playback.state.watch && !model.choices.on(WatchSwitch.GoesOn)) playback.pause(); if (model.choices.on(WatchSwitch.ShortsDark)) model.circles(seen) } }
@@ -196,10 +203,11 @@ import kotlinx.coroutines.launch
             val talk = model.shortTalk; val lastTalk = remember { arrayOfNulls<String>(1) }; if (talk != null) lastTalk[0] = talk
             if (talk != null) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.close)) { model.shortTalk = null })
             lastTalk[0]?.let { token -> Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(SHORT_TALK)) { WatchRise(talk != null, "watch_talk", { model.shortTalk = null }, Modifier.fillMaxSize(), { model.shortTalkHigh = it }) { pulls -> WatchTalk(token, model, nav, pulls, model.shortAbout, counts = true, maker = model.shortMaker) { model.shortTalk = null } } } }
+            CompositionLocalProvider(LocalPictureLook provides model.tools.look) {
             WatchPlayer(stage, model, nav, videoBack[0]!!, keyboard, onMenu = { menu = it })
             AnimatedVisibility(model.full && model.video != null, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.pressMs, motion))) {
                 val shown = remember { model.video }; val video = model.video ?: shown ?: return@AnimatedVisibility
-                WatchFull(video, model.known?.takeIf { it.video.id == video.id }, model, nav, if (ownServer(video.id)) model.line.let { line -> line.drop(line.indexOfFirst { it.id == video.id } + 1) } else model.suggested) }
+                WatchFull(video, model.known?.takeIf { it.video.id == video.id }, model, nav, if (ownServer(video.id)) model.line.let { line -> line.drop(line.indexOfFirst { it.id == video.id } + 1) } else model.suggested) } }
             WatchPictures(model.album)
             WatchTurns(model)
             WatchHabits(model, nav)
@@ -207,6 +215,11 @@ import kotlinx.coroutines.launch
                     if (snackbar.showSnackbar(message, string(R.string.undo), duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) undo() } }) { menu = null } }
             model.tuned?.let { OptionsSheet(model, it) { model.tuned = null } }
             model.options?.let { page -> val video = model.video; if (video == null) SideEffect { model.options = null } else OptionsSheet(model, video, page) { model.options = null } }
+            ToolSheets(model)
+            WordSheet(model)
+            model.why?.let { WhySheet(it, model, nav) { model.why = null } }
+            if (model.picksHome) HomesSheet(model) { model.picksHome = false }
+            model.limits?.let { (of, name) -> LimitSheet(of, name, model) { model.limits = null } }
             model.keeping?.let { WatchKeepSheet(it, model) { model.keeping = null } }
             model.sharing?.let { (video, at) -> ShareSheet(video, at) { model.sharing = null } }
             model.saving?.let { WatchSaveSheet(it, model) { model.saving = null } }
@@ -313,7 +326,7 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, WatchSi
 
 /** What holding a video offers, or its three dots. */
 @Composable private fun WatchMenu(video: WatchVideo, model: WatchModel, nav: WatchNav, context: Context, onUndoable: (String, () -> Unit) -> Unit, onGone: () -> Unit) = WatchFloatingMenu(string(R.string.watch_options), onGone) { onClose ->
-    fun hide(id: String, said: Int) { onClose(); model.change { hide(model.owner, id, true) }; val told = if (id == video.id) model.refuse(video) else null; onUndoable(string(said)) { told?.cancel(); model.change { hide(model.owner, id, false) } } }
+    fun hide(id: String, said: Int) { onClose(); model.change { hide(model.owner, id, true) }; val told = model.refuse(video, maker = id != video.id); onUndoable(string(said)) { told?.cancel(); model.change { hide(model.owner, id, false) } } }
     if (nav.onShorts && !model.open) WatchMenuRow(WatchSigns.Gear, string(R.string.watch_options), "watch_menu_options") { onClose(); model.tuned = video }
     if (nav.onShorts && !model.open) WatchMenuRow(WatchSigns.Clear, string(R.string.watch_clear_screen), "watch_short_clear") { onClose(); model.shortClear = true }
     // YouTube's Shorts have no button for it; here it is one step away.
@@ -321,7 +334,8 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, WatchSi
         WatchMenuRow(if (down) WatchSigns.Disliked else WatchSigns.Dislike, string(R.string.watch_dislike), "watch_short_dislike", ratedCounts(known, many, model.mine.rating(known)).dislikes?.takeIf { model.choices.on(WatchSwitch.ShortsNumbers) }?.let { shortNumber(it) }.orEmpty()) { onClose(); if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else model.mine.rate(known, if (down) Rating.None else Rating.Down) } }
     if (!video.short && !video.upcoming && !nav.onShorts && video.id != model.video?.id) {
         WatchMenuRow(WatchSigns.QueueNext, string(R.string.watch_queue_next), "watch_menu_next") { onClose(); model.queue(video, next = true) }
-        WatchMenuRow(WatchSigns.QueueLast, string(R.string.watch_queue_add), "watch_menu_queue") { onClose(); model.queue(video, next = false) } }
+        WatchMenuRow(WatchSigns.QueueLast, string(R.string.watch_queue_add), "watch_menu_queue") { onClose(); model.queue(video, next = false) }
+        if (model.video != null && !ownServer(video.id)) WatchMenuRow(WatchSigns.Copy, string(R.string.watch_twin_open), "watch_menu_twin") { onClose(); model.twin.open(video) } }
     if (!ownServer(video.id) && !video.upcoming && (watchActs || !model.signedIn)) {
         val list = (nav.route as? WatchRoute.Playlist)?.takeIf { !model.open }; val kept = model.kept(emptyList()) { savedIn(model.owner, video.id) }
         val later = if (model.signedIn) model.mine.saved["$LATER|${video.id}"] ?: (list?.id == LATER) else kept.any { it.id == LATER && it.holds }
@@ -336,6 +350,7 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, WatchSi
     if (model.choices.on(WatchSwitch.Parts) && !ownServer(video.id)) video.channelId?.let { id -> val alone = id in model.choices.alone
         WatchMenuRow(WatchSigns.Next, string(if (alone) R.string.watch_menu_skip_again else R.string.watch_menu_skip_never), "watch_menu_alone") { model.choices.leaveAlone(id, if (alone) null else video.channel); onClose() } }
     if (nav.route == WatchRoute.History && !model.open) WatchMenuRow(WatchSigns.Close, string(R.string.watch_forget), "watch_menu_forget") { onClose(); model.forgetWatched(video) }
+    if (nav.route == null && nav.root == WatchRoot.Home && !model.open && !ownServer(video.id)) WatchMenuRow(WatchSigns.Info, string(R.string.watch_why), "watch_menu_why") { onClose(); model.why = video }
     WatchMenuRow(WatchSigns.NotThis, string(R.string.not_interested), "watch_menu_hide") { hide(video.id, R.string.watch_video_hidden) }
     video.channelId?.let { id -> WatchMenuRow(WatchSigns.NotTheirs, string(R.string.watch_hide_channel), "watch_menu_hide_channel") { hide(id, R.string.watch_channel_hidden) } }
     if (!ownServer(video.id)) WatchMenuRow(WatchSigns.Flag, string(R.string.watch_report), "watch_menu_report") { onClose(); model.report(video) }

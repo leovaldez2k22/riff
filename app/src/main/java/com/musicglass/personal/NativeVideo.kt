@@ -36,6 +36,9 @@ import kotlinx.coroutines.flow.first
 ) {
     val context = LocalContext.current
     val frosted = LocalFrostedBackdrop.current
+    val look = LocalPictureLook.current
+    // A surface of its own can neither be turned nor coloured.
+    @Suppress("NAME_SHADOWING") val blends = blends || look != null
     val texture = remember(context, blends) { if (blends) android.view.TextureView(context).apply { isOpaque = false; tag = SONG_PICTURE } else null }
     val surface = remember(context) {
         SurfaceView(context).apply {
@@ -55,15 +58,17 @@ import kotlinx.coroutines.flow.first
         val view = texture ?: surface; PictureStill.shows(view)
         onDispose { PictureStill.gone(view); if (texture != null) playback.detachVideo(texture) else playback.detachVideo(surface) }
     }
-    if (zoom != null) LaunchedEffect(zoom, surface) {
+    if (zoom != null) LaunchedEffect(zoom, surface, texture, look) {
+        val view = texture ?: surface
         snapshotFlow { zoom.scale to zoom.shownOffset }.collect { (zoomScale, offset) ->
-            surface.scaleX = zoomScale; surface.scaleY = zoomScale
-            surface.translationX = offset.x; surface.translationY = offset.y
+            view.scaleX = if (look?.mirrored == true) -zoomScale else zoomScale; view.scaleY = zoomScale
+            view.translationX = offset.x; view.translationY = offset.y
         }
     }
     // A zoomed picture overflows its box on purpose; the screen's edge is what cuts it.
     BoxWithConstraints(modifier.background(ground).then(if (zoom == null) Modifier.clipToBounds() else Modifier), contentAlignment = Alignment.Center) {
-        val ratio = playback.state.videoAspectRatio.coerceIn(.3f, 4f)
+        val across = (look?.quarters ?: 0) % 2 != 0
+        val ratio = playback.state.videoAspectRatio.coerceIn(.3f, 4f).let { if (across) 1f / it else it }
         val width = if (fill) maxOf(maxWidth, maxHeight * ratio) else minOf(maxWidth, maxHeight * ratio)
         if (zoom != null) {
             val density = LocalDensity.current
@@ -71,17 +76,36 @@ import kotlinx.coroutines.flow.first
         }
         AndroidView(
             factory = { texture ?: surface },
-            modifier = Modifier.requiredSize(width, width / ratio),
+            modifier = if (across) Modifier.requiredSize(width / ratio, width) else Modifier.requiredSize(width, width / ratio),
             update = { view: android.view.View ->
                 if (zoom == null) {
-                    view.scaleX = scale
+                    view.scaleX = if (look?.mirrored == true) -scale else scale
                     view.scaleY = scale
                 }
+                view.rotation = (look?.quarters ?: 0) * 90f
+                (view as? android.view.TextureView)?.setLayerPaint(look?.colours?.let { android.graphics.Paint().apply { colorFilter = android.graphics.ColorMatrixColorFilter(it) } })
             },
         )
-        StillOver(playback, Modifier.requiredSize(width, width / ratio).graphicsLayer { if (zoom != null) { scaleX = zoom.scale; scaleY = zoom.scale; translationX = zoom.shownOffset.x; translationY = zoom.shownOffset.y } })
+        if (look == null) StillOver(playback, Modifier.requiredSize(width, width / ratio).graphicsLayer { if (zoom != null) { scaleX = zoom.scale; scaleY = zoom.scale; translationX = zoom.shownOffset.x; translationY = zoom.shownOffset.y } })
         if (words) WordsLine()
     }
+}
+
+/** How a picture is shown other than it is: [mirrored] left to right, turned by [quarters] to the right, in other [colours] (a 4 by 5 matrix). */
+@androidx.compose.runtime.Immutable internal class PictureLook(val mirrored: Boolean = false, val quarters: Int = 0, val colours: FloatArray? = null)
+/** Null shows it as it is. */
+internal val LocalPictureLook = androidx.compose.runtime.compositionLocalOf<PictureLook?> { null }
+
+/**
+ * Videos filmed all around, by what YouTube says of their files, and where a player tells how each picture is laid out while one
+ * of them is looked at from within.
+ */
+internal object RoundPictures {
+    private val known = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+    fun learn(id: String, round: Boolean) { if (round) known[id] = true }
+    fun has(id: String): Boolean = known[id] == true
+    @Volatile var seen: androidx.media3.exoplayer.video.VideoFrameMetadataListener? = null
+    val frames = androidx.media3.exoplayer.video.VideoFrameMetadataListener { at, shown, format, media -> seen?.onVideoFrameAboutToBeRendered(at, shown, format, media) }
 }
 
 /** Marks the view that shows the playing picture, among others of its kind. */

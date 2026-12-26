@@ -88,7 +88,7 @@ import kotlinx.coroutines.launch
 /** What is asked for in a sheet of its own. */
 private enum class EditPart { Name, About, Who, Watched, Delete }
 /** Before the key of a video's row, so that no other part of the page is taken for one. */
-private const val ROW = "row:"
+private const val ROW = ListDrag.ROW
 
 /** One of the user's own playlists, to be changed: at YouTube, or on this phone for someone signed out. */
 @Composable internal fun WatchEditListScreen(route: WatchRoute.More, model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
@@ -150,16 +150,17 @@ private const val AHEAD = 6; private const val PHONE_NAME = 80
 @Composable private fun Line(label: String, value: String, tag: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.setRow).clickable(role = Role.Button) { uiHaptic(); onClick() }.padding(horizontal = WatchLook.inset, vertical = WatchLook.headingTop).testTag(tag), Arrangement.spacedBy(WatchLook.inset), Alignment.CenterVertically) {
     Column(Modifier.weight(1f), Arrangement.spacedBy(WatchLook.badgePadV)) { Text(label, color = WatchLook.dim, style = WatchLook.small); Text(value, color = White, style = WatchLook.name, maxLines = 2, overflow = TextOverflow.Ellipsis) }
     Icon(WatchSigns.Pencil, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.card)) }
-@Composable private fun Sure(question: String, icon: androidx.compose.ui.graphics.vector.ImageVector, yes: String, tag: String, onClose: () -> Unit, onYes: () -> Unit) = WatchPanel(onClose) {
+@Composable internal fun Sure(question: String, icon: androidx.compose.ui.graphics.vector.ImageVector, yes: String, tag: String, onClose: () -> Unit, onYes: () -> Unit) = WatchPanel(onClose) {
     Text(question, color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap)); WatchMenuRow(icon, yes, tag) { uiHaptic(HapticCue.Confirm); onYes() }
     WatchMenuRow(WatchSigns.Close, string(R.string.cancel), "${tag}_no", onClick = onClose); Box(Modifier.size(WatchLook.gap)) }
 
 /** Words to be written anew. [needed]: they cannot be left empty. */
-@Composable private fun EditWords(title: String, before: String, longest: Int, needed: Boolean, tag: String, onClose: () -> Unit, onSave: (String) -> Unit) = WatchPanel(onClose, full = true) {
+@Composable internal fun EditWords(title: String, before: String, longest: Int, needed: Boolean, tag: String, onClose: () -> Unit, hint: String = "", onSave: (String) -> Unit) = WatchPanel(onClose, full = true) {
     var typed by remember { mutableStateOf(TextFieldValue(before, TextRange(before.length))) }; val focus = remember { FocusRequester() }; LaunchedEffect(Unit) { focus.requestFocus() }
     Column(Modifier.imePadding(), Arrangement.spacedBy(WatchLook.badgeEdge)) {
         Text(title, color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card))
         Box(Modifier.fillMaxWidth().padding(horizontal = WatchLook.card).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.soft).heightIn(min = WatchLook.touch).padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeRise), contentAlignment = Alignment.CenterStart) {
+            if (hint.isNotEmpty() && typed.text.isEmpty()) Text(hint, color = WatchLook.dim, style = WatchLook.name)
             BasicTextField(typed, { typed = if (it.text.length <= longest) it else typed }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = title }.testTag("${tag}_field"), textStyle = WatchLook.name.copy(color = White), cursorBrush = SolidColor(WatchLook.accent), singleLine = needed, maxLines = if (needed) 1 else 8,
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)) }
         Row(Modifier.padding(horizontal = WatchLook.card)) { PillAction(WatchSigns.Tick, string(R.string.save), "${tag}_save", light = true, enabled = !needed || typed.text.isNotBlank()) { uiHaptic(HapticCue.Confirm); onSave(typed.text.trim()) } }
@@ -188,6 +189,8 @@ private class Grip { var at: LayoutCoordinates? = null }
  * told, with [onDrop]: the key of the video and that of the one now before it. It moves as a song does in Listen's queue.
  */
 @Stable internal class ListDrag(private val list: LazyListState, private val scope: CoroutineScope, private val edgePx: Float, private val onDrop: (String, String?) -> Unit) {
+    /** What the names of the rows in the list begin with. */
+    companion object { const val ROW = "row:" }
     var order by mutableStateOf<List<String>?>(null); private set
     var key by mutableStateOf<String?>(null); private set
     private var began = -1; private var finger by mutableFloatStateOf(0f); private var grab = 0f; private var rolling: Job? = null

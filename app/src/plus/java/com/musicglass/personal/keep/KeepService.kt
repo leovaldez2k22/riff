@@ -62,8 +62,10 @@ internal object Keeping {
         if (!one.tryLock()) return true
         try {
             val store = KeepStore.get(context); val links = context.getSystemService(ConnectivityManager::class.java); val conditions = AppContainer.get(context).runtime.networkConditions
-            return KeepRun(store, KeepRun.client(JellyfinAccounts.api(context).streaming), { if (it.media.startsWith("yt:")) com.musicglass.personal.watch.videoKeepPlan(context, it) else jellyfinKeepPlan(context, it.copy(id = it.media)) }, { context.noBackupFilesDir.usableSpace }, { links.activeNetwork != null }, { !it.film || store.ready(it) != null || !sparing(context) || conditions().unmetered },
-                make = { it, from, begun, progress -> KeepCopy.make(context, it, from, begun, progress) }, drop = { KeepCopy.delete(context, it) }).run({ KeepNotes.over(context, it) }, onNow)
+            val http = KeepRun.client(JellyfinAccounts.api(context).streaming)
+            return KeepRun(store, http, { if (it.media.startsWith("yt:")) com.musicglass.personal.watch.videoKeepPlan(context, it) else jellyfinKeepPlan(context, it.copy(id = it.media)) }, { context.noBackupFilesDir.usableSpace }, { links.activeNetwork != null }, { !it.film || store.ready(it) != null || !sparing(context) || conditions().unmetered },
+                make = { it, from, begun, progress -> KeepCopy.make(context, it, from, begun, progress) }, drop = { KeepCopy.delete(context, it) },
+                cuts = { cutSources(context, http, it) != null }, cut = { it, files, begun, progress -> KeepCopy.cut(context, it, cutSources(context, http, files).orEmpty(), begun, progress) }).run({ KeepNotes.over(context, it) }, onNow)
         } finally { one.unlock() }
     }
 }

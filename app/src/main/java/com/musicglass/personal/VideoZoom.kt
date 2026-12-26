@@ -39,7 +39,7 @@ internal fun videoFillScale(screen: Size, picture: Size): Float =
     if (screen.width <= 0f || screen.height <= 0f || picture.width <= 0f || picture.height <= 0f) 1f
     else maxOf(screen.width / picture.width, screen.height / picture.height).coerceAtLeast(1f)
 
-internal fun videoMaxScale(fill: Float) = maxOf(VIDEO_ZOOM_MAX, fill)
+internal fun videoMaxScale(fill: Float, most: Float = VIDEO_ZOOM_MAX) = maxOf(most, fill)
 
 /** [offset] kept so that no edge of the zoomed picture comes inside the screen on an axis where it overflows. */
 internal fun clampVideoOffset(offset: Offset, scale: Float, screen: Size, picture: Size): Offset {
@@ -75,7 +75,7 @@ internal fun reachedVideoFill(before: Float, after: Float, fill: Float): Boolean
  * The zoom of one full-screen session. Its fields are snapshot state, so the player and the video surface read them
  * without being recomposed by each other. [screen] is set by the player, [picture] by the video surface.
  */
-@Stable internal class VideoZoom {
+@Stable internal class VideoZoom(private val most: Float = VIDEO_ZOOM_MAX) {
     var scale by mutableFloatStateOf(1f)
         private set
     var offset by mutableStateOf(Offset.Zero)
@@ -104,7 +104,7 @@ internal fun reachedVideoFill(before: Float, after: Float, fill: Float): Boolean
      * closer). True when this step reached full screen from below.
      */
     fun zoomBy(factor: Float, focus: Offset, pan: Offset = Offset.Zero, spreadPx: Float = 0f): Boolean {
-        val before = scale; val fillAt = fill; val max = videoMaxScale(fillAt)
+        val before = scale; val fillAt = fill; val max = videoMaxScale(fillAt, most)
         val wanted = (before * factor).coerceIn(1f, max)
         val next = when {
             locked -> {
