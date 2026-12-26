@@ -24,4 +24,4 @@ Four repairs the owner asked for after test build 14. Rules as before: focused t
 
 - Focused tests: all 617 of Watch, 303 of the player and what stands beside it, and the player's own tests in Riff Lite. One old Watch test expected searches to be asked for without proof of whose they are; it was brought up to date and passes. Static checks: 0 findings.
 - On the emulator (Android 12, signed out): a song played in Listen, then a Short link, a playlist link, a video link and a channel link. Each time the other side's sound was gone and only the new one was in the player. Listen's queue of 7 came back paused at its place. The headset's play button started only what belongs to the open side, and nothing where nothing was open.
-- The file is `riff-1.0-test-15.apk` under `artifacts/test-builds` in the main checkout. Not installed on the owner's phone; ask first.
+- The file is `riff-1.0-test-15.apk` under `artifacts/test-builds` in the main checkout. On the owner's phone since 26 December, 13:52, installed over build 14 with its data kept. Ask before installing the next one.
