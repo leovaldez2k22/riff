@@ -8,10 +8,10 @@ internal data class HomeStarters(
     /** The songs played last, newest first; null while they are being read. */
     val recent: List<SongItem>? = null,
     val releases: List<ProviderHomeCard> = emptyList(),
+    /** The songs of the chart, for when YouTube lists its music videos too (SongVersions.kt). */
     val charts: List<ProviderHomeCard> = emptyList(),
-    /** The charts' other two lists, for when Speed dial shows most of the first. */
+    /** The charts' second list, for when Speed dial shows most of the first. */
     val trending: List<ProviderHomeCard> = emptyList(),
-    val videos: List<ProviderHomeCard> = emptyList(),
     val moods: List<HomeMood> = emptyList(),
     /** [recent] as Speed dial's tiles. */
     val recentCards: List<ProviderHomeCard> = emptyList(),
@@ -44,13 +44,13 @@ internal fun homeStarterSlots(from: HomeStarters, offline: Boolean, inDial: Set<
     val played = recent.takeIf { it.size >= HOME_RECENT_MIN }?.let(HomeStarter::Recent)
     // Everything else comes from the internet.
     if (offline) return listOf(played, null, null)
-    fun playable(cards: List<ProviderHomeCard>) = cards.filter { it.videoId != null && !it.unavailable }.takeIf { it.isNotEmpty() }
+    fun playable(cards: List<ProviderHomeCard>) = cards.filter { it.playsSong && !it.unavailable }.takeIf { it.isNotEmpty() }
     val like = recent.firstNotNullOfOrNull { song -> neverPlayVideoId(song)?.let { HomeStarter.MoreLike(song, songStation(it)) } }
     val moods = from.moods.filter { it.title != "All" && it.title != "Speed dial" }
         .sortedBy { mood -> CALM_MOODS.indexOfFirst { it.equals(mood.title, true) }.let { if (it < 0) CALM_MOODS.size else it } }.map(HomeStarter::Mood)
     val mood = moods.firstOrNull()
     val top = if (inDial.isEmpty()) playable(from.charts)?.let(HomeStarter::TopSongs)
-        else playable((from.charts + from.trending + from.videos).distinctBy { it.key() }.filterNot { it.key() in inDial || it.heard().key() in inDial })
+        else playable((from.charts + from.trending).oncePerSong().filterNot { it.key() in inDial || it.heard().key() in inDial })
             ?.takeIf { it.size >= HOME_RECENT_MIN }?.let(HomeStarter::MoreCharts)
             ?: if (waiting) null else moods.getOrNull(if (like == null) 1 else 0)
     val releases = from.releases.takeIf { it.isNotEmpty() }?.let(HomeStarter::Releases)
@@ -71,20 +71,24 @@ internal data class HomeDial(val cards: List<ProviderHomeCard>, val charts: Bool
 
 /**
  * Owner, 27 December 2026: an account YouTube sends no songs for had no Speed dial. YouTube's songs ([own], pins first) come
- * first, as always; [recent] plays and then [charts] fill only what they leave empty of the first page.
+ * first, as always; [recent] plays and then [charts] fill what they leave empty of its three pages. The charts give songs only,
+ * never the sound of a music video.
  */
-internal fun homeDial(own: List<ProviderHomeCard>, recent: List<ProviderHomeCard>, charts: List<ProviderHomeCard>, page: Int): HomeDial {
-    if (own.size >= page) return HomeDial(own, false)
-    val mine = (own + recent).oncePerSong().take(page)
-    val shown = mine.mapTo(HashSet()) { it.key() }
-    val filling = charts.filter { it.videoId != null && !it.unavailable && it.key() !in shown && it.heard().key() !in shown }.oncePerSong().take(page - mine.size)
+internal fun homeDial(own: List<ProviderHomeCard>, recent: List<ProviderHomeCard>, charts: List<ProviderHomeCard>, size: Int = SPEED_DIAL_SIZE): HomeDial {
+    if (own.size >= size) return HomeDial(own, false)
+    val mine = (own + recent).oncePerSong().take(size)
+    val shown = mine.dialKeys()
+    val filling = charts.filter { it.playsSong && !it.unavailable && it.key() !in shown && it.heard().key() !in shown }.oncePerSong().take(size - mine.size)
     return HomeDial(mine + filling, filling.isNotEmpty())
 }
 
+/** Every id the cards are known by: their own and the song they play. */
+internal fun List<ProviderHomeCard>.dialKeys(): Set<String> = flatMapTo(HashSet()) { listOf(it.key(), it.heard().key()) }
+
 /** The recent plays in Speed dial keep their places while others are played; new ones join at the end while there is room. */
-internal fun heldRecent(held: List<ProviderHomeCard>, recent: List<ProviderHomeCard>, page: Int): List<ProviderHomeCard> {
+internal fun heldRecent(held: List<ProviderHomeCard>, recent: List<ProviderHomeCard>, size: Int = SPEED_DIAL_SIZE): List<ProviderHomeCard> {
     val still = recent.mapTo(HashSet()) { it.key() }
-    return (held.filter { it.key() in still } + recent).distinctBy { it.key() }.take(page)
+    return (held.filter { it.key() in still } + recent).distinctBy { it.key() }.take(size)
 }
 
 /** The covers of the Recently played card: not the newest one, which already stands in front on the card beside it. */

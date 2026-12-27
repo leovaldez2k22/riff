@@ -577,6 +577,7 @@ internal class HostContext(
     internal val publicFeeds=PublicFeedController(this)
     internal val encoreMixes=EncoreMixController(this)
     internal val smartLists=SmartPlaylists(this)
+    internal val songVersions=SongVersionsController(this)
     internal var musicVideoTicket=0L
     /** What YouTube Music's own video search answers, by nobody in particular; replaced in tests. */
     internal var musicVideoSearch:suspend (String)->List<ProviderHomeCard> = { words -> publicCatalogProvider.value.searchKind(words,"Videos").first }
@@ -624,7 +625,7 @@ internal class HostContext(
             repository = DesktopSessionRepository(directory)
             val saved=repository?.load()
             saved?.let { restore(it) }
-            loadSettings()
+            loadSettings();songVersions.load()
             // 25 December 2026: Riff opens on the page it was closed on. What the page needs is asked for below, once there is a library.
             keptPage(snapshot.choices)?.takeIf{it!=navigation.current.route&&navigation.size==1&&navigation.current.route==WorkspaceRoute.Home}?.let{navigation.reset(it);publishNavigation()}
             StartupTrace.mark("actor-settings")
@@ -1999,7 +2000,7 @@ internal class HostContext(
             is DesktopCommand.SetChartsCountry -> {
                 val code = checkedChartsCountry(command.countryCode)
                 mutableState.value = snapshot.copy(
-                    chartsCountry = code,
+                    chartsCountry = code, homeChart = songVersions.kept.chart(code),
                     chartsData = snapshot.chartsData.copy(
                         countryCode = code,
                         countryName = chartCountryName(code, snapshot.chartsData.countries),
@@ -2036,7 +2037,7 @@ internal class HostContext(
         // HistoryRepository.clear) for every scope the history knows. The signed-in scope's own checkpoints are
         // cleared here as well, so a scope that had progress but no history rows cannot survive Clear History.
         if (command == DesktopCommand.ClearHistory) {
-            longPlaces.clear();longPlaces.save();podcastShelf.forgetNames()
+            longPlaces.clear();longPlaces.save();songVersions.cleared();podcastShelf.forgetNames()
             episodeCheckpointGeneration.incrementAndGet()
             val repo=episodeProgressRepository
             if(repo!=null) runCatching{historyScopes().forEach{repo.clear(it)}}

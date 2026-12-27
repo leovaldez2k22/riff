@@ -220,6 +220,7 @@ internal sealed interface DesktopCommand {
     data class LoadHome(val cursor:String?=null):Provider
     /** Owner, 22 November 2026: songs to top up Quick picks once speed dial has taken some of its own. */
     /** [mixes]: for Song mixes, which repeats speed dial the same way (owner, 22 November 2026). */
+    data class FindSongs(val cards:List<ProviderHomeCard>):Provider
     data class RefillHomePicks(val seed:String,val mixes:Boolean=false):Provider
     data class SelectHomeMood(val mood:HomeMood?):Provider
     data class PinHomeCard(val card:ProviderHomeCard,val pinned:Boolean):Shell
@@ -526,6 +527,9 @@ internal data class HostSnapshot(
     val encoreMixes:List<EncoreMix> = emptyList(),
     /** Home's starter cards: the songs played last, newest first; null until they are read. */
     val homeRecent:List<SongItem>? = null,
+    /** The songs behind music videos, by the video's id (SongVersions.kt), and the chart's songs for Speed dial. */
+    val songVersions:Map<String,ProviderHomeCard> = emptyMap(),
+    val homeChart:List<ProviderHomeCard> = emptyList(),
     val homeFeed:PageState<ProviderHomeSection> = PageState.Empty,
     val homeMoods:List<HomeMood> = emptyList(),
     val homeMood:HomeMood?=null,

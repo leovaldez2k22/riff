@@ -27,6 +27,7 @@ internal class ProviderCommands(private val host: HostContext) {
                 }
                 DesktopCommand.LoadEncoreMixes -> encoreMixes.load()
                 is DesktopCommand.LoadHome -> homeFeed.load(command.cursor)
+                is DesktopCommand.FindSongs -> songVersions.ask(command.cards)
                 is DesktopCommand.RefillHomePicks -> homeFeed.refillPicks(command.seed,command.mixes)
                 is DesktopCommand.SelectHomeMood -> {mutableState.value=snapshot.copy(homeMood=command.mood);homeFeed.load(null)}
                 is DesktopCommand.OpenYouTubeLink -> openLink(command.text)
@@ -584,6 +585,7 @@ internal class ProviderCommands(private val host: HostContext) {
             loaded.topVideosList?.let { card -> tried { list(card) }?.let { whole = whole.copy(topVideos = it) } }
             loaded.trendingList?.let { card -> tried { list(card) }?.let { whole = whole.copy(trending = it) } }
             publish { whole }
+            songVersions.chart(code, whole.topSongs, whole.trending)
         }
     }
 

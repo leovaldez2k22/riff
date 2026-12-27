@@ -19,7 +19,7 @@
 
 ## Home and looks
 
-- The place beside **Speed dial** shows starter cards until your own mixes are ready. Speed dial fills from YouTube, your recent plays or the charts.
+- The place beside **Speed dial** shows starter cards until your own mixes are ready. Speed dial fills its three pages from YouTube, your recent plays and the charts.
 - A new install opens with the **Nightshade** gradient (**Settings → Look & feel → Background**). A background you already have stays.
 - The app icon is Riff's two waves only; the small plus is gone from all sixteen designs.
 
@@ -31,6 +31,7 @@
 
 ## Fixed
 
+- **The song, not the video's sound:** YouTube's charts name only music videos. Riff looks up the song itself for Speed dial, Recently played and the charts' songs, and remembers it on this PC; clearing the history clears the songs you played from it. A video whose song is not found is left out of Speed dial's chart songs.
 - Songs from Speed dial, the charts, a radio, an artist, a playlist or Liked songs no longer open as videos. Music videos still do, and **Watch video** shows any song's video.
 - YouTube songs play signed out where YouTube blocks the shared IPv4 address of an internet provider ("Sign in to confirm that you're not a bot").
 - Live radio opens signed out, and a station or song that cannot open leaves silence instead of the last song under a new name.

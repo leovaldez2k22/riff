@@ -87,7 +87,7 @@ internal fun upNextEntries(state: HostSnapshot, limit: Int = 3): List<QueueEntry
 internal fun miniPlayerPeek(state: HostSnapshot, limit: Int = 3): MiniPlayerPeek = MiniPlayerPeek(
     outputKind = activeOutputKind(state),
     upNext = upNextEntries(state, limit),
-    speedDial = state.speedDialPins.take(limit),
+    speedDial = state.speedDialPins.take(limit).map { it.asSong(state.songVersions) },
     owner = state.accountToken?.scope ?: com.musicglass.data.Scopes.GUEST,
     revision = state.queueRevision,
 )

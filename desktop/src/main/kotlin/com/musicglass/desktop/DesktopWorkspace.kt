@@ -124,7 +124,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                         // Feature 34: songs are picked, dragged and right-clicked the same way on every page.
                         RiffShelfPicking(shownEntry.scrollKey, host::dispatch) {
                         when (shownEntry.route) {
-                            WorkspaceRoute.Home -> HostSlice(pageState, {s->listOf(s.accountState,s.accountToken,s.currentTrack.id,s.encoreMixes,s.homeRecent,s.exploreNewReleases,s.chartsData.topSongs,s.chartsData.topVideos,s.chartsData.trending,if(s.homeOffline)s.downloads else null,s.homeFeed,s.homeFeedScope,s.homeMixesRefill,s.homeMood,s.homeMoods,s.homeOffline,s.homePicksRefill,s.initialized,s.libraryTracks,s.moodFiltersEnabled,s.notInterestedEntries,s.speedDialPins)}) { hostSnapshot ->
+                            WorkspaceRoute.Home -> HostSlice(pageState, {s->listOf(s.accountState,s.accountToken,s.currentTrack.id,s.encoreMixes,s.homeRecent,s.exploreNewReleases,s.chartsData.trending,s.songVersions,s.homeChart,if(s.homeOffline)s.downloads else null,s.homeFeed,s.homeFeedScope,s.homeMixesRefill,s.homeMood,s.homeMoods,s.homeOffline,s.homePicksRefill,s.initialized,s.libraryTracks,s.moodFiltersEnabled,s.notInterestedEntries,s.speedDialPins)}) { hostSnapshot ->
                                 // Lag audit Fix 6 (27 November 2026): memoize not-interested filtering and HomeScreenState
                                 // so unrelated snapshot updates let HomeStage skip cleanly.
                                 val notInterestedKeys = remember(hostSnapshot.notInterestedEntries) {
@@ -152,18 +152,18 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                 }
                                 val homeMixOwner = hostSnapshot.accountToken?.scope ?: "guest"
                                 val homeStarters = remember(
-                                    hostSnapshot.homeRecent, hostSnapshot.exploreNewReleases, hostSnapshot.chartsData.topSongs,
-                                    hostSnapshot.chartsData.topVideos, hostSnapshot.chartsData.trending,
+                                    hostSnapshot.homeRecent, hostSnapshot.exploreNewReleases, hostSnapshot.homeChart, hostSnapshot.songVersions,
+                                    hostSnapshot.chartsData.trending,
                                     hostSnapshot.homeMoods, hostSnapshot.homeOffline, hostSnapshot.downloads.takeIf { hostSnapshot.homeOffline }, notInterestedKeys,
                                 ) {
+                                    val playedSongs = hostSnapshot.homeRecent?.map { it.asSong(hostSnapshot.songVersions) }?.distinctBy { it.id }
                                     HomeStarters(
-                                        recent = hostSnapshot.homeRecent,
+                                        recent = playedSongs,
                                         releases = hostSnapshot.exploreNewReleases.withoutNotInterested(notInterestedKeys),
-                                        charts = hostSnapshot.chartsData.topSongs.map { it.card }.withoutNotInterested(notInterestedKeys),
-                                        trending = hostSnapshot.chartsData.trending.map { it.card }.withoutNotInterested(notInterestedKeys),
-                                        videos = hostSnapshot.chartsData.topVideos.map { it.card }.withoutNotInterested(notInterestedKeys),
+                                        charts = hostSnapshot.homeChart.withoutNotInterested(notInterestedKeys),
+                                        trending = hostSnapshot.chartsData.withSongs(hostSnapshot.songVersions).trending.map { it.card }.withoutNotInterested(notInterestedKeys),
                                         moods = hostSnapshot.homeMoods,
-                                        recentCards = hostSnapshot.homeRecent.orEmpty().mapNotNull(SongItem::dialCard).withoutNotInterested(notInterestedKeys),
+                                        recentCards = hostSnapshot.homeRecent.orEmpty().mapNotNull { it.dialCard()?.asSong(hostSnapshot.songVersions) }.withoutNotInterested(notInterestedKeys),
                                         downloaded = if (!hostSnapshot.homeOffline) emptySet() else hostSnapshot.downloads
                                             .filter { it.job.state == com.musicglass.data.DownloadState.Complete }.mapTo(HashSet()) { it.song.id },
                                     )
@@ -174,7 +174,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                     hostSnapshot.homeFeedScope, hostSnapshot.encoreMixes, homeMixOwner,
                                     hostSnapshot.initialized, hostSnapshot.homeOffline, homeAccountName,
                                     hostSnapshot.accountState, homeAvatarKey, hostSnapshot.homePicksRefill,
-                                    hostSnapshot.homeMixesRefill, hostSnapshot.currentTrack.id, homeStarters,
+                                    hostSnapshot.homeMixesRefill, hostSnapshot.currentTrack.id, homeStarters, hostSnapshot.songVersions,
                                 ) {
                                     HomeScreenState(
                                         filteredHomeFeed, hostSnapshot.homeMoods, hostSnapshot.homeMood,
@@ -185,19 +185,19 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                         avatarKey = homeAvatarKey, picksRefill = hostSnapshot.homePicksRefill,
                                         mixesRefill = hostSnapshot.homeMixesRefill,
                                         playingTrackId = hostSnapshot.currentTrack.id,
-                                        starters = homeStarters,
+                                        starters = homeStarters, songs = hostSnapshot.songVersions,
                                     )
                                 }
                                 HomeStage(homeState, host::dispatch, host.moodPhotos)
                             }
-                            WorkspaceRoute.Search -> HostSlice(pageState, {s->listOf(s.searchQuery,s.suggestions,s.recentSearches,s.searchStatus,s.searchTopResult,s.searchCards,s.searchKind,s.searchCorrection,s.exploreFailed,s.searchMode,s.lyricsSearchHits,s.searchUpdating,s.searchResults,s.homeMoods,s.accountState,s.exploreMoods,s.exploreNewReleases,s.chartsData,s.chartsCountry,s.currentTrack.id)}) { hostSnapshot ->
+                            WorkspaceRoute.Search -> HostSlice(pageState, {s->listOf(s.searchQuery,s.suggestions,s.recentSearches,s.searchStatus,s.searchTopResult,s.searchCards,s.searchKind,s.searchCorrection,s.exploreFailed,s.searchMode,s.lyricsSearchHits,s.searchUpdating,s.searchResults,s.homeMoods,s.accountState,s.exploreMoods,s.exploreNewReleases,s.chartsData,s.songVersions,s.chartsCountry,s.currentTrack.id)}) { hostSnapshot ->
                                 val searchCatalog = LocalDesktopCatalog.current
                                 val searchState = remember(
                                     hostSnapshot.searchQuery, hostSnapshot.suggestions, hostSnapshot.recentSearches,
                                     hostSnapshot.searchStatus, hostSnapshot.searchTopResult, hostSnapshot.searchCards, hostSnapshot.searchKind, hostSnapshot.searchCorrection, hostSnapshot.exploreFailed,
                                     hostSnapshot.searchMode, hostSnapshot.lyricsSearchHits, hostSnapshot.searchUpdating,
                                     hostSnapshot.searchResults, hostSnapshot.homeMoods, hostSnapshot.accountState,
-                                    hostSnapshot.exploreMoods, hostSnapshot.exploreNewReleases, hostSnapshot.chartsData,
+                                    hostSnapshot.exploreMoods, hostSnapshot.exploreNewReleases, hostSnapshot.chartsData, hostSnapshot.songVersions,
                                     hostSnapshot.chartsCountry, hostSnapshot.currentTrack.id, searchCatalog,
                                 ) { searchScreenState(host, hostSnapshot, searchCatalog) }
                                 SearchPage(
@@ -339,7 +339,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                 onOpenCloseup = { encoreCloseup = it },
                                 externalCloseupOpen = encoreCloseup != null,
                             ) }
-                            WorkspaceRoute.Charts -> HostSlice(pageState, {s->listOf(s.accountState,s.chartsData,s.currentTrack.id)}) { hostSnapshot ->
+                            WorkspaceRoute.Charts -> HostSlice(pageState, {s->listOf(s.accountState,s.chartsData,s.songVersions,s.currentTrack.id)}) { hostSnapshot ->
                                 val chartsAccountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
                                     ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name
                                 val chartsAvatarKey = remember(hostSnapshot.accountState) {
@@ -349,7 +349,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                 }
                                 ChartsStage(
                                     state = ChartsScreenState(
-                                        data = hostSnapshot.chartsData,
+                                        data = remember(hostSnapshot.chartsData, hostSnapshot.songVersions) { hostSnapshot.chartsData.withSongs(hostSnapshot.songVersions) },
                                         account = hostSnapshot.accountState,
                                         accountName = chartsAccountName,
                                         avatarKey = chartsAvatarKey,
@@ -682,7 +682,7 @@ internal fun searchScreenState(host:DesktopHost,s:HostSnapshot,catalog:DesktopCa
         avatarKey = avatarKey,
         exploreMoods = s.exploreMoods,
         newReleases = s.exploreNewReleases,
-        charts = s.chartsData,
+        charts = s.chartsData.withSongs(s.songVersions),
         chartsCountry = s.chartsCountry,
         playingTrackId = s.currentTrack.id,
         kindPage = s.searchKind,

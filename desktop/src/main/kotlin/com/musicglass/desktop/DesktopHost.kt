@@ -70,6 +70,7 @@ internal class DesktopHost(
     internal val sing get()=context.sing
     internal val playlistLinks get()=context.playlistLinks
     /** Tests answer for YouTube Music's list of videos here. */
+    internal val songVersions get()=context.songVersions
     internal var musicVideoSearch get()=context.musicVideoSearch;set(value){context.musicVideoSearch=value}
     /** 0.51.0: the user's own Jellyfin server. */
     internal val jellyfin:JellyfinHost get()=context.jellyfin

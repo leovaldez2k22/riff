@@ -44,7 +44,7 @@ internal fun HostSnapshot.withoutPages(): HostSnapshot = copy(
     recentSearches = emptyMap(), searchResults = emptyList(), searchCards = emptyList(), searchTopResult = null,
     searchQuery = "", searchKind = SearchKindPage(), searchCorrection = null, exploreFailed = false, lyricsSearchHits = emptyList(), catalogPage = NO_PAGES.catalogPage, catalogArtwork = null,
     catalogSubtitle = "", catalogHeaderSongCount = null, catalogTruncation = null, catalogSections = emptyList(), catalogTitle = "", catalogFacts = CatalogFacts(),
-    podcastFeed = NO_PAGES.podcastFeed, radioFeed = NO_PAGES.radioFeed, radioCheck = null, followedShows = emptyList(), episodeNames = emptyMap(), podcastShow = null, encoreMixes = emptyList(), homeRecent = null, smartPlaylists = emptyList(), homeFeed = NO_PAGES.homeFeed,
+    podcastFeed = NO_PAGES.podcastFeed, radioFeed = NO_PAGES.radioFeed, radioCheck = null, followedShows = emptyList(), episodeNames = emptyMap(), podcastShow = null, encoreMixes = emptyList(), homeRecent = null, songVersions = emptyMap(), homeChart = emptyList(), smartPlaylists = emptyList(), homeFeed = NO_PAGES.homeFeed,
     homeMoods = emptyList(), homePicksRefill = NO_PAGES.homePicksRefill, homeMixesRefill = NO_PAGES.homeMixesRefill,
     accountLibrary = NO_PAGES.accountLibrary, savedPodcasts = emptyList(), watchedFolders = emptyList(),
     localTrackMetadata = emptyMap(), scanStatus = null, scanIssues = emptyList(), encore = null, encoreSeen = emptySet(),

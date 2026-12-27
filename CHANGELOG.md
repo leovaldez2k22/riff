@@ -11,6 +11,7 @@ Release notes: `docs/release-notes-0.51.0.md`. Windows 10 (22H2) or later, 64-bi
 - Home: starter cards beside Speed dial until your own mixes are ready; Speed dial also fills from recent plays and the charts.
 - New installs open with the Nightshade gradient; a background already chosen stays. The app icon no longer has a small plus.
 - Sing fetches its 79 MB model on first use, so the installer is smaller.
+- Speed dial has its three pages again and is full from the start. Songs that YouTube lists by their music video are looked up and played as the real song, not with the video's sound (Speed dial, Recently played and the charts' songs).
 - Songs that YouTube lists by their music video play in the song player from Speed dial, the charts, radio, artist pages, playlists and Liked songs; only lists of videos open videos.
 - Fixed: songs signed out where YouTube blocks a shared IPv4 address, live radio signed out, a crash on going full screen, buttons that stopped following the click, the Wi-Fi sync QR code in the installed app, and the 139-item list of 22 December.
 

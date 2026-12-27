@@ -75,6 +75,8 @@ internal data class HomeScreenState(
     val playingTrackId: String = "",
     /** What stands beside Speed dial until there are mixes; null shows nothing there. */
     val starters: HomeStarters? = null,
+    /** The songs behind music videos, by the video's id. */
+    val songs: Map<String, ProviderHomeCard> = emptyMap(),
 )
 
 /** Kept for compatibility with legacy gallery/audit callers. */
@@ -128,16 +130,21 @@ internal fun HomeStage(
             lockedSpeedBase.value ?: homeSpeedDialCandidates(emptyList(), shelves).also { found -> if (found.isNotEmpty()) lockedSpeedBase.value = found }
         }
     }
-    val ownSpeed = remember(state.pins, speedBase) { withSpeedDialPins(state.pins, speedBase) }
+    val ownSpeed = remember(state.pins, speedBase, state.songs) { withSpeedDialPins(state.pins.map { it.asSong(state.songs) }, speedBase.map { it.asSong(state.songs) }) }
     val heldRecents = remember(state.owner) { mutableListOf<ProviderHomeCard>() }
     val dial = remember(ownSpeed, state.starters, shelves.isEmpty(), activeMood == null, state.owner) {
         val from = state.starters
         if (from == null || shelves.isEmpty() || activeMood != null) HomeDial(ownSpeed, false) else {
-            val recent = heldRecent(heldRecents, from.recentCards, RiffRedesignHome.dialPageSize)
+            val recent = heldRecent(heldRecents, from.recentCards)
             heldRecents.clear(); heldRecents.addAll(recent)
-            homeDial(ownSpeed, recent, from.charts, RiffRedesignHome.dialPageSize)
+            homeDial(ownSpeed, recent, from.charts)
         }
     }
+    // Pins and played songs do not say whether they are music videos; YouTube's own cards do.
+    val unsure = remember(state.pins, speedBase, state.starters?.recentCards) {
+        (state.pins + state.starters?.recentCards.orEmpty() + speedBase.filter { it.musicVideo }).filter { it.kind == CatalogKind.Song && it.songId == null && it.videoId != null }
+    }
+    if (activeMood == null && !state.offline && unsure.isNotEmpty()) LaunchedEffect(unsure) { dispatch(DesktopCommand.FindSongs(unsure)) }
     val speed = dial.cards
     val pinnedKeys = remember(state.pins) { state.pins.mapTo(HashSet()) { it.key() } }
     var moodsOpen by remember(state.owner) { mutableStateOf(false) }
@@ -231,7 +238,7 @@ internal fun HomeStage(
     val topBandSlots = remember(topBandMixes, state.starters, state.offline, state.owner, startersWanted, starterWaitOver, dial, dialWaiting) {
         if (!startersWanted) return@remember topBandMixes
         val left = homeStarterSlots(checkNotNull(state.starters), state.offline,
-            if (dial.charts) speed.mapTo(HashSet()) { it.key() } else emptySet(), !starterWaitOver).drop(topBandMixes.size)
+            if (dial.charts) speed.dialKeys() else emptySet(), !starterWaitOver).drop(topBandMixes.size)
             .mapIndexed { index, starter -> starter?.let { starterCard(it, topBandMixes.size + index, state.owner, dispatch) } }
         val shown = if (starterWaitOver || state.offline) left.filterNotNull() else left
         if (topBandMixes.isEmpty() && shown.isEmpty()) emptyList() else topBandMixes + shown

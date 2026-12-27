@@ -60,7 +60,7 @@ class HomeStartersTest {
         assertEquals("youtube:video000002", only.heard().song().id); assertFalse(only.heard().song().isVideo)
         assertTrue(clip.song().isVideo, "lists of videos still open videos")
         val live = clip.copy(kind = CatalogKind.Live); assertSame(live, live.heard())
-        assertEquals(listOf("Clip", "Only a video"), homeDial(emptyList(), listOf(clip.heard()), listOf(clip, only), 9).cards.map { it.title })
+        assertEquals(listOf("Clip"), homeDial(emptyList(), listOf(clip.heard()), listOf(clip, only), 9).cards.map { it.title }, "a chart's video without its song is left out")
         assertEquals(listOf(clip.heard()), withSpeedDialPins(listOf(clip.heard()), listOf(clip)))
         assertFalse(radioCandidates(listOf(only), emptyList()).single().isVideo)
 
@@ -91,6 +91,9 @@ class HomeStartersTest {
         assertEquals(feed.take(2) + mine + chart.take(4), part.cards); assertTrue(part.charts)
         assertEquals(chart.take(9), homeDial(emptyList(), emptyList(), chart, 9).cards)
         assertEquals(HomeDial(mine, false), homeDial(emptyList(), mine, emptyList(), 9))
+        // Three pages, not one (owner, 27 December 2026: "speed dial is supposed to have 3 pages, and it has none").
+        val long = (1..40).map { ProviderHomeCard("Long $it", "", null, videoId = "long$it") }
+        assertEquals(SPEED_DIAL_SIZE, homeDial(emptyList(), mine, long).cards.size)
         // A song played again does not jump to the front; one taken out of history goes.
         assertEquals(mine, heldRecent(mine, mine.reversed(), 9))
         assertEquals(mine.drop(1) + feed[0], heldRecent(mine, listOf(feed[0], mine[1], mine[2]), 9))
@@ -99,12 +102,12 @@ class HomeStartersTest {
         val shown = hits.mapTo(HashSet()) { it.key() }
         assertNull(homeStarterSlots(new, false, shown, waiting = true)[0])
         assertEquals(listOf("Energise", "Chill"), homeStarterSlots(new, false, shown).take(2).map { assertIs<HomeStarter.Mood>(it).mood.title })
-        assertEquals(feed, assertIs<HomeStarter.MoreCharts>(homeStarterSlots(new.copy(trending = hits + feed, videos = hits), false, shown, waiting = true)[0]).cards)
+        assertEquals(feed, assertIs<HomeStarter.MoreCharts>(homeStarterSlots(new.copy(trending = hits + feed), false, shown, waiting = true)[0]).cards)
     }
 
     /** The account of 27 December: YouTube's Home holds playlists only. */
     @Test fun anAccountWithoutSongsOnHomeKeepsSpeedDialOnTheLeft() = withOffscreenUi { ui ->
-        val charts = (1..12).map { ProviderHomeCard("Chart $it", "Star", null, videoId = "chart00000$it") }
+        val charts = (1..40).map { ProviderHomeCard("Chart $it", "Star", null, videoId = "chart0000%02d".format(it)) }
         fun page(starters: HomeStarters, vararg more: ProviderHomeSection) = HomeScreenState(PageState.Ready(listOf(ProviderHomeSection("Featured playlists for you", albums)) + more),
             moods, null, emptyList(), false, emptyList(), starters = starters)
         val shown = mutableStateOf(page(HomeStarters()))
@@ -116,9 +119,10 @@ class HomeStartersTest {
             settle()
             val dial = at("speed_dial_waiting").single(); val places = at("home_mix_waiting")
             assertEquals(3, places.size); assertTrue(places.first().left > dial.right)
-            shown.value = page(HomeStarters(emptyList(), albums, charts, emptyList(), charts, moods)); settle()
+            shown.value = page(HomeStarters(emptyList(), albums, charts, moods = moods)); settle()
             val text = scene.renderedText()
             assertTrue("Speed dial" in text && "Chart 9" in text && "Chart 10" !in text && "More from the charts" in text && "Top songs" !in text, "$text")
+            assertEquals(1, at("speed_dial_next").size, "it has more than one page")
             assertEquals(places, at("home_mix_card:"), "nothing moves when the songs come")
             assertEquals(dial.left, at("speed_dial_grid").single().left)
             // A later part of the page brings songs: they take over from the charts.
