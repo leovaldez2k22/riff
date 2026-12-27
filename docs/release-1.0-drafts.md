@@ -28,6 +28,7 @@ Android 11 or later, 64-bit ARM phones. Both update 0.50.1 in place: downloads, 
 
 **Known limits**
 
+- The first song after Riff has been opened can take a second longer to start now and then. *(For the owner: repaired in the second rc1; leave out once your phone confirms it.)*
 - Watch depends on YouTube. When YouTube changes something, a part of it can stop working until an update.
 - Jellyfin needs a server with version 10.10 or newer.
 - Not tried on phones with little memory yet. *(For the owner: leave out, or replace once tried.)*
