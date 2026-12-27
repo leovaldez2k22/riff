@@ -22,7 +22,7 @@ internal fun radioCandidates(cards:List<ProviderHomeCard>,entries:List<QueueEntr
     val recordings=entries.map{queueRecordingKey(it.song.title,it.song.artist,radioSeed(it)?:it.song.id)}.toSet()
     fun cardKey(card:ProviderHomeCard)=queueRecordingKey(card.title,card.subtitle,card.videoId.orEmpty())
     return cards.filter{it.kind==CatalogKind.Song&&it.videoId?.matches(Regex("[A-Za-z0-9_-]{11}"))==true&&it.videoId !in known&&cardKey(it) !in recordings}
-        .distinctBy{it.videoId}.distinctBy(::cardKey).map{it.song(owner)}.filterNot{neverPlayBlocks(it,blocked)}
+        .distinctBy{it.videoId}.distinctBy(::cardKey).map{it.heard().song(owner)}.filterNot{neverPlayBlocks(it,blocked)}
 }
 
 /** Android's single-item radio recovery: one next page, related shelf, then the real artist catalogue/search. */

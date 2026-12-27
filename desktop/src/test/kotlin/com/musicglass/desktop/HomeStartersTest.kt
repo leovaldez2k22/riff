@@ -52,6 +52,36 @@ class HomeStartersTest {
         assertEquals(listOf(HomeStarter.Recent(kept), null, null), homeStarterSlots(full.copy(downloaded = kept.mapTo(HashSet()) { it.id }), true))
     }
 
+    /** Owner, 27 December 2026: "why are speed dials songs opening as videos instead of audios and in the normal player". */
+    @Test fun aChartSongListedByItsVideoPlaysAsASongAndStandsInSpeedDialOnce() = withOffscreenUi { ui ->
+        val clip = ProviderHomeCard("Clip", "Star", null, videoId = "video000001", musicVideo = true, officialMusicVideo = true, songId = "audio000001")
+        val only = ProviderHomeCard("Only a video", "Star", null, videoId = "video000002", musicVideo = true)
+        assertEquals("youtube:audio000001", clip.heard().song().id); assertFalse(clip.heard().song().isVideo)
+        assertEquals("youtube:video000002", only.heard().song().id); assertFalse(only.heard().song().isVideo)
+        assertTrue(clip.song().isVideo, "lists of videos still open videos")
+        val live = clip.copy(kind = CatalogKind.Live); assertSame(live, live.heard())
+        assertEquals(listOf("Clip", "Only a video"), homeDial(emptyList(), listOf(clip.heard()), listOf(clip, only), 9).cards.map { it.title })
+        assertEquals(listOf(clip.heard()), withSpeedDialPins(listOf(clip.heard()), listOf(clip)))
+        assertFalse(radioCandidates(listOf(only), emptyList()).single().isVideo)
+
+        // A full Speed dial, which would otherwise take the video for itself.
+        val pins = listOf(clip) + (1 until SPEED_DIAL_SIZE).map { ProviderHomeCard("Pin $it", "Star", null, videoId = "pinned00%03d".format(it)) }
+        val calls = mutableListOf<DesktopCommand>()
+        val state = HomeScreenState(PageState.Ready(listOf(ProviderHomeSection("Music videos for you", listOf(only)))), emptyList(), null, pins, true, emptyList())
+        val scene = ImageComposeScene(1500, 1400, Density(1f), ui) { RiffTheme(true) { HomeStage(state, { calls += it }, null) } }
+        try {
+            repeat(20) { scene.render(System.nanoTime()).close(); delay(16) }
+            fun walk(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::walk)
+            fun press(tag: String) {
+                val at = assertNotNull(scene.semanticsOwners.flatMap { walk(it.rootSemanticsNode) }.firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == tag }, tag).boundsInRoot.center
+                scene.sendPointerEvent(PointerEventType.Press, at, buttons = PointerButtons(isPrimaryPressed = true)); scene.sendPointerEvent(PointerEventType.Release, at, buttons = PointerButtons())
+            }
+            press("tile:Clip"); press("tile:Only a video")
+            val played = calls.filterIsInstance<DesktopCommand.PlayTrack>().map { it.track.id to it.track.isVideo }
+            assertEquals(listOf("youtube:audio000001" to false, "youtube:video000002" to true), played, "Speed dial plays the song, the videos' shelf the video")
+        } finally { scene.close() }
+    }
+
     @Test fun speedDialFillsFromYouTubeThenPlaysThenCharts() {
         val feed = (1..12).map { ProviderHomeCard("Feed $it", "", null, videoId = "feed$it") }
         val mine = (1..3).map { ProviderHomeCard("Mine $it", "", null, videoId = "mine$it") }

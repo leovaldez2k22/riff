@@ -434,7 +434,7 @@ private fun ChartsTopSongsSection(
                     label = "Play all",
                     icon = RiffIcons.Play,
                     onClick = {
-                        val tracks = entries.mapNotNull { entry -> entry.card.videoId?.let { entry.card.song(owner) } }
+                        val tracks = entries.mapNotNull { entry -> entry.card.videoId?.let { entry.card.heard().song(owner) } }
                         if (tracks.isNotEmpty()) dispatch(DesktopCommand.PlayCollection(tracks, 0))
                     },
                 )
@@ -499,7 +499,7 @@ private fun ChartsNumberOneCard(
     modifier: Modifier = Modifier,
 ) {
     val accent = LocalAccent.current
-    val track = remember(entry.card, owner) { entry.card.song(owner) }
+    val track = remember(entry.card, owner) { entry.card.heard().song(owner) }
     val rawColour by rememberArtworkColour(track)
     val tone = remember(rawColour) {
         if (rawColour == RiffColors.raised) RiffRedesignCharts.heroFallbackColor
@@ -508,7 +508,7 @@ private fun ChartsNumberOneCard(
     val shape = RoundedCornerShape(RiffRedesignCharts.heroCorner)
     val coverShape = RoundedCornerShape(RiffRedesignCharts.heroCoverCorner)
     val playShape = RoundedCornerShape(RiffRedesignCharts.heroPlayCorner)
-    val playAction = { openSearchCard(entry.card, dispatch, owner) }
+    val playAction = { openSearchCard(entry.card.heard(), dispatch, owner) }
     val subLine = remember(entry) {
         listOfNotNull(
             entry.card.subtitle.takeIf { it.isNotBlank() },
@@ -643,8 +643,8 @@ private fun ChartsSongRow(
     val hovered by interaction.collectIsHoveredAsState()
     val shape = RoundedCornerShape(RiffRedesignCharts.rowCorner)
     val coverShape = RoundedCornerShape(RiffRedesignCharts.coverCorner)
-    val song = remember(entry.card, owner) { entry.card.song(owner) }
-    SongRowFrame(song, dispatch, { openSearchCard(entry.card, dispatch, owner) }, label = entry.card.title, shape = shape) { row ->
+    val song = remember(entry.card, owner) { entry.card.heard().song(owner) }
+    SongRowFrame(song, dispatch, { openSearchCard(entry.card.heard(), dispatch, owner) }, label = entry.card.title, shape = shape) { row ->
     Row(
         Modifier
             .fillMaxWidth()

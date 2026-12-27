@@ -638,6 +638,14 @@ One change is on purpose and stays: a file opened with Ctrl+O now plays at once 
 
 At your request, Riff for Windows now looks for new versions, from the next release on. It asks GitHub once a day and shows a pop-up on the page Riff opens on, or over Home, with Download, Later and Skip this version. Download opens the release page; the installer is run by hand. Settings, About has the switch and **Check now**. 0.50.1 and older cannot be told.
 
+### Compared with 0.50.0 again, 27 December
+
+You found songs from Speed dial opening as videos and suspected more had broken since 0.50.0. All changes to the app since then were gone through: playback, queue, radio, settings and saved data, every page and menu, and the 195 tests that were removed and 64 whose expectations changed.
+
+- **Songs as videos:** YouTube lists many songs by their music video, and Riff opened the video for them. That rule was already in 0.50.0; 0.51.0 made it plain by filling Speed dial from the charts. Songs now play in the song player from Speed dial, Home, the charts, radio, artist pages, "See all" lists of songs, mood pages, playlists, Liked songs and downloads kept for a playlist. Lists of videos, a playlist named as videos, and search rows marked "Video" still open videos.
+- **Wi-Fi sync:** the full tests failed once, and the cause was a real fault, also in 0.50.0. A playlist made or removed on the PC while the phone's changes were being saved was not sent until something else changed. It has a test that failed before the fix.
+- **Nothing else was found missing** that is not one of the decisions in section 8 or a removal in section 6. This was read and tested, not clicked through in the open app.
+
 ### What needs you
 
 1. **Signed in:** telling YouTube what you play, full history, and moving songs, in one throwaway playlist only.

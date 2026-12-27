@@ -36,6 +36,26 @@ class OnlineCollectionsTest {
         await("every song") { titles(host) == listOf("one", "two", "three") }
         assertEquals("one", host.snapshot.currentTrack.title)
     }
+    /** Owner, 27 December 2026: songs opened as videos. Like the phone, a playlist plays them in the song player. */
+    @Test fun aPlaylistsMusicVideosPlayAsSongs() = with { host, context ->
+        val clip = card("clip").copy(musicVideo = true, songId = "audio000001")
+        context.onlineCollections.pages = { _, _ -> DesktopCatalogPage(listOf(clip), null) }
+        host.dispatch(DesktopCommand.PlayOnline("VLPLa", "Mix", CollectionUse.Play))
+        await("the song") { titles(host) == listOf("clip") }
+        assertEquals("youtube:${clip.videoId}" to false, host.snapshot.currentTrack.let { it.id to it.isVideo }, "the recording the list names")
+        context.onlineCollections.pages = { _, _ -> DesktopCatalogPage(listOf(clip.copy(title = "watched")), null) }
+        host.dispatch(DesktopCommand.PlayOnline("VLPLb", "Top 100 Music Videos Global", CollectionUse.Play))
+        await("the video") { titles(host) == listOf("watched") }
+        assertTrue(host.snapshot.currentTrack.isVideo, "a playlist of videos opens videos")
+    }
+    @Test fun everyListOfSongsPlaysSongs() {
+        val clip = card("clip").copy(musicVideo = true, songId = "audio000001")
+        assertEquals("youtube:audio000001" to false, checkNotNull(clip.toSeeAllEntry(0, "guest", SeeAllKind.Songs).song).let { it.id to it.isVideo })
+        assertTrue(checkNotNull(clip.toSeeAllEntry(0, "guest", SeeAllKind.Videos).song).isVideo)
+        val liked = AccountLibraryView(owner = "account_a", pages = mapOf(AccountLibraryKind.Favorites to com.musicglass.data.PageState.Ready(listOf(clip))))
+        assertEquals("youtube:${clip.videoId}" to false, deduplicatedLikedSongs(liked).single().let { it.id to it.isVideo }, "the id its like belongs to")
+        assertFalse(listsVideos("My mix")); assertTrue(listsVideos("Video hits"))
+    }
     @Test fun playNextKeepsTheSongThatPlays() = with { host, _ ->
         host.dispatch(DesktopCommand.PlayCollection(listOf(FixtureTracks.cinnamonGirl, FixtureTracks.cinnamonGirl.copy(id = "youtube:bbbbbbbbbbb", title = "After"))))
         host.dispatch(DesktopCommand.PlayOnline("VLPLa", "Mix", CollectionUse.Next))

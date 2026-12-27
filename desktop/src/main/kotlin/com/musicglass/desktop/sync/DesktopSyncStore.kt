@@ -107,7 +107,7 @@ internal class DesktopSyncStore(
         val written = log.refresh(snapshot, scopes.keys, deviceId, now)
         // `log.refresh` commits (and bumps the store revision) even when it wrote nothing; that commit did not change
         // SQL data, so the cached snapshot is still current. Anything else that committed meanwhile invalidates it.
-        if (sqlSnapshot != null && db.revisions.value == revision + 1L) sqlSnapshotRevision = db.revisions.value
+        if (sqlSnapshot != null && db.revisions.value == revision + 1L) sqlSnapshotRevision = revision + 1L
         else sqlSnapshot = null
         return written
     }
@@ -213,16 +213,17 @@ internal class DesktopSyncStore(
         if (logged.isNotEmpty()) log.apply(logged)
         // HOST-01: keep the session's cached SQL state current with this batch. Any write from outside this apply
         // (the host actor's privacy handler, say) makes the expected revision differ and drops the cache instead.
+        // 27 December 2026: so does one between the last refresh and this batch, or it would be missed until the next write.
         val expected = revisionAfterSql + if (logged.isNotEmpty()) 1L else 0L
         val cached = sqlSnapshot
-        if (cached == null || revisionAfterSql != revisionBefore + 1L || db.revisions.value != expected) {
+        if (cached == null || sqlSnapshotRevision != revisionBefore || revisionAfterSql != revisionBefore + 1L || db.revisions.value != expected) {
             sqlSnapshot = null
             sqlSnapshotRevision = -1L
         } else {
             for ((key, body) in sqlDeltas) {
                 if (body == null) cached.remove(key) else cached[key] = body
             }
-            sqlSnapshotRevision = db.revisions.value
+            sqlSnapshotRevision = expected
         }
         hostBridge.onRecordsApplied(records)
     }

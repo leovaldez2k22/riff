@@ -1536,7 +1536,7 @@ internal const val LIBRARY_DRIFT_LIMIT = 2_000
 internal fun deduplicatedLikedSongs(account: AccountLibraryView, kind: AccountLibraryKind = AccountLibraryKind.Favorites): List<SongItem> {
     val page = account.pages[kind] as? PageState.Ready ?: return emptyList()
     val owner = account.owner ?: Scopes.GUEST
-    return page.items.filter { it.kind == CatalogKind.Song && it.videoId != null }.map { it.song(owner) }
+    return page.items.filter { it.kind == CatalogKind.Song && it.videoId != null }.map { it.listed(owner) }
         .distinctBy { it.scope to it.id }
 }
 

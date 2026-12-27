@@ -127,7 +127,7 @@ internal fun ArtistPage(
 
     val songsShelf = remember(effState.shelves) { artistSongsShelf(effState.shelves) }
     val sections = remember(effState.shelves) { artistSections(effState.shelves) }
-    val topCards = remember(songsShelf) { songsShelf?.cards?.filter { it.videoId != null }.orEmpty() }
+    val topCards = remember(songsShelf) { songsShelf?.cards?.filter { it.videoId != null }?.map { it.heard() }.orEmpty() }
     val tracks = remember(effState.tracks, topCards, effState.owner) {
         topCards.map { it.song(effState.owner) }.ifEmpty { effState.tracks }
     }
@@ -1918,7 +1918,7 @@ private const val RECORD_DRAG_PX = 180f
 /** The songs a record's back shows: the fetched page first, then whatever this page already knows. */
 internal fun recordShelfTracks(card: ProviderHomeCard, page: DesktopCatalogPage?, localTracks: List<SongItem>): List<ProviderHomeCard> {
     val fromPage = page?.let { recordTracks(card, it) }.orEmpty()
-    if (fromPage.isNotEmpty()) return fromPage
+    if (fromPage.isNotEmpty()) return fromPage.map { it.heard() }
     return localTracks.filter { song ->
         song.albumId == card.browseId || song.album.equals(card.title, ignoreCase = true)
     }.map { it.recordCard() }

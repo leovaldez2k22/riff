@@ -47,7 +47,8 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
         val all=if(kind in setOf("album","playlist")) {
             page.items.filter{it.videoId!=null}.ifEmpty{state.sections.flatMap{it.cards}.filter{it.videoId!=null}}
         }else (page.items+state.sections.flatMap{it.cards}).distinctBy{it.rowKey()}
-        val tracks=all.filter{it.videoId!=null}.map{it.song(owner)}
+        val songList=kind=="album"||kind=="playlist"&&!listsVideos(state.title)
+        val tracks=all.filter{it.videoId!=null}.map{if(songList)it.listed(owner) else it.song(owner)}
         val artwork=EmptyDesktopTrack.copy(id=state.request.id,title=state.title,artworkUrl=state.artwork,scope=owner)
         val more=page.cursor?.let{cursor->{dispatch(state.request.copy(cursor=cursor))}}
         // T6.3: a "See all" request with params answers with albums; it opens the artist's Drift/Posters wall.
@@ -61,7 +62,7 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
         // Podcast channels can also use UC IDs; episode-only pages keep their podcast browser.
         if(kind=="artist"&&!(tracks.isNotEmpty()&&tracks.all{it.isEpisode})) {
             // Without a Songs shelf, Top songs falls back to the page's songs, not its music videos.
-            val songs=tracks.filter{!it.isVideo}.ifEmpty{tracks}
+            val songs=tracks.filter{!it.isVideo}.ifEmpty{tracks.map{it.copy(isVideo=false)}}
             // Problem 44 and feature 1: who the artist is, how many listen, and the station YouTube keeps for them.
             val about=state.facts.artist
             val audience=listOfNotNull(about?.audience?.takeIf(String::isNotBlank),about?.subscribers?.takeIf(String::isNotBlank)?.let{"$it subscribers"}).joinToString(" \u00b7 ")
@@ -174,6 +175,21 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
 
 /** How many short pages one browse page may pull by itself before leaving the rest to "Load more". */
 private const val CATALOG_AUTO_PAGES=8
+/**
+ * A song out of a list of songs (Speed dial, Home, the charts, a radio). YouTube names many of them by their music video,
+ * and Riff then opened the video instead of playing the song (owner, 27 December 2026). As on the phone it is heard, by its
+ * audio track where YouTube names that; only lists of videos open videos.
+ */
+internal fun ProviderHomeCard.heard()=if(kind==CatalogKind.Song&&musicVideo)copy(videoId=songId?:videoId,musicVideo=false,officialMusicVideo=false,isMusic=true,songId=null)else this
+/**
+ * A row of an album, a playlist or Liked songs: the recording the list names, as the owner decided on 9 December 2026, but in
+ * the song player like the same list on the phone. "Watch video" in its menu shows the picture.
+ */
+internal fun ProviderHomeCard.listed(owner:String=Scopes.GUEST)=song(owner).copy(isVideo=false)
+/** A playlist of videos by its own name ("Top 100 Music Videos"); its rows open as videos. */
+internal fun listsVideos(title:String)=Regex("\\bvideos?\\b",RegexOption.IGNORE_CASE).containsMatchIn(title)
+/** Each song once, also where one card names it by its audio track and another by its music video. */
+internal fun List<ProviderHomeCard>.oncePerSong():List<ProviderHomeCard> { val seen=HashSet<String>();return filter{card->val same=listOf(card.key(),card.heard().key());same.none{it in seen}.also{if(it)seen+=same}} }
 internal fun ProviderHomeCard.song(owner:String=Scopes.GUEST)=SongItem(videoId?.let{"youtube:$it"}?:browseId.orEmpty(),title,subtitle,album,durationMs?:0,RiffColors.raised,IntArray(36){0xFF181A22.toInt()},emptyList(),scope=owner,albumId=albumId,artistId=artistId,artworkUrl=artworkUrl?:videoId?.let(::providerArtworkUrl),isEpisode=kind==CatalogKind.Episode,isLive=kind==CatalogKind.Live,isVideo=musicVideo,trackNumber=trackNumber,singers=singers,explicit=facts?.explicit==true,available=!unavailable)
 
 /**

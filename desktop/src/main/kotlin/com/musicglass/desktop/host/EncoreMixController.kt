@@ -20,7 +20,7 @@ internal class EncoreMixController(private val host:HostContext) {
         job=scope.launch(Dispatchers.IO){
             val recent=try {
                 authority.history.recentOccurrences(scopes,limit=HOME_RECENT_ROWS).asSequence().map{it.track}
-                    .filter{it.available&&!it.isEpisode&&!it.isLive}.distinctBy{it.id}.map(authority::song)
+                    .filter{it.available&&!it.isEpisode&&!it.isLive}.distinctBy{it.id}.map{authority.song(it).copy(isVideo=false)}
                     .filterNot{neverPlayBlocks(it,blocks)}.take(HOME_RECENT_SONGS).toList()
             }catch(cancel:CancellationException){throw cancel}catch(_:Exception){emptyList()}
             try {
@@ -37,7 +37,7 @@ internal class EncoreMixController(private val host:HostContext) {
                             EncoreMixer(repository.database(),scopes,now.toLocalDate(),now.hour,zone,
                                 {names->if(genresOn)authority.genres.cached(scopes,names)else emptyMap()},
                                 {song->neverPlayBlocks(song,blocks)},
-                                {id->scopes.firstNotNullOfOrNull{authority.store.get(it,id)}?.takeIf{it.sourceKind=="youtube"&&it.id.startsWith("youtube:")&&!it.isEpisode&&it.available}?.let(authority::song)?.takeIf{neverPlayVideoId(it)?.matches(Regex("[A-Za-z0-9_-]{11}"))==true}}
+                                {id->scopes.firstNotNullOfOrNull{authority.store.get(it,id)}?.takeIf{it.sourceKind=="youtube"&&it.id.startsWith("youtube:")&&!it.isEpisode&&it.available}?.let{authority.song(it).copy(isVideo=false)}?.takeIf{neverPlayVideoId(it)?.matches(Regex("[A-Za-z0-9_-]{11}"))==true}}
                             ).build().also{ensureActive()}
                         }
                     }

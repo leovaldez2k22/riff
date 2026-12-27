@@ -94,7 +94,7 @@ internal fun miniPlayerPeek(state: HostSnapshot, limit: Int = 3): MiniPlayerPeek
 
 /** T11.2: a Speed Dial pin plays its song, or opens its collection, exactly as ProviderTile splits the two. */
 internal fun playSpeedDialCard(card: ProviderHomeCard, owner: String, dispatch: HostCommandSink) {
-    if (card.videoId != null) dispatch(DesktopCommand.PlayTrack(card.song(owner)))
+    if (card.videoId != null) dispatch(DesktopCommand.PlayTrack(card.heard().song(owner)))
     else card.browseId?.let { dispatch(DesktopCommand.BrowseProvider(it, accountScope = owner.takeIf { scope -> scope.startsWith("account_") })) }
 }
 

@@ -604,7 +604,7 @@ private fun starterCard(starter: HomeStarter, place: Int, owner: String, dispatc
     fun card(id: String, title: String, subtitle: String, covers: List<SongItem>, glyph: ImageVector? = null, onOpen: () -> Unit) =
         HomeFanMixModel("starter:$id", title, subtitle, covers, RiffRedesignHome.mixFallbackColours[place % RiffRedesignHome.mixFallbackColours.size], glyph, onOpen)
     fun songs(id: String, title: String, subtitle: String, cards: List<ProviderHomeCard>): HomeFanMixModel {
-        val songs = cards.filter { !it.unavailable && it.videoId != null }.map { it.song(owner) }
+        val songs = cards.filter { !it.unavailable && it.videoId != null }.map { it.heard().song(owner) }
         return card(id, title, subtitle, songs.take(RiffRedesignHome.mixMaxCards)) { dispatch(DesktopCommand.PlayCollection(songs)) }
     }
     return when (starter) {
@@ -837,8 +837,8 @@ private fun SpeedDialTile(
     val density = LocalDensity.current
     val pixels = remember(density.density) { artworkRequestPixels(with(density) { RiffRedesignHome.dialTileSize.toPx() }) }
     val shape = RoundedCornerShape(RiffRedesignHome.dialTileCorner)
-    val song = remember(card, owner) { card.song(owner) }
-    RiffProviderCardContextMenu(card, owner = owner) {
+    val song = remember(card, owner) { card.heard().song(owner) }
+    RiffProviderCardContextMenu(remember(card) { card.heard() }, owner = owner) {
         Box(
             Modifier
                 .size(RiffRedesignHome.dialTileSize)
@@ -1053,7 +1053,7 @@ private fun HomePicksShelf(
     dispatch: HostCommandSink,
 ) {
     val allColumns = remember(shelf.cards) { homePickColumns(shelf.cards) }
-    val songs = remember(shelf, owner) { shelf.cards.filter { it.videoId != null && it.kind == CatalogKind.Song }.map { it.song(owner) } }
+    val songs = remember(shelf, owner) { shelf.cards.filter { it.videoId != null && it.kind == CatalogKind.Song }.map { it.heard().song(owner) } }
     Column(Modifier.fillMaxWidth()) {
         val pages = remember { ShelfPages() }
         ShelfHeading(
@@ -1105,7 +1105,7 @@ private fun HomePickRow(
 ) {
     val accent = LocalAccent.current
     val density = LocalDensity.current
-    val song = remember(card, owner) { card.song(owner) }
+    val song = remember(card, owner) { card.heard().song(owner) }
     val isPlaying = remember(playingTrackId, card.videoId, song.id) {
         playingTrackId.isNotBlank() && (
             playingTrackId == song.id ||
@@ -1235,7 +1235,7 @@ private fun HomeForgottenShelf(
     val density = LocalDensity.current
     val tileWidth = RiffRedesignHome.forgottenTile
     val pixels = remember(density.density) { artworkRequestPixels(with(density) { tileWidth.toPx() }) }
-    val songs = remember(shelf, owner) { shelf.cards.filter { it.videoId != null }.map { it.song(owner) } }
+    val songs = remember(shelf, owner) { shelf.cards.filter { it.videoId != null }.map { it.heard().song(owner) } }
     Column(
         Modifier
             .fillMaxWidth()
@@ -1293,7 +1293,7 @@ private fun HomeSquareCard(
     dispatch: HostCommandSink,
     greyAmount: (() -> Float)? = null,
 ) {
-    val tileCard = remember(card) { homeTileCard(card) }
+    val tileCard = remember(card) { homeTileCard(card).heard() }
     val song = remember(tileCard, owner) { tileCard.song(owner) }
     val isArtist = tileCard.kind == CatalogKind.Artist
     val interaction = remember { MutableInteractionSource() }
@@ -1423,7 +1423,7 @@ private fun HomeVideoShelf(
                                 Modifier
                                     .width(RiffRedesignHome.videoWidth)
                                     .riffClickable(focusShape = corner, role = Role.Button, label = card.title) {
-                                        openHomeCard(card, owner, dispatch)
+                                        openHomeCard(card, owner, dispatch, video = true)
                                     }
                                     .testTag("tile:${card.title}"),
                             ) {
@@ -1464,9 +1464,9 @@ private fun HomeVideoShelf(
     }
 }
 
-private fun openHomeCard(card: ProviderHomeCard, owner: String, dispatch: HostCommandSink) {
+private fun openHomeCard(card: ProviderHomeCard, owner: String, dispatch: HostCommandSink, video: Boolean = false) {
     if (card.videoId != null && card.kind == CatalogKind.Song) {
-        dispatch(DesktopCommand.PlayTrack(card.song(owner)))
+        dispatch(DesktopCommand.PlayTrack((if (video) card else card.heard()).song(owner)))
     } else if (card.browseId != null) {
         dispatch(
             DesktopCommand.BrowseProvider(

@@ -120,7 +120,7 @@ internal class KeptDownloads(private val host: HostContext) {
         val found = ArrayList<SongItem>(); val seen = HashSet<String>(); var cursor: String? = null
         do {
             val page = providerPage(DesktopCommand.BrowseProvider(list.id, cursor, accountScope = lease?.token?.scope), lease)
-            found += page.cards.filter { it.videoId != null }.map { it.song(owner) }
+            found += page.cards.filter { it.videoId != null }.map { it.listed(owner) }
             cursor = page.next?.takeIf(seen::add)
         } while (cursor != null && found.size < 5000)
         found

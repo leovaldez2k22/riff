@@ -31,11 +31,13 @@
 
 ## Fixed
 
+- Songs from Speed dial, the charts, a radio, an artist, a playlist or Liked songs no longer open as videos. Music videos still do, and **Watch video** shows any song's video.
 - YouTube songs play signed out where YouTube blocks the shared IPv4 address of an internet provider ("Sign in to confirm that you're not a bot").
 - Live radio opens signed out, and a station or song that cannot open leaves silence instead of the last song under a new name.
 - Going full screen in a video could close Riff.
 - Automix, Skip silence and other rows of buttons could stop following the click.
 - The Wi-Fi sync QR code failed to open in the installed app.
+- Wi-Fi sync could leave out a playlist made or removed on the PC at the moment the phone sent its changes, until something else changed.
 - Encore counts signed-in listening beside local files, and follows a change of account.
 - Many problems with playback, downloads, search and local music, from a list of 139.
 

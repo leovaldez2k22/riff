@@ -229,8 +229,8 @@ internal fun inferSeeAllKind(rawKind: String?, cards: List<ProviderHomeCard>): S
     return SeeAllKind.Albums
 }
 
-private fun ProviderHomeCard.toSeeAllEntry(index: Int, owner: String, kind: SeeAllKind): SeeAllEntry {
-    val song = if (videoId != null) song(owner) else null
+internal fun ProviderHomeCard.toSeeAllEntry(index: Int, owner: String, kind: SeeAllKind): SeeAllEntry {
+    val song = if (videoId == null) null else if (kind == SeeAllKind.Songs) heard().song(owner) else song(owner)
     val duration = durationMs ?: 0L
     val year = facts?.year ?: Regex("\\b(19|20)\\d{2}\\b").find(subtitle)?.value?.toIntOrNull()
     val singleOrEp = subtitle.contains("single", ignoreCase = true) ||
@@ -247,7 +247,7 @@ private fun ProviderHomeCard.toSeeAllEntry(index: Int, owner: String, kind: SeeA
         round = this.kind == CatalogKind.Artist && kind == SeeAllKind.Albums,
         artworkUrl = artworkUrl ?: videoId?.let(::providerArtworkUrl),
         avatarUrl = null,
-        card = this,
+        card = if (kind == SeeAllKind.Songs) heard() else this,
         song = song,
     )
 }

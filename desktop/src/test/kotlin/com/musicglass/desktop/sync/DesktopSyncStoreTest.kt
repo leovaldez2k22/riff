@@ -372,4 +372,24 @@ class DesktopSyncStoreTest {
             }
         }
     }
+
+    /** 27 December 2026: the library changes on the PC between the look at it and the saving of what the phone sent. */
+    @Test fun aChangeOnThePcWhileThePhonesRecordsAreSavedIsNotMissed() {
+        SqliteLibraryRepository(folder.newFolder("change-while-saving")).use { db ->
+            val now = 1_700_000_000_000L
+            val playlists = PlaylistRepository(db)
+            val store = DesktopSyncStore(db, "laptop-1", clock = { now })
+            val removed = playlists.create(Scopes.GUEST, "Removed on the PC")
+            store.refresh(now)
+
+            val made = playlists.create(Scopes.GUEST, "Made on the PC")
+            playlists.delete(Scopes.GUEST, removed)
+            store.apply(listOf(playlistRecord("from-phone", "From the phone", "abcdefghijk", now, "phone-1")))
+            store.refresh(now + 1_000L)
+
+            assertEquals(false, store.current(SyncKind.Playlist.key, "guest", made)?.deleted, "the new playlist is sent")
+            assertEquals(true, store.current(SyncKind.Playlist.key, "guest", removed)?.deleted, "the removal is sent")
+            assertEquals(false, store.current(SyncKind.Playlist.key, "guest", "from-phone")?.deleted)
+        }
+    }
 }

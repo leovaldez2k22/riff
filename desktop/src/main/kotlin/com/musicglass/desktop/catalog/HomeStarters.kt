@@ -50,7 +50,7 @@ internal fun homeStarterSlots(from: HomeStarters, offline: Boolean, inDial: Set<
         .sortedBy { mood -> CALM_MOODS.indexOfFirst { it.equals(mood.title, true) }.let { if (it < 0) CALM_MOODS.size else it } }.map(HomeStarter::Mood)
     val mood = moods.firstOrNull()
     val top = if (inDial.isEmpty()) playable(from.charts)?.let(HomeStarter::TopSongs)
-        else playable((from.charts + from.trending + from.videos).distinctBy { it.key() }.filterNot { it.key() in inDial })
+        else playable((from.charts + from.trending + from.videos).distinctBy { it.key() }.filterNot { it.key() in inDial || it.heard().key() in inDial })
             ?.takeIf { it.size >= HOME_RECENT_MIN }?.let(HomeStarter::MoreCharts)
             ?: if (waiting) null else moods.getOrNull(if (like == null) 1 else 0)
     val releases = from.releases.takeIf { it.isNotEmpty() }?.let(HomeStarter::Releases)
@@ -75,9 +75,9 @@ internal data class HomeDial(val cards: List<ProviderHomeCard>, val charts: Bool
  */
 internal fun homeDial(own: List<ProviderHomeCard>, recent: List<ProviderHomeCard>, charts: List<ProviderHomeCard>, page: Int): HomeDial {
     if (own.size >= page) return HomeDial(own, false)
-    val mine = (own + recent).distinctBy { it.key() }.take(page)
+    val mine = (own + recent).oncePerSong().take(page)
     val shown = mine.mapTo(HashSet()) { it.key() }
-    val filling = charts.filter { it.videoId != null && !it.unavailable && it.key() !in shown }.distinctBy { it.key() }.take(page - mine.size)
+    val filling = charts.filter { it.videoId != null && !it.unavailable && it.key() !in shown && it.heard().key() !in shown }.oncePerSong().take(page - mine.size)
     return HomeDial(mine + filling, filling.isNotEmpty())
 }
 

@@ -177,7 +177,7 @@ private fun ProviderHomeSection.toBrowseShelf(index: Int, owner: String): Browse
             id = "browse-songs-$index",
             title = title,
             items = cards.mapIndexed { i, card ->
-                val song = card.song(owner)
+                val song = card.heard().song(owner)
                 BrowseSongItem(
                     id = "${card.key()}:$i",
                     title = card.title,
@@ -238,7 +238,7 @@ internal fun BrowseStage(
         state.shelves.flatMap { shelf ->
             when (shelf) {
                 is BrowseShelf.Songs -> shelf.items.mapNotNull { it.song }
-                is BrowseShelf.Covers -> shelf.items.mapNotNull { item -> item.card?.takeIf { it.videoId != null }?.song(state.owner) }
+                is BrowseShelf.Covers -> shelf.items.mapNotNull { item -> item.card?.takeIf { it.videoId != null }?.heard()?.song(state.owner) }
                 is BrowseShelf.Decades -> emptyList()
             }
         }

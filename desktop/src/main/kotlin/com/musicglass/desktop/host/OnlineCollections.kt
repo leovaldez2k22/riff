@@ -44,9 +44,9 @@ internal class OnlineCollections(private val host: HostContext) {
                         ?: page.copy(cards = shelf?.cards.orEmpty(), next = null)
                 }
                 fun songs(part: DesktopCatalogPage) = part.cards.filter { it.videoId != null }.map { card ->
-                    if (!command.id.startsWith("MPRE")) card.song(owner)
+                    if (!command.id.startsWith("MPRE")) { if (listsVideos(command.title)) card.song(owner) else card.listed(owner) }
                     else card.copy(subtitle = card.subtitle.ifBlank { first.artistName }, artistId = card.artistId ?: first.artistId, albumId = card.albumId ?: command.id,
-                        album = card.album.ifBlank { first.title }, artworkUrl = first.artworkUrl ?: card.artworkUrl).song(owner)
+                        album = card.album.ifBlank { first.title }, artworkUrl = first.artworkUrl ?: card.artworkUrl).listed(owner)
                 }
                 val all = ArrayList(songs(page)); var next = page.next
                 // A shuffle or a Play next needs every song first; Play starts with what came.

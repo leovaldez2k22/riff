@@ -8,7 +8,7 @@ internal const val SPEED_DIAL_SIZE=27
 internal fun ProviderHomeCard.podcastLike()=kind in setOf(CatalogKind.Podcast,CatalogKind.Episode)||subtitle.contains("podcast",true)
 internal fun podcastShelf(shelf:ProviderHomeSection)=shelf.title.contains("podcast",true)||shelf.cards.count{it.podcastLike()}>shelf.cards.size/2
 internal fun listenAgainShelf(shelf:ProviderHomeSection)=shelf.title.contains("listen again",true)
-internal fun withSpeedDialPins(pins:List<ProviderHomeCard>,candidates:List<ProviderHomeCard>)=(pins+candidates).distinctBy{it.key()}.take(SPEED_DIAL_SIZE)
+internal fun withSpeedDialPins(pins:List<ProviderHomeCard>,candidates:List<ProviderHomeCard>)=(pins+candidates).oncePerSong().take(SPEED_DIAL_SIZE)
 internal fun homeSpeedDialCandidates(recent:List<ProviderHomeCard>,shelves:List<ProviderHomeSection>):List<ProviderHomeCard> {
     fun ProviderHomeCard.playableSong()=kind==CatalogKind.Song&&videoId!=null&&!podcastLike()
     val music=shelves.filterNot(::podcastShelf)
@@ -31,7 +31,7 @@ internal fun withoutSpeedDialSongs(shelf:ProviderHomeSection,speed:List<Provider
     if(speed.isEmpty())return shelf
     val shown=speed.mapTo(HashSet()){it.key()}
     val shownIds=speed.mapNotNullTo(HashSet()){it.videoId}
-    val kept=shelf.cards.filterNot{it.key() in shown||it.videoId in shownIds}
+    val kept=shelf.cards.filterNot{it.key() in shown||it.videoId in shownIds||it.heard().videoId in shownIds}
     if(kept.size==shelf.cards.size)return shelf
     val keptIds=kept.mapNotNullTo(HashSet()){it.videoId}
     val extra=refill.filterNot{it.key() in shown||it.videoId in shownIds||it.videoId in keptIds}
@@ -49,7 +49,7 @@ internal fun ProviderHomeCard.seedSong():String?=videoId
 internal fun withoutSpeedDialRepeats(shelf:ProviderHomeSection,speed:List<ProviderHomeCard>):ProviderHomeSection? {
     if(speed.isEmpty())return shelf
     val keys=speed.mapTo(HashSet()){it.key()};val songs=speed.mapNotNullTo(HashSet()){it.seedSong()}
-    val kept=shelf.cards.filterNot{it.key() in keys||it.seedSong() in songs}
+    val kept=shelf.cards.filterNot{it.key() in keys||it.seedSong() in songs||it.heard().seedSong() in songs}
     return if(kept.size==shelf.cards.size)shelf else shelf.copy(cards=kept).takeIf{kept.isNotEmpty()}
 }
 internal fun parseHomeSections(root:JsonElement):List<ProviderHomeSection> {

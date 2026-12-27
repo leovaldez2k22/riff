@@ -417,7 +417,7 @@ internal class DesktopProvider(
         if(next.status.value!=200)throw ProviderHttpException(next.status.value,"Related songs")
         val related=relatedBrowseId(json.parseToJsonElement(next.bodyAsText()))?:return@withinProviderDeadline emptyList()
         catalog(related).sections.firstOrNull{it.title.equals("Other performances",ignoreCase=true)}?.cards.orEmpty()
-            .filter{it.videoId!=null&&it.videoId!=videoId}.distinctBy{it.videoId}.map{it.song()}
+            .filter{it.videoId!=null&&it.videoId!=videoId}.distinctBy{it.videoId}.map{it.listed()}
     }
     /**
      * Android albumFor / artistFor: the song's own row in YouTube Music's watch answer names its album and artist. An
