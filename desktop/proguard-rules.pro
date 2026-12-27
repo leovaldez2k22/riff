@@ -9,6 +9,8 @@
 -keep class com.musicglass.desktop.MainKt { public static void main(java.lang.String[]); }
 -keep class com.musicglass.desktop.AudioWorkerMain { public static void main(java.lang.String[]); }
 -keep class com.musicglass.desktop.RiffAcceptance { public static void main(java.lang.String[]); }
+# Java loads this one by the name in META-INF/services (IPv6 for YouTube, 27 December 2026).
+-keep class com.musicglass.desktop.os.YouTubeAddressProvider { public *; }
 
 # Keep JNI native declarations & callbacks (riff_audio.dll, riff_windows.dll, riff_webview.dll)
 -keepclasseswithmembernames class * {
