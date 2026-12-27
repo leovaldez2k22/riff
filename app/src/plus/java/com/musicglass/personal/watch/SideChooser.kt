@@ -18,6 +18,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -168,7 +171,8 @@ internal fun chooserHalf(at: Offset, w: Float, h: Float): AppSide { val x = at.x
             Text(string(if (side == AppSide.Listen) R.string.watch_side_listen else R.string.watch_side_watch), color = Color.White, style = WatchLook.choose, maxLines = 1); Text(if (side == here) string(R.string.watch_you_are_here) else "", color = Color.White, style = WatchLook.chooseMore) }
         val shown = Modifier.graphicsLayer { alpha = (motion.open * 2 - 1).coerceIn(0f, 1f) * if (motion.won == null) 1f else 1 - MeteorShow.seg(motion.fill, 0f, .3f); alpha *= Intro.names(motion.intro) }
         if (last == null) Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(WatchLook.gap).then(shown)) { GlassRound(Icons.Rounded.Close, string(R.string.close), "choose_close", onClick = ::close) }
-        else Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = WatchLook.inset).then(shown).clip(CircleShape).background(WatchLook.badge).toggleable(last, role = Role.Checkbox) { uiHaptic(HapticCue.Selection); onLast(it) }.heightIn(min = WatchLook.touch).padding(horizontal = WatchLook.inset).testTag("choose_last"),
+        // Over navigation buttons it stands closer to them: the name of the lower side is right above it.
+        else Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() >= WatchLook.touch) WatchLook.dot else WatchLook.inset).then(shown).clip(CircleShape).background(WatchLook.badge).toggleable(last, role = Role.Checkbox) { uiHaptic(HapticCue.Selection); onLast(it) }.heightIn(min = WatchLook.touch).padding(horizontal = WatchLook.inset).testTag("choose_last"),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Ticks(last, still); Text(string(R.string.watch_choose_last), color = Color.White, style = WatchLook.chooseMore) }
         if (plays) IntroFilm(motion, ::skip)
     }

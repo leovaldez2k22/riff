@@ -124,10 +124,12 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.menuRim(cornerRadiu
 /**
  * A sheet or dialog is a window of its own and would bring back a status bar that the page has put away, and push the
  * page down with it. Asked outside the new window; [KeepStatusBarAway] goes inside it.
+ * In Android's light mode that window would also lay a bright bar behind the navigation buttons, under a black sheet.
  */
 @Composable internal fun statusBarAway():Boolean { val view=LocalView.current; return remember(view) {ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.statusBars())==false} }
 @Composable internal fun KeepStatusBarAway(away:Boolean) { val view=LocalView.current
-    if(away) SideEffect {(view.parent as? DialogWindowProvider)?.window?.let {WindowCompat.getInsetsController(it,it.decorView).run {systemBarsBehavior=WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; hide(WindowInsetsCompat.Type.statusBars())}}} }
+    SideEffect {(view.parent as? DialogWindowProvider)?.window?.let {it.isNavigationBarContrastEnforced=false
+        WindowCompat.getInsetsController(it,it.decorView).run {isAppearanceLightNavigationBars=false; if(away) {systemBarsBehavior=WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; hide(WindowInsetsCompat.Type.statusBars())}}}} }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable internal fun FrostedAlertDialog(onDismissRequest:()->Unit,title:@Composable ()->Unit,
