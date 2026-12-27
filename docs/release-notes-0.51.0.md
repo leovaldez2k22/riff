@@ -1,0 +1,49 @@
+# Riff for Windows 0.51.0
+
+**Draft, 27 December 2026. Not published.** Windows 10 (22H2) or Windows 11, 64-bit. The installer, `Riff-0.51.0.msi`, is not signed, so Windows shows "Windows protected your PC": choose **More info**, then **Run anyway**. It installs over 0.50.0. Songs, playlists, history, downloads and settings stay in `%LOCALAPPDATA%\Riff\stable\`.
+
+**Coming from 0.50.0 or older:** those versions never look for updates, so this one has to be downloaded by hand. From 0.51.0 on, Riff tells you about new versions itself.
+
+## New
+
+- **Music videos.** **Watch video** in a song's menu plays its official video with the picture. **Play as a song** goes back.
+- **Your own Jellyfin server.** Its albums, artists, playlists, songs and lyrics, beside YouTube Music or in a queue of their own (**Settings → Library & privacy → Jellyfin**). Films, TV and offline copies of a server's songs are not in Riff for Windows.
+- **Playlists from a link.** Paste the link of a YouTube playlist, untick what you do not want and save your own copy (**Library → Import playlist**).
+- **Search** shows every song with the title you typed, those by artists you play first.
+- **Smart playlists** can also ask for an artist, the years of a song and its mood.
+- **One box for everything:** Ctrl+K finds songs, pages and actions.
+- **Undo** brings back a queue that was replaced. **Play next** works the same everywhere.
+- **Podcasts and radio:** follow shows and see all their episodes; listen to radio stations from around the world.
+- **Song family** shows a song's covers and samples. **Encore** can show your year in pictures, and history is kept for good.
+- **News about new versions:** a pop-up once a day at most, with **Download**, **Later** and **Skip this version**. Download opens the release page; you run the installer yourself. It can be turned off under **Settings → About**.
+
+## Home and looks
+
+- The place beside **Speed dial** shows starter cards until your own mixes are ready. Speed dial fills from YouTube, your recent plays or the charts.
+- A new install opens with the **Nightshade** gradient (**Settings → Look & feel → Background**). A background you already have stays.
+- The app icon is Riff's two waves only; the small plus is gone from all sixteen designs.
+
+## Smaller and quicker
+
+- Local albums with several discs play disc by disc.
+- **Sing** fetches its 79 MB model the first time you use it. It is no longer in the installer.
+- Pages are drawn with less work, and Settings, Radio and Podcasts open without the pause of the first visit.
+
+## Fixed
+
+- YouTube songs play signed out where YouTube blocks the shared IPv4 address of an internet provider ("Sign in to confirm that you're not a bot").
+- Live radio opens signed out, and a station or song that cannot open leaves silence instead of the last song under a new name.
+- Going full screen in a video could close Riff.
+- Automix, Skip silence and other rows of buttons could stop following the click.
+- The Wi-Fi sync QR code failed to open in the installed app.
+- Encore counts signed-in listening beside local files, and follows a change of account.
+- Many problems with playback, downloads, search and local music, from a list of 139.
+
+## Known limits
+
+- **Intel graphics:** coloured blocks can still appear for a moment behind the cover, rarely.
+- Laptops with two graphics cards use the one Windows picks.
+
+## Checks
+
+CHECKS_GO_HERE

@@ -19,7 +19,7 @@ internal class EncoreMixController(private val host:HostContext) {
         fun current()=snapshot.running&&accounts.isCurrent(token)&&ticket==generation&&snapshot.neverPlayEntries==blocks&&snapshot.historyPrivacy==privacy
         job=scope.launch(Dispatchers.IO){
             val recent=try {
-                HistoryRepository(authority.store).recentOccurrences(scopes,limit=HOME_RECENT_ROWS).asSequence().map{it.track}
+                authority.history.recentOccurrences(scopes,limit=HOME_RECENT_ROWS).asSequence().map{it.track}
                     .filter{it.available&&!it.isEpisode&&!it.isLive}.distinctBy{it.id}.map(authority::song)
                     .filterNot{neverPlayBlocks(it,blocks)}.take(HOME_RECENT_SONGS).toList()
             }catch(cancel:CancellationException){throw cancel}catch(_:Exception){emptyList()}

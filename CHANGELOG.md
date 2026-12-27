@@ -2,6 +2,17 @@
 
 Newest first. Release candidates before 0.9.0-rc16 were recorded only in the README; their text is kept here unchanged. Detailed implementation and verification records are in `docs/`.
 
+## Riff for Windows 0.51.0 — not published yet
+
+Release notes: `docs/release-notes-0.51.0.md`. Windows 10 (22H2) or later, 64-bit; unsigned installer `Riff-0.51.0.msi`, installed over 0.50.0 with all data kept.
+
+- New: official music videos with their picture, the music of your own Jellyfin server, playlists copied from a YouTube link, search that shows every song with the typed title, smart playlists by artist, years and mood, one Ctrl+K box, Undo for a replaced queue, whole podcast shows with following, radio from around the world, Song family and the year in pictures.
+- Riff tells you about new versions once a day at most; Download opens the release page and the installer is run by hand. 0.50.0 and older never check.
+- Home: starter cards beside Speed dial until your own mixes are ready; Speed dial also fills from recent plays and the charts.
+- New installs open with the Nightshade gradient; a background already chosen stays. The app icon no longer has a small plus.
+- Sing fetches its 79 MB model on first use, so the installer is smaller.
+- Fixed: songs signed out where YouTube blocks a shared IPv4 address, live radio signed out, a crash on going full screen, buttons that stopped following the click, the Wi-Fi sync QR code in the installed app, and the 139-item list of 22 December.
+
 ## 0.50.1 (code 40) — published 17 December 2026
 
 Release notes: `docs/release-notes-0.50.1.md`. Android 11 or later (Riff and Riff+); Android-only patch, with the unchanged Riff for Windows 0.50.0 installer (`Riff-0.50.0.msi`) included in the release. Same phone certificate as 0.20.0 to 0.50.0.

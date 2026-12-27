@@ -8,6 +8,7 @@ For people using Riff:
 
 - [Features and behavior](features.md)
 - [Privacy and permissions](privacy.md)
+- [Release notes for Riff for Windows 0.51.0](release-notes-0.51.0.md) (draft, not published)
 - [Release notes for 0.40.0](release-notes-0.40.0.md) (published on GitHub, 28 November 2026), [for 0.30.0](release-notes-0.30.0.md) (published on GitHub, 9 November 2026), [for 0.21.0](release-notes-0.21.0.md) (published on GitHub, 6 November 2026), [for 0.20.0](release-notes-0.20.0.md) (published on GitHub, 31 October 2026), [for 0.10.0](release-notes-0.10.0.md) (published on GitHub, 24 October 2026) and the [changelog](../CHANGELOG.md)
 - [Security policy](../SECURITY.md)
 

@@ -611,9 +611,8 @@ internal fun HostContext.knownSearchSongs(): Set<String> {
     snapshot.downloads.forEach { add(it.job.trackId) }
     snapshot.accountLikes.forEach { (id, liked) -> if (liked) add(id) }
     (snapshot.accountLibrary.pages[AccountLibraryKind.Favorites] as? com.musicglass.data.PageState.Ready)?.items?.forEach { add(it.videoId) }
-    library?.store?.let { store ->
+    library?.history?.let { history -> // the open one: making another writes to the library
         try {
-            val history = com.musicglass.data.HistoryRepository(store)
             history.recentOccurrences(history.scopes(), limit = 2000).forEach { add(it.track.id) }
         } catch (_: Exception) {}
     }
