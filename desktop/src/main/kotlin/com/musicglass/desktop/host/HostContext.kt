@@ -1043,7 +1043,7 @@ internal class HostContext(
         // Its own thread: a request must not wait on the audio lane while it holds a long load.
         scope.launch { audioBridge.needSource.collect { need -> try { sourceExecutor.execute { prepareOnDemand(need.entryId) } } catch (_: java.util.concurrent.RejectedExecutionException) {} } }
         scope.launch {audioBridge.bufferingState.collect {event->if(event!=null)enqueue {
-            if(snapshot.running && event.timelineEpoch>=lastEpoch)mutableState.value=snapshot.copy(isBuffering=event.isBuffering,busy=event.isBuffering||audioOperationPending||(playRequestPending&&snapshot.playWhenReady))
+            if(snapshot.running && event.timelineEpoch>=lastEpoch)mutableState.value=snapshot.copy(isBuffering=event.isBuffering||(audioOperationPending&&snapshot.playWhenReady),busy=event.isBuffering||audioOperationPending||(playRequestPending&&snapshot.playWhenReady))
         }}}
         scope.launch {audioBridge.outputRoutes.collect {event->enqueue {
             if(snapshot.running&&event.generation==outputWatchGeneration.get()&&event.sequenceNumber>outputRouteSequence){
@@ -1382,6 +1382,11 @@ internal class HostContext(
             currentTrack=if(snapshot.currentEntryId==id&&snapshot.currentTrack.id==song.id)song else snapshot.currentTrack)
     }
     internal fun duration(result:AudioResult):Long?=result.details?.let { kotlinx.serialization.json.Json.parseToJsonElement(it).jsonObject["durationMs"]?.jsonPrimitive?.longOrNull }?.takeIf{it>0}
+    /**
+     * Owner, 27 December 2026 (rap under a lofi station's name): when the song or station picked next does not open, the
+     * engine goes back to the one it was playing. It is not what the screen shows, so it is stopped.
+     */
+    private fun quietEngine()=audioBridge.post(AudioCommand.SetPlaying(audioBridge.nextId(),false))
     internal fun syncAudioQueue(play:Boolean) {
         streamRecoveryPlayIntent=play
         val ticket=audioOperationGeneration.incrementAndGet()
@@ -1399,6 +1404,8 @@ internal class HostContext(
             fun send(command:AudioCommand)=audioBridge.sendCommand(command).also{if(!it.success)throw AudioSendFailure(audioErrorCode(it),it.error?:"Audio operation failed")}
             try{
                 if(ticket!=audioOperationGeneration.get())return@onLane
+                // A load of another song than the engine's: the old one is quiet while the new one opens.
+                if(engineCurrent(engineView)!=intended.currentEntryId)quietEngine()
                 val descriptors=intended.sourceDescriptors.toMutableMap()
                 val policy=neverPlayPlan(intended)
                 val entries=policy.entries.map{entry->library?.let{data->data.store.get(entry.song.scope,entry.song.id)?.let{entry.copy(song=data.song(it).withNeverPlayFacts(entry.song))}}?:entry}
@@ -1462,7 +1469,7 @@ internal class HostContext(
                     if(snapshot.playWhenReady&&updated.isNotEmpty())audio(AudioCommand.SetPlaying(audioBridge.nextId(),true)){applyPlaybackResult(it,true,owner);settle()}
                     else settle()
                 }
-            }catch(error:Exception){engineView=engineView.copy(engine=EngineQueue.Cold);enqueue{if(ticket==audioOperationGeneration.get()&&snapshot.running){audioOperationPending=false
+            }catch(error:Exception){engineView=engineView.copy(engine=EngineQueue.Cold);if(ticket==audioOperationGeneration.get())quietEngine();enqueue{if(ticket==audioOperationGeneration.get()&&snapshot.running){audioOperationPending=false
                 // The load itself could not read a streamed song: the same recovery as a fault during playback.
                 val failed=snapshot.queueEntries.firstOrNull{it.queueId==snapshot.currentEntryId}
                 if(error is AudioSendFailure&&error.code in RECOVERABLE_STREAM_FAULTS&&failed!=null&&streamRecovery.failed(failed.queueId,streamed(failed.song),play)){
@@ -1567,7 +1574,7 @@ internal class HostContext(
      */
     internal fun reconcile(){
         if(audioOperationPending||!snapshot.running)return
-        val state=snapshot;val intent=selectIntent.get()
+        val state=snapshot;val intent=selectIntent.get();var picked=false
         try{
             val plan=planFor(state,intent)
             if(plan is AudioPlan.Reload){enqueue{if(snapshot.running&&!audioOperationPending)syncAudioQueue(snapshot.playWhenReady)};return}
@@ -1588,6 +1595,7 @@ internal class HostContext(
             }
             var selectEpoch=-1L
             if(select!=null){
+                picked=true
                 prepareForEngine(state,select.id,emptyList())
                 val result=send(AudioCommand.SelectEntry(audioBridge.nextId(),revision,select.id,select.positionMs))
                 check(applied(result)){"The audio engine refused a track change"}
@@ -1610,6 +1618,8 @@ internal class HostContext(
                 else checkQueue()
             }
         }catch(error:Exception){
+            // A newer pick or load owns the engine now, and quietens it itself if it must.
+            if(picked&&!audioOperationPending&&selectIntent.get()===intent)quietEngine()
             enqueue{if(snapshot.running&&!audioOperationPending)syncAudioQueue(snapshot.playWhenReady)}
         }
     }

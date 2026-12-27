@@ -17,6 +17,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /*
  * Desktop live streams (owner, 27 November 2026: "In 0.40.0, 1-hour live run").
@@ -52,6 +56,16 @@ internal suspend fun solveWithPlayers(players: List<suspend () -> String>, solve
     }
     if (!asked) failed?.let { throw it }
     return null
+}
+
+/** What YouTube said when asked for a live station: its playlist when it is on air, else why it gave none. */
+internal class LiveAnswer(val manifest: String?, val status: String, val reason: String)
+internal fun liveAnswer(body: String): LiveAnswer {
+    val root = Json.parseToJsonElement(body) as? JsonObject
+    fun JsonObject?.text(key: String) = (this?.get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+    val playability = root?.get("playabilityStatus") as? JsonObject
+    return LiveAnswer((root?.get("streamingData") as? JsonObject).text("hlsManifestUrl").ifBlank { null },
+        playability.text("status"), playability.text("reason"))
 }
 
 /** Port of the phone's prepareYoutubeHlsManifest: the n challenge and the proof-of-origin token live in the path. */

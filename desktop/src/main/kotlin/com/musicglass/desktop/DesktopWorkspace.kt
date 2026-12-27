@@ -124,7 +124,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                         // Feature 34: songs are picked, dragged and right-clicked the same way on every page.
                         RiffShelfPicking(shownEntry.scrollKey, host::dispatch) {
                         when (shownEntry.route) {
-                            WorkspaceRoute.Home -> HostSlice(pageState, {s->listOf(s.accountState,s.accountToken,s.currentTrack.id,s.encoreMixes,s.homeFeed,s.homeFeedScope,s.homeMixesRefill,s.homeMood,s.homeMoods,s.homeOffline,s.homePicksRefill,s.initialized,s.libraryTracks,s.moodFiltersEnabled,s.notInterestedEntries,s.speedDialPins)}) { hostSnapshot ->
+                            WorkspaceRoute.Home -> HostSlice(pageState, {s->listOf(s.accountState,s.accountToken,s.currentTrack.id,s.encoreMixes,s.homeRecent,s.exploreNewReleases,s.chartsData.topSongs,s.chartsData.topVideos,s.chartsData.trending,if(s.homeOffline)s.downloads else null,s.homeFeed,s.homeFeedScope,s.homeMixesRefill,s.homeMood,s.homeMoods,s.homeOffline,s.homePicksRefill,s.initialized,s.libraryTracks,s.moodFiltersEnabled,s.notInterestedEntries,s.speedDialPins)}) { hostSnapshot ->
                                 // Lag audit Fix 6 (27 November 2026): memoize not-interested filtering and HomeScreenState
                                 // so unrelated snapshot updates let HomeStage skip cleanly.
                                 val notInterestedKeys = remember(hostSnapshot.notInterestedEntries) {
@@ -151,13 +151,30 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                     url?.let { host.artworkRepository?.cachedKeyInMemory(it) ?: it }
                                 }
                                 val homeMixOwner = hostSnapshot.accountToken?.scope ?: "guest"
+                                val homeStarters = remember(
+                                    hostSnapshot.homeRecent, hostSnapshot.exploreNewReleases, hostSnapshot.chartsData.topSongs,
+                                    hostSnapshot.chartsData.topVideos, hostSnapshot.chartsData.trending,
+                                    hostSnapshot.homeMoods, hostSnapshot.homeOffline, hostSnapshot.downloads.takeIf { hostSnapshot.homeOffline }, notInterestedKeys,
+                                ) {
+                                    HomeStarters(
+                                        recent = hostSnapshot.homeRecent,
+                                        releases = hostSnapshot.exploreNewReleases.withoutNotInterested(notInterestedKeys),
+                                        charts = hostSnapshot.chartsData.topSongs.map { it.card }.withoutNotInterested(notInterestedKeys),
+                                        trending = hostSnapshot.chartsData.trending.map { it.card }.withoutNotInterested(notInterestedKeys),
+                                        videos = hostSnapshot.chartsData.topVideos.map { it.card }.withoutNotInterested(notInterestedKeys),
+                                        moods = hostSnapshot.homeMoods,
+                                        recentCards = hostSnapshot.homeRecent.orEmpty().mapNotNull(SongItem::dialCard).withoutNotInterested(notInterestedKeys),
+                                        downloaded = if (!hostSnapshot.homeOffline) emptySet() else hostSnapshot.downloads
+                                            .filter { it.job.state == com.musicglass.data.DownloadState.Complete }.mapTo(HashSet()) { it.song.id },
+                                    )
+                                }
                                 val homeState = remember(
                                     filteredHomeFeed, hostSnapshot.homeMoods, hostSnapshot.homeMood,
                                     filteredSpeedPins, hostSnapshot.moodFiltersEnabled, hostSnapshot.libraryTracks,
                                     hostSnapshot.homeFeedScope, hostSnapshot.encoreMixes, homeMixOwner,
                                     hostSnapshot.initialized, hostSnapshot.homeOffline, homeAccountName,
                                     hostSnapshot.accountState, homeAvatarKey, hostSnapshot.homePicksRefill,
-                                    hostSnapshot.homeMixesRefill, hostSnapshot.currentTrack.id,
+                                    hostSnapshot.homeMixesRefill, hostSnapshot.currentTrack.id, homeStarters,
                                 ) {
                                     HomeScreenState(
                                         filteredHomeFeed, hostSnapshot.homeMoods, hostSnapshot.homeMood,
@@ -168,6 +185,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                         avatarKey = homeAvatarKey, picksRefill = hostSnapshot.homePicksRefill,
                                         mixesRefill = hostSnapshot.homeMixesRefill,
                                         playingTrackId = hostSnapshot.currentTrack.id,
+                                        starters = homeStarters,
                                     )
                                 }
                                 HomeStage(homeState, host::dispatch, host.moodPhotos)

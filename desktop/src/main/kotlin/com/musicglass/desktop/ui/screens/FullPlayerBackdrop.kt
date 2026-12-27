@@ -220,8 +220,7 @@ internal fun Modifier.playerUnifiedBackdrop(
 internal fun Modifier.animatedCoverFrame(frame: State<ImageBitmap?>, alpha: State<Float>): Modifier = drawWithCache {
     val width = size.width.roundToInt().coerceAtLeast(1)
     val height = size.height.roundToInt().coerceAtLeast(1)
-    onDrawBehind {
-        val image = frame.value ?: return@onDrawBehind
+    onDrawBehind { withVideoFrame(frame) { image ->
         val a = alpha.value
         if (a <= 0.001f) return@onDrawBehind
         val srcRatio = image.width.toFloat() / image.height.toFloat().coerceAtLeast(1f)
@@ -239,7 +238,7 @@ internal fun Modifier.animatedCoverFrame(frame: State<ImageBitmap?>, alpha: Stat
         val srcY = (image.height - cropHeight) / 2
         drawImage(image, srcOffset = IntOffset(srcX, srcY), srcSize = IntSize(cropWidth, cropHeight),
             dstSize = IntSize(width, height), alpha = a, filterQuality = FilterQuality.Low)
-    }
+    } }
 }
 
 /**
@@ -436,12 +435,12 @@ internal fun Modifier.playerCoverWithEdgeFade(
         val sx = flightScaleX().coerceAtLeast(0.01f)
         val sy = flightScaleY().coerceAtLeast(0.01f)
         val cornerPx = flightCornerRadiusPx().coerceAtLeast(0f)
-        val animImg = animatedFrame.value
-        val animAlpha = if (animImg != null) animatedAlpha.value.coerceIn(0f, 1f) else 0f
+        val moving = animatedFrame.value != null
+        val animAlpha = if (moving) animatedAlpha.value.coerceIn(0f, 1f) else 0f
         val artAlpha = if (artwork != null) coverOpacity.value.coerceIn(0f, 1f) else 0f
         val showPlaceholder = (artwork == null || artAlpha < 0.999f) && animAlpha < 0.999f
         val showStatic = artwork != null && artAlpha > 0.001f && animAlpha < 0.999f
-        val showAnimated = animImg != null && animAlpha > 0.001f
+        val showAnimated = moving && animAlpha > 0.001f
 
         if (renderer != null) {
             drawIntoCanvas { canvas ->
@@ -458,8 +457,8 @@ internal fun Modifier.playerCoverWithEdgeFade(
                         renderer.drawImage(native, artwork!!, width, height, sx, sy, cornerPx, fadeStart, fadeWidth, strength, effectiveStaticAlpha, cacheable = true)
                     }
                 }
-                if (showAnimated) {
-                    renderer.drawImage(native, animImg!!, width, height, sx, sy, cornerPx, fadeStart, fadeWidth, strength, animAlpha, cacheable = false)
+                if (showAnimated) withVideoFrame(animatedFrame) { image ->
+                    renderer.drawImage(native, image, width, height, sx, sy, cornerPx, fadeStart, fadeWidth, strength, animAlpha, cacheable = false)
                 }
             }
             return@onDrawBehind
@@ -480,8 +479,7 @@ internal fun Modifier.playerCoverWithEdgeFade(
                 filterQuality = FilterQuality.Low,
             )
         }
-        if (showAnimated) {
-            val img = animImg!!
+        if (showAnimated) withVideoFrame(animatedFrame) { img ->
             val crop = img.artworkCrop(width / height)
             drawImage(
                 img,

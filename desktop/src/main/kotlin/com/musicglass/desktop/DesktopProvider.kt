@@ -36,7 +36,9 @@ internal class DesktopProvider(
     private val lookupDeadlineMs:Long=STREAM_LOOKUP_DEADLINE_MS,
     onRotatedCookies: (MusicCookieRotation) -> Unit = {},
     /** AUDIO-23 test seam: the clock the in-memory SABR parameter cache checks expiry against. */
-    private val now:()->Long=System::currentTimeMillis
+    private val now:()->Long=System::currentTimeMillis,
+    /** Test seam: YouTube's answer about a live station; the argument says whether to ask as a new visitor. */
+    private val livePlayer:(suspend (String,Boolean)->String)?=null,
 ) : MusicFeedClient,AccountMutationClient {
     private val json = Json { ignoreUnknownKeys = true;encodeDefaults=true }
     private val originalAudioTransport=DesktopOriginalAudioTransport(engine?:CIO.create{})
@@ -687,20 +689,54 @@ internal class DesktopProvider(
         }?:openLivePicture(videoId,maxHeight)
     }
     private val liveManifests=LiveManifestMemory()
+    /**
+     * Owner, 27 December 2026 ("radio isn't working"): signed out, the library asks no client for a live station (each is
+     * marked unfit for live or needs a token), although YouTube gives VISIONOS, which plays the songs, the station's
+     * playlist too. So Riff asks for it itself. A refused visitor is replaced once, as for songs.
+     */
+    private suspend fun liveFromPlayer(videoId:String):Pair<String,Map<String,String>> {
+        val asked=YouTubeClient.VISIONOS
+        suspend fun ask(newVisitor:Boolean):LiveAnswer {
+            livePlayer?.let{return liveAnswer(it(videoId,newVisitor))}
+            if(newVisitor||tube.visitorData==null)runCatchingUnlessCancelled{tube.fetchFreshVisitorData()}?.let{tube.visitorData=it}
+            val reply=tube.player(asked,videoId)
+            if(reply.status.value>=400)throw ProviderHttpException(reply.status.value,"Live station")
+            val bytes=reply.bodyAsChannel().toInputStream().use{it.readNBytes(5_000_001)}
+            require(bytes.size<=5_000_000)
+            return liveAnswer(bytes.toString(Charsets.UTF_8))
+        }
+        var answer=ask(false)
+        if(answer.manifest==null&&answer.status=="LOGIN_REQUIRED")answer=ask(true)
+        val manifest=answer.manifest
+        System.err.println("RIFF_LIVE_LOOKUP client=${asked.clientName} direct=true hls=${manifest!=null} status=${answer.status}")
+        return (manifest?:throw java.io.IOException(
+            if(answer.status=="LOGIN_REQUIRED")"YouTube refused this station for now" else "This station is not live right now")) to mapOf("User-Agent" to asked.userAgent)
+    }
+    private suspend fun <T> runCatchingUnlessCancelled(block:suspend ()->T):T?=try{block()}catch(c:CancellationException){throw c}catch(_:Exception){null}
     private suspend fun liveManifest(videoId:String):Pair<String,Map<String,String>> = try{withTimeout(60_000){coroutineScope{
         // RA1: the player's config is fetched while the station is looked up, not after it (about a second sooner).
-        val configAhead=async(Dispatchers.IO){runCatching{configParser.fetchConfig(videoId,false)}}
+        // Signed out the playlist has no challenge to solve, so it is fetched only if one turns up.
+        val signedOut=musicSession==null
+        val configAhead=async(Dispatchers.IO,if(signedOut)CoroutineStart.LAZY else CoroutineStart.DEFAULT){runCatching{configParser.fetchConfig(videoId,false)}}
         val hints=com.metrolist.innertubex.extraction.ContentHints(wantVideo=true,isLive=true)
             .withStreamCapabilities(allowHls=true,allowSabr=false,allowBoundedRange=false)
+        suspend fun fromLibrary():Pair<String,Map<String,String>> {
         prepareCipher()
-        val excluded=desktopSongExclusions(musicSession==null,false)
+        val excluded=desktopSongExclusions(signedOut,false)
         val stream=(if(extractOverride!=null)extractOverride.invoke(videoId,AudioQuality.LOW)
             else extractor.extract(videoId,hints=hints,excludedClients=excluded,audioQuality=AudioQuality.LOW))
             ?:throw java.io.IOException("This station is not live right now")
         val hls=stream.mimeType?.contains("mpegurl",true)==true||stream.audioUrl.contains(".m3u8")
         System.err.println("RIFF_LIVE_LOOKUP client=${stream.clientName} hls=$hls")
         if(!hls)throw java.io.IOException("This station is not live right now")
-        prepareLiveManifest(stream.audioUrl){challenge->
+        return stream.audioUrl to stream.headers
+        }
+        val (address,sent)=if(signedOut)liveFromPlayer(videoId) else try{fromLibrary()}catch(refused:StreamResolveException){
+            if(musicAuthenticationRefusal(refused))throw refused
+            liveFromPlayer(videoId)
+        }
+        prepareLiveManifest(address){challenge->
+            prepareCipher()
             val challengeUrl="https://manifest.googlevideo.com/videoplayback?n=$challenge"
             fun n(url:String?)=url?.let{u->java.net.URI(u).rawQuery?.split('&')?.firstOrNull{it.startsWith("n=")}?.removePrefix("n=")}
             // The phone's tcl fix, part 2 (ae64d0ef): the page's player first, then the embedded page's.
@@ -708,7 +744,7 @@ internal class DesktopProvider(
                 n(cipher.processFormats(player,listOf(com.metrolist.innertubex.models.response.PlayerResponse.StreamingData.Format(itag=0,url=challengeUrl,mimeType="application/x-mpegURL"))).firstOrNull()?.url)
                     ?.takeIf{it!=challenge}?:n(cipher.processNParameter(player,challengeUrl))?.takeIf{it!=challenge}
             }
-        }.also{configAhead.cancel()} to stream.headers
+        }.also{configAhead.cancel()} to sent
     }.also{liveManifests.put(videoId,it)}}}catch(_:TimeoutCancellationException){throw StreamLookupTimeoutException(60_000)}
     catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
     private fun streamIndex(directory:File)=DesktopCachedStreamIndex.at(File(directory,"stream-index-v1.tsv"))

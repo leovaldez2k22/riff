@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -57,6 +59,10 @@ internal fun RiffSegmented(labels: List<String>, selected: Int, onSelect: (Int) 
     val position = remember { Animatable(chosen.toFloat()) }
     val magnify = remember { Animatable(1f) }
     val capsule = RoundedCornerShape(50)
+    // Owner, 27 December 2026 ("cannot click and turn on automix"): the bar's input outlives a composition, so it kept
+    // the first onSelect, and with it the settings as they were when the page opened.
+    val select by rememberUpdatedState(onSelect)
+    val longPress by rememberUpdatedState(onLongPress)
 
     LaunchedEffect(chosen, motion.reduced) {
         if (motion.reduced) {
@@ -74,12 +80,11 @@ internal fun RiffSegmented(labels: List<String>, selected: Int, onSelect: (Int) 
     fun indexAt(point: Offset, bar: Float) = (point.x / (bar / count)).toInt().coerceIn(0, count - 1)
     BoxWithConstraints(
         modifier.fillMaxWidth().height(RiffLiquidTabs.height)
-            .pointerInput(count) {
+            .pointerInput(count, onLongPress != null) {
                 detectTapGestures(
-                    onLongPress = onLongPress?.let { press ->
-                        { point: Offset -> press(indexAt(point, size.width.toFloat())) }
-                    },
-                    onTap = { point -> onSelect(indexAt(point, size.width.toFloat())) },
+                    onLongPress = if (longPress == null) null
+                        else { point: Offset -> longPress?.invoke(indexAt(point, size.width.toFloat())) },
+                    onTap = { point -> select(indexAt(point, size.width.toFloat())) },
                 )
             },
     ) {

@@ -70,6 +70,7 @@ internal object RiffRedesignHome {
     val mixFanCorner = 10.dp
     val mixFrontSize = 220.dp
     val mixFrontTop = 30.dp
+    val mixGlyph = 96.dp
     val mixFrontShadow = 18.dp
     val mixWordsPadX = 20.dp
     val mixWordsBottom = 18.dp

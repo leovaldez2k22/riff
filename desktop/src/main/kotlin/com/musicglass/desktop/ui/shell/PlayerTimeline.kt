@@ -82,6 +82,7 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
         var loopFrom by remember { mutableFloatStateOf(-1f) }
         val parts by rememberUpdatedState(line.parts)
         val drag by rememberUpdatedState(onSeekDrag)
+        val seekTo by rememberUpdatedState(onSeek)
         fun report(at: Float) {
             val ms = (at * durationMs).toLong()
             drag?.invoke(SeekDrag(ms, seekWindow.left + seekWindow.width * at, seekWindow.top, chapterFor(parts, ms)?.title))
@@ -163,7 +164,7 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
                             isDraggingSeek = false
                             val from = loopFrom; loopFrom = -1f; pointed = -1f
                             if (released && from >= 0f) host?.dispatch(DesktopCommand.LoopSongPart((minOf(from, dragProgress) * durationMs).toLong(), (maxOf(from, dragProgress) * durationMs).toLong()))
-                            else if (released) onSeek((dragProgress * durationMs).toLong())
+                            else if (released) seekTo((dragProgress * durationMs).toLong())
                             drag?.invoke(null)
                         }
                     }

@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import com.musicglass.data.PageState
 import java.time.LocalTime
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 internal data class HomeScreenState(
@@ -71,6 +73,8 @@ internal data class HomeScreenState(
     val picksRefill: HomePicksRefill = HomePicksRefill(),
     val mixesRefill: HomePicksRefill = HomePicksRefill(),
     val playingTrackId: String = "",
+    /** What stands beside Speed dial until there are mixes; null shows nothing there. */
+    val starters: HomeStarters? = null,
 )
 
 /** Kept for compatibility with legacy gallery/audit callers. */
@@ -120,10 +124,21 @@ internal fun HomeStage(
             lockedSpeedBase.value = null
             emptyList()
         } else {
-            lockedSpeedBase.value ?: homeSpeedDialCandidates(emptyList(), shelves).also { lockedSpeedBase.value = it }
+            // An empty one is not held: the songs may come with a later part of the page.
+            lockedSpeedBase.value ?: homeSpeedDialCandidates(emptyList(), shelves).also { found -> if (found.isNotEmpty()) lockedSpeedBase.value = found }
         }
     }
-    val speed = remember(state.pins, speedBase) { withSpeedDialPins(state.pins, speedBase) }
+    val ownSpeed = remember(state.pins, speedBase) { withSpeedDialPins(state.pins, speedBase) }
+    val heldRecents = remember(state.owner) { mutableListOf<ProviderHomeCard>() }
+    val dial = remember(ownSpeed, state.starters, shelves.isEmpty(), activeMood == null, state.owner) {
+        val from = state.starters
+        if (from == null || shelves.isEmpty() || activeMood != null) HomeDial(ownSpeed, false) else {
+            val recent = heldRecent(heldRecents, from.recentCards, RiffRedesignHome.dialPageSize)
+            heldRecents.clear(); heldRecents.addAll(recent)
+            homeDial(ownSpeed, recent, from.charts, RiffRedesignHome.dialPageSize)
+        }
+    }
+    val speed = dial.cards
     val pinnedKeys = remember(state.pins) { state.pins.mapTo(HashSet()) { it.key() } }
     var moodsOpen by remember(state.owner) { mutableStateOf(false) }
     val categories = remember(state.moods) { state.moods.filterNot { it.title == "All" || it.title == "Speed dial" } }
@@ -205,6 +220,21 @@ internal fun HomeStage(
                 )
             }
         }
+    }
+
+    // Until there are three mixes, starter cards hold the places left over. They wait for the page itself, so nothing jumps.
+    val bandCanFill = activeMood == null && state.starters != null && (speed.isNotEmpty() || state.feed != PageState.Loading && state.feed != PageState.Empty)
+    val startersWanted = bandCanFill && topBandMixes.size < RiffRedesignHome.mixMaxCards
+    var starterWaitOver by remember(state.owner) { mutableStateOf(false) }
+    LaunchedEffect(state.owner, bandCanFill) { if (bandCanFill) { delay(HOME_STARTER_WAIT_MS); starterWaitOver = true } }
+    val dialWaiting = bandCanFill && speed.isEmpty() && shelves.isNotEmpty() && !state.offline && !starterWaitOver
+    val topBandSlots = remember(topBandMixes, state.starters, state.offline, state.owner, startersWanted, starterWaitOver, dial, dialWaiting) {
+        if (!startersWanted) return@remember topBandMixes
+        val left = homeStarterSlots(checkNotNull(state.starters), state.offline,
+            if (dial.charts) speed.mapTo(HashSet()) { it.key() } else emptySet(), !starterWaitOver).drop(topBandMixes.size)
+            .mapIndexed { index, starter -> starter?.let { starterCard(it, topBandMixes.size + index, state.owner, dispatch) } }
+        val shown = if (starterWaitOver || state.offline) left.filterNotNull() else left
+        if (topBandMixes.isEmpty() && shown.isEmpty()) emptyList() else topBandMixes + shown
     }
 
     // Refill Quick picks / Song mixes if Speed dial took cards from them.
@@ -292,7 +322,7 @@ internal fun HomeStage(
         expanded = moodsOpen,
     )
 
-    val showTopBand = activeMood == null && (speed.isNotEmpty() || topBandMixes.isNotEmpty())
+    val showTopBand = activeMood == null && (speed.isNotEmpty() || dialWaiting || topBandSlots.isNotEmpty())
 
     Box(modifier.fillMaxSize()) {
         // Lag audit (11 December 2026): the shelves are as wide as this list; it is measured once here instead of by a
@@ -356,8 +386,10 @@ internal fun HomeStage(
                     Box(Modifier.fillMaxWidth().then(feedFade)) {
                         HomeTopBand(
                             speed = speed,
+                            dialWaiting = dialWaiting,
                             pinnedKeys = pinnedKeys,
-                            mixes = topBandMixes,
+                            mixes = topBandSlots,
+                            starting = topBandMixes.isEmpty(),
                             owner = state.owner,
                             dispatch = dispatch,
                         )
@@ -562,38 +594,86 @@ private data class HomeFanMixModel(
     val subtitle: String,
     val covers: List<SongItem>,
     val fallbackColor: Color,
+    /** Stands in front when there is no cover to show. */
+    val glyph: ImageVector? = null,
     val onOpen: () -> Unit,
 )
+
+/** The card a starter shows, looking like the mix that will take its place. */
+private fun starterCard(starter: HomeStarter, place: Int, owner: String, dispatch: HostCommandSink): HomeFanMixModel {
+    fun card(id: String, title: String, subtitle: String, covers: List<SongItem>, glyph: ImageVector? = null, onOpen: () -> Unit) =
+        HomeFanMixModel("starter:$id", title, subtitle, covers, RiffRedesignHome.mixFallbackColours[place % RiffRedesignHome.mixFallbackColours.size], glyph, onOpen)
+    fun songs(id: String, title: String, subtitle: String, cards: List<ProviderHomeCard>): HomeFanMixModel {
+        val songs = cards.filter { !it.unavailable && it.videoId != null }.map { it.song(owner) }
+        return card(id, title, subtitle, songs.take(RiffRedesignHome.mixMaxCards)) { dispatch(DesktopCommand.PlayCollection(songs)) }
+    }
+    return when (starter) {
+        is HomeStarter.Recent -> card("recent", "Recently played", counted(starter.songs.size, "song"), recentCovers(starter.songs)) {
+            dispatch(DesktopCommand.PlayCollection(starter.songs))
+        }
+        is HomeStarter.MoreLike -> card("radio", "More like this", starter.song.title, listOf(starter.song)) {
+            dispatch(DesktopCommand.PlayStation(starter.station, "${starter.song.title} radio", starter.song.scope))
+        }
+        is HomeStarter.Releases -> card("releases", "New releases", "Albums and singles just out",
+            starter.cards.take(RiffRedesignHome.mixMaxCards).map { it.song(owner) }) { dispatch(NEW_MUSIC) }
+        is HomeStarter.TopSongs -> songs("top", "Top songs", "What people play most", starter.cards)
+        is HomeStarter.MoreCharts -> songs("charts", "More from the charts", "Popular right now", starter.cards)
+        is HomeStarter.Mood -> card("mood:${starter.mood.title}", starter.mood.title, "Music for the mood", emptyList(), RiffIcons.MusicNote) {
+            dispatch(DesktopCommand.SelectHomeMood(starter.mood))
+        }
+    }
+}
 
 @Composable
 private fun HomeTopBand(
     speed: List<ProviderHomeCard>,
+    dialWaiting: Boolean,
     pinnedKeys: Set<String>,
-    mixes: List<HomeFanMixModel>,
+    mixes: List<HomeFanMixModel?>,
+    starting: Boolean,
     owner: String,
     dispatch: HostCommandSink,
 ) {
     ShelfWidthBox(Modifier.fillMaxWidth()) { maxWidth ->
-        val sideBySide = maxWidth >= RiffRedesignShell.stackSideBySideBelow && speed.isNotEmpty() && mixes.isNotEmpty()
+        val sideBySide = maxWidth >= RiffRedesignShell.stackSideBySideBelow && (speed.isNotEmpty() || dialWaiting) && mixes.isNotEmpty()
         if (sideBySide) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.bandGap),
                 verticalAlignment = Alignment.Top,
             ) {
-                SpeedDialBand(speed, pinnedKeys, owner, dispatch, Modifier.width(RiffRedesignHome.dialWidth))
-                MixedForYouBand(mixes, Modifier.weight(RiffRedesignShell.fullFraction))
+                if (dialWaiting) SpeedDialWaiting(Modifier.width(RiffRedesignHome.dialWidth))
+                else SpeedDialBand(speed, pinnedKeys, owner, dispatch, Modifier.width(RiffRedesignHome.dialWidth))
+                MixedForYouBand(mixes, starting, Modifier.weight(RiffRedesignShell.fullFraction))
             }
         } else {
             Column(
                 Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(RiffRedesignHome.shelfGap),
             ) {
+                if (dialWaiting) SpeedDialWaiting(Modifier.width(RiffRedesignHome.dialWidth))
                 if (speed.isNotEmpty()) {
                     SpeedDialBand(speed, pinnedKeys, owner, dispatch, Modifier.width(RiffRedesignHome.dialWidth))
                 }
                 if (mixes.isNotEmpty()) {
-                    MixedForYouBand(mixes, Modifier.fillMaxWidth())
+                    MixedForYouBand(mixes, starting, Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+}
+
+/** Speed dial's first page while its songs are on their way. */
+@Composable
+private fun SpeedDialWaiting(modifier: Modifier = Modifier) {
+    Column(modifier.testTag("speed_dial_waiting")) {
+        ShelfHeading("Speed dial")
+        Column(verticalArrangement = Arrangement.spacedBy(RiffRedesignHome.dialTileGap)) {
+            repeat(RiffRedesignHome.dialRows) {
+                Row(horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.dialTileGap)) {
+                    repeat(RiffRedesignHome.dialColumns) {
+                        RiffPlaceholder(RoundedCornerShape(RiffRedesignHome.dialTileCorner), Modifier.size(RiffRedesignHome.dialTileSize))
+                    }
                 }
             }
         }
@@ -822,18 +902,23 @@ private fun SpeedDialTile(
 
 @Composable
 private fun MixedForYouBand(
-    mixes: List<HomeFanMixModel>,
+    mixes: List<HomeFanMixModel?>,
+    starting: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
-        ShelfHeading("Mixed for you")
+        ShelfHeading(if (starting) "Start here" else "Mixed for you")
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.mixRowGap),
         ) {
             for (mix in mixes) {
-                HomeFanMixCard(mix, Modifier.weight(RiffRedesignShell.fullFraction))
+                val place = Modifier.weight(RiffRedesignShell.fullFraction)
+                if (mix != null) HomeFanMixCard(mix, place)
+                else RiffPlaceholder(RoundedCornerShape(RiffRedesignHome.mixCorner), place.height(RiffRedesignHome.mixHeight).testTag("home_mix_waiting"))
             }
+            // A lone card keeps the size it has among three.
+            repeat(RiffRedesignHome.mixMaxCards - mixes.size) { Spacer(Modifier.weight(RiffRedesignShell.fullFraction)) }
         }
     }
 }
@@ -903,6 +988,14 @@ private fun HomeFanMixCard(
                     .background(RiffPageColour.slot)
                     .trackArtwork(right, fanPx),
             )
+        }
+        if (front == null && mix.glyph != null) {
+            Box(
+                Modifier.align(Alignment.TopCenter).padding(top = RiffRedesignHome.mixFrontTop).size(RiffRedesignHome.mixFrontSize),
+                contentAlignment = Alignment.Center,
+            ) {
+                RiffIcon(mix.glyph, tint = RiffPageColour.dim, modifier = Modifier.size(RiffRedesignHome.mixGlyph))
+            }
         }
         if (front != null) {
             Box(

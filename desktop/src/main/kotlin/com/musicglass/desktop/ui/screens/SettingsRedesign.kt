@@ -2308,7 +2308,7 @@ private fun EqualizerTile(
 
 /** Exact phone `SettingsSound.kt BlendTile`: live morphing crossfade / S-curve / Automix beat-ticks curves. */
 @Composable
-private fun BlendBetweenSongsTile(
+internal fun BlendBetweenSongsTile(
     enabled: Boolean,
     mode: BlendMode,
     blendLengthMs: Int,
@@ -2408,10 +2408,8 @@ private fun BlendBetweenSongsTile(
         RiffSegmented(
             labels = modes.map { it.second },
             selected = modes.indexOfFirst { it.first == mode }.coerceAtLeast(0),
-            onSelect = { idx ->
-                onSelectMode(modes[idx].first)
-                if (!enabled) onToggle(true)
-            },
+            // Choosing a mode also turns blending on; a second command here put the old mode back.
+            onSelect = { idx -> onSelectMode(modes[idx].first) },
             tag = "settings_blend_mode",
         )
         if (enabled && mode == BlendMode.Crossfade) {
@@ -2450,7 +2448,7 @@ private fun SettingsChoiceTile(title: String, help: String, icon: ImageVector, l
 
 /** Off, only where songs begin and end, or also the gaps inside them. */
 @Composable
-private fun SkipSilenceTile(state: DesktopSettings, query: String, dispatch: HostCommandSink) {
+internal fun SkipSilenceTile(state: DesktopSettings, query: String, dispatch: HostCommandSink) {
     SettingsChoiceTile(
         title = "Skip silence",
         help = "Between songs trims quiet starts and ends. Everywhere also cuts quiet gaps inside a song",

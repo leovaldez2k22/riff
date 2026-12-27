@@ -1,7 +1,6 @@
 package com.musicglass.desktop
 
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.Image
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -39,6 +38,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -1117,9 +1117,8 @@ internal fun RadioRedesignRoom(
         ) {
             Box(Modifier.fillMaxSize().trackArtwork(roomTrack, requestPixels = 1024))
             // Watch: the station's moving picture over its still, once the first frame is in.
-            val frame = livePicture.frame.value
-            if (mode == PlaybackMode.Watch && frame != null) {
-                Image(frame, contentDescription = state.station.title, modifier = Modifier.fillMaxSize().testTag("radio_room_live_picture"),
+            if (mode == PlaybackMode.Watch && rememberHasVideoFrame(livePicture.frame)) {
+                VideoFrameImage(livePicture.frame, state.station.title, Modifier.fillMaxSize().testTag("radio_room_live_picture"),
                     contentScale = ContentScale.Crop)
             }
         }
@@ -1326,7 +1325,7 @@ internal fun RadioRedesignRoom(
             PlayerOutputRow(dispatch, outputName = state.outputName, volumeOverride = state.volumeOverride)
         }
         if (full) PictureFullScreen(
-            picture = livePicture.frame.value, title = state.station.title, playing = state.playing,
+            picture = livePicture.frame, title = state.station.title, playing = state.playing,
             onPlay = playPause, onClose = { full = false },
             fallback = { Box(Modifier.fillMaxSize().trackArtwork(roomTrack, requestPixels = 1024)) },
         )
@@ -1410,6 +1409,8 @@ private fun ListenWatchPill(mode: PlaybackMode, onChoose: (Boolean) -> Unit) {
     val outerShape = RoundedCornerShape(RiffRedesignRadio.roomLwCorner)
     val itemShape = RoundedCornerShape(RiffRedesignRadio.roomLwItemCorner)
     val chosen = if (mode == PlaybackMode.Watch) 1f else 0f
+    val nowChosen by rememberUpdatedState(chosen)
+    val choose by rememberUpdatedState(onChoose)
     var width by remember { mutableFloatStateOf(1f) }
     var dragging by remember { mutableStateOf(false) }
     var fraction by remember { mutableFloatStateOf(chosen) }
@@ -1431,9 +1432,9 @@ private fun ListenWatchPill(mode: PlaybackMode, onChoose: (Boolean) -> Unit) {
                     onDragEnd = {
                         dragging = false
                         fraction = if (fraction >= RiffRedesignPodcasts.halfFraction) 1f else 0f
-                        onChoose(fraction >= RiffRedesignPodcasts.halfFraction)
+                        choose(fraction >= RiffRedesignPodcasts.halfFraction)
                     },
-                    onDragCancel = { dragging = false; fraction = chosen },
+                    onDragCancel = { dragging = false; fraction = nowChosen },
                     onHorizontalDrag = { change, amount ->
                         change.consume()
                         fraction = (fraction + amount / width).coerceIn(0f, 1f)

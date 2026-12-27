@@ -1847,6 +1847,7 @@ internal fun RedesignRemotePlayerBar(
 
         // Top pink progress bar (.tl).
         val tlShape = RoundedCornerShape(RiffRedesignWifiSync.rbarTimelineCorner)
+        val seekTo by rememberUpdatedState(onSeek)
         Box(
             Modifier
                 .align(Alignment.TopStart)
@@ -1859,7 +1860,7 @@ internal fun RedesignRemotePlayerBar(
                 .pointerInput(duration) {
                     detectTapGestures { offset ->
                         val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        onSeek((frac * duration).toLong())
+                        seekTo((frac * duration).toLong())
                     }
                 }
                 .semantics { contentDescription = "Playback seek slider" },

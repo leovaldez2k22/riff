@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.ui.graphics.asSkiaBitmap
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -61,7 +60,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -278,9 +276,8 @@ internal fun EpisodePlayerRedesign(
                 onSoundOnly = { full = false; EpisodeWatch.watch = false },
                 onClose = { full = false },
                 cover = {
-                    val frame = picture.frame.value
                     val f = film
-                    if (frame != null) Image(frame, contentDescription = track.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    if (rememberHasVideoFrame(picture.frame)) VideoFrameImage(picture.frame, track.title, Modifier.fillMaxSize())
                     else if (f != null && !f.still) EpisodeFilmPicture(f, length, at)
                     else Box(Modifier.fillMaxSize().trackArtwork(track))
                 },
@@ -335,11 +332,11 @@ private fun EpisodeFront(
             Box(Modifier.fillMaxSize().trackArtwork(track))
             return@Box
         }
-        val frame = picture.frame.value
-        if (frame != null) Image(frame, contentDescription = track.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        val moving = rememberHasVideoFrame(picture.frame)
+        if (moving) VideoFrameImage(picture.frame, track.title, Modifier.fillMaxSize())
         else Box(Modifier.fillMaxSize().trackArtwork(track))
         // While a hand looks for a place, or until the picture comes, the film's own picture of that moment.
-        val seen by animateFloatAsState(if (held || frame == null) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current), label = "film over the picture")
+        val seen by animateFloatAsState(if (held || !moving) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current), label = "film over the picture")
         if (seen > 0f && film != null && !film.still) Box(Modifier.fillMaxSize().graphicsLayer { alpha = seen }) { EpisodeFilmPicture(film, length, at) }
         if (loading && !held) VideoLoadingSpinner(Modifier.align(Alignment.Center))
         Box(

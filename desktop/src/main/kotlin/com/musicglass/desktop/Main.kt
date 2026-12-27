@@ -705,15 +705,15 @@ fun main(rawArgs: Array<String>) {
     // AppCDS (riff-app.jsa) handles fast classloading in the MSI without UI-thread lock contention.
                 val lyricsRefreshRate by remember{derivedStateOf{windowState.position;window.graphicsConfiguration?.device?.displayMode?.refreshRate?.toFloat()?.takeIf{it>0}?:60f}}
                 val windowActive = windowVisible && !windowState.isMinimized
-                // Cap Skia's D3D12 GPU resource cache while active (128 MB) and purge unlocked GPU textures when
-                // minimized/hidden to tray (16 MB), restoring immediately on return.
+                // Cap Skia's D3D12 GPU resource cache while active and purge unlocked GPU textures when minimized/hidden
+                // to tray, restoring immediately on return; Intel cards are not purged (see skiaGpuCacheBytes).
                 LaunchedEffect(shellLaidOut, windowActive) {
                     if (!shellLaidOut) return@LaunchedEffect
                     if (windowActive) {
-                        applySkiaGpuCacheLimit(window, ACTIVE_SKIA_GPU_CACHE_BYTES)
+                        applySkiaGpuCacheLimit(window, skiaGpuCacheBytes(true, skiaRenderInfo(window)))
                     } else {
                         kotlinx.coroutines.delay(RiffMotionTokens.minimizeGpuTrimDelayMs)
-                        applySkiaGpuCacheLimit(window, MINIMIZED_SKIA_GPU_CACHE_BYTES, flush = true)
+                        applySkiaGpuCacheLimit(window, skiaGpuCacheBytes(false, skiaRenderInfo(window)), flush = true)
                     }
                 }
                 CompositionLocalProvider(LocalArtworkRepository provides host.artworkRepository) {

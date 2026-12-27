@@ -524,6 +524,8 @@ internal data class HostSnapshot(
     /** The show another page asked Podcasts to open. */
     val podcastShow:String?=null,
     val encoreMixes:List<EncoreMix> = emptyList(),
+    /** Home's starter cards: the songs played last, newest first; null until they are read. */
+    val homeRecent:List<SongItem>? = null,
     val homeFeed:PageState<ProviderHomeSection> = PageState.Empty,
     val homeMoods:List<HomeMood> = emptyList(),
     val homeMood:HomeMood?=null,

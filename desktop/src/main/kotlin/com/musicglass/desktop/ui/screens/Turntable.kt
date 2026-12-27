@@ -89,6 +89,19 @@ internal data class DeckGeometry(val centre: Offset, val radius: Float) {
     }
 }
 
+/**
+ * Owner, 27 December 2026 (a blue square behind the record, now and then): Intel's driver can show a stray colour
+ * where 8 x 8 pixels of a picture are fully clear (see [com.musicglass.desktop.skiaGpuCacheBytes]). The record's pictures are therefore drawn inside their
+ * own round outline, so their clear corners never reach the screen.
+ */
+internal fun DeckGeometry.recordOutline(): Rect =
+    Rect(centre + Offset(radius * RiffTurntable.shadowDx, radius * RiffTurntable.shadowDy), radius * RiffTurntable.matEdge * SHADOW_REACH)
+private const val SHADOW_REACH = 1.06f
+/** The record's picture goes this many of its pixels past the outline, so smoothing at the edge finds no clear ones. */
+private const val OUTLINE_SPARE_PX = 2f
+/** Black at one 255th: not seen, but not a fully clear pixel. */
+private val BARELY_THERE = Color(red = 0, green = 0, blue = 0, alpha = 1)
+
 /** What the hand is doing to the deck. */
 private sealed interface DeckHold {
     data object None : DeckHold
@@ -199,14 +212,8 @@ internal fun Turntable(
             }
             vinyl.value = withContext(Dispatchers.Default) {
                 TurntableBitmapCache.vinyl(VINYL_CAP_PX, grooves, sections) {
-                    val side = VINYL_CAP_PX.toFloat()
-                    ImageBitmap(VINYL_CAP_PX, VINYL_CAP_PX).also { bmp ->
-                        TurntableRasterStats.vinylRasterized()
-                        CanvasDrawScope().draw(density, layoutDirection, Canvas(bmp), Size(side, side)) {
-                            drawVinylStatic(DeckGeometry.of(Size(side, side)), grooves, sections)
-                        }
-                        bmp.asSkiaBitmap().setImmutable()
-                    }
+                    TurntableRasterStats.vinylRasterized()
+                    vinylRaster(grooves, sections, density, layoutDirection)
                 }
             }
         }
@@ -346,7 +353,7 @@ internal fun Turntable(
                     val rawLive = live.value
                     val detail = rawLive * fAlpha
                     val bitmap = vinyl.value
-                    if (rawLive < 1f || bitmap == null) drawRecordPreview(deck, preview, fAlpha)
+                    if (rawLive < 1f || bitmap == null) clipPath(art.outline) { drawRecordPreview(deck, preview, fAlpha) }
                     if (detail > 0.001f) {
                         if (bitmap != null) {
                             // The cap raster is square with centre at VINYL_CAP_DECK.centre (offset left of 0.5 for the arm).
@@ -355,9 +362,9 @@ internal fun Turntable(
                             val side = (VINYL_CAP_PX * scale).roundToInt().coerceAtLeast(1)
                             val dstX = (deck.centre.x - VINYL_CAP_DECK.centre.x * scale).roundToInt()
                             val dstY = (deck.centre.y - VINYL_CAP_DECK.centre.y * scale).roundToInt()
-                            drawImage(bitmap,
+                            clipPath(art.outline) { drawImage(bitmap,
                                 dstOffset = IntOffset(dstX, dstY),
-                                dstSize = IntSize(side, side), alpha = detail, filterQuality = FilterQuality.Low)
+                                dstSize = IntSize(side, side), alpha = detail, filterQuality = FilterQuality.Low) }
                         }
                         // Hovering (or holding the arm over) a section draws its lit ring live: two strokes, no raster.
                         if (named != null) drawSectionRingHighlight(deck, named, detail)
@@ -473,11 +480,14 @@ private fun polar(centre: Offset, degrees: Float, distance: Float): Offset {
 private fun DrawScope.drawVinylStatic(deck: DeckGeometry, grooves: List<Pair<Float, Float>>,
     sections: List<SectionRing>) {
     val c = deck.centre; val r = deck.radius
-    val shadowCentre = c + Offset(r * RiffTurntable.shadowDx, r * RiffTurntable.shadowDy)
+    val outline = deck.recordOutline()
+    val shadowCentre = outline.center
+    val shadowRadius = outline.width / 2f
+    drawCircle(BARELY_THERE, shadowRadius + OUTLINE_SPARE_PX, shadowCentre)
     // Depth: the platter's soft shadow, then its dark rubber mat edge peeking out under the record.
     drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = RiffTurntable.recordShadow),
         .9f to Color.Black.copy(alpha = RiffTurntable.recordShadow), 1f to Color.Transparent,
-        center = shadowCentre, radius = r * RiffTurntable.matEdge * 1.06f), r * RiffTurntable.matEdge * 1.06f, shadowCentre)
+        center = shadowCentre, radius = shadowRadius), shadowRadius, shadowCentre)
     drawCircle(RiffTurntable.mat, r * RiffTurntable.matEdge, c)
     drawCircle(RiffTurntable.matRim, r * RiffTurntable.matEdge, c, style = Stroke(r * .006f))
     drawCircle(Brush.radialGradient(0f to RiffTurntable.vinylBody, 1f to RiffTurntable.vinylDeep, center = c, radius = r), r, c)
@@ -571,10 +581,10 @@ private fun DrawScope.drawRecordSpinning(deck: DeckGeometry, angle: Float, label
         }
         dust?.forEach { (deg, share) -> drawCircle(Color.White.copy(alpha = RiffTurntable.dust * alpha), 1.1f, polar(c, deg, r * share)) }
         val labelDiam = (r * RiffTurntable.label * 2f).roundToInt().coerceAtLeast(1)
-        drawImage(labelBitmap,
+        clipPath(art.label) { drawImage(labelBitmap,
             dstOffset = IntOffset((c.x - labelDiam / 2f).roundToInt(), (c.y - labelDiam / 2f).roundToInt()),
             dstSize = IntSize(labelDiam, labelDiam),
-            alpha = alpha, filterQuality = FilterQuality.Low)
+            alpha = alpha, filterQuality = FilterQuality.Low) }
     }
     drawCircle(Color.Black.copy(alpha = RiffTurntable.armShadow * alpha), art.spindle * 1.6f, art.spindleShadow)
     drawCircle(art.spindleBrush, art.spindle, c, alpha = alpha)
@@ -772,6 +782,9 @@ private val SIDES = floatArrayOf(-1f, 1f)
 
 /** The spinning frame's spindle gradient at one deck size: built with the vinyl cache, reused by every frame. */
 private class VinylFrameArt(deck: DeckGeometry) {
+    /** The round outlines the record's and the label's pictures are drawn inside (see [recordOutline]). */
+    val outline = Path().apply { addOval(deck.recordOutline()) }
+    val label = Path().apply { addOval(Rect(deck.centre, (deck.radius * RiffTurntable.label - .5f).coerceAtLeast(.5f))) }
     val spindle = deck.radius * RiffTurntable.spindle
     val spindleShadow = deck.centre + Offset(spindle * .3f, spindle * .4f)
     val spindleBrush = Brush.radialGradient(listOf(RiffTurntable.metalLight, RiffTurntable.metalMid, RiffTurntable.metalDark),
@@ -781,6 +794,16 @@ private class VinylFrameArt(deck: DeckGeometry) {
 /** UI-02/03: one square cap raster per song shape, scaled to any deck instead of one raster per exact pixel size. */
 private const val VINYL_CAP_PX = 440
 private val VINYL_CAP_DECK = DeckGeometry.of(Size(VINYL_CAP_PX.toFloat(), VINYL_CAP_PX.toFloat()))
+
+/** The record's still parts as one square picture, drawn at any size inside [recordOutline]. */
+internal fun vinylRaster(grooves: List<Pair<Float, Float>>, sections: List<SectionRing>,
+    density: androidx.compose.ui.unit.Density = androidx.compose.ui.unit.Density(1f),
+    direction: androidx.compose.ui.unit.LayoutDirection = androidx.compose.ui.unit.LayoutDirection.Ltr): ImageBitmap =
+    ImageBitmap(VINYL_CAP_PX, VINYL_CAP_PX).also { bmp ->
+        val side = VINYL_CAP_PX.toFloat()
+        CanvasDrawScope().draw(density, direction, Canvas(bmp), Size(side, side)) { drawVinylStatic(VINYL_CAP_DECK, grooves, sections) }
+        bmp.asSkiaBitmap().setImmutable()
+    }
 
 /** UI-02/03: counts vinyl rasters for tests; hovering a ring or animating a split must not add one. */
 internal object TurntableRasterStats {
@@ -822,18 +845,7 @@ internal fun prewarmTurntableRuntime() {
     DeckGeometry.of(Size(360f, 360f))
     if (TurntableBitmapCache.peekVinyl(VINYL_CAP_PX, defaultGrooves, emptyList()) == null) {
         TurntableBitmapCache.vinyl(VINYL_CAP_PX, defaultGrooves, emptyList()) {
-            val side = VINYL_CAP_PX.toFloat()
-            ImageBitmap(VINYL_CAP_PX, VINYL_CAP_PX).also { bmp ->
-                CanvasDrawScope().draw(
-                    androidx.compose.ui.unit.Density(1f),
-                    androidx.compose.ui.unit.LayoutDirection.Ltr,
-                    Canvas(bmp),
-                    Size(side, side),
-                ) {
-                    drawVinylStatic(DeckGeometry.of(Size(side, side)), defaultGrooves, emptyList())
-                }
-                bmp.asSkiaBitmap().setImmutable()
-            }
+            vinylRaster(defaultGrooves, emptyList())
         }
     }
 }

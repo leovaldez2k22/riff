@@ -10,7 +10,7 @@ internal class EncoreMixController(private val host:HostContext) {
     private val cache=EncoreMixCache()
     private var job:Job?=null
     private var generation=0L
-    fun accountChanged(){job?.cancel();generation++;cache.clear();host.mutableState.value=host.snapshot.copy(encoreMixes=emptyList())}
+    fun accountChanged(){job?.cancel();generation++;cache.clear();host.mutableState.value=host.snapshot.copy(encoreMixes=emptyList(),homeRecent=null)}
     fun load():Unit=with(host){
         val authority=library?:return
         job?.cancel();val ticket=++generation;val token=accounts.token.value
@@ -18,6 +18,11 @@ internal class EncoreMixController(private val host:HostContext) {
         val scopes=listOf(token.scope,Scopes.LOCAL).distinct()
         fun current()=snapshot.running&&accounts.isCurrent(token)&&ticket==generation&&snapshot.neverPlayEntries==blocks&&snapshot.historyPrivacy==privacy
         job=scope.launch(Dispatchers.IO){
+            val recent=try {
+                HistoryRepository(authority.store).recentOccurrences(scopes,limit=HOME_RECENT_ROWS).asSequence().map{it.track}
+                    .filter{it.available&&!it.isEpisode&&!it.isLive}.distinctBy{it.id}.map(authority::song)
+                    .filterNot{neverPlayBlocks(it,blocks)}.take(HOME_RECENT_SONGS).toList()
+            }catch(cancel:CancellationException){throw cancel}catch(_:Exception){emptyList()}
             try {
                 val zone=ZoneId.systemDefault();val now=ZonedDateTime.now(zone)
                 val genresOn=privacy.genreLookup
@@ -37,9 +42,12 @@ internal class EncoreMixController(private val host:HostContext) {
                         }
                     }
                 }
-                enqueue{if(current())mutableState.value=snapshot.copy(encoreMixes=value)}
+                enqueue{if(current())mutableState.value=snapshot.copy(encoreMixes=value,homeRecent=recent)}
             }catch(cancel:CancellationException){throw cancel}
-            catch(_:Exception){enqueue{if(current())mutableState.value=snapshot.copy(encoreMixes=emptyList())}}
+            catch(_:Exception){enqueue{if(current())mutableState.value=snapshot.copy(encoreMixes=emptyList(),homeRecent=recent)}}
         }
     }
 }
+
+/** Plays read for [HOME_RECENT_SONGS] different songs. */
+private const val HOME_RECENT_ROWS=300

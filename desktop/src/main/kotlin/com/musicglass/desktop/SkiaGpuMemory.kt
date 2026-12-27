@@ -10,6 +10,23 @@ import org.jetbrains.skiko.SkiaLayer
 
 internal const val ACTIVE_SKIA_GPU_CACHE_BYTES = 128L * 1024L * 1024L
 internal const val MINIMIZED_SKIA_GPU_CACHE_BYTES = 16L * 1024L * 1024L
+internal const val INTEL_SKIA_GPU_CACHE_BYTES = 512L * 1024L * 1024L
+
+/**
+ * The picture memory Riff keeps on the card named in [renderInfo].
+ *
+ * Owner, 27 December 2026 (a blue square behind the record, blocks behind the crossfade lines): when Skia frees a picture
+ * and the next one takes its memory, Intel's Direct3D 12 driver shows stray colour in its fully clear 8 x 8 blocks.
+ * Measured without a window on Iris Xe, driver 32.0.101.7088: blocks in 126 of 276 frames at 128 MB, in none of 280 at
+ * 512 MB, in 102 of 234 at 512 MB with the 16 MB trim; none on an NVIDIA card in any run. So on Intel the limit is
+ * higher and nothing is trimmed. This makes it rare, not impossible: a long run that outgrew 512 MB showed it again.
+ */
+internal fun skiaGpuCacheBytes(windowActive: Boolean, renderInfo: String): Long = when {
+    renderInfo.contains("Intel", ignoreCase = true) -> INTEL_SKIA_GPU_CACHE_BYTES
+    windowActive -> ACTIVE_SKIA_GPU_CACHE_BYTES
+    else -> MINIMIZED_SKIA_GPU_CACHE_BYTES
+}
+internal fun skiaRenderInfo(window: Window): String = runCatching { findSkiaLayer(window)?.renderInfo }.getOrNull().orEmpty()
 
 /** True while the main window is visible and not minimized; animated covers and living backdrops pause when false. */
 internal val LocalWindowVisible = compositionLocalOf { true }

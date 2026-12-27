@@ -3,7 +3,6 @@ package com.musicglass.desktop
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -36,7 +36,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,7 +49,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 internal fun PictureFullScreen(
-    picture: ImageBitmap?,
+    picture: State<ImageBitmap?>,
     title: String,
     playing: Boolean,
     onPlay: () -> Unit,
@@ -89,7 +88,7 @@ internal fun PictureFullScreen(
             .testTag("picture_full_screen"),
     ) {
         Box(Modifier.fillMaxSize().riffClickable(role = Role.Button, label = if (playing) "Pause" else "Play", hover = HoverKind.None, onClick = onPlay)) {
-            if (picture != null) Image(picture, contentDescription = title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            if (rememberHasVideoFrame(picture)) VideoFrameImage(picture, title, Modifier.fillMaxSize())
             else fallback()
         }
         AnimatedVisibility(bar.visible, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)),

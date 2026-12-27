@@ -15,7 +15,6 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -538,8 +537,7 @@ internal fun hoverTime(x: Float, width: Float, total: Long): Long =
         }
     }
     Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
-        val picture = frameSlot.frame.value
-        if (picture != null) Image(picture, null, Modifier.fillMaxSize(), contentScale = if (fill) ContentScale.Crop else ContentScale.Fit)
+        if (rememberHasVideoFrame(frameSlot.frame)) VideoFrameImage(frameSlot.frame, null, Modifier.fillMaxSize(), contentScale = if (fill) ContentScale.Crop else ContentScale.Fit)
         else if (failed) RiffText("Picture not available on this PC yet", style = RiffText.subtitle,
             color = RiffColors.white.copy(alpha = RiffOpacity.secondary))
     }

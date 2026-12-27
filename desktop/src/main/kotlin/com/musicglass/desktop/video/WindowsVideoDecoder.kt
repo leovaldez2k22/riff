@@ -761,6 +761,9 @@ private const val DEFAULT_RETAINED_VIDEO_FRAMES = 4
  * Holds the active video [ImageBitmap] for Compose draw phase and explicitly closes retired native Skia bitmaps once
  * [retainCount] newer frames have superseded them. Without explicit disposal, 30 fps video/animated covers accumulate
  * hundreds of megabytes of off-heap Skia pixel buffers between G1GC cycles.
+ *
+ * Frames arrive on the decoder's thread and are closed there, however long the window takes over its own frame, so no
+ * number of kept frames makes one safe to hold: a frame is drawn only through [withVideoFrame].
  */
 internal class VideoFrameSlot(private val retainCount: Int = DEFAULT_RETAINED_VIDEO_FRAMES) {
     val frame = mutableStateOf<ImageBitmap?>(null)
@@ -785,9 +788,7 @@ internal class VideoFrameSlot(private val retainCount: Int = DEFAULT_RETAINED_VI
             if (retired.isEmpty()) return
             retired.toList().also { retired.clear() }
         }
-        for (bitmap in toClose) {
-            runCatching { if (!bitmap.isClosed) bitmap.close() }
-        }
+        for (bitmap in toClose) closeVideoFrame(bitmap)
     }
 
     internal fun retiredCount(): Int = synchronized(lock) { retired.size }
@@ -798,8 +799,6 @@ internal class VideoFrameSlot(private val retainCount: Int = DEFAULT_RETAINED_VI
             retired.addLast(skia)
             if (retired.size > retainCount) retired.removeFirst() else null
         }
-        if (toClose != null) {
-            runCatching { if (!toClose.isClosed) toClose.close() }
-        }
+        if (toClose != null) closeVideoFrame(toClose)
     }
 }
