@@ -74,7 +74,8 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
     private val healthClock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val healthWait: suspend (Long) -> Unit = { delay(it) },
     private val wallClock: () -> Long = System::currentTimeMillis) :AutoCloseable {
-    @Volatile internal var quiesce:suspend()->Unit={}
+    /** Before an account goes: whether the owner stays, as when YouTube ends the sign-in. */
+    @Volatile internal var quiesce:suspend(ownerStays:Boolean)->Unit={}
     @Volatile internal var onVerifiedAccount: (stableId: String, localScope: String) -> Unit = { _, _ -> }
     @Volatile private var retiring=false
     private val gate=Mutex();private val operation=AtomicLong()
@@ -130,7 +131,7 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
         if(result !is MusicProbeResult.Accepted)return false
         return gate.withLock {
             if(ticket!=operation.get()||!accounts.isCurrent(expected))return@withLock false
-            retiring=true;try{quiesce()}finally{retiring=false}
+            retiring=true;try{quiesce(false)}finally{retiring=false}
             currentCoroutineContext().ensureActive()
             if(ticket!=operation.get()||!accounts.isCurrent(expected))return@withLock false
             val owner=musicScopeFor(candidate.syncId);val old=activeScope
@@ -195,8 +196,8 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
                 gate.withLock {
                     if(ticket!=operation.get()||!accounts.isCurrent(signedIn)||credential!==stored)return@withLock
                     if(checked==MusicProbeResult.Refused){
-                        credential=null
-                        accounts.expireMusic(signedIn,owner,savedProfile,SessionProblem.Refused)
+                        // A song may be playing by now.
+                        expireLocked(signedIn,ticket)
                         return@withLock
                     }
                     if(rotatedSession!==stored)sealRotation(owner,stored,rotatedSession)
@@ -291,7 +292,7 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
     private suspend fun expireLocked(expected: AccountToken, ticket: Long) {
         retiring = true
         try {
-            quiesce()
+            quiesce(true)
             currentCoroutineContext().ensureActive()
             if (!accounts.isCurrent(expected) || operation.get() != ticket) return
             credential = null
@@ -345,7 +346,7 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
         return gate.withLock {
             if (ticket != operation.get() || !accounts.isCurrent(expected)) return@withLock SwitchAccountResult.Stale
             retiring = true
-            try { quiesce() } finally { retiring = false }
+            try { quiesce(false) } finally { retiring = false }
             currentCoroutineContext().ensureActive()
             if (ticket != operation.get() || !accounts.isCurrent(expected)) return@withLock SwitchAccountResult.Stale
             val committed = accounts.commitMusic(expected, targetScope, targetProfile) {
@@ -382,7 +383,7 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
         gate.withLock {
             retiring=true
             try {
-            quiesce()
+            quiesce(false)
             val owner=activeScope?:accounts.token.value.scope.takeIf{it.startsWith("account_")}
             val savedScopes = (if (mutableSavedAccounts.value.isNotEmpty()) mutableSavedAccounts.value else loadSavedAccountsLocked())
                 .map { it.scope }.toSet()

@@ -124,7 +124,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                         // Feature 34: songs are picked, dragged and right-clicked the same way on every page.
                         RiffShelfPicking(shownEntry.scrollKey, host::dispatch) {
                         when (shownEntry.route) {
-                            WorkspaceRoute.Home -> HostSlice(pageState, {s->listOf(s.accountState,s.accountToken,s.currentTrack.id,s.encoreMixes,s.homeRecent,s.exploreNewReleases,s.chartsData.trending,s.songVersions,s.homeChart,if(s.homeOffline)s.downloads else null,s.homeFeed,s.homeFeedScope,s.homeMixesRefill,s.homeMood,s.homeMoods,s.homeOffline,s.homePicksRefill,s.initialized,s.libraryTracks,s.moodFiltersEnabled,s.notInterestedEntries,s.speedDialPins)}) { hostSnapshot ->
+                            WorkspaceRoute.Home -> HostSlice(pageState, {s->listOf(s.accountState,s.accountToken,s.currentTrack.id,s.encoreMixes,s.homeRecent,s.exploreNewReleases,s.chartsData.trending,s.songVersions,s.knownSongs,s.homeChart,if(s.homeOffline)s.downloads else null,s.homeFeed,s.homeFeedScope,s.homeMixesRefill,s.homeMood,s.homeMoods,s.homeOffline,s.homePicksRefill,s.initialized,s.libraryTracks,s.moodFiltersEnabled,s.notInterestedEntries,s.speedDialPins)}) { hostSnapshot ->
                                 // Lag audit Fix 6 (27 November 2026): memoize not-interested filtering and HomeScreenState
                                 // so unrelated snapshot updates let HomeStage skip cleanly.
                                 val notInterestedKeys = remember(hostSnapshot.notInterestedEntries) {
@@ -174,18 +174,18 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                     hostSnapshot.homeFeedScope, hostSnapshot.encoreMixes, homeMixOwner,
                                     hostSnapshot.initialized, hostSnapshot.homeOffline, homeAccountName,
                                     hostSnapshot.accountState, homeAvatarKey, hostSnapshot.homePicksRefill,
-                                    hostSnapshot.homeMixesRefill, hostSnapshot.currentTrack.id, homeStarters, hostSnapshot.songVersions,
+                                    hostSnapshot.homeMixesRefill, hostSnapshot.currentTrack.id, homeStarters, hostSnapshot.songVersions, hostSnapshot.knownSongs,
                                 ) {
                                     HomeScreenState(
                                         filteredHomeFeed, hostSnapshot.homeMoods, hostSnapshot.homeMood,
                                         filteredSpeedPins, hostSnapshot.moodFiltersEnabled, hostSnapshot.libraryTracks,
-                                        hostSnapshot.homeFeedScope, hostSnapshot.encoreMixes, homeMixOwner,
+                                        hostSnapshot.homeFeedScope, hostSnapshot.encoreMixes.withSongs(hostSnapshot.songVersions), homeMixOwner,
                                         hostSnapshot.initialized, hostSnapshot.homeOffline,
                                         accountName = homeAccountName, account = hostSnapshot.accountState,
                                         avatarKey = homeAvatarKey, picksRefill = hostSnapshot.homePicksRefill,
                                         mixesRefill = hostSnapshot.homeMixesRefill,
                                         playingTrackId = hostSnapshot.currentTrack.id,
-                                        starters = homeStarters, songs = hostSnapshot.songVersions,
+                                        starters = homeStarters, songs = hostSnapshot.songVersions, knownSongs = hostSnapshot.knownSongs,
                                     )
                                 }
                                 HomeStage(homeState, host::dispatch, host.moodPhotos)

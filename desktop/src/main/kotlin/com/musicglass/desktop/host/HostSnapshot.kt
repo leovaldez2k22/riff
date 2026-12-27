@@ -529,6 +529,7 @@ internal data class HostSnapshot(
     val homeRecent:List<SongItem>? = null,
     /** The songs behind music videos, by the video's id (SongVersions.kt), and the chart's songs for Speed dial. */
     val songVersions:Map<String,ProviderHomeCard> = emptyMap(),
+    val knownSongs:Set<String>? = null,
     val homeChart:List<ProviderHomeCard> = emptyList(),
     val homeFeed:PageState<ProviderHomeSection> = PageState.Empty,
     val homeMoods:List<HomeMood> = emptyList(),

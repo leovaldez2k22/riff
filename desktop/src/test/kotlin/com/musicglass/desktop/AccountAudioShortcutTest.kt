@@ -43,6 +43,30 @@ class AccountAudioShortcutTest {
         assertFailsWith<AccountAudioSourceFailure> { shortcut.open({ throw noStream }) { throw java.io.IOException("gone") } }
     }
 
+    /** Owner, 27 December 2026: "connect the source's Music account to play this track", for a song everyone can play. */
+    @Test fun withoutTheAccountASongPlaysSignedOut() {
+        val bytes = emptyAccountBytes()
+        fun fresh() = AccountAudioShortcut(holdMs = 1_000, now = { 0L }, behind = {})
+        assertSame(bytes, fresh().open({ throw AccountAudioUnavailable() }) { bytes })
+        assertFailsWith<AccountAudioUnavailable>("only the account can play it") { fresh().open({ throw AccountAudioUnavailable() }) { throw noStream.cause!! } }
+        assertEquals("offline", assertFailsWith<java.io.IOException> { fresh().open({ throw AccountAudioUnavailable() }) { throw java.io.IOException("offline") } }.message)
+        var asked = 0
+        val held = fresh(); held.open({ throw noStream }) { bytes }
+        assertEquals("offline", assertFailsWith<java.io.IOException> { held.open({ throw AccountAudioUnavailable() }) { asked++; throw java.io.IOException("offline") } }.message)
+        assertEquals(1, asked, "not looked up twice")
+    }
+
+    @Test fun afterARefusalTheReplayOpensSignedOut() {
+        val bytes = emptyAccountBytes(); val behind = mutableListOf<() -> Unit>(); var clock = 0L
+        val shortcut = AccountAudioShortcut(holdMs = 1_000, now = { clock }, behind = { behind += it })
+        assertFailsWith<AccountAudioExpired> { shortcut.open({ throw AccountAudioExpired("account_a", 1) }) { bytes } }
+        assertSame(bytes, shortcut.open({ error("not asked") }) { bytes })
+        clock = 2_000; var loud = 0; var quiet = 0
+        assertSame(bytes, shortcut.open({ loud++; bytes }, { quiet++; throw AccountAudioExpired("account_a", 1) }) { bytes })
+        behind.single()(); assertEquals(0 to 1, loud to quiet, "the account asked behind a song does not stop it")
+        assertEquals(true, shortcut.signedOutFirst())
+    }
+
     /** Owner, 12 December 2026: a new session starts signed out first too, while the hold kept on disk lasts. */
     @Test fun theHoldIsKeptAcrossSessions() {
         val store = java.io.File.createTempFile("riff-shortcut", ".txt").apply { delete(); deleteOnExit() }

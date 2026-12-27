@@ -145,14 +145,15 @@ internal object AudioWorkerMain {
                 // Owner, 12 December 2026: a song already on disk (kept by the signed-out lookup) plays from there at once.
                 else if(account!=null) timedDecoder(runCatching{kotlinx.coroutines.runBlocking{provider.openCached(account.second)}}.getOrNull()?:accountShortcut.open(
                     signedIn={ sessions.open(account.first,account.second) },
-                    signedOut={ kotlinx.coroutines.runBlocking { provider.openAudio(account.second) } }))
+                    signedOut={ kotlinx.coroutines.runBlocking { provider.openAudio(account.second) } },
+                    signedInBehind={ sessions.open(account.first,account.second,report=false) }))
                 else if(source.startsWith("youtube:")) timedDecoder(kotlinx.coroutines.runBlocking { provider.openAudio(source.removePrefix("youtube:")) })
                 else FfmpegPcmDecoder(source)
             },streamingPolicy=streamingPolicy,musicSessions=sessions,songShapes=shapes,lookAhead={ source ->
                 // Startup plan Phase 5: the provider runs the lookup on its own threads.
                 val account=accountAudioTicket(source)
                 if(account!=null&&accountShortcut.signedOutFirst()) provider.lookAhead(account.second)
-                else if(account!=null) sessions.lookAhead(account.first,account.second)
+                else if(account!=null) {if(!sessions.lookAhead(account.first,account.second))provider.lookAhead(account.second)}
                 else if(source.startsWith("youtube:")) provider.lookAhead(source.removePrefix("youtube:"))
             },warmLookup={ source ->
                 // Songs open signed out first (and from disk), so the signed-out provider is the one warmed. The first
@@ -226,7 +227,11 @@ internal object AudioWorkerMain {
  * stream for any song (its clients want tokens the desktop can't make), and trying its ~30 clients took seconds
  * before the signed-out lookup played the song at once. After such a failure, songs open (and are looked ahead)
  * signed out first for [holdMs], and the account is tried only when that fails (age-limited or account-only songs).
- * A refused session still reports as expired (AccountAudioExpired), and the reason is logged.
+ * A refused session still reports as expired (AccountAudioExpired), and the reason is logged; the replay after the
+ * account's check then opens signed out.
+ *
+ * Owner, 27 December 2026 ("connect the source's Music account to play this track"): once YouTube had ended the sign-in, no
+ * song played that was not on disk already. Without an installed account a song opens signed out like anyone's.
  */
 internal class AccountAudioShortcut(private val holdMs:Long=ACCOUNT_SIGNED_OUT_HOLD_MS,private val now:()->Long=System::currentTimeMillis,
     /**
@@ -241,16 +246,23 @@ internal class AccountAudioShortcut(private val holdMs:Long=ACCOUNT_SIGNED_OUT_H
     private val asking=java.util.concurrent.atomic.AtomicBoolean()
     /** Once the account's lookup has failed, songs open signed out first for as long as it goes on failing. */
     fun signedOutFirst()=signedOutUntil!=0L
-    fun open(signedIn:()->CachedByteSource,signedOut:()->CachedByteSource):CachedByteSource {
-        var signedOutFailed=false
-        if(signedOutFirst()) try { return signedOut().also{askAgain(signedIn)} } catch(failure:kotlinx.coroutines.CancellationException) { throw failure } catch(_:Exception) { signedOutFailed=true }
+    fun open(signedIn:()->CachedByteSource,signedInBehind:()->CachedByteSource=signedIn,signedOut:()->CachedByteSource):CachedByteSource {
+        var signedOutFailure:Exception?=null
+        if(signedOutFirst()) try { return signedOut().also{askAgain(signedInBehind)} } catch(failure:kotlinx.coroutines.CancellationException) { throw failure } catch(failure:Exception) { signedOutFailure=failure }
         val started=System.nanoTime()
-        return try { signedIn().also { if(signedOutUntil!=0L)remember(0L) } } catch(failure:AccountAudioSourceFailure) {
+        return try { signedIn().also { if(signedOutUntil!=0L)remember(0L) } } catch(expired:AccountAudioExpired) {
+            remember(now()+holdMs)
+            throw expired
+        } catch(missing:AccountAudioUnavailable) {
+            // Only a song YouTube itself refuses to the signed-out lookup needs the account; anything else says what failed.
+            val reason=signedOutFailure?:try { return signedOut() } catch(failure:kotlinx.coroutines.CancellationException) { throw failure } catch(failure:Exception) { failure }
+            throw if(generateSequence<Throwable>(reason){it.cause}.take(16).any{it is com.metrolist.innertubex.extraction.StreamResolveException}) missing else reason
+        } catch(failure:AccountAudioSourceFailure) {
             val chain=generateSequence<Throwable>(failure){it.cause}.toList()
             if(chain.none{it is com.metrolist.innertubex.extraction.StreamResolveException})throw failure
             remember(now()+holdMs)
             System.err.println("RIFF_ACCOUNT_AUDIO_FALLBACK ms=${elapsedMs(started)}${streamFailureDetail(chain)}")
-            if(signedOutFailed)throw failure
+            if(signedOutFailure!=null)throw failure
             signedOut()
         }
     }

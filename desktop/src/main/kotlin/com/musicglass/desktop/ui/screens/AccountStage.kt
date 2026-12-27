@@ -18,7 +18,7 @@ internal fun accountSummary(account:AccountState):String=when(account){
     is AccountState.Expired->"Reconnect needed"
 }
 internal fun sessionProblemText(reason:SessionProblem)=when(reason){
-    SessionProblem.Refused->"YouTube Music refused this session. Reconnect to use your account."
+    SessionProblem.Refused->"YouTube Music ended your sign-in. Songs still play; reconnect for your playlists and likes."
     SessionProblem.Unverified->"Your session could not be verified. Check your connection or reconnect."
     SessionProblem.Corrupt->"Your saved session could not be read. Reconnect to use your account."
 }

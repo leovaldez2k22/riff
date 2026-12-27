@@ -15,10 +15,13 @@ internal class SongVersionsController(private val host: HostContext) {
     /** Raised when the history is cleared: a search still under way then keeps nothing. */
     @Volatile private var epoch = 0
 
-    /** Before the first page: what the last start found. */
-    fun load() = with(host) { mutableState.value = snapshot.copy(songVersions = kept.songs(), homeChart = kept.chart(checkedChartsCountry(snapshot.chartsCountry))) }
+    /** Null where YouTube is not asked: Speed dial then shows every play. */
+    private fun trueSongs(): Set<String>? = if (describe == null) null else kept.trueSongs()
 
-    fun cleared() = with(host) { epoch++; kept.clear(); mutableState.value = snapshot.copy(songVersions = emptyMap()); scope.launch(Dispatchers.IO) { kept.save() }; Unit }
+    /** Before the first page: what the last start found. */
+    fun load() = with(host) { mutableState.value = snapshot.copy(songVersions = kept.songs(), knownSongs = trueSongs(), homeChart = kept.chart(checkedChartsCountry(snapshot.chartsCountry))) }
+
+    fun cleared() = with(host) { epoch++; kept.clear(); mutableState.value = snapshot.copy(songVersions = emptyMap(), knownSongs = trueSongs()); scope.launch(Dispatchers.IO) { kept.save() }; Unit }
 
     /** Songs of Speed dial and Recently played. Those from the history do not say whether they are videos, so YouTube is asked. */
     fun ask(cards: List<ProviderHomeCard>): Unit = with(host) {
@@ -32,7 +35,7 @@ internal class SongVersionsController(private val host: HostContext) {
                 if (card.musicVideo) return@mapNotNull card
                 val said = described[card.videoId] ?: return@mapNotNull null
                 if (said.musicVideo) said.songId?.let { kept.put(checkNotNull(card.videoId), said.heard()); null } ?: said.takeIf { it.songId == null }
-                else { kept.put(checkNotNull(card.videoId), null); null }
+                else { kept.put(checkNotNull(card.videoId), null, video = false); null }
             }
             find(videos); show()
         } }
@@ -68,8 +71,8 @@ internal class SongVersionsController(private val host: HostContext) {
         } }
     }
     private fun show(country: String? = null, chart: List<ProviderHomeCard>? = null) = with(host) {
-        val songs = kept.songs()
-        enqueue { if (snapshot.running) mutableState.value = snapshot.copy(songVersions = songs,
+        val songs = kept.songs(); val known = trueSongs()
+        enqueue { if (snapshot.running) mutableState.value = snapshot.copy(songVersions = songs, knownSongs = known,
             homeChart = if (chart != null && checkedChartsCountry(snapshot.chartsCountry) == country) chart else snapshot.homeChart) }
         if (chart == null) kept.save()
     }

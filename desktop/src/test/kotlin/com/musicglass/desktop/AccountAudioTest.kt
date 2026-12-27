@@ -85,8 +85,9 @@ class AccountAudioTest {
     val closed=AtomicInteger();val reported=mutableListOf<Pair<String,Long>>();val secret=fakeMusicSession("A");val owner=musicScopeFor("A")
     WorkerMusicSessions({ _, _ -> object:WorkerMusicSessions.AccountAudioClient{override fun open(id:String):CachedByteSource=throw MusicSessionRefused();override fun close(){closed.incrementAndGet()}}},{s,q->reported+=s to q}).use{worker->
         worker.update(AudioCommand.MusicSessionUpdate(1,7,secret));assertFailsWith<AccountAudioUnavailable>{worker.open(musicScopeFor("B"),"fx000000001")}
-        assertFailsWith<AccountAudioExpired>{worker.open(owner,"fx000000001")};assertEquals(listOf(owner to 7L),reported)
-        worker.update(AudioCommand.MusicSessionUpdate(2,8,null));assertEquals(1,closed.get());assertFailsWith<AccountAudioUnavailable>{worker.open(owner,"fx000000001")}
+        assertFailsWith<AccountAudioExpired>{worker.open(owner,"fx000000001",report=false)};assertEquals(emptyList(),reported)
+        assertFailsWith<AccountAudioExpired>{worker.open(owner,"fx000000001")};assertEquals(listOf(owner to 7L),reported);assertTrue(worker.lookAhead(owner,"fx000000001"))
+        worker.update(AudioCommand.MusicSessionUpdate(2,8,null));assertEquals(1,closed.get());assertFailsWith<AccountAudioUnavailable>{worker.open(owner,"fx000000001")};assertFalse(worker.lookAhead(owner,"fx000000001"))
     }
  }
  @Test fun cancellingDuringWorkerQuiescenceCannotCommitTheCandidate():Unit=runBlocking {

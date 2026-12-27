@@ -371,7 +371,7 @@ internal class HostContext(
     private var workerMusicLease:MusicSessionLease?=null
     private var workerMusicGeneration=-1L
     @Volatile private var workerMusicSequence=0L
-    private var handlingMusicSequence=-1L
+    @Volatile private var handlingMusicSequence=-1L
     @Volatile private var streamRecoveryPlayIntent=false
     private val accountStreamRetries=java.util.concurrent.ConcurrentHashMap<String,Boolean>()
     internal val accountWrites=AccountWriteController(this)
@@ -429,6 +429,7 @@ internal class HostContext(
             val result = accountRuntime.checkSession(lease.token, forced = true).await()
             enqueue {
                 if (handlingMusicSequence == fault.sessionSequence) handlingMusicSequence = -1
+                // A sign-in that has ended is not current any more: endedSignIn has let the song play on.
                 if (!snapshot.running || snapshot.currentEntryId != entry.queueId ||
                     !accounts.isCurrent(lease.token)) return@enqueue
                 if (retry && result is MusicProbeResult.Accepted) {
@@ -440,6 +441,19 @@ internal class HostContext(
                 }
             }
         }
+    }
+    /**
+     * Actor. Owner, 27 December 2026: YouTube ended the sign-in ("connect the source's Music account to play this track"). The
+     * queue is still its owner's, so it stays; the worker let the account's sound go, and what was playing goes on signed out.
+     * [heard] is from before that: the worker reports a stop and an empty clock while it lets go.
+     */
+    private fun endedSignIn(heard:HostSnapshot){
+        if(queueOwner(snapshot.queueEntries)==null)return
+        val wanted=heard.playWhenReady||heard.isPlaying||handlingMusicSequence!=-1L&&streamRecoveryPlayIntent
+        engineView=engineView.copy(engine=EngineQueue.Cold);sentSources=emptyMap()
+        val same=heard.currentEntryId==snapshot.currentEntryId
+        if(same){mutableState.value=snapshot.copy(playbackPositionMs=heard.playbackPositionMs);moveClockToSnapshot()}
+        if(wanted&&same)syncAudioQueue(true) else mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false)
     }
     internal val musicCatalog = ScopedMusicProvider(musicSessions) { lease ->
         DesktopProvider(
@@ -895,7 +909,8 @@ internal class HostContext(
                     }
                 }
             }
-            musicSessions.quiesce={musicCatalog.close();syncWorkerMusic(clear=true);enqueue{
+            musicSessions.quiesce={ownerStays->val heard=liveSnapshot;musicCatalog.close();syncWorkerMusic(clear=true);enqueue{
+                if(ownerStays){endedSignIn(heard);return@enqueue}
                 val owner=queueOwner(snapshot.queueEntries)
                 if(owner!=null){
                     engineView=engineView.copy(engine=EngineQueue.Cold);sentSources=emptyMap();mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false)

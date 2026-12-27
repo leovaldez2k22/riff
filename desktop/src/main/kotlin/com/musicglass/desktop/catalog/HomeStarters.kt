@@ -87,8 +87,9 @@ internal fun List<ProviderHomeCard>.dialKeys(): Set<String> = flatMapTo(HashSet(
 
 /** The recent plays in Speed dial keep their places while others are played; new ones join at the end while there is room. */
 internal fun heldRecent(held: List<ProviderHomeCard>, recent: List<ProviderHomeCard>, size: Int = SPEED_DIAL_SIZE): List<ProviderHomeCard> {
-    val still = recent.mapTo(HashSet()) { it.key() }
-    return (held.filter { it.key() in still } + recent).distinctBy { it.key() }.take(size)
+    // Only the place is held, never the card: the old card of a music video does not know the song found for it since.
+    val now = recent.associateBy { it.key() }
+    return (held.mapNotNull { now[it.key()] } + recent).distinctBy { it.key() }.take(size)
 }
 
 /** The covers of the Recently played card: not the newest one, which already stands in front on the card beside it. */

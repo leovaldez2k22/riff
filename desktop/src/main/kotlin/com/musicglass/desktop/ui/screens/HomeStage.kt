@@ -77,6 +77,8 @@ internal data class HomeScreenState(
     val starters: HomeStarters? = null,
     /** The songs behind music videos, by the video's id. */
     val songs: Map<String, ProviderHomeCard> = emptyMap(),
+    /** The played ids that YouTube calls songs; null where it is not asked (SongVersions.kt). */
+    val knownSongs: Set<String>? = null,
 )
 
 /** Kept for compatibility with legacy gallery/audit callers. */
@@ -130,12 +132,12 @@ internal fun HomeStage(
             lockedSpeedBase.value ?: homeSpeedDialCandidates(emptyList(), shelves).also { found -> if (found.isNotEmpty()) lockedSpeedBase.value = found }
         }
     }
-    val ownSpeed = remember(state.pins, speedBase, state.songs) { withSpeedDialPins(state.pins.map { it.asSong(state.songs) }, speedBase.map { it.asSong(state.songs) }) }
+    val ownSpeed = remember(state.pins, speedBase, state.songs, state.knownSongs) { withSpeedDialPins(state.pins.map { it.asSong(state.songs) }, speedBase.map { it.asSong(state.songs) }.songsOnly(state.knownSongs, asked = false)) }
     val heldRecents = remember(state.owner) { mutableListOf<ProviderHomeCard>() }
-    val dial = remember(ownSpeed, state.starters, shelves.isEmpty(), activeMood == null, state.owner) {
+    val dial = remember(ownSpeed, state.starters, state.knownSongs, shelves.isEmpty(), activeMood == null, state.owner) {
         val from = state.starters
         if (from == null || shelves.isEmpty() || activeMood != null) HomeDial(ownSpeed, false) else {
-            val recent = heldRecent(heldRecents, from.recentCards)
+            val recent = heldRecent(heldRecents, from.recentCards.songsOnly(state.knownSongs, asked = true))
             heldRecents.clear(); heldRecents.addAll(recent)
             homeDial(ownSpeed, recent, from.charts)
         }

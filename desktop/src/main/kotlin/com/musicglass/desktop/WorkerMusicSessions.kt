@@ -46,16 +46,17 @@ internal class WorkerMusicSessions(
         if(client==null)return null
         current
     }
-    /** Startup plan Phase 5: a look-ahead for the signed-in account's song; nothing when that account is not installed. */
-    fun lookAhead(scope:String,id:String){
+    /** Startup plan Phase 5: a look-ahead for the signed-in account's song; false when that account is not installed. */
+    fun lookAhead(scope:String,id:String):Boolean {
         val active=synchronized(guard){
-            val secret=session?:return
-            val current=client?:return
-            if(musicScopeFor(secret.syncId)!=scope)return
+            val secret=session?:return false
+            val current=client?:return false
+            if(musicScopeFor(secret.syncId)!=scope)return false
             current
         }
         retain(active)
         try{active.lookAhead(id)}finally{release(active)}
+        return true
     }
     fun update(command:AudioCommand.MusicSessionUpdate):Boolean=synchronized(guard){
         if(command.sequence<=sequence)return false
@@ -79,7 +80,8 @@ internal class WorkerMusicSessions(
         }
         true
     }
-    fun open(scope:String,id:String):CachedByteSource {
+    /** [report]: whether a refusal is told to the host, which then checks the account. */
+    fun open(scope:String,id:String,report:Boolean=true):CachedByteSource {
         checkedAudioScope(scope);require(scope.startsWith("account_")&&id.matches(Regex("[A-Za-z0-9_-]{11}")))
         // AUDIO-08: a same-scope rotation may land while the decoder opens. It is retried once against the newly
         // installed client; a cross-scope change is still refused immediately and never shares another account's client.
@@ -98,7 +100,7 @@ internal class WorkerMusicSessions(
                     throw AccountAudioUnavailable()
                 }
                 val opened=try{active.open(id)}catch(e:Exception){
-                    if(musicAuthenticationRefusal(e)){refused(scope,captured.third);throw AccountAudioExpired(scope,captured.third)}else throw AccountAudioSourceFailure(e)
+                    if(musicAuthenticationRefusal(e)){if(report)refused(scope,captured.third);throw AccountAudioExpired(scope,captured.third)}else throw AccountAudioSourceFailure(e)
                 }
                 source=opened
                 val current=synchronized(guard){session===secret&&sequence==captured.third}

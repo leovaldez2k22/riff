@@ -31,8 +31,9 @@
 
 ## Fixed
 
-- **The song, not the video's sound:** YouTube's charts name only music videos. Riff looks up the song itself for Speed dial, Recently played and the charts' songs, and remembers it on this PC; clearing the history clears the songs you played from it. A video whose song is not found is left out of Speed dial's chart songs.
+- **The song, not the video's sound:** YouTube's charts name only music videos. Riff looks up the song itself for Speed dial, Recently played and the charts' songs, and remembers it on this PC; clearing the history clears the songs you played from it. Speed dial shows only what is known to be a song, except for cards you pinned yourself.
 - Songs from Speed dial, the charts, a radio, an artist, a playlist or Liked songs no longer open as videos. Music videos still do, and **Watch video** shows any song's video.
+- When YouTube ends your sign-in, songs go on playing signed out. Before, every song not yet on the PC failed with "Connect the source's Music account to play this track". Songs only an account can play still need you to reconnect.
 - YouTube songs play signed out where YouTube blocks the shared IPv4 address of an internet provider ("Sign in to confirm that you're not a bot").
 - Live radio opens signed out, and a station or song that cannot open leaves silence instead of the last song under a new name.
 - Going full screen in a video could close Riff.

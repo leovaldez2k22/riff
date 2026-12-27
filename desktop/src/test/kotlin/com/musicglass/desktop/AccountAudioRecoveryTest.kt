@@ -10,13 +10,14 @@ import kotlin.test.*
 class AccountAudioRecoveryTest {
  @get:Rule val temporary=TemporaryFolder()
  private suspend fun waitFor(condition:()->Boolean){withTimeout(20000){while(!condition())delay(10)}}
- private inner class Fixture(val directory:File=temporary.newFolder(),val vault:FakeMusicVault=FakeMusicVault(),val failures:Int=0,val refreshGate:CompletableDeferred<Unit>?=null,val delayedFault:Boolean=false,val refuseFromProbe:Int=Int.MAX_VALUE):AutoCloseable {
+ private inner class Fixture(val directory:File=temporary.newFolder(),val vault:FakeMusicVault=FakeMusicVault(),val failures:Int=0,val refreshGate:CompletableDeferred<Unit>?=null,val delayedFault:Boolean=false,val signedOut:Boolean=false,val checkGate:CompletableDeferred<Unit>?=null,val refuseFromProbe:Int=Int.MAX_VALUE):AutoCloseable {
     lateinit var account:DesktopAccountRuntime
     val restoredRead=CompletableDeferred<Unit>()
     private val observedVault=object:MusicSessionVault by vault {
         override fun load(scope:String,kind:String):ByteArray? {val bytes=vault.load(scope,kind);if(kind=="music_active")restoredRead.complete(Unit);return bytes}
     }
     private val faultExecutor=java.util.concurrent.Executors.newSingleThreadScheduledExecutor{r->Thread(r,"FakeMusicExpiry").apply{isDaemon=true}}
+    private val shortcut=AccountAudioShortcut(behind={});val publicOpens=AtomicInteger()
     val probes=AtomicInteger();val opens=AtomicInteger();val installs=java.util.concurrent.CopyOnWriteArrayList<AudioCommand.MusicSessionUpdate>()
     val bridge=DesktopAudioBridge(runtimeFactory={emit->
         val sessions=WorkerMusicSessions({ _, _ -> object:WorkerMusicSessions.AccountAudioClient{
@@ -24,9 +25,9 @@ class AccountAudioRecoveryTest {
             override fun close(){}
         }},{owner,seq->val fault=AudioEvent.Fault(seq,0,"ACCOUNT_SESSION_EXPIRED","Reconnect",true,owner,seq)
             if(delayedFault)faultExecutor.schedule({emit(fault)},100,java.util.concurrent.TimeUnit.MILLISECONDS)else emit(fault)})
-        DesktopAudioRuntime(emit,{TestPcmOutput()},PcmDecoderFactory{ticket->accountAudioTicket(ticket)?.let{sessions.open(it.first,it.second).close()};TestDecoderFactory.open(FixtureTracks.all.first().id)},analysisDirectory=File(directory,"automix"),musicSessions=sessions)
+        DesktopAudioRuntime(emit,{TestPcmOutput()},PcmDecoderFactory{ticket->accountAudioTicket(ticket)?.let{if(signedOut)shortcut.open({sessions.open(it.first,it.second)}){publicOpens.incrementAndGet();emptyAccountBytes()}.close() else sessions.open(it.first,it.second).close()};TestDecoderFactory.open(FixtureTracks.all.first().id)},analysisDirectory=File(directory,"automix"),musicSessions=sessions)
     },onCommand={if(it is AudioCommand.MusicSessionUpdate)installs+=it})
-    val host=DesktopHost(directory=directory,audioBridge=bridge,executor=java.util.concurrent.Executor{it.run()},audioExecutor=java.util.concurrent.Executors.newSingleThreadExecutor(),enableDataLayer=false,lyricsLookup=LocalOnlyTestLyricsLookup,searchProvider={emptyList()},accountRuntimeFactory={d,a,s->account=DesktopAccountRuntime(d,a,s,FakeMusicBrowser(),observedVault,MusicSessionProbe{val check=probes.incrementAndGet();if(check>1)refreshGate?.await();if(check>=refuseFromProbe)MusicProbeResult.Refused else MusicProbeResult.Accepted(fakeMusicProfile)},healthWait={});account})
+    val host=DesktopHost(directory=directory,audioBridge=bridge,executor=java.util.concurrent.Executor{it.run()},audioExecutor=java.util.concurrent.Executors.newSingleThreadExecutor(),enableDataLayer=false,lyricsLookup=LocalOnlyTestLyricsLookup,searchProvider={emptyList()},accountRuntimeFactory={d,a,s->account=DesktopAccountRuntime(d,a,s,FakeMusicBrowser(),observedVault,MusicSessionProbe{val check=probes.incrementAndGet();checkGate?.await();if(check>1)refreshGate?.await();if(check>=refuseFromProbe)MusicProbeResult.Refused else MusicProbeResult.Accepted(fakeMusicProfile)},healthWait={});account})
     suspend fun signIn(){restoredRead.await();assertTrue(account.sessions.accept(fakeMusicSession("recovery-A")));waitFor{host.snapshot.accountState is AccountState.SignedIn}}
     val track get()=FixtureTracks.all.first().copy(id="fx000000001",sourcePath="youtube:fx000000001",scope=musicScopeFor("recovery-A"))
     override fun close(){try{host.close()}finally{faultExecutor.shutdownNow()}}
@@ -57,6 +58,31 @@ class AccountAudioRecoveryTest {
     Fixture(failures=99,refuseFromProbe=3).use{f->f.signIn();f.host.dispatch(DesktopCommand.PlayTrack(f.track));waitFor{f.host.accounts.state.value is AccountState.Expired}
         assertEquals(3,f.probes.get());assertEquals(2,f.opens.get());assertFalse(f.host.snapshot.isPlaying);assertNull(f.account.sessions.lease())
         assertTrue(f.installs.last().session==null)
+    }
+ }
+ /** Owner, 27 December 2026: YouTube ends the sign-in while a song opens; the song plays on, and so does the next one. */
+ @Test fun aSongPlaysOnSignedOutWhenTheSignInHasEnded():Unit=runBlocking {
+    Fixture(failures=99,delayedFault=true,refuseFromProbe=2,signedOut=true).use{f->f.signIn();f.host.dispatch(DesktopCommand.PlayTrack(f.track))
+        waitFor{f.host.accounts.state.value is AccountState.Expired&&f.publicOpens.get()>0&&f.host.snapshot.isPlaying};assertEquals(1,f.opens.get())
+        val before=f.publicOpens.get();f.host.dispatch(DesktopCommand.PlayTrack(f.track.copy(id="fx000000002",sourcePath="youtube:fx000000002")))
+        waitFor{f.publicOpens.get()>before&&f.host.snapshot.isPlaying&&f.host.snapshot.currentTrack.id=="fx000000002"}
+    }
+ }
+ /** The check at the start finds the sign-in ended: a song started meanwhile plays on, a queue at rest stays at rest. */
+ @Test fun theStartChecksASignInThatHasEnded():Unit=runBlocking {
+    for(playing in listOf(true,false)){
+        val directory=temporary.newFolder();val vault=FakeMusicVault()
+        Fixture(directory,vault,signedOut=true).use{f->f.signIn();f.host.dispatch(DesktopCommand.PlayTrack(f.track));waitFor{f.host.snapshot.isPlaying}
+            f.host.dispatch(DesktopCommand.SetPlaying(false));f.host.awaitIdle().get(20,java.util.concurrent.TimeUnit.SECONDS)}
+        val gate=CompletableDeferred<Unit>()
+        Fixture(directory,vault,refuseFromProbe=1,checkGate=gate,signedOut=true).use{f->waitFor{f.host.accounts.state.value is AccountState.SignedIn&&f.probes.get()==1&&f.host.snapshot.queueEntries.size==1}
+            if(playing){f.host.dispatch(DesktopCommand.SetPlaying(true));waitFor{f.host.snapshot.isPlaying};f.host.dispatch(DesktopCommand.SeekTo(20_000));waitFor{f.host.snapshot.isPlaying&&f.host.clock.value.positionMs>=20_000}}
+            val before=f.publicOpens.get();gate.complete(Unit);waitFor{f.host.snapshot.accountState is AccountState.Expired}
+            if(playing)waitFor{f.publicOpens.get()>before&&f.host.snapshot.isPlaying}
+            else{f.host.awaitIdle().get(20,java.util.concurrent.TimeUnit.SECONDS);assertFalse(f.host.snapshot.isPlaying);assertFalse(f.host.snapshot.playWhenReady)}
+            if(playing)assertTrue(f.host.clock.value.positionMs>=20_000,"where it was: ${f.host.clock.value}")
+            assertEquals(listOf("fx000000001"),f.host.snapshot.queueEntries.map{it.song.id})
+        }
     }
  }
  @Test fun accountQueueRestoresItsOpaqueScopeAndReinstallsSessionInNewWorker():Unit=runBlocking {

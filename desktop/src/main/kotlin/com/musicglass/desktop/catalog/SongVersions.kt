@@ -40,6 +40,12 @@ internal fun ProviderHomeCard.asSong(songs: Map<String, ProviderHomeCard>) = if 
 internal fun SongItem.asSong(songs: Map<String, ProviderHomeCard>) = if (isVideo || isEpisode || isLive) this else accountVideoId()?.let(songs::get)?.song(scope)?.copy(isVideo = false) ?: this
 /** Whether the card plays a song, and not the sound of a music video. */
 internal val ProviderHomeCard.playsSong get() = kind == CatalogKind.Song && videoId != null && (!musicVideo || songId != null)
+/**
+ * Speed dial shows songs only (a pinned card stays): one whose song was found, or that YouTube itself calls a song. A play from
+ * the history ([asked]) does not say which it is, so it waits until YouTube has said so. [songs] is null where nothing is asked.
+ */
+internal fun List<ProviderHomeCard>.songsOnly(songs: Set<String>?, asked: Boolean) = if (songs == null) this else filter { it.kind != CatalogKind.Song || it.songId != null || (if (asked) it.videoId in songs else !it.musicVideo) }
+internal fun List<EncoreMix>.withSongs(songs: Map<String, ProviderHomeCard>) = if (songs.isEmpty()) this else map { mix -> mix.copy(tracks = mix.tracks.map { it.asSong(songs) }.distinctBy { it.id }) }
 internal fun ChartsData.withSongs(songs: Map<String, ProviderHomeCard>): ChartsData {
     if (songs.isEmpty()) return this
     fun List<ChartEntry>.named() = map { entry -> entry.card.asSong(songs).let { if (it === entry.card) entry else entry.copy(card = it) } }
@@ -48,7 +54,7 @@ internal fun ChartsData.withSongs(songs: Map<String, ProviderHomeCard>): ChartsD
 
 /** What was found, kept on this PC: for each id the song, or that there is none (asked again after a week). */
 internal class SongVersions(private val file: File?, private val clock: () -> Long = System::currentTimeMillis) {
-    private class Known(val song: ProviderHomeCard?, val atMs: Long)
+    private class Known(val song: ProviderHomeCard?, val atMs: Long, val video: Boolean)
     private val known = LinkedHashMap<String, Known>()
     private var chartCountry = ""
     private var chart: List<ProviderHomeCard> = emptyList()
@@ -57,15 +63,20 @@ internal class SongVersions(private val file: File?, private val clock: () -> Lo
         runCatching {
             if (file != null && file.isFile && file.length() < MOST_BYTES) {
                 val root = Json.parseToJsonElement(file.readText()) as JsonObject
-                (root["songs"] as? JsonObject)?.forEach { (id, value) -> val o = value.jsonObject; known[id] = Known(o["song"]?.let(::decoded), o["at"]?.jsonPrimitive?.longOrNull ?: 0L) }
+                (root["songs"] as? JsonObject)?.forEach { (id, value) -> val o = value.jsonObject; val song = o["song"]?.let(::decoded)
+                    // An answer without a song that does not say whether it is a video is from an earlier build: it is asked again.
+                    val video = o["video"]?.jsonPrimitive?.booleanOrNull ?: if (song != null) true else return@forEach
+                    known[id] = Known(song, o["at"]?.jsonPrimitive?.longOrNull ?: 0L, video) }
                 chart = (root["chart"] as? JsonArray).orEmpty().mapNotNull(::decoded); chartCountry = root["country"]?.textOrNull.orEmpty()
             }
         }
     }
     @Synchronized fun songs(): Map<String, ProviderHomeCard> = buildMap { known.forEach { (id, it) -> it.song?.let { song -> put(id, song) } } }
+    /** The ids that YouTube calls songs, however long ago it was asked. */
+    @Synchronized fun trueSongs(): Set<String> = known.filterValues { !it.video }.keys.toSet()
     @Synchronized fun isKnown(id: String) = known[id]?.let { it.song != null || clock() - it.atMs in 0 until ASK_AGAIN_MS } == true
-    @Synchronized fun put(id: String, song: ProviderHomeCard?) {
-        known.remove(id); known[id] = Known(song, clock())
+    @Synchronized fun put(id: String, song: ProviderHomeCard?, video: Boolean = true) {
+        known.remove(id); known[id] = Known(song, clock(), video)
         while (known.size > MOST_KEPT) known.remove(known.keys.first())
     }
     /** The songs of the last chart of [country], so that Speed dial is full at once at the next start. */
@@ -77,7 +88,7 @@ internal class SongVersions(private val file: File?, private val clock: () -> Lo
         val target = file ?: return
         val text = synchronized(this) { buildJsonObject {
             put("country", chartCountry); put("chart", JsonArray(chart.map(::encoded)))
-            put("songs", JsonObject(known.mapValues { (_, it) -> buildJsonObject { put("at", it.atMs); it.song?.let { song -> put("song", encoded(song)) } } }))
+            put("songs", JsonObject(known.mapValues { (_, it) -> buildJsonObject { put("at", it.atMs); put("video", it.video); it.song?.let { song -> put("song", encoded(song)) } } }))
         }.toString() }
         runCatching {
             target.parentFile?.mkdirs()

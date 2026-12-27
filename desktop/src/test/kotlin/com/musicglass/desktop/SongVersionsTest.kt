@@ -45,18 +45,38 @@ class SongVersionsTest {
         val watched = clip.song(); assertSame(watched, watched.asSong(mapOf("video000001" to real)), "a video that is watched stays one")
     }
 
+    /** Owner, 27 December 2026 ("not fixed, still plays video's audios"): the tile kept the card from before its song was found. */
+    @Test fun aHeldTilePlaysTheSongFoundSince() {
+        val played = listOf(ProviderHomeCard("Dai Dai", "Shakira", null, videoId = "video000001"), ProviderHomeCard("Other", "Star", null, videoId = "real0000001"))
+        val held = heldRecent(emptyList(), played)
+        assertEquals("youtube:video000001", held.first().heard().song().id)
+        val now = heldRecent(held, played.reversed().map { it.asSong(mapOf("video000001" to song("Dai Dai", "Shakira", 224))) })
+        assertEquals(listOf("youtube:audio000001", "youtube:real0000001"), now.map { it.heard().song().id }, "the same places, with the song")
+    }
+
+    @Test fun speedDialHoldsBackWhatIsNotKnownToBeASong() {
+        val played = listOf(ProviderHomeCard("Unasked", "Star", null, videoId = "video000009"), ProviderHomeCard("Real", "Star", null, videoId = "real0000001"),
+            ProviderHomeCard("Found", "Star", null, videoId = "video000001").asSong(mapOf("video000001" to song("Found", "Star", 200))))
+        assertEquals(listOf("Real", "Found"), played.songsOnly(setOf("real0000001"), asked = true).map { it.title })
+        val feed = listOf(video("Clip", "Star", 200), song("Song", "Star", 200), ProviderHomeCard("Mix", "", null, browseId = "VLx", kind = CatalogKind.Playlist))
+        assertEquals(listOf("Song", "Mix"), feed.songsOnly(emptySet(), asked = false).map { it.title }, "YouTube's own cards say what they are")
+        assertSame(played, played.songsOnly(null, asked = true), "where nothing is asked nothing is held back")
+    }
+
     @Test fun whatWasFoundIsKeptAndNothingFoundIsAskedAgainLater() {
         val dir = kotlin.io.path.createTempDirectory("riff-versions-").toFile()
         try {
             var now = 1_000_000L; val file = java.io.File(dir, "song-versions.json")
-            SongVersions(file) { now }.apply { put("video000001", song("Snowman", "Sia", 166)); put("video000002", null); setChart("IN", listOf(song("Snowman", "Sia", 166))); save() }
+            SongVersions(file) { now }.apply { put("video000001", song("Snowman", "Sia", 166)); put("video000002", null); put("real0000001", null, video = false); setChart("IN", listOf(song("Snowman", "Sia", 166))); save() }
             val back = SongVersions(file) { now }
             assertEquals(166_000L, back.songs().getValue("video000001").durationMs); assertEquals(1, back.songs().size)
-            assertTrue(back.isKnown("video000002")); assertEquals("audio000001", back.chart("IN").single().videoId); assertEquals(emptyList(), back.chart("US"))
+            assertTrue(back.isKnown("video000002")); assertEquals(setOf("real0000001"), back.trueSongs()); assertEquals("audio000001", back.chart("IN").single().videoId); assertEquals(emptyList(), back.chart("US"))
             now += 8L * 24 * 3600 * 1000
             assertFalse(back.isKnown("video000002")); assertTrue(back.isKnown("video000001"))
             back.clear(); back.save()
             assertFalse("video000001" in file.readText(), "gone with the history")
+            file.writeText("""{"songs":{"video000003":{"at":$now}}}""")
+            assertFalse(SongVersions(file) { now }.isKnown("video000003"), "an answer of the build before does not say whether it is a video")
             file.writeText("not json"); assertEquals(emptyMap(), SongVersions(file).songs())
         } finally { dir.deleteRecursively() }
     }
@@ -80,7 +100,7 @@ class SongVersionsTest {
 
             host.dispatch(DesktopCommand.FindSongs(listOf(ProviderHomeCard("Hit 50", "Star", null, videoId = "video000050"), ProviderHomeCard("Real", "Star", null, videoId = "real0000001"))))
             waitFor { "video000050" in host.snapshot.songVersions }
-            assertFalse("real0000001" in host.snapshot.songVersions, "a song stays as it is")
+            assertFalse("real0000001" in host.snapshot.songVersions, "a song stays as it is"); assertEquals(setOf("real0000001"), host.snapshot.knownSongs)
             asked.clear(); versions.chart(host.snapshot.chartsCountry, chart, emptyList())
             assertEquals(listOf("Hit 8 Star"), asked.toList(), "only the one that got no answer")
             host.close()

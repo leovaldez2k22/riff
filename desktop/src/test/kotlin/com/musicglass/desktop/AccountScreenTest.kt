@@ -116,7 +116,7 @@ class AccountScreenTest {
         suspend fun click(label:String){val n=nodes().first{label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()};scene.sendPointerEvent(PointerEventType.Press,n.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true));scene.sendPointerEvent(PointerEventType.Release,n.boundsInRoot.center,buttons=PointerButtons());frames()}
         try{frames();assertTrue(scene.renderedText().any{it.contains("Checking your")});click("Cancel sign-in");assertEquals(DesktopCommand.CancelMusicSignIn,commands.single());commands.clear()
             state=MusicSignInView(MusicSignInPhase.Failed,true,message="Could not finish");frames();assertTrue(scene.renderedText().contains("Could not finish"));click("Try sign-in again");assertIs<DesktopCommand.BeginMusicSignIn>(commands.single());commands.clear()
-            banner=true;frames();assertTrue(scene.renderedText().any{it.contains("refused this session")});click("Review account");assertEquals(DesktopCommand.SetRoute(WorkspaceRoute.Account),commands.single());commands.clear();click("Dismiss");assertEquals(DesktopCommand.DismissSessionBanner,commands.single())
+            banner=true;frames();assertTrue(scene.renderedText().any{it.contains("ended your sign-in")});click("Review account");assertEquals(DesktopCommand.SetRoute(WorkspaceRoute.Account),commands.single());commands.clear();click("Dismiss");assertEquals(DesktopCommand.DismissSessionBanner,commands.single())
         }finally{scene.close()}
     }
     @Test fun fourAccountStatesConfirmationAndSidebarUseCommands()=withOffscreenUi{ui->
