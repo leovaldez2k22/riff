@@ -1568,7 +1568,7 @@ internal fun libraryLandingItems(
             else -> return@mapNotNull null
         }
         LibraryFieldItem(
-            key = "$prefix:$id", title = card.title, subtitle = card.subtitle, kind = kind, artwork = card.song(owner),
+            key = "$prefix:$id", title = card.title, subtitle = inRiffDots(card.subtitle), kind = kind, artwork = card.song(owner),
             pinned = id in pinnedKeys || card.title in pinnedKeys, browseId = id, accountScope = owner,
         )
     }.distinctBy { it.key }

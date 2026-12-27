@@ -37,7 +37,7 @@ import kotlinx.coroutines.delay
         // G4: each notice has its own full time, even when it says the same as the one before it; none runs once it leaves.
         LaunchedEffect(shown.value, serial, message == null, hovered) {
             if (message != null && !hovered) {
-                delay((if (onUndo != null) RiffMotionTokens.noticeUndoMs else RiffMotionTokens.noticeMs).toLong())
+                delay((if (onUndo != null) RiffMotionTokens.noticeUndoMs else 0).coerceAtLeast(noticeReadingMs(message)).toLong())
                 onDismiss()
             }
         }
@@ -63,6 +63,9 @@ import kotlinx.coroutines.delay
         }
     }
 }
+
+/** 28 December 2026: two lines about a song that would not play were gone before they were read; long words stay longer. */
+internal fun noticeReadingMs(words: String): Int = (words.length * 70).coerceIn(RiffMotionTokens.noticeMs, 9_000)
 
 internal const val REMOVED_FROM_QUEUE="Removed from queue"
 internal const val QUEUE_REPLACED="Queue replaced"

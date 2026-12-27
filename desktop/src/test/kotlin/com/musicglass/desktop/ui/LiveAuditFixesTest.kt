@@ -31,8 +31,8 @@ class LiveAuditFixesTest {
 
     @Test fun theTopResultNamesItsKindOnce() {
         fun card(kind: CatalogKind, subtitle: String) = ProviderHomeCard("Radiohead", subtitle, null, browseId = "UC1", kind = kind)
-        assertEquals("Artist • 206M monthly audience", topResultLine(card(CatalogKind.Artist, "Artist • 206M monthly audience")))
-        assertEquals("Album · Radiohead • 1997", topResultLine(card(CatalogKind.Album, "Radiohead • 1997")))
+        assertEquals("Artist · 206M monthly audience", topResultLine(card(CatalogKind.Artist, "Artist • 206M monthly audience")))
+        assertEquals("Album · Radiohead · 1997", topResultLine(card(CatalogKind.Album, "Radiohead • 1997")))
         assertEquals("Artist", topResultLine(card(CatalogKind.Artist, "")))
         // A subtitle that merely begins with the same letters still gets the kind.
         assertEquals("Album · Albumen", topResultLine(card(CatalogKind.Album, "Albumen")))

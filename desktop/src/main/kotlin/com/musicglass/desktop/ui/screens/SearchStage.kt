@@ -740,7 +740,7 @@ private fun SearchLanding(
                     ) { card, tileWidth ->
                         CardMenu(card, owner) { CoverCard(
                             title = card.title,
-                            subtitle = card.subtitle,
+                            subtitle = inRiffDots(card.subtitle),
                             width = tileWidth,
                             round = card.kind == CatalogKind.Artist,
                             onClick = { openSearchCard(card, dispatch, owner) },
@@ -1367,7 +1367,7 @@ private fun SearchChartColumn(
                 }
                 Column(Modifier.weight(RiffRedesignShell.fullFraction)) {
                     RiffText(entry.card.title, style = RiffRedesignShell.rowTitleStyle, color = RiffColors.white, tracked = false, maxLines = 1)
-                    val line = entry.card.subtitle.ifBlank { entry.statText.orEmpty() }
+                    val line = inRiffDots(entry.card.subtitle).ifBlank { entry.statText.orEmpty() }
                     if (line.isNotBlank()) {
                         RiffText(line, style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false, maxLines = 1)
                     }
@@ -2423,7 +2423,7 @@ internal fun lyricsSearchExcerpt(hit: LyricsSearchHit, accent: Color = Color(Acc
  */
 internal fun topResultLine(card: ProviderHomeCard): String {
     val kind = card.kind.name
-    val words = card.subtitle.trim()
+    val words = inRiffDots(card.subtitle.trim())
     return when {
         words.isEmpty() -> kind
         words.startsWith(kind, ignoreCase = true) && words.drop(kind.length).let { it.isEmpty() || !it.first().isLetterOrDigit() } -> words

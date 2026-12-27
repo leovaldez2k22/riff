@@ -239,6 +239,7 @@ fun main(rawArgs: Array<String>) {
             // Owner, 12 December 2026 ("the top right controls ... are all visible during fullscreen"): while a picture
             // fills the screen the window's own strip (minimise, maximise, close, back, refresh) is not drawn.
             var windowFull by remember { mutableStateOf(false) }
+            val stationOpen = remember { mutableStateOf(false) }
             // L8: the window's size and place while it is not maximised; a maximised window used to save its full-screen size as
             // the normal one.
             var floatingSize by remember { mutableStateOf(DpSize(restoredState.mainWidth.dp, restoredState.mainHeight.dp)) }
@@ -751,6 +752,7 @@ fun main(rawArgs: Array<String>) {
                     LocalDesktopHost provides host,
                     LocalDesktopWindow provides window,
                     LocalWindowFullScreen provides setWindowFullScreen,
+                    LocalStationOpen provides stationOpen,
                     LocalPlayCounts provides playCounts,
                     LocalPageWarmUp provides pageWarmUp,
                     LocalUpdateChecker provides updateChecker,
@@ -893,7 +895,7 @@ fun main(rawArgs: Array<String>) {
                             onDismiss = { host.dispatch(DesktopCommand.DismissNotification()) },
                             // Found in the 10 December bug hunt: over a player that fills the window (the radio room, the
                             // episode player) the pill covered its controls; there it stands at the top instead.
-                            modifier = if ((hostSnapshot.playerOpen || shellState.playerOpen) && shellState.windowMode == WindowMode.Main)
+                            modifier = if ((hostSnapshot.playerOpen || shellState.playerOpen || stationOpen.value) && shellState.windowMode == WindowMode.Main)
                                 Modifier.align(Alignment.TopCenter).padding(top = RiffNoticeTokens.overPlayerTop)
                             else Modifier.align(Alignment.BottomCenter).padding(
                                 bottom = noticeClearance(hostSnapshot.replayTarget()?.positionMs, shellState.windowMode == WindowMode.Main) + RiffDesktop.rowInset))

@@ -44,6 +44,8 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
         val activeRailSection=railSectionFor(frame.navigationEntry)
         val showChrome=frame.currentRoute!=WorkspaceRoute.VideoPlayer
         var radioRoomOpen by remember { mutableStateOf(false) }
+        val stationOpen = LocalStationOpen.current
+        LaunchedEffect(radioRoomOpen, stationOpen) { stationOpen?.value = radioRoomOpen }
         val encoreCloseupState = remember { mutableStateOf<EncoreCloseupRequest?>(null) }
         var encoreCloseup by encoreCloseupState
         if (frame.currentRoute != WorkspaceRoute.Radio && radioRoomOpen) {

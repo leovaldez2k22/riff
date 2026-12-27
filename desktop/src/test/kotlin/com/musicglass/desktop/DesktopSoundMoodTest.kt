@@ -37,6 +37,8 @@ class DesktopSoundMoodTest {
         reopened.dispatch(DesktopCommand.LeaveSoundMood)
         assertEquals(before,currentSoundMood(DesktopSettings.from(reopened.snapshot),"x"))
         assertNull(activeSoundMood(DesktopSettings.from(reopened.snapshot)))
+        reopened.dispatch(DesktopCommand.ApplySoundMood(desktopSoundMoods.first{it.boost!=null}));reopened.dispatch(DesktopCommand.LeaveSoundMood)
+        assertEquals(100,reopened.snapshot.boostPercent);assertFalse(reopened.snapshot.volumeBoost)
     }
     @Test fun keptSoundSettingsSurviveRestartAndRemainIndependentOfProviderMoods() {
         val dir=temporary.newFolder()

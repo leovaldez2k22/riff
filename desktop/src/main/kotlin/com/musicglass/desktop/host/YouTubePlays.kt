@@ -52,7 +52,7 @@ internal fun HostContext.observeYouTubePlays() {
             fun told(answer: String) { val at = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")); enqueue { mutableState.value = snapshot.copy(lastPlayTold = "$answer at $at") } }
             try {
                 val answer = (accountMutationFactory?.invoke(lease) ?: musicCatalog.client(lease) as? AccountMutationClient)?.reportPlay(play.videoId)
-                told(when (answer?.status) { null -> "No connection to the account"; in 200..299 -> "Accepted"; else -> "Refused (${answer.status})" })
+                told(when (answer?.status) { null -> "No connection to the account"; in 200..299 -> "Accepted"; 404 -> if (answer.body.isBlank()) "Refused (404)" else "YouTube named no place to count it (${answer.body})"; else -> "Refused (${answer.status})" })
             } catch (cancel: CancellationException) { throw cancel } catch (problem: Exception) {
                 told("Failed (${problem.javaClass.simpleName})")
                 if (problem is MusicSessionRefused && musicSessions.accepts(lease)) accountRuntime.checkSession(lease.token, forced = true)
@@ -61,6 +61,14 @@ internal fun HostContext.observeYouTubePlays() {
     }
 }
 private const val TICK_MS = 1_000L
+/** How long the player's signature timestamp is reused before it is read again. */
+internal const val PLAYER_STAMP_MS = 6 * 60 * 60_000L
+
+/** The one word YouTube's player answer gives for whether the song may be played ("OK", "UNPLAYABLE"). */
+internal fun playerSays(body: String): String = runCatching {
+    val said = catalogRenderer(kotlinx.serialization.json.Json.parseToJsonElement(body), "playabilityStatus")?.get("status") as? kotlinx.serialization.json.JsonPrimitive
+    said?.content?.takeIf { word -> word.length <= 40 && word.all { it.isLetter() || it == '_' } }
+}.getOrNull() ?: "no answer"
 
 /** YouTube's address for "this was played", from the player's answer; only its own, and only over https. */
 internal fun playReportUrl(body: String): String? {

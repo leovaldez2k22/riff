@@ -200,7 +200,8 @@ internal fun EpisodePlayerRedesign(
                     onMove = { moment = it })
                 EpisodeClocks(length, parts, at, Modifier.widthIn(max = wide))
                 EpisodeControls(
-                    playing = snapshot.isPlaying || hold.held, speed = snapshot.episodePlaybackRate, length = length, modifier = Modifier.widthIn(max = wide),
+                    // One that is still starting counts as playing, as in the bar: its button pauses (28 December 2026).
+                    playing = snapshot.isPlaying || snapshot.playWhenReady || hold.held, speed = snapshot.episodePlaybackRate, length = length, modifier = Modifier.widthIn(max = wide),
                     onSpeed = { sheet = "speed" },
                     onSkip = { seek(position.value + it * 1000L) },
                     onPlay = { hold.toggle(dispatch) },
@@ -266,7 +267,7 @@ internal fun EpisodePlayerRedesign(
             DisposableEffect(Unit) { setFull(true); onDispose { setFull(false) } }
             FullScreenPlayer(
                 title = track.title, subtitle = showName, isLive = false,
-                positionMs = position.value, durationMs = length, playing = snapshot.isPlaying || hold.held, chapters = parts,
+                positionMs = position.value, durationMs = length, playing = snapshot.isPlaying || snapshot.playWhenReady || hold.held, chapters = parts,
                 loading = pictureWaiting,
                 speed = snapshot.episodePlaybackRate, volume = snapshot.volume, quality = snapshot.videoQuality,
                 onPlayPause = { hold.toggle(dispatch) },

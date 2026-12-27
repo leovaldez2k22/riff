@@ -24,6 +24,7 @@ internal fun audioFacts(values:JsonObject):List<Pair<String,String>> {
         text("lastRequestedQuality")?.let{add("Stream quality" to it.lowercase().replaceFirstChar{c->c.uppercase()})}
         number("underrunFrames")?.let{add("Underruns" to if(it==0.0)"None" else "${it.toLong()} frames")}
         number("playbackRate")?.takeIf{it!=1.0}?.let{add("Speed" to "${"%.2f".format(it)}×")}
+        text("lastPlaybackFailure")?.let{add("Last failure" to it.replaceFirstChar{c->c.uppercase()})}
         val blend=text("blendKind")
         if(blend!=null)add("Last blend" to listOfNotNull(blend.replaceFirstChar{c->c.uppercase()},
             number("blendLengthMs")?.let{"${Math.round(it/1000)} s"},text("blendReason")).joinToString(" · "))
@@ -37,6 +38,9 @@ internal fun audioFacts(values:JsonObject):List<Pair<String,String>> {
     var showNotes by remember{mutableStateOf(false)}
     var exportStatus by remember{mutableStateOf<String?>(null)}
     val scope=rememberCoroutineScope()
+    // 28 December 2026: opened from Settings the page said "Reading" for good, because nothing had asked.
+    val hidden=LocalPageHidden.current
+    LaunchedEffect(hidden){if(!hidden)dispatch(DesktopCommand.RefreshDiagnostics)}
     val facts=remember(values){audioFacts(values)}
     val syncFacts=remember(wifiSync){com.musicglass.desktop.sync.wifiSyncDiagnosticsFacts(wifiSync)}
     RiffLazyColumn(modifier.fillMaxSize().padding(RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {

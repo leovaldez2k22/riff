@@ -143,7 +143,10 @@ internal class ShellCommands(private val host: HostContext) {
                     mutableState.value=snapshot.copy(chosenSoundMood=mood.name,soundBeforeMood=before)
                 }
                 DesktopCommand.LeaveSoundMood -> {
-                    useSoundMood(snapshot.soundBeforeMood?:currentSoundMood(DesktopSettings(),"Before"))
+                    val before=snapshot.soundBeforeMood?:currentSoundMood(DesktopSettings(),"Before")
+                    // A mood's loudness does not wait behind the switched-off booster for the next time it is used.
+                    if(before.boost==null)host.handle(DesktopCommand.SetBoostPercent(100))
+                    useSoundMood(before)
                     mutableState.value=snapshot.copy(chosenSoundMood=null,soundBeforeMood=null)
                 }
                 is DesktopCommand.KeepSoundMood -> {

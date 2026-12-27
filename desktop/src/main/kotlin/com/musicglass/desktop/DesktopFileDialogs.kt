@@ -5,6 +5,8 @@ import java.io.File
 
 internal val LocalDesktopWindow=staticCompositionLocalOf<Window?>{null}
 /** Owner, 10 December 2026: a picture's full screen fills the screen with the window itself, as YouTube and the phone do. */
+/** Whether a radio station fills the window; its messages then stand at the top, as over the players. */
+internal val LocalStationOpen=staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?>{null}
 internal val LocalWindowFullScreen=staticCompositionLocalOf<(Boolean)->Unit>{{}}
 /** A real native save dialog owned by this Compose window, not Swing's unrelated shared hidden frame. */
 internal fun chooseDesktopSaveFile(owner:Window?,title:String,filename:String):File?{

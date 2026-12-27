@@ -45,14 +45,17 @@
 - **Found by using the whole app for a night (28 December):**
   - A song from an artist's page or a playlist could show its name while the song before it went on playing, or not start at all. Play now asks for the song on the page.
   - When a song or station cannot be played, Riff says so in plain words every time. If YouTube refuses, Riff no longer asks it over and over.
-  - A song that takes long to start says **Loading…**.
+  - **Tell YouTube what I play** works: songs played in Riff now really count in the account's YouTube Music history.
+  - If YouTube refuses a song that Autoplay picked, the next one plays instead of silence. Songs you chose yourself are never skipped.
+  - A song that takes long to start says **Loading…**, and messages of two lines stay long enough to read.
   - Space and Escape work in the podcast and radio players; before, they went to the page behind.
   - Hints no longer stay on the screen after the pointer has left.
   - In a small window, the player's menu scrolls to its last rows, sharing lyrics keeps its **Send** button, and the podcast player's bottom row is no longer cut off.
-  - Sound moods can be switched off again, which brings back the sound you had before.
+  - Sound moods can be switched off again, which brings back the sound you had before, boost level included.
   - A podcast opens on its own page from Search too, and Back returns to where you were.
   - Encore's week shows its covers, **You played X** shows the right cover, and History counts the time you really listened.
   - Wi-Fi sync no longer offers the address of a VPN to phones.
+  - Diagnostics reads the sound facts as soon as it opens and names the last failure.
   - Library's list shows Liked songs once, and many smaller words, colours and places.
 
 ## Known limits

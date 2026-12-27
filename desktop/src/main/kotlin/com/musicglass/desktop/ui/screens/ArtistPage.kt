@@ -1728,7 +1728,7 @@ private fun ArtistFansSection(
                     )
                     if (card.subtitle.isNotBlank()) {
                         RiffText(
-                            text = card.subtitle,
+                            text = inRiffDots(card.subtitle),
                             style = RiffRedesignArtist.recordSubStyle.copy(textAlign = TextAlign.Center),
                             color = RiffColors.white.copy(alpha = RiffRedesignArtist.videoSubAlpha),
                             tracked = false,

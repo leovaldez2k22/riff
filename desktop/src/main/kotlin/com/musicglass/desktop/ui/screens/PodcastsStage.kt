@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -485,7 +486,7 @@ internal fun PodcastsStage(
                     PodcastShelfHead("Carry on", if (carryOnItems.size <= CARRY_ON_SHOWN) null else ({
                         val words = if (wholeCarryOn) "Show less" else "Show all ${carryOnItems.size}"
                         RiffText(words, style = RiffRedesignPodcasts.erowSubStyle, color = RiffColors.muted, tracked = false,
-                            modifier = Modifier.riffClickable(role = Role.Button, label = words) { wholeCarryOn = !wholeCarryOn }.testTag("carry_on_all"))
+                            modifier = Modifier.riffClickable(role = Role.Button, label = words) { wholeCarryOn = !wholeCarryOn }.testTag("carry_on_all").wrapContentHeight())
                     }))
                     PodcastEpisodeRowsGrid(
                         items = if (wholeCarryOn) carryOnItems else carryOnItems.take(CARRY_ON_SHOWN),
@@ -1055,7 +1056,7 @@ private fun PodcastEpisodeRow(
             if (item.subtitle.isNotBlank()) {
                 Spacer(Modifier.height(RiffRedesignPodcasts.erowSubTop))
                 RiffText(
-                    text = item.subtitle,
+                    text = inRiffDots(item.subtitle),
                     style = RiffRedesignPodcasts.erowSubStyle,
                     color = RiffColors.muted,
                     tracked = false,

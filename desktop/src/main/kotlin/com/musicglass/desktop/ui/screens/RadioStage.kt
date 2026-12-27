@@ -127,7 +127,8 @@ internal fun LiveRadioPlayer(snapshot: HostSnapshot, dispatch: HostCommandSink, 
         listenersLabel = "Live",
         floorName = track.album,
         kept = kept,
-        playing = snapshot.isPlaying,
+        // A station that is still starting counts as playing, so its button stops it (28 December 2026).
+        playing = snapshot.isPlaying || snapshot.playWhenReady,
     )
     RadioRedesignRoom(
         state = state,

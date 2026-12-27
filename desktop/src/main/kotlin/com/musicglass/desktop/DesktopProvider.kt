@@ -716,8 +716,7 @@ internal class DesktopProvider(
         if(answer.manifest==null&&answer.status=="LOGIN_REQUIRED")answer=ask(true)
         val manifest=answer.manifest
         System.err.println("RIFF_LIVE_LOOKUP client=${asked.clientName} direct=true hls=${manifest!=null} status=${answer.status}")
-        return (manifest?:throw java.io.IOException(
-            if(answer.status=="LOGIN_REQUIRED")"YouTube refused this station for now" else "This station is not live right now")) to mapOf("User-Agent" to asked.userAgent)
+        return (manifest?:throw StationUnavailable(if(answer.status=="LOGIN_REQUIRED")YOUTUBE_REFUSED else STATION_ENDED)) to mapOf("User-Agent" to asked.userAgent)
     }
     private suspend fun <T> runCatchingUnlessCancelled(block:suspend ()->T):T?=try{block()}catch(c:CancellationException){throw c}catch(_:Exception){null}
     private suspend fun liveManifest(videoId:String):Pair<String,Map<String,String>> = try{withTimeout(60_000){coroutineScope{
@@ -732,10 +731,10 @@ internal class DesktopProvider(
         val excluded=desktopSongExclusions(signedOut,false)
         val stream=(if(extractOverride!=null)extractOverride.invoke(videoId,AudioQuality.LOW)
             else extractor.extract(videoId,hints=hints,excludedClients=excluded,audioQuality=AudioQuality.LOW))
-            ?:throw java.io.IOException("This station is not live right now")
+            ?:throw StationUnavailable(STATION_ENDED)
         val hls=stream.mimeType?.contains("mpegurl",true)==true||stream.audioUrl.contains(".m3u8")
         System.err.println("RIFF_LIVE_LOOKUP client=${stream.clientName} hls=$hls")
-        if(!hls)throw java.io.IOException("This station is not live right now")
+        if(!hls)throw StationUnavailable(STATION_ENDED)
         return stream.audioUrl to stream.headers
         }
         val (address,sent)=if(signedOut)liveFromPlayer(videoId) else try{fromLibrary()}catch(refused:StreamResolveException){
@@ -893,10 +892,16 @@ internal class DesktopProvider(
     override suspend fun deletePlaylist(playlist:String):MutationReply {checkedRemotePlaylist(playlist);return mutationReply{tube.deletePlaylist(YouTubeClient.WEB_REMIX,playlist)}}
     override suspend fun movePlaylistSong(playlist:String,setVideoId:String,successorSetVideoId:String?):MutationReply {checkedRemotePlaylist(playlist);require(setVideoId.isNotBlank());return mutationReply{tube.movePlaylistSong(YouTubeClient.WEB_REMIX,playlist,setVideoId,successorSetVideoId.orEmpty())}}
     override suspend fun removePlaylistSong(playlist:String,setVideoId:String,videoId:String):MutationReply {checkedRemotePlaylist(playlist);require(setVideoId.matches(Regex("[A-Za-z0-9_-]{1,200}"))&&videoId.matches(Regex("[A-Za-z0-9_-]{11}")));return mutationReply{tube.removePlaylistSong(YouTubeClient.WEB_REMIX,playlist,setVideoId,videoId)}}
+    @Volatile private var playerStamp:Pair<Long,Int>?=null
     override suspend fun reportPlay(id:String):MutationReply {
         require(id.matches(PLAYABLE_ID))
-        val player=mutationReply{tube.player(YouTubeClient.WEB_REMIX,id)}
-        val url=playReportUrl(player.body)?:return MutationReply(404,"")
+        // 28 December 2026: asked without the player's timestamp, YouTube answers "The page needs to be reloaded" and names
+        // no address to tell a play to, so no play had ever counted. The timestamp changes about once a day.
+        val now=System.currentTimeMillis()
+        val stamp=playerStamp?.takeIf{now-it.first<PLAYER_STAMP_MS}?.second
+            ?:runCatchingUnlessCancelled{configParser.fetchConfig(id,false).signatureTimestamp}?.also{playerStamp=now to it}
+        val player=mutationReply{tube.player(YouTubeClient.WEB_REMIX,id,signatureTimestamp=stamp)}
+        val url=playReportUrl(player.body)?:run{playerStamp=null;return MutationReply(404,playerSays(player.body))}
         return mutationReply{tube.registerPlayback(YouTubeClient.WEB_REMIX,url,playNonce())}
     }
     override suspend fun saveAlbum(playlistId:String,saved:Boolean):MutationReply {require(playlistId.matches(Regex("[A-Za-z0-9_-]{2,200}")));return mutationReply{if(saved)tube.likePlaylist(YouTubeClient.WEB_REMIX,playlistId)else tube.unlikePlaylist(YouTubeClient.WEB_REMIX,playlistId)}}

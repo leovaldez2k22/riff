@@ -146,7 +146,7 @@ internal class DesktopAudioRuntime(
                     "spatialAudioEnabled" to JsonPrimitive(sound.spatialAudioEnabled),"headphonesActive" to JsonPrimitive(sound.headphonesActive),
                     "singStemsActive" to JsonPrimitive(sound.singStemsActive),
                     // BOOT-05 / AUDIO-06 / AUDIO-21: worker start-up and queue health.
-                    "workerReadyMs" to JsonPrimitive(workerReadyMs),
+                    "workerReadyMs" to JsonPrimitive(workerReadyMs),"lastPlaybackFailure" to (lastFailure?.let(::JsonPrimitive)?:JsonNull),
                     "droppedEvents" to JsonPrimitive(droppedEvents?.get()?:0L),
                     "droppedCommands" to JsonPrimitive(mixer.droppedCommandCount()),
                     "lastRequestedQuality" to (selected?.quality?.name?.let(::JsonPrimitive)?:JsonNull),
@@ -205,6 +205,7 @@ internal class DesktopAudioRuntime(
         }
         AudioResult(command.requestId, true, mixer.getTimelineEpoch(), details = details)
     } catch (t: Throwable) { failed(command,t) }
+    @Volatile private var lastFailure:String?=null
     private fun failed(command: AudioCommand, t: Throwable): AudioResult {
         if(t is VirtualMachineError || t is ThreadDeath)throw t
         val causes=generateSequence<Throwable>(t){it.cause}.toList()
@@ -219,6 +220,8 @@ internal class DesktopAudioRuntime(
         val message=if(refused)playbackFailureText(causes) else failure?.message?:playbackFailureText(causes)
         // Owner, 27 November 2026: "IllegalStateException: Check failed." reached the dock with nothing saying where.
         // A failure that is not one of our coded ones logs its type and code location only (no message: it may hold a URL).
+        // Diagnostics says it too: a fixed code and YouTube's fixed reason, never a name or an address.
+        if(refused||code!="CANCELLED"&&code!="AUDIO_COMMAND_REJECTED")lastFailure=if(refused)"YouTube refused the song" else code.lowercase().replace('_',' ')
         if(failure==null||refused||code=="SOURCE_IO_FAILED")
             System.err.println("RIFF_AUDIO_FAILURE command=${command.javaClass.simpleName} code=$code chain=${causes.joinToString(" > "){it.javaClass.simpleName}}${streamFailureDetail(causes)} at="+
                 cause.stackTrace.take(14).joinToString(" < "){"${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}"})
@@ -249,14 +252,18 @@ internal class DesktopAudioRuntime(
  * this is not among [RECOVERABLE_STREAM_FAULTS]; Play asks again.
  */
 internal const val STREAM_REFUSED = "STREAM_REFUSED"
-internal const val YOUTUBE_REFUSED = "YouTube will not play this right now. Try again later, or try another version. A VPN can cause this too."
+internal const val YOUTUBE_REFUSED = "YouTube will not play this right now. Try again later. If a VPN is on, it can be the cause."
+internal const val STATION_ENDED = "This station is not live right now."
+/** YouTube answered and there is no station to hear: refused for now, or off air. Its message is what people read. */
+internal class StationUnavailable(message: String) : java.io.IOException(message)
 internal fun streamRefused(causes: List<Throwable>): Boolean =
-    causes.filterIsInstance<com.metrolist.innertubex.extraction.StreamResolveException>().firstOrNull()
+    causes.any { it is StationUnavailable } || causes.filterIsInstance<com.metrolist.innertubex.extraction.StreamResolveException>().firstOrNull()
         ?.let { it.reason != com.metrolist.innertubex.extraction.StreamResolveException.Reason.NETWORK && it.reason != com.metrolist.innertubex.extraction.StreamResolveException.Reason.UNKNOWN } == true
 
 /** What people read when a song does not start: plain words, never a class name (28 December 2026). The log keeps the rest. */
 internal fun playbackFailureText(causes: List<Throwable>): String {
     val cause = causes.last()
+    causes.firstOrNull { it is StationUnavailable }?.let { return it.message.orEmpty() }
     return when {
         causes.any { it is com.metrolist.innertubex.extraction.StreamResolveException } -> YOUTUBE_REFUSED
         cause is java.util.concurrent.TimeoutException -> "This took too long to start. Press Play to try again."

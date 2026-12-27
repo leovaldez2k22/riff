@@ -1858,7 +1858,7 @@ private fun DownloadsCollectionCard(
         )
         Spacer(Modifier.height(RiffRedesignDownloads.cardSubTop))
         RiffText(
-            text = card.subtitle,
+            text = inRiffDots(card.subtitle),
             style = RiffRedesignDownloads.cardSubStyle,
             color = RiffColors.white.copy(alpha = RiffRedesignDownloads.rowArtistAlpha),
             tracked = false,

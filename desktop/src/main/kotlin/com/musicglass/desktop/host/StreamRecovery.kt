@@ -33,6 +33,9 @@ internal const val CONNECTION_LOST_WAITING = "Connection lost; waiting to reconn
 /** The engine's fault codes for a source that could not be read or was never provided. */
 internal val RECOVERABLE_STREAM_FAULTS = setOf("SOURCE_IO_FAILED", "SOURCE_UNAVAILABLE", "TRACK_UNAVAILABLE", "STREAM_UNAVAILABLE")
 
+/** How many of its own picks Riff passes over before it stops and says so (28 December 2026). */
+internal const val REFUSED_PASSES = 3
+
 /** A failed audio command, with the engine's error code when it gave one. */
 internal class AudioSendFailure(val code: String?, message: String) : IllegalStateException(message)
 

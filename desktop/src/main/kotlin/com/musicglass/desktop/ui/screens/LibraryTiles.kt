@@ -24,7 +24,7 @@ internal fun accountLibraryTiles(account: AccountLibraryView, kind: AccountLibra
     val page = account.pages[kind] as? com.musicglass.data.PageState.Ready ?: return emptyList()
     return page.items.mapNotNull { card ->
         card.browseId?.let { id ->
-            LibraryTile(id, card.title, card.subtitle, card.song(owner), round = round, account = true)
+            LibraryTile(id, card.title, inRiffDots(card.subtitle), card.song(owner), round = round, account = true)
         }
     }
 }

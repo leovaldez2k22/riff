@@ -344,7 +344,7 @@ private fun BarTime(position: State<Long>, durationMs: Long, live: Boolean = fal
             RiffText("Go live", style = RiffText.subtitle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
                 color = LocalAccent.current, maxLines = 1,
                 modifier = Modifier.riffClickable(role = Role.Button, label = "Go live", hover = HoverKind.None, onClick = onGoLive)
-                    .testTag("dock_go_live"))
+                    .testTag("dock_go_live").wrapContentHeight())
         } else RiffText(LIVE_TIME_LABEL, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
         return
     }

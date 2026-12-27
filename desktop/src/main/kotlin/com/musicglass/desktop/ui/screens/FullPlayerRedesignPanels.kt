@@ -924,17 +924,17 @@ internal fun FullPlayerRedesignQueuePanel(
             val remoteQ = slice?.remoteQueue
             if (isRemote && remoteQ != null) {
                 val count = remoteQ.entries.size
-                val mins = (remoteQ.entries.sumOf { it.song.durationMs.coerceAtLeast(0L) } / 60_000L).coerceAtLeast(1L)
-                "$count songs, $mins min \u00b7 changes go to the phone"
+                val length = episodeSpan((remoteQ.entries.sumOf { it.song.durationMs.coerceAtLeast(0L) } / 1_000L).toInt())
+                "$count songs, $length \u00b7 changes go to the phone"
             } else {
                 val src = slice?.queueSourceName?.takeIf { it.isNotBlank() }
                     ?: state.track.album.takeIf { it.isNotBlank() }
                 val count = userUpcoming.size
                 val totalMs = userUpcoming.sumOf { it.song.durationMs.coerceAtLeast(0L) }
-                val mins = ((totalMs + 30_000L) / 60_000L).toInt().coerceAtLeast(1)
+                val length = episodeSpan((totalMs / 1_000L).toInt())
                 buildList {
                     if (src != null) add("From $src")
-                    if (count > 0) add("$count ${if (count == 1) "song" else "songs"}, $mins min")
+                    if (count > 0) add("$count ${if (count == 1) "song" else "songs"}, $length")
                 }.joinToString(" \u00b7 ").ifBlank { "From your queue" }
             }
         }

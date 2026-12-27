@@ -7,6 +7,7 @@ import java.io.IOException
 import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Owner, 27 December 2026 ("radio isn't working"): signed out, Riff asks YouTube for a live station's playlist itself. */
 class LiveStationLookupTest {
@@ -42,13 +43,16 @@ class LiveStationLookupTest {
 
     @Test fun aRefusedVisitorIsReplacedOnce() {
         val asked = mutableListOf<Boolean>()
-        assertEquals("YouTube refused this station for now", open(listOf(refused, refused), asked, IOException::class.java))
+        assertEquals(YOUTUBE_REFUSED, open(listOf(refused, refused), asked, StationUnavailable::class.java))
         assertEquals(listOf(false, true), asked)
     }
 
     @Test fun aStationThatEndedSaysSoAndIsNotAskedAgain() {
         val asked = mutableListOf<Boolean>()
-        assertEquals("This station is not live right now", open(listOf(ended), asked, IOException::class.java))
+        assertEquals(STATION_ENDED, open(listOf(ended), asked, StationUnavailable::class.java))
+        // Asked once and said in plain words, not the vague message and three more tries.
+        val chain = listOf(java.util.concurrent.ExecutionException(StationUnavailable(STATION_ENDED)), StationUnavailable(STATION_ENDED))
+        assertTrue(streamRefused(chain)); assertEquals(STATION_ENDED, playbackFailureText(chain))
         assertEquals(listOf(false), asked)
     }
 }

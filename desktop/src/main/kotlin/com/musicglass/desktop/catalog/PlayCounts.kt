@@ -76,8 +76,12 @@ internal fun ProviderHomeCard.printedPlayCount(): String? =
         albumId = song.albumId, album = song.album))
 }
 
-/** "Artist · 1.7B plays": [line] with the play count after it, unless the line already states one. */
-internal fun withPlayCount(line: String, plays: String?): String {
+/** YouTube's own " • " between two facts is the app's " · " wherever a card's second line is shown. */
+internal fun inRiffDots(line: String): String = line.replace(" \u2022 ", " \u00b7 ")
+
+/** "Artist · 1.7B plays": [said] with the play count after it, unless the line already states one. */
+internal fun withPlayCount(said: String, plays: String?): String {
+    val line = inRiffDots(said)
     if (plays.isNullOrBlank() || line.contains(" plays", true) || line.contains(" views", true) || line.contains(plays, true)) return line
     return if (line.isBlank()) plays else "$line \u00b7 $plays"
 }

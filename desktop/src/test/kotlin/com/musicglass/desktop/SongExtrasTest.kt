@@ -79,6 +79,9 @@ class SongExtrasTest {
         fun answer(url: String) = """{"playbackTracking":{"videostatsPlaybackUrl":{"baseUrl":"$url"}}}"""
         assertNotNull(playReportUrl(answer("https://s.youtube.com/api/stats/playback?docid=a")))
         listOf("http://s.youtube.com/a", "https://youtube.com.evil.example/a", "https://me@s.youtube.com/a", "https://example.com/a").forEach { assertNull(playReportUrl(answer(it)), it) }
+        // What YouTube says when it is asked without the player's timestamp: no address, and the word goes to Diagnostics.
+        val unasked = """{"playabilityStatus":{"status":"UNPLAYABLE","reason":"The page needs to be reloaded."}}"""
+        assertNull(playReportUrl(unasked)); assertEquals("UNPLAYABLE", playerSays(unasked)); assertEquals("no answer", playerSays("not json"))
         assertNull(playReportUrl("{}")); assertTrue(playNonce().matches(Regex("[A-Za-z0-9_-]{16}")))
     }
     @Test fun aPlayIsToldOnlyForASignedInAccountWithHistoryOn() {

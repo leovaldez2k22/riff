@@ -1060,6 +1060,7 @@ internal class HostContext(
                     if(plan.stopReason!=null||neverPlayBlocks(snapshot.currentTrack,snapshot.neverPlayEntries))mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=plan.stopReason?:"Never play: one-time play finished",neverPlayOverride=null)
                 }
                 if(event.isPlaying)streamRecovery.played(snapshot.currentEntryId)
+                if(event.isPlaying&&snapshot.currentEntryId!=refusedDuring)refusedInARow=0
                 if(event.isPlaying)FirstPlayTrace.played()
                 mutableState.value=snapshot.copy(isPlaying=event.isPlaying,playWhenReady=if(buffering||audioOperationPending||startPending||streamRecovery.active)snapshot.playWhenReady else event.isPlaying,isBuffering=buffering,busy=buffering||audioOperationPending||(playRequestPending&&snapshot.playWhenReady),playbackFailure=if(event.isPlaying)null else snapshot.playbackFailure)
                 if(event.isPlaying)loadLyrics()
@@ -1102,6 +1103,8 @@ internal class HostContext(
             if(!snapshot.running)return@enqueue
             if(fault.errorCode=="ACCOUNT_SESSION_EXPIRED"||fault.errorCode=="ACCOUNT_SESSION_REQUIRED"){accountStreamExpired(fault);return@enqueue}
             if(fault.errorCode=="NEXT_TRACK_UNAVAILABLE"){
+                val at=snapshot.queueEntries.indexOfFirst{it.queueId==snapshot.currentEntryId}
+                if(fault.timelineEpoch>=lastEpoch&&at>=0&&passRefusedEntry(snapshot.queueEntries.getOrNull(at+1)))return@enqueue
                 // An Undo on offer is not pushed away by it: right after a queue is replaced this can still be about the old one.
                 if(fault.timelineEpoch>=lastEpoch&&(snapshot.undoMessage==null||snapshot.undoMessage!=snapshot.notificationMessage))mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=fault.message)
                 return@enqueue
@@ -1471,7 +1474,7 @@ internal class HostContext(
                 send(AudioCommand.SetSleepTimer(audioBridge.nextId(),snapshot.sleep))
                 // T9.1/AUDIO-13: the Riff+ output controls travel with the load, so a (re)started worker hears them.
                 send(dspCommand(snapshot))
-                val result=send(AudioCommand.LoadQueue(audioBridge.nextId(),entries.map{it.queueId},index,intended.playbackPositionMs,intended.secondaryPositionMs,intended.crossfadeEnabled,effectiveNeverPlayRepeat(intended),intended.presentation?.secondary==true))
+                val result=waitingFor(entries.getOrNull(index)?.queueId){send(AudioCommand.LoadQueue(audioBridge.nextId(),entries.map{it.queueId},index,intended.playbackPositionMs,intended.secondaryPositionMs,intended.crossfadeEnabled,effectiveNeverPlayRepeat(intended),intended.presentation?.secondary==true))}
                 // PLAN.md Task 2.11: true whether or not this load is still the newest; later edits are planned from it.
                 engineView=QueueView.of(entries,entries.getOrNull(index)?.queueId);engineEpoch=result.appliedStateRevision;sentSources=prepared.associate{it.entryId to it.streamUrl}
                 enqueue{
@@ -1512,6 +1515,7 @@ internal class HostContext(
                 val failed=snapshot.queueEntries.firstOrNull{it.queueId==snapshot.currentEntryId}
                 if(error is AudioSendFailure&&worthRetrying(error.code)&&failed!=null&&streamRecovery.failed(failed.queueId,streamed(failed.song),play)){
                     mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=true,isBuffering=true,busy=false);return@enqueue}
+                if(play&&error is AudioSendFailure&&error.code==STREAM_REFUSED&&passRefusedEntry(failed))return@enqueue
                 mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false,isBuffering=false,busy=false,noticeSerial=snapshot.noticeSerial+1,notificationMessage=error.message?.take(180)?:"Audio queue could not load")}}}
         }
     }
@@ -1542,13 +1546,21 @@ internal class HostContext(
             PreparedSource(entry.queueId,downloads?.playbackSourceFor(entry.song)?:streamTicket(entry.song),0,effectivePlaybackSpeed(state,entry.song),facts,effectivePitchSteps(state,entry.song),singReference(entry.song,state.sourceDescriptors))
         }
     }
+    /**
+     * The entry the lane's load or select opens, while it does. 28 December 2026 (a song that said "Loading..." for half a
+     * minute): a second pick cancels the first one's load, but the cancel could reach the engine just before that load did.
+     * The engine then waited 30 s for a song no longer queued, and the lane with it. Asked for such an entry, the host
+     * cancels again ([prepareOnDemand]).
+     */
+    @Volatile private var laneWaitsFor:String?=null
+    private inline fun <T> waitingFor(entryId:String?,run:()->T):T{laneWaitsFor=entryId;try{return run()}finally{laneWaitsFor=null}}
     /** PLAN.md Task 2.10, on [audioExecutor]: the engine asked for [entryId]. Sends it and the next few. An entry no longer queued is ignored. */
     internal fun prepareOnDemand(entryId:String){
         try{
             val state=snapshot
             val entries=neverPlayPlan(state).entries
             val at=entries.indexOfFirst{it.queueId==entryId}
-            if(at<0)return
+            if(at<0){if(entryId==laneWaitsFor)audioBridge.post(AudioCommand.CancelPendingOperation(audioBridge.nextId()));return}
             val current=entries.indexOfFirst{it.queueId==state.currentEntryId}.coerceAtLeast(0)
             // Only the few entries sent are refreshed from the library, not the whole queue.
             val window=sourceWindow(entries,at,state.repeatMode).map{entry->library?.let{data->data.store.get(entry.song.scope,entry.song.id)?.let{entry.copy(song=data.song(it).withNeverPlayFacts(entry.song))}}?:entry}
@@ -1635,7 +1647,7 @@ internal class HostContext(
             if(select!=null){
                 picked=true
                 prepareForEngine(state,select.id,emptyList())
-                val result=send(AudioCommand.SelectEntry(audioBridge.nextId(),revision,select.id,select.positionMs))
+                val result=waitingFor(select.id){send(AudioCommand.SelectEntry(audioBridge.nextId(),revision,select.id,select.positionMs))}
                 check(applied(result)){"The audio engine refused a track change"}
                 engineView=engineView.copy(currentEntryId=select.id);engineEpoch=result.appliedStateRevision;anchorRevisionFloor=revision
                 selectEpoch=result.appliedStateRevision
@@ -1659,7 +1671,8 @@ internal class HostContext(
             // 28 December 2026: YouTube said no to this very song; loading the queue again would only ask it a second time.
             if(error is AudioSendFailure&&error.code==STREAM_REFUSED&&streamOnline()&&picked&&!audioOperationPending&&selectIntent.compareAndSet(intent,null)){
                 engineView=engineView.copy(engine=EngineQueue.Cold);quietEngine()
-                enqueue{if(snapshot.running&&!audioOperationPending&&selectIntent.get()==null&&(intent==null||snapshot.currentEntryId==intent.entryId))
+                enqueue{if(snapshot.running&&!audioOperationPending&&selectIntent.get()==null&&(intent==null||snapshot.currentEntryId==intent.entryId)&&
+                    !(snapshot.playWhenReady&&passRefusedEntry(snapshot.queueEntries.firstOrNull{it.queueId==snapshot.currentEntryId})))
                     mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false,isBuffering=false,busy=false,noticeSerial=snapshot.noticeSerial+1,notificationMessage=error.message)}
                 return
             }
@@ -1730,6 +1743,29 @@ internal class HostContext(
                 mutableState.value=snapshot.copy(queueEntries=queue,currentTrack=queue.firstOrNull{it.queueId==snapshot.currentEntryId}?.song?:snapshot.currentTrack)
             }}
         }}
+    }
+    /** Songs Riff picked itself that would not play, one after another, while [refusedDuring] was the entry on the page. */
+    private var refusedInARow=0
+    private var refusedDuring:String?=null
+    /**
+     * 28 December 2026: one song YouTube would not play ended the music at the end of the song before it. A song Riff added
+     * itself ([QueueEntry.automatic]) gives its place to the one after it, [REFUSED_PASSES] times at most until one plays,
+     * so a refusing YouTube is not asked for a whole queue. What the user put in the queue is never passed over.
+     */
+    private fun passRefusedEntry(entry:QueueEntry?):Boolean {
+        val entries=snapshot.queueEntries
+        val at=entries.indexOfFirst{it.queueId==entry?.queueId}
+        if(at<0||!entries[at].automatic||at>=entries.lastIndex||refusedInARow>=REFUSED_PASSES||!streamOnline())return false
+        refusedInARow++;refusedDuring=snapshot.currentEntryId
+        queueOrder.removed(entries[at].queueId)
+        val rest=entries.filterIndexed{index,_->index!=at}
+        if(entries[at].queueId==snapshot.currentEntryId){
+            val title=entries[at].song.title
+            commitQueue(rest,rest[at].queueId,0L,true)
+            refusedDuring=entries[at].queueId
+            mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="YouTube will not play “${title.take(60)}” right now, so the next song plays")
+        }else commitQueue(rest)
+        return true
     }
     internal fun skipUnavailableEntry(entryId:String?):Boolean {
         val entries=snapshot.queueEntries

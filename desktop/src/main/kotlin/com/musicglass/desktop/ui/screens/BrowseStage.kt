@@ -198,7 +198,7 @@ private fun ProviderHomeSection.toBrowseShelf(index: Int, owner: String): Browse
                 BrowseCardItem(
                     id = "${card.key()}:$i",
                     title = card.title,
-                    subtitle = card.subtitle,
+                    subtitle = inRiffDots(card.subtitle),
                     artworkUrl = card.artworkUrl ?: card.videoId?.let(::providerArtworkUrl),
                     round = allArtists || card.kind == CatalogKind.Artist,
                     card = card,

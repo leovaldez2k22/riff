@@ -212,7 +212,7 @@ internal fun HomeStage(
                 HomeFanMixModel(
                     id = card.key(),
                     title = card.title,
-                    subtitle = card.subtitle,
+                    subtitle = inRiffDots(card.subtitle),
                     covers = listOfNotNull(front, left, right),
                     fallbackColor = RiffRedesignHome.mixFallbackColours[index % RiffRedesignHome.mixFallbackColours.size],
                     onOpen = { openHomeCard(card, state.owner, dispatch) },
