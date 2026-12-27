@@ -86,6 +86,14 @@ class RadioStationsTest {
         val second = RadioDirectory(file, channels, { clock }, ask); second.load(); assertEquals("ten minutes have not passed", 2, asked); assertEquals(setOf("LofiGirl", "RelaxingWhiteNoise"), second.answers.keys.toSet())
         clock += RadioDirectory.FRESH_MS + 1; down = setOf("LofiGirl"); second.load(); assertEquals(4, asked); assertEquals(1, second.answers["LofiGirl"]!!.size); assertFalse(second.failed)
     }
+    /** The channels may answer on several threads at once: none is lost, and the list told from is not changed while it is read. */
+    @Test fun channelsThatAnswerAllAtOnceAreAllThere() = runBlocking {
+        repeat(40) {
+            val directory = RadioDirectory(java.io.File(folder.root, "at-once-$it"), radioChannels, { 5 }) { emptyList() }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { directory.load() }
+            assertEquals(radioChannels.map { c -> c.handle }.toSet(), directory.answers.keys.toSet()); assertFalse(directory.busy)
+        }
+    }
     @Test fun withNothingReachedAndNothingOlderItHasFailed() = runBlocking {
         val directory = RadioDirectory(folder.newFile(), listOf(lofiGirl, noise), { 5 }) { null }
         directory.load(); assertTrue(directory.failed); assertFalse(directory.busy); assertTrue(directory.answers.isEmpty())

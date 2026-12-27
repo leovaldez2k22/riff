@@ -45,14 +45,15 @@ internal class RadioDirectory(private val file: File, private val channels: List
             if (!force && now() - askedAt in 0..FRESH_MS && answers.isNotEmpty()) return
             busy = true; failed = false
             val gate = Semaphore(3); var reached = 0
-            // Told a few at a time: each telling sorts the whole building anew.
-            val came = LinkedHashMap<String, List<RadioStation>>(); fun tell() { if (came.isNotEmpty()) { answers.putAll(came); came.clear() } }
+            // Told a few at a time: each telling sorts the whole building anew. Locked, as the channels need not answer on one thread.
+            val came = LinkedHashMap<String, List<RadioStation>>()
+            fun tell() { val some = synchronized(came) { LinkedHashMap(came).also { came.clear() } }; if (some.isNotEmpty()) answers.putAll(some) }
             coroutineScope {
                 val teller = launch { while (true) { delay(TELL_MS); tell() } }
                 coroutineScope { channels.forEach { channel -> launch { gate.withPermit {
                     snapshotFlow { hold }.first { !it }
                     val cards = ask(channel)
-                    if (cards != null) { reached++; came[channel.handle] = radioStations(cards, channel); if (answers.isEmpty()) tell() }
+                    if (cards != null) { val stations = radioStations(cards, channel); synchronized(came) { reached++; came[channel.handle] = stations }; if (answers.isEmpty()) tell() }
                 } } } }
                 teller.cancel(); tell()
             }
