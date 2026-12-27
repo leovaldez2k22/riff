@@ -41,6 +41,9 @@ class BugRound22NovTest {
             assertTrue(washScrim(mesh, minimum = 0f) < .2f, "${g.label} is dark enough to read on as it is")
             assertEquals(g, ShellBackground.of(g.key), "${g.label} is saved and read back by its key")
         }
-        assertNull(ShellBackground.Wash.mesh); assertEquals(ShellBackground.Wash, ShellBackground.of("gone"))
+        assertNull(ShellBackground.Wash.mesh); assertEquals(ShellBackground.Nightshade, ShellBackground.of("gone"))
+        // Owner, 27 December 2026: a new Riff opens with the Nightshade gradient; a choice already saved stays.
+        assertEquals(ShellBackground.Nightshade.key, DesktopSettings().shellBackground)
+        assertEquals(ShellBackground.Nightshade.key, HostSnapshot().shellBackground)
     }
 }

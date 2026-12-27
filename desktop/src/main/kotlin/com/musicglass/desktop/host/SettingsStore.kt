@@ -49,7 +49,7 @@ internal data class DesktopSettings(
     val vocalClarity:String=com.musicglass.desktop.audio.VocalClarityLevel.Off.key,
     val spatialAudioEnabled:Boolean=false,
     /** Owner, 19 November 2026: the window's background, the artwork wash or the darker glow. */
-    val shellBackground:String=ShellBackground.Wash.key,
+    val shellBackground:String=ShellBackground.Default.key,
     val singEnabled:Boolean=false,
     val reducedMotion: Boolean = false,
     /** `Animations.key`; [reducedMotion] keeps what it came to, for the start-up picture. */

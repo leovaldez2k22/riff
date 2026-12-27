@@ -354,7 +354,7 @@ internal data class HostSnapshot(
     val vocalClarity: String = com.musicglass.desktop.audio.VocalClarityLevel.Off.key,
     val spatialAudioEnabled: Boolean = false,
     /** Owner decision (0.50.0): a new install starts on the dark glow; saved files keep their own choice. */
-    val shellBackground: String = ShellBackground.Glow.key,
+    val shellBackground: String = ShellBackground.Default.key,
     /** T5.1: the living player backdrop (0.50.0 Phase 3.1). */
     val livingBackdrop: Boolean = true,
     /** T5.2 (`G1=A1`, `G3`): looping covers; excluded from portable backup by construction. */

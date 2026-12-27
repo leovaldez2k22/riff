@@ -56,15 +56,6 @@ internal object AppIcon {
         closePath()
     }
 
-    private val badge: Path2D.Double = Path2D.Double().apply {
-        moveTo(72.7, 25.0)
-        lineTo(75.3, 25.0); lineTo(75.3, 27.7); lineTo(78.0, 27.7)
-        lineTo(78.0, 30.3); lineTo(75.3, 30.3); lineTo(75.3, 33.0)
-        lineTo(72.7, 33.0); lineTo(72.7, 30.3); lineTo(70.0, 30.3)
-        lineTo(70.0, 27.7); lineTo(72.7, 27.7)
-        closePath()
-    }
-
     private fun awtColor(argb: Long): AwtColor =
         AwtColor(((argb shr 16) and 0xFF).toInt(), ((argb shr 8) and 0xFF).toInt(), (argb and 0xFF).toInt())
 
@@ -242,10 +233,10 @@ internal object AppIcon {
         try {
             when (design) {
                 IconDesign.A, IconDesign.F, IconDesign.Stripes, IconDesign.Dots, IconDesign.Ring -> {
-                    fillBoth(g, front); fillShape(g, badge, front)
+                    fillBoth(g, front)
                 }
                 IconDesign.C, IconDesign.Split, IconDesign.Pastel, IconDesign.Duotone -> {
-                    fillBoth(g, DARK); fillShape(g, badge, DARK)
+                    fillBoth(g, DARK)
                 }
                 IconDesign.D -> {
                     val rot = AffineTransform.getRotateInstance(Math.toRadians(90.0), pivot, pivot)
@@ -260,26 +251,24 @@ internal object AppIcon {
                     g.stroke = BasicStroke(3.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
                     g.draw(ribbonTop)
                     g.draw(ribbonBot)
-                    fillShape(g, badge, front)
                 }
                 IconDesign.H -> {
                     fillShape(g, ribbonTop, front)
                     fillShape(g, ribbonBot, partner)
-                    fillShape(g, badge, front)
                 }
                 IconDesign.I -> {
                     val soft = blend(front, WHITE, 0.42)
-                    fillBoth(g, soft); fillShape(g, badge, soft)
+                    fillBoth(g, soft)
                 }
                 IconDesign.Horizon -> {
-                    fillBoth(g, LIGHT); fillShape(g, badge, LIGHT)
+                    fillBoth(g, LIGHT)
                 }
                 IconDesign.Deep -> {
                     val bright = blend(front, WHITE, 0.28)
-                    fillBoth(g, bright); fillShape(g, badge, bright)
+                    fillBoth(g, bright)
                 }
                 IconDesign.Corner -> {
-                    fillBoth(g, LIGHT); fillShape(g, badge, DARK)
+                    fillBoth(g, LIGHT)
                 }
             }
         } finally {

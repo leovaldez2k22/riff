@@ -176,7 +176,10 @@ internal object WindowsShortcutIconSync {
         }
     }
 
-    /** Writes `<dataRoot>/icons/riff-icon-<design>-<colour>.ico`, removes stale icon files, and updates Riff shortcuts. */
+    /**
+     * Writes `<dataRoot>/icons/riff-mark-<design>-<colour>.ico`, removes stale icon files, and updates Riff shortcuts. Up to 0.50.0
+     * they were `riff-icon-…`, with a small plus: change the name when the drawing changes, or saved ones are never redrawn.
+     */
     fun syncIcon(
         design: IconDesign,
         colour: AccentPreset,
@@ -186,7 +189,7 @@ internal object WindowsShortcutIconSync {
     ): File {
         val iconDir = File(dataRoot, "icons")
         iconDir.mkdirs()
-        val icoFile = File(iconDir, "riff-icon-${design.key}-${colour.key}.ico")
+        val icoFile = File(iconDir, "riff-mark-${design.key}-${colour.key}.ico")
         if (!icoFile.isFile || icoFile.length() == 0L) {
             AppIcon.writeIco(design, colour, icoFile)
         }

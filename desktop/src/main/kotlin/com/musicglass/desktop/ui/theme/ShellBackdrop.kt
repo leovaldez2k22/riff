@@ -75,7 +75,9 @@ internal enum class ShellBackground(val key:String,val label:String,private val 
     val mesh:IntArray? by lazy { meshHex?.split(' ')?.map{(0xFF000000.toInt()) or it.toInt(16)}?.toIntArray() }
     val gradient:Boolean get()=meshHex!=null
     companion object {
-        fun of(key:String)=entries.firstOrNull{it.key==key}?:Wash
+        /** Owner, 27 December 2026: what a new Riff opens with. A background someone already has stays. */
+        val Default get()=Nightshade
+        fun of(key:String)=entries.firstOrNull{it.key==key}?:Default
         val gradients get()=entries.filter{it.gradient}
     }
 }
