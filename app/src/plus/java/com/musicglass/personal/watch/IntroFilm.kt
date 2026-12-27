@@ -33,16 +33,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -88,15 +91,21 @@ import kotlin.math.max
 @Composable private fun Film(motion: ChooserMotion) { val context = LocalContext.current; val owner = LocalLifecycleOwner.current; val player = remember(motion) { filmPlayer(context, motion) }
     var seen by remember { mutableStateOf(true) }; val goes = motion.calm && seen
     LaunchedEffect(goes) { player.playWhenReady = goes }
+    // The halves fly off with its last picture: decoding on would take from the phone what the chooser needs just then.
+    val stands by remember(motion) { derivedStateOf { motion.intro > Intro.STANDS } }; LaunchedEffect(stands) { if (stands) { player.tells(); player.stop() } }
     DisposableEffect(player, owner) { val watcher = LifecycleEventObserver { _, _ -> seen = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }; owner.lifecycle.addObserver(watcher)
-        onDispose { owner.lifecycle.removeObserver(watcher); player.tells(); player.release() } }
+        onDispose { owner.lifecycle.removeObserver(watcher); player.goesLater() } }
     // It fills the screen whatever its shape is; what stands over goes at the edges.
     AndroidView({ TextureView(it).also(player::setVideoTextureView) }, Modifier.fillMaxSize().layout { film, room -> val grown = max(room.maxWidth / Intro.WIDE.toFloat(), room.maxHeight / Intro.HIGH.toFloat())
         val put = film.measure(Constraints.fixed(ceil(Intro.WIDE * grown).toInt(), ceil(Intro.HIGH * grown).toInt())); layout(room.maxWidth, room.maxHeight) { put.place((room.maxWidth - put.width) / 2, (room.maxHeight - put.height) / 2) } }.clearAndSetSemantics {}) }
 
 /** The blade that runs along the chooser's slant, and what it leaves: two halves of the running film that fly apart, their edges aglow. */
 private fun Modifier.cut(motion: ChooserMotion) = drawWithContent {
-    val t = motion.intro; if (t < Intro.CUT) { drawContent(); return@drawWithContent }
+    val t = motion.intro; if (t >= Intro.CUT) { cutAt(t); return@drawWithContent }; drawContent()
+    // While the film waits to run, the cut is drawn too faint to be seen: the graphics chip gets it ready then, and not in the middle of it.
+    if (motion.filmed && !motion.calm && motion.ahead < AHEAD) { motion.ahead++; drawIntoCanvas { it.saveLayer(Rect(Offset.Zero, size), Paint().apply { alpha = FAINT }); cutAt(Intro.CUT + .1f); cutAt(Intro.PART + .5f); it.restore() } }
+}
+private fun ContentDrawScope.cutAt(t: Float) {
     val tall = size.height / size.width; val lean = chooserPlaces(tall, 1f, 0f, null, 0f, 0f); val angle = atan2(lean.nx, lean.ny) * 180 / PI.toFloat(); val apart = Intro.apart(t, tall)
     if (apart > 0f) for (up in listOf(true, false)) half(up, angle, apart, lean, tall, t) else drawContent()
     rotate(angle) { blade(t); sparks(t) }
@@ -118,7 +127,7 @@ private fun DrawScope.sparks(t: Float) { val reach = size.width * .6f
         val away = (if (n % 2 == 0) -1 else 1) * (.25f + 1.1f * chance(n + 200)) * size.width; val on = (.2f + chance(n + 300)) * size.width; val x = center.x - reach + 2 * reach * across; val left = 1 - ago / life
         fun at(s: Float) = Offset(x + on * s * .5f, center.y + away * s * (1 - .4f * s) + size.width * .5f * s * s)
         drawLine(WatchLook.introSparks[n % WatchLook.introSparks.size].copy(alpha = left), at(max(0f, ago - .05f)), at(ago), (.002f + .005f * chance(n + 400)) * size.width * (.4f + left), StrokeCap.Round, blendMode = BlendMode.Plus) } }
-private val GLOWS = floatArrayOf(.24f, .055f, .008f); private const val SPARKS = 90
+private val GLOWS = floatArrayOf(.24f, .055f, .008f); private const val SPARKS = 90; private const val FAINT = .004f; private const val AHEAD = 2
 
 /** Until the film's first picture a light breathes where it will begin. */
 @Composable private fun BoxScope.Waits() { var waited by remember { mutableFloatStateOf(0f) }; LaunchedEffect(Unit) { val from = withFrameNanos { it }; while (true) withFrameNanos { waited = (it - from) / 1e9f } }

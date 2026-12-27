@@ -2,6 +2,8 @@ package com.musicglass.personal.watch
 
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -23,6 +25,9 @@ internal fun filmPlayer(context: Context, motion: ChooserMotion): ExoPlayer = Ex
     })
     setMediaItem(MediaItem.fromUri(Uri.parse("android.resource://${context.packageName}/${R.raw.intro_film}"))); prepare()
 }
+/** Letting go of a player holds up the screen for a moment, so that waits until the chooser stands. */
+internal fun ExoPlayer.goesLater() { playWhenReady = false; Handler(Looper.getMainLooper()).postDelayed(::release, GOES_MS) }
+private const val GOES_MS = 900L
 /** Notes how evenly the film ran on this phone. */
 @OptIn(UnstableApi::class)
 internal fun ExoPlayer.tells() { videoDecoderCounters?.let { it.ensureUpdated(); Log.i("RiffLights", "intro film: ${it.renderedOutputBufferCount} pictures shown, ${it.droppedBufferCount} dropped") } }

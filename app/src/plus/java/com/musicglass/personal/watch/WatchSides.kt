@@ -81,7 +81,7 @@ internal fun asksFirst(context: Context, choices: WatchChoices): Boolean = choic
 internal fun saveAsked(context: Context, choices: WatchChoices, last: Boolean) { val prefs = context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE)
     if (!prefs.getBoolean("side_asked", false)) { prefs.edit().putBoolean("side_asked", true).apply(); if (!last) choices.set(WatchPick.Start, 3) } }
 /** One showing of the chooser. [cross]: leaves the side that shows; null before the app has begun. */
-private class SideQuestion(val cross: (() -> Unit)?, val first: Boolean, intro: Boolean) { val motion = ChooserMotion(if (intro) 0f else Intro.DONE) }
+private class SideQuestion(val cross: (() -> Unit)?, val first: Boolean, val intro: Boolean) { val motion = ChooserMotion(if (intro) 0f else Intro.DONE) }
 /** Plays the intro again, and then asks; its answer crosses as told. Null where it cannot be shown. */
 internal val LocalIntro = staticCompositionLocalOf<((cross: () -> Unit) -> Unit)?> { null }
 
@@ -114,8 +114,9 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     var asking by remember { mutableStateOf(if (!asked && asksFirst(context, choices)) (!context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).getBoolean("side_asked", false)).let { SideQuestion(null, it, it && upright && !policy.reduced) } else null) }
     SideEffect { asked = true; ListenShows.now = shown == AppSide.Listen && asking == null }
     var quietly by remember { mutableStateOf(false) }; val door = remember { SideDoor() }
-    /** On the very first start the app is put together only once the film is over: nothing is to make that stumble, and nobody sees the page yet. */
-    val held by remember { derivedStateOf { asking?.let { it.cross == null && it.motion.intro < Intro.LANDED } == true } }
+    /** On the very first start the app is put together only once a side is chosen and covers the screen: nothing is to make the film, or the way it opens on the chooser, stumble. */
+    val begins = remember { side }; var built by remember { mutableStateOf(false) }
+    val held by remember { derivedStateOf { asking?.let { it.cross == null && it.intro && !built && shown == begins } == true } }
     DisposableEffect(held) { QuietStart.hold(held); onDispose { QuietStart.hold(false) } }
     /** One tap on the icon: there at once, with the page that is left going off to its own side. */
     var swiftly by remember { mutableStateOf(false) }; var note by rememberSaveable { mutableStateOf(false) }
@@ -165,7 +166,7 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
         SideNote(note, shown == AppSide.Listen, policy, { note = false; choices.set(WatchSwitch.OneTap, true) }) { note = false }
         crossing?.let { now -> key(now) { AndroidView({ MeteorView(it, now) }, Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.clearAndSetSemantics {}.testTag("meteors")) } }
         asking?.let { question -> key(question) { SideChooser(side.takeIf { question.cross != null }, policy.reduced, settings.lightEffects, question.motion, last = last.takeIf { question.first }, onLast = { last = it },
-            onChosen = { to -> saveAsked(context, choices, last); covered = null; if (to == side) false else { question.cross?.invoke() ?: go(to); withTimeoutOrNull(CROSSES_MS) { snapshotFlow { covered }.filterNotNull().first() } == true } }) { asking = null } } }
+            onChosen = { to -> saveAsked(context, choices, last); covered = null; if (to == side) { if (held) { built = true; repeat(2) { withFrameNanos {} }; delay(SETTLES_MS) }; false } else { question.cross?.invoke() ?: go(to); withTimeoutOrNull(CROSSES_MS) { snapshotFlow { covered }.filterNotNull().first() } == true } }) { asking = null } } }
     }
 }
 /** Without a shower a side goes, and the other comes, a little smaller and to its own side: Listen left, Watch right. */

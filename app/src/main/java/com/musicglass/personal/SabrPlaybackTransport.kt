@@ -72,7 +72,7 @@ internal class ProviderMediaDataSource(
 }
 
 /** SABR failure without the library message (it can contain signed URLs), keeping the kind for recovery. */
-internal class SabrPlaybackFailure(message: String, val kind: SabrFailureKind?) : IOException(message)
+internal open class SabrPlaybackFailure(message: String, val kind: SabrFailureKind?) : IOException(message)
 
 /**
  * Presents ordered SABR audio chunks as a progressive byte stream for Media3. Every reader of one bootstrap key shares
@@ -116,8 +116,10 @@ private class SabrAudioDataSource(
         // Fault injection stays with the download, so recovery tests still meet it once per acquisition.
         if (!video && SabrFaultInjection.consume())
             throw SabrProtocolException("Injected attestation failure", SabrFailureKind.ATTESTATION_REQUIRED)
-        val chunks = if (video) SabrVideoStream(http, bootstrap, onResponse = onResponse, initialPlayerTimeMs = startMs).chunks()
-            else SabrAudioStream(http, bootstrap, onResponse = onResponse, initialPlayerTimeMs = startMs).chunks()
+        val chunks = SabrServers.stream(http, bootstrap.serverAbrStreamingUrl) { own ->
+            if (video) SabrVideoStream(own, bootstrap, onResponse = onResponse, initialPlayerTimeMs = startMs).chunks()
+            else SabrAudioStream(own, bootstrap, onResponse = onResponse, initialPlayerTimeMs = startMs).chunks()
+        }
         var begun = from == 0L
         chunks.collect { chunk ->
             // A jump's reader has the stream's head already.

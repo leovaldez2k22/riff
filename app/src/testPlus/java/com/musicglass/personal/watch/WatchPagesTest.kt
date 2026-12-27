@@ -71,6 +71,13 @@ class WatchPagesTest {
         assertEquals("A finger that only begins is not held", 101_000, at(101_000)); assertEquals(110_000, at(110_000)); assertFalse(snap.held)
         assertEquals(100_000, at(102_500)); assertTrue(snap.held); assertEquals(1, hits); assertEquals("It holds on a little longer than it takes", 100_000, at(103_500)); assertEquals(104_000, at(104_000)); assertEquals(100_000, at(98_000)); assertEquals(2, hits)
     }
+    @Test fun theSeekBarHoldsWhereAChapterStarts() {
+        var hits = 0; val snap = SeekSnap(100_000, 3_000, listOf(0, 200_000, 300_000, 304_000)); fun at(ms: Long) = snap.place(ms) { hits++ }
+        assertEquals(150_000, at(150_000)); assertEquals(200_000, at(198_000)); assertEquals(1, hits); assertFalse("Letting go there moves the video", snap.held)
+        assertEquals("It holds on a little longer than it takes", 200_000, at(203_500)); assertEquals(204_000, at(204_000)); assertEquals(200_000, at(202_000)); assertEquals(2, hits)
+        assertEquals("Between short chapters every place is within reach", 302_000, at(302_000)); assertEquals(304_000, at(303_500)); assertEquals(300_000, at(300_500)); assertEquals(4, hits)
+        assertEquals(100_000, at(101_000)); assertTrue(snap.held); assertEquals("The very start is none", 1_000, at(1_000)); assertEquals(5, hits)
+    }
     @Test fun aHoldIsFastUntilItIsLiftedOrLocked() {
         val hold = FastHold(); hold.moved(2f); hold.lift(); assertFalse(hold.locked || hold.on); hold.press(); assertTrue(hold.on); hold.lift(); assertFalse(hold.on)
         hold.press(); hold.moved(.6f); assertEquals(.6f, hold.ring, 0f); hold.moved(1.2f); assertTrue(hold.full); assertFalse("Only letting go locks it", hold.locked); hold.moved(.9f); assertTrue(hold.full); hold.moved(.4f); assertFalse(hold.full); hold.lift(); assertFalse("Back up again it is not kept", hold.on)

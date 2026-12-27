@@ -94,6 +94,14 @@ class SabrAcquisitionTest {
         assertEquals(1, downloads.get())
     }
 
+    @Test fun whoComesAfterADownloadBrokeOffGetsANewOne() {
+        val first = SabrAcquisitions.attach("sabr:broken") { emit -> emit(byteArrayOf(1, 2, 3)); throw IllegalStateException("gone") }
+        assertEquals(3, first.read(0, ByteArray(3), 0, 3) { true }); try { first.read(3, ByteArray(1), 0, 1) { true }; org.junit.Assert.fail("It broke off") } catch (_: SabrPlaybackFailure) { }
+        val second = SabrAcquisitions.attach("sabr:broken") { emit -> emit(byteArrayOf(4, 5, 6)) }
+        assertTrue(second !== first); val got = ByteArray(3); assertEquals(3, second.read(0, got, 0, 3) { true }); assertArrayEquals(byteArrayOf(4, 5, 6), got)
+        assertEquals("What had arrived is still there for its reader", 3, first.read(0, got, 0, 3) { true }); SabrAcquisitions.close("sabr:broken")
+    }
+
     private fun jump(from: Long, begins: Long) = SabrAcquisition(scope, { emit -> downloads.incrementAndGet(); begin(begins); emit(song.copyOfRange(begins.toInt(), song.size)) },
         1024 * 1024, { folder.newFile() }, from, readAhead = Long.MAX_VALUE)
 

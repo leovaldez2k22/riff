@@ -20,8 +20,6 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.*
 import java.util.UUID
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
 
 /** Background playback for real provider streams and on-device audio. */
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class, androidx.media3.common.util.ExperimentalApi::class])
@@ -108,8 +106,8 @@ class MusicPlaybackService : MediaLibraryService() {
             SleepRestore.None -> if(saved>0) persistSleepDeadline(0)
         }
     }
-    private var recoverySignal = RecoverySignal()
-    private val sabrHttp by lazy { HttpClient(OkHttp) { engine { sharePlaybackConnections() } } }
+    private var recoverySignal = RecoverySignal(); private var streamAwake: StreamAwake? = null
+    private val sabrHttp by lazy { SabrServers.says = events::append; SabrServers.client() }
     private val offline by lazy {OfflineMusicStore.get(this)}
     private var listeningId=""
     /** Feature 12: listened time per play for Encore, serialized off the main thread (M3 H15). */
@@ -233,7 +231,7 @@ class MusicPlaybackService : MediaLibraryService() {
             .build().apply {
             // The flag on, in list order: QueueOrder shuffles the list itself, once.
             setShuffleOrder(androidx.media3.exoplayer.source.ShuffleOrder.UnshuffledShuffleOrder(0))
-            setWakeMode(C.WAKE_MODE_NETWORK)
+            setWakeMode(C.WAKE_MODE_LOCAL); streamAwake = StreamAwake.of(this@MusicPlaybackService).also(::addListener)
             setAudioAttributes(AudioAttributes.Builder()
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                 .setUsage(C.USAGE_MEDIA).build(), true)
@@ -670,7 +668,7 @@ class MusicPlaybackService : MediaLibraryService() {
         provider.onAppReturn = null; session = null; sessionPlayer = null; mainPlayer = null; castPlayer = null; liveLocalAudioPositionMs = null
         offline.playbackBusy=false
         queue.resetForNewQueue(keepQueuedIds=true);serviceScope.cancel()
-        sabrHttp.close()
+        sabrHttp.close(); SabrServers.says = {}; streamAwake?.release(); streamAwake = null
         super.onDestroy()
     }
 }

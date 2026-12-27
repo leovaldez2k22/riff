@@ -359,7 +359,7 @@ internal class FullScreenControls(
                     FullScreenTimeline(
                         durationMs = durationMs, isLive = isLive, chapters = chapters, film = film,
                         at = at, buffered = buffered, scrubbing = scrubbing,
-                        onScrubStart = { if (slides != null && !isLive) snap = SeekSnap(playback.positionMs, (durationMs * SNAP_PART).toLong()); scrubMs = snapped(it); scrubbing = true; interactionTick++ },
+                        onScrubStart = { if (slides != null && !isLive) snap = SeekSnap(playback.positionMs, (durationMs * SNAP_PART).toLong(), chapters.map { it.startMs }); scrubMs = snapped(it); scrubbing = true; interactionTick++ },
                         onScrubMove = { scrubMs = snapped(it); interactionTick++ },
                         onScrubEnd = { if (snap?.held != true) seekClamped(it); snap = null; scrubbing = false; interactionTick++ },
                         marks = snap?.takeIf { scrubbing }?.let { marks + BarMark(it.homeMs, it.homeMs, Color.White) } ?: marks,

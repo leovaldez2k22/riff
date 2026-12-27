@@ -37,9 +37,11 @@ internal interface FullScreenSlides {
 internal const val SNAP_PART = .01f
 /**
  * Where a video was when a finger began to move through it. Once the finger has been away, coming near again holds it at
- * just that place, so that letting go there changes nothing. [near] is how near, in milliseconds.
+ * just that place, so that letting go there changes nothing. [near] is how near, in milliseconds. In the same way it is
+ * held where a chapter starts ([marks]), more narrowly where chapters are short.
  */
-internal class SeekSnap(val homeMs: Long, private val near: Long) {
+internal class SeekSnap(val homeMs: Long, private val near: Long, marks: List<Long> = emptyList()) {
+    private val marks = marks.filter { it > 0 }.distinct().sorted(); private var mark: Long? = null
     private var away = false
     var held = false; private set
     /** Where a finger that points at [to] leads; [onHeld] each time it has come back. */
@@ -48,8 +50,13 @@ internal class SeekSnap(val homeMs: Long, private val near: Long) {
         if (!away) { away = far > near * 3 / 2; return to }
         val was = held; held = far <= if (was) near * 5 / 4 else near
         if (held && !was) onHeld()
-        return if (held) homeMs else to
+        if (held) { mark = null; return homeMs }
+        val before = mark; mark = before?.takeIf { kotlin.math.abs(to - it) <= room(it) * 5 / 4 } ?: marks.minByOrNull { kotlin.math.abs(to - it) }?.takeIf { kotlin.math.abs(to - it) <= room(it) }
+        if (mark != null && mark != before) onHeld()
+        return mark ?: to
     }
+    /** How near [at] a finger is held: never so far that no place between two chapters could be reached. */
+    private fun room(at: Long): Long { val n = marks.indexOf(at); return minOf(near, (at - (marks.getOrNull(n - 1) ?: 0)) / 4, ((marks.getOrNull(n + 1) ?: Long.MAX_VALUE) - at) / 4) }
 }
 
 /** A stretch of the timeline in a colour of its own. */

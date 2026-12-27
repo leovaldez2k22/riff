@@ -33,9 +33,7 @@ import com.musicglass.personal.ProviderStream
 import com.musicglass.personal.SabrAcquisitions
 import com.musicglass.personal.SabrJumps
 import com.musicglass.personal.YouTubeMusicProvider
-import com.musicglass.personal.sharePlaybackConnections
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
+import com.musicglass.personal.SabrServers
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -59,7 +57,7 @@ import kotlinx.coroutines.launch
     /** Someone listens to it or moved it: it goes on, and its page begins where it is. */
     private var touched = false
     private var job: Job? = null; private var piece: String? = null
-    private val http by lazy { OkHttpStreamDataSource.client() }; private val sabr = lazy { HttpClient(OkHttp) { engine { sharePlaybackConnections() } } }
+    private val http by lazy { OkHttpStreamDataSource.client() }; private val sabr = lazy { SabrServers.client() }
     private val made = lazy { ExoPlayer.Builder(context).setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(4_000, 10_000, 500, 1_500).build()).build().apply {
         repeatMode = if (beside) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE; trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build(); sounds()
         addListener(object : Player.Listener { override fun onRenderedFirstFrame() { moves = of != null }

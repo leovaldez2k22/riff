@@ -14,9 +14,7 @@ import com.musicglass.personal.keep.KeepPlan
 import com.musicglass.personal.keep.KeepStore
 import com.musicglass.personal.keep.Kept
 import com.musicglass.personal.keep.KeptWords
-import com.musicglass.personal.sharePlaybackConnections
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
+import com.musicglass.personal.SabrServers
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.map
@@ -27,7 +25,7 @@ private val refused = ConcurrentHashMap<String, Set<String>>()
 private val began = ConcurrentHashMap<String, String>()
 private fun keepsWith(context: Context, id: String): YouTubeMusicProvider { val accounts = WatchAccounts.get(context); val now = accounts.provider; val key = now.storageScopeKey(); val first = began.putIfAbsent(id, key) ?: key
     return if (first == key) now else accounts.base.takeIf { it.storageScopeKey() == first } ?: now.also { began[id] = key } }
-private val sabr by lazy { HttpClient(OkHttp) { engine { sharePlaybackConnections() } } }
+private val sabr by lazy { SabrServers.client() }
 
 /** Where YouTube has the picture and the sound of [kept]: apart, as a rule, so they are kept as two files and played as one. */
 @OptIn(ExperimentalSabrApi::class)
@@ -38,9 +36,9 @@ internal suspend fun videoKeepPlan(context: Context, kept: Kept): KeepPlan {
     val stream = try { provider.resolve(id, excludedProfiles = refused[id].orEmpty(), video = pictured, download = true, maxVideoHeight = if (pictured) kept.high else 1080).getOrElse { throw KeepRefused(it) } } finally { if (kept.phone) PlainFiles.end(id) }
     if (stream.mimeType?.contains("mpegurl", true) == true) throw KeepStopped(KeepTrouble.Live)
     val soundName = if (pictured && (stream.videoUrl != null || stream.sabrVideoBootstrap != null)) KeepStore.SOUND else KeepStore.MEDIA
-    val sound = stream.sabrBootstrap?.let { from -> KeepFile(soundName, "", length = from.contentLengthBytes ?: 0) { SabrAudioStream(sabr, from).chunks().map { it.data } } }
+    val sound = stream.sabrBootstrap?.let { from -> KeepFile(soundName, "", length = from.contentLengthBytes ?: 0) { SabrServers.stream(sabr, from.serverAbrStreamingUrl) { SabrAudioStream(it, from).chunks() }.map { it.data } } }
         ?: KeepFile(soundName, stream.url, headers = stream.headers, ranged = stream.boundedRange, length = stream.contentLength ?: 0)
-    val picture = if (soundName == KeepStore.MEDIA) null else stream.sabrVideoBootstrap?.let { from -> KeepFile(KeepStore.MEDIA, "", length = from.selectedVideoContentLengthBytes ?: 0) { SabrVideoStream(sabr, from).chunks().map { it.data } } }
+    val picture = if (soundName == KeepStore.MEDIA) null else stream.sabrVideoBootstrap?.let { from -> KeepFile(KeepStore.MEDIA, "", length = from.selectedVideoContentLengthBytes ?: 0) { SabrServers.stream(sabr, from.serverAbrStreamingUrl) { SabrVideoStream(it, from).chunks() }.map { it.data } } }
         ?: KeepFile(KeepStore.MEDIA, stream.videoUrl!!, headers = stream.headers, ranged = stream.boundedRange)
     // The words come along, in the language of the settings.
     val catalog = WatchCatalog(provider.sessionManager); val choices = WatchChoices(context); val language = wordLanguage(choices.pick(WatchPick.WordsLanguage))

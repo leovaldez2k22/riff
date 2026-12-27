@@ -46,8 +46,11 @@ class IntroTest {
     private fun sides() = compose.setContent { WatchSides({ Box(Modifier.fillMaxSize().testTag("listen")) }) { Box(Modifier.fillMaxSize().testTag("page")) } }
     @Test fun theFirstStartPlaysItOverTheChoiceAndSkipOpensTheChoice() { sides(); compose.mainClock.advanceTimeBy(300)
         assertEquals(1, compose.count("intro_film")); assertEquals("The choice stands behind it", 1, compose.count("side_chooser")); assertEquals("The app is put together later", 0, compose.count("listen")); compose.onNodeWithTag("intro_skip").performClick(); compose.mainClock.advanceTimeBy(2_500)
-        assertEquals(0, compose.count("intro_film")); assertEquals(0, compose.count("intro_skip")); assertEquals(1, compose.count("choose_last")); assertEquals(1, compose.count("listen")); compose.onNodeWithTag("choose_Watch").performClick(); compose.mainClock.advanceTimeBy(8_000)
+        assertEquals(0, compose.count("intro_film")); assertEquals(0, compose.count("intro_skip")); assertEquals(1, compose.count("choose_last")); assertEquals("Nor while the choice opens", 0, compose.count("listen")); compose.onNodeWithTag("choose_Watch").performClick(); compose.mainClock.advanceTimeBy(8_000)
         assertEquals(1, compose.count("page")); assertEquals("Watch has no opening of its own", 0, compose.count("intro_film")); assertFalse(asksFirst(context, WatchChoices(context))) }
+    @Test fun theSideThatWasThereIsPutTogetherUnderTheChoice() { sides(); compose.mainClock.advanceTimeBy(300); compose.onNodeWithTag("intro_skip").performClick(); compose.mainClock.advanceTimeBy(2_500); assertEquals(0, compose.count("listen"))
+        compose.onNodeWithTag("choose_Listen").performClick(); compose.mainClock.advanceTimeBy(700); assertEquals("It is there before the choice fades", 1, compose.count("listen")); assertEquals(1, compose.count("side_chooser")); compose.mainClock.advanceTimeBy(2_000)
+        assertEquals(1, compose.count("listen")); assertEquals(0, compose.count("side_chooser")) }
     @Test fun whoHasSeenItGoesStraightToTheirSide() { context.getSharedPreferences("watch", Context.MODE_PRIVATE).edit().putBoolean("side_asked", true).putString("side", "Watch").commit(); sides(); compose.mainClock.advanceTimeBy(300)
         assertEquals(0, compose.count("intro_film")); assertEquals(0, compose.count("side_chooser")); assertEquals(1, compose.count("page")) }
 

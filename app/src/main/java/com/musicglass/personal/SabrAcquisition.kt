@@ -107,6 +107,9 @@ internal class SabrAcquisition(
     /** A jump that brought nothing: its reader goes back to the download from the start. */
     fun isMissedJump(): Boolean = lock.withLock { from > 0 && failure != null && spool.size == 0L }
 
+    /** It broke off: who comes now gets a download of their own, while its readers still read what had arrived. */
+    val brokeOff: Boolean get() = lock.withLock { failure != null }
+
     /** False once freed: the caller makes a new acquisition. */
     fun attach(): Boolean = lock.withLock {
         if (freed) return false
@@ -185,7 +188,7 @@ internal class SabrAcquisition(
 /** Process-wide: one acquisition per SABR key, so every reader of an entry's stream shares its bytes. */
 internal object SabrAcquisitions {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val live = ConcurrentHashMap<String, SabrAcquisition>()
+    private val live = ConcurrentHashMap<String, SabrAcquisition>(); private val made = java.util.concurrent.atomic.AtomicInteger()
     /** Where long songs spill; set by the service. Without it, everything stays in memory. */
     @Volatile var spillDir: File? = null
 
@@ -193,10 +196,10 @@ internal object SabrAcquisitions {
         val name = if (from == 0L) key else "$key@$from"
         while (true) {
             val acquisition = live.computeIfAbsent(name) {
-                SabrAcquisition(scope, produce, SABR_MEMORY_CAP, { spillDir?.let { dir -> dir.mkdirs(); File(dir, "$name.spool") } }, from,
+                SabrAcquisition(scope, produce, SABR_MEMORY_CAP, { spillDir?.let { dir -> dir.mkdirs(); File(dir, "$name.${made.incrementAndGet()}.spool") } }, from,
                     onFreed = { gone -> live.remove(name, gone) })
             }
-            if (acquisition.attach()) return acquisition
+            if (!acquisition.brokeOff && acquisition.attach()) return acquisition
             live.remove(name, acquisition)
         }
     }

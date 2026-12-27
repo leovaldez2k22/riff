@@ -105,6 +105,8 @@ internal fun chooserHalf(at: Offset, w: Float, h: Float): AppSide { val x = at.x
     var intro by mutableFloatStateOf(intro)
     /** The film's first picture is up; [filmless]: this phone cannot play it. */
     var filmed by mutableStateOf(false); var filmless by mutableStateOf(false)
+    /** How often the cut was drawn unseen, ahead of its time. */
+    var ahead = 0
     /** The last picture of the film: how far into it, in millionths of a second, and when it is shown, by the phone's clock. */
     @Volatile var filmAt = 0L; @Volatile var filmShown = 0L
     /** Skipped before the name was there: it does not come up in the cut either. */
@@ -115,6 +117,9 @@ internal fun chooserHalf(at: Offset, w: Float, h: Float): AppSide { val x = at.x
     fun settles(dt: Float) { stood += dt; even = if (dt < EVEN_S) even + 1 else 0; if (even >= EVEN_ROW || stood > SETTLES_S) calm = true }
     /** How far the film is at the moment [now]; null while it tells nothing new. */
     fun told(now: Long): Float? { val ago = (now - filmShown) / 1e9f; return if (filmAt > 0 && ago in -.1f..FILM_SAYS_S) filmAt / 1e6f + ago else null }
+    /** How evenly the cut went: its frames, and the longest wait between two of them. */
+    private var frames = 0; private var longest = 0f; private var worst = 0f
+    fun cutFrame(dt: Float) { if (intro in Intro.CUT..<Intro.DONE) { frames++; if (dt > longest) { longest = dt; worst = intro - Intro.CUT } } else if (intro >= Intro.DONE && frames > 0) { android.util.Log.i("RiffLights", "intro cut: $frames frames, longest ${(longest * 1000).toInt()} ms at ${(worst * 1000).toInt()} ms"); frames = 0 } }
     @Volatile var time = 3f; @Volatile var flash = 0f; 
     /** The drawing thread's first picture is up. */
     var fresh by mutableStateOf(false)
@@ -149,7 +154,7 @@ internal fun chooserHalf(at: Offset, w: Float, h: Float): AppSide { val x = at.x
         snapshotFlow { motion.intro >= Intro.LANDED }.first { it }; motion.busy = false; return@LaunchedEffect }
         withTimeoutOrNull(DRAWS_MS) { snapshotFlow { motion.fresh || motion.dark }.first { it } } ?: run { motion.dark = true }; if (last != null) motion.open = 1f else run(OPENS_MS) { p -> motion.open = 1 - (1 - p).pow(3.2f) }; motion.busy = false; if (!still) run(FLASHES_MS) { p -> motion.flash = (1 - p) * (1 - p) } }
     LaunchedEffect(motion) { var before = withFrameNanos { it }
-        while (true) withFrameNanos { now -> val whole = (now - before) / 1e9f; val dt = whole.coerceAtMost(.06f); before = now; if (!motion.calm && motion.filmed && gone()) motion.settles(whole); if (!still) { motion.time += dt; if (motion.intro >= Intro.CUT || motion.calm) introGoes(motion, now, dt) }; val k = if (still) 1f else 1 - exp(-dt / .09f)
+        while (true) withFrameNanos { now -> val whole = (now - before) / 1e9f; val dt = whole.coerceAtMost(.06f); before = now; if (!motion.calm && motion.filmed && gone()) motion.settles(whole); if (!still) { motion.time += dt; if (motion.intro >= Intro.CUT || motion.calm) introGoes(motion, now, dt); motion.cutFrame(whole) }; val k = if (still) 1f else 1 - exp(-dt / .09f)
             motion.heatListen += ((if (motion.hot == AppSide.Listen) 1f else 0f) - motion.heatListen) * k; motion.heatWatch += ((if (motion.hot == AppSide.Watch) 1f else 0f) - motion.heatWatch) * k } }
     BackHandler(enabled = last == null || plays) { if (motion.intro < Intro.CUT) skip() else close() }
     val name = string(R.string.watch_choose)
@@ -207,16 +212,17 @@ private class ChooserPainter(window: Surface, private val release: () -> Unit, w
         while (!stopped) {
             // Behind the film it stands ready with one picture, and costs nothing.
             if (drawn && motion.intro < Intro.CUT - WAKES_S) { sleep(RESTS_MS); last = System.nanoTime(); continue }
-            val now = System.nanoTime(); if (now - last > SLOW_NS) { if (++slow == 8 && fine > .4f) { fine *= .75f; slow = 0 } }; last = now
-            val w = (width * fine).toInt().coerceAtLeast(1); val h = (height * fine).toInt().coerceAtLeast(1)
-            if (fine < 1f && held != w) { held = w; GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, page); GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
+            val now = System.nanoTime(); if (now - last > SLOW_NS && motion.intro >= Intro.DONE) { if (++slow == 8 && fine > .4f) { fine *= .75f; slow = 0 } }; last = now
+            // While the halves of the film still fly over it, it is drawn coarser: everything moves, and both share the graphics chip.
+            val share = if (motion.intro < Intro.LANDED) min(fine, FLIES) else fine; val w = (width * share).toInt().coerceAtLeast(1); val h = (height * share).toInt().coerceAtLeast(1)
+            if (share < 1f && held != w) { held = w; GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, page); GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
                 GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, frame[0]); GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, page, 0) }
-            val into = if (fine < 1f) frame[0] else 0; val flash = max(motion.flash, Intro.flash(motion.intro)); val places = motion.places(tall)
+            val into = if (share < 1f) frame[0] else 0; val flash = max(motion.flash, Intro.flash(motion.intro)); val places = motion.places(tall)
             GLES20.glDisable(GLES20.GL_BLEND); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, into); full(halves, w, h) { GLES20.glUniform2f(spots.getValue("R"), w.toFloat(), h.toFloat()); GLES20.glUniform2f(spots.getValue("N"), places.nx, places.ny); GLES20.glUniform2f(spots.getValue("H"), motion.heatListen, motion.heatWatch); GLES20.glUniform1f(spots.getValue("T"), motion.time); GLES20.glUniform1f(spots.getValue("O"), motion.open)
                 GLES20.glUniform1f(spots.getValue("sh"), places.shift); GLES20.glUniform1f(spots.getValue("F"), flash); GLES20.glUniform3fv(spots.getValue("A"), 1, places.listen, 0); GLES20.glUniform3fv(spots.getValue("B"), 1, places.watch, 0); GLES20.glUniformMatrix3fv(spots.getValue("W"), 1, false, tint, 0) }
-            if (fine < 1f) { GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, page); full(copy, width, height) { GLES20.glUniform2f(GLES20.glGetUniformLocation(it, "R"), width.toFloat(), height.toFloat()) } }
+            if (share < 1f) { GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, page); full(copy, width, height) { GLES20.glUniform2f(GLES20.glGetUniformLocation(it, "R"), width.toFloat(), height.toFloat()) } }
             if (!swap()) break; drawn = true
         }
     }
-    private companion object { const val WAKES_S = .15f; const val RESTS_MS = 15L; const val COPY = "precision highp float;uniform vec2 R;uniform sampler2D S;void main(){gl_FragColor=texture2D(S,gl_FragCoord.xy/R);}" }
+    private companion object { const val FLIES = .6f; const val WAKES_S = .15f; const val RESTS_MS = 15L; const val COPY = "precision highp float;uniform vec2 R;uniform sampler2D S;void main(){gl_FragColor=texture2D(S,gl_FragCoord.xy/R);}" }
 }

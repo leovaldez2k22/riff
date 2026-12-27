@@ -92,8 +92,8 @@ internal object ListenFilm {
 internal fun listenFast(choices: WatchChoices): Int = minOf(choices.pick(WatchPick.Fast), (SPEED_MAX * 100).toInt())
 
 @Composable internal fun ListenFull(of: FullFilm, picture: @Composable BoxScope.(VideoZoom) -> Unit) {
-    val context = LocalContext.current; val window = LocalActivity.current?.window; val choices = remember(context) { WatchChoices(context) }; val live by rememberUpdatedState(of.isLive)
-    val slides = remember(window, of.playback) { WatchFullSlides(context, window, of.playback, choices, ListenFilm.hold, { live }, onMore = null, listens = true) }
+    val context = LocalContext.current; val window = LocalActivity.current?.window; val choices = remember(context) { WatchChoices(context) }; val live by rememberUpdatedState(of.isLive); val chapters by rememberUpdatedState(of.chapters)
+    val slides = remember(window, of.playback) { WatchFullSlides(context, window, of.playback, choices, ListenFilm.hold, { live }, onMore = null, listens = true, marks = { chapters.map { it.startMs } }) }
     DisposableEffect(slides) { slides.show(); onDispose { slides.leave() } }
     ListenFilm.Runs(of.playback, listenFast(choices) / 100f); if (ListenFilm.turned) TurnedBack(of.onClose); DisposableEffect(Unit) { onDispose { ListenFilm.turned = false } }
     val step = choices.pick(WatchPick.DoubleTap)

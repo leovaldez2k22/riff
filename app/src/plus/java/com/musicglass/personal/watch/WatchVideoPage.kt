@@ -219,9 +219,9 @@ private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideo
             if (down.position.y < size.height - WatchLook.seekTouch.toPx() || up.uptimeMillis - down.uptimeMillis > viewConfiguration.longPressTimeoutMillis) return@awaitEachGesture
             up.consume(); tapped = true }
         // Each chapter the finger passes is felt.
-        // Near where the video was when the finger came down, it is held at just that place.
-        val snap = SeekSnap(playback.positionMs, (length * SNAP_PART).toLong()); home = snap.homeMs
-        var part = -1; fun move(x: Float) { val to = snap.place(at(x)) { uiHaptic(HapticCue.Threshold) }; val now = parts.indexOfLast { it.startSeconds * 1000L <= to }; if (part >= 0 && now != part) uiHaptic(HapticCue.Mark); part = now; onScrub(to) }
+        // Near where the video was when the finger came down, and near the start of a chapter, it is held at just that place.
+        val snap = SeekSnap(playback.positionMs, (length * SNAP_PART).toLong(), parts.map { it.startSeconds * 1000L }); home = snap.homeMs
+        var part = -1; fun move(x: Float) { var held = false; val to = snap.place(at(x)) { held = true; uiHaptic(HapticCue.Threshold) }; val now = parts.indexOfLast { it.startSeconds * 1000L <= to }; if (part >= 0 && now != part && !held) uiHaptic(HapticCue.Mark); part = now; onScrub(to) }
         move(down.position.x); if (!tapped) horizontalDrag(down.id) { move(it.position.x); it.consume() }; home = null; onDone(!snap.held) } })
         .semantics { contentDescription = name; progressBarRangeInfo = ProgressBarRangeInfo((second * 1000f).coerceAtMost(length.toFloat()), 0f..length.toFloat()); setProgress { playback.seekTo(it.toLong()); true } }.testTag("watch_seek").drawBehind {
             val high = if (scrub() != null) WatchLook.line.toPx() * 2 else if (grown) WatchLook.line.toPx() else WatchLook.badgePadV.toPx(); val top = size.height - high

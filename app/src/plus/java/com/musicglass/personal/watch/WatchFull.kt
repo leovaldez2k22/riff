@@ -91,7 +91,7 @@ private const val HINT_STAYS_MS = 2_600L
  * The slides of full screen: brightness on the left, volume on the right, sideways through the video, and up in the
  * middle for more videos. The brightness chosen is kept for the next videos; loudness past 100 % ends with the video.
  */
-internal class WatchFullSlides(private val context: Context, private val window: Window?, private val playback: PlaybackGateway, private val choices: WatchChoices, val hold: FastHold, private val live: () -> Boolean, private val listens: Boolean = false, private val onMore: (() -> Unit)?) : FullScreenSlides {
+internal class WatchFullSlides(private val context: Context, private val window: Window?, private val playback: PlaybackGateway, private val choices: WatchChoices, val hold: FastHold, private val live: () -> Boolean, private val listens: Boolean = false, /** Where chapters start, in milliseconds. */ private val marks: () -> List<Long> = { emptyList() }, private val onMore: (() -> Unit)?) : FullScreenSlides {
     private val prefs = context.getSharedPreferences("watch", Context.MODE_PRIVATE)
     private val audio = context.getSystemService(AudioManager::class.java)
     private val loudest = audio?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 1
@@ -135,7 +135,7 @@ internal class WatchFullSlides(private val context: Context, private val window:
             if (abs(by.y) > abs(by.x) && (from.y < edge || from.y > area.height - edge)) { idle = true; return true }
             kind = slideOf(from.x, by.x, by.y, area.width, live() || playback.state.durationMs <= 0, SIDES[choices.pick(WatchPick.SlideLeft)], SIDES[choices.pick(WatchPick.SlideRight)]).also { if (it == null || it == Slide.Speed && live() || it == Slide.More && onMore == null || it == Slide.Leave && choices.on(WatchSwitch.DownLeaves) || it == Slide.Place && !choices.on(WatchSwitch.Across)) { refused = true; return false } }
             sliding = true; shown = kind; up = 0f; onLeft = from.x < area.width / 2; way = SLIDES_FAR[choices.pick(WatchPick.SlideFar)]
-            when (kind) { Slide.Brightness -> this.from = brightness ?: phoneLight(); Slide.Volume -> { volume.begin(loudness(), SystemClock.uptimeMillis()); level = volume.level }; Slide.Place -> { fromMs = playback.positionMs; placeMs = fromMs; snap = SeekSnap(fromMs, (minOf(ACROSS_MS, playback.state.durationMs) * SNAP_PART).toLong()) }; Slide.Speed -> { this.from = playback.state.speed; speed = this.from; hold.leaves() }; else -> Unit }
+            when (kind) { Slide.Brightness -> this.from = brightness ?: phoneLight(); Slide.Volume -> { volume.begin(loudness(), SystemClock.uptimeMillis()); level = volume.level }; Slide.Place -> { fromMs = playback.positionMs; placeMs = fromMs; snap = SeekSnap(fromMs, (minOf(ACROSS_MS, playback.state.durationMs) * SNAP_PART).toLong(), marks()) }; Slide.Speed -> { this.from = playback.state.speed; speed = this.from; hold.leaves() }; else -> Unit }
         }
         up = -by.y / area.height.coerceAtLeast(1f) * if (kind == Slide.More) 1f else way
         when (kind) {
@@ -223,7 +223,7 @@ internal fun talks(details: WatchDetails, video: WatchVideo) = video.live && det
 @Composable internal fun WatchFull(video: WatchVideo, details: WatchDetails?, model: WatchModel, nav: WatchNav, next: List<WatchVideo>) {
     val context = LocalContext.current; val window = LocalActivity.current?.window; val playback = model.playback; val motion = LocalMotionPolicy.current
     var more by remember { mutableStateOf(false) }; var controls by remember { mutableStateOf(false) }; val locked = model.lock.on
-    val slides = remember(window, playback) { WatchFullSlides(context, window, playback, model.choices, model.fast, { model.video?.live == true }) { more = true } }
+    val slides = remember(window, playback) { WatchFullSlides(context, window, playback, model.choices, model.fast, { model.video?.live == true }, marks = { model.known?.takeIf { it.video.id == model.video?.id }?.chapters.orEmpty().map { it.startSeconds * 1000L } }) { more = true } }
     DisposableEffect(slides) { slides.show(); onDispose { slides.leave() } }
     val around = remember { RoundLook() }; val round = model.tools.round && PlaybackModes.watch; SideEffect { slides.round = if (round) around else null }; val twin = model.twin.of != null
     // The comments stand beside the picture, which makes room for them.

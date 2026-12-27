@@ -16,8 +16,8 @@ internal object Intro {
     const val BURST = 11.2f; const val NAMED = BURST + .42f
     /** A blade of light runs along the slant; Skip leads here. */
     const val CUT = 15f
-    /** The film comes apart. It still runs in both halves. */
-    const val PART = CUT + .22f
+    /** The film comes apart. It still runs in both halves as they crack open, and stands still once they fly. */
+    const val PART = CUT + .22f; const val STANDS = PART + .28f
     /** The halves are gone and the chooser can be used. */
     const val LANDED = PART + .95f
     /** The names and the box are there too. */

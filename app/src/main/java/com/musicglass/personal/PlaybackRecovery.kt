@@ -52,6 +52,8 @@ internal fun classifyFault(errorCodeName: String, causes: List<Throwable>, sourc
     if (unplayable || messages.any { it in unplayableReasons }) return fault(RecoveryClass.UnsupportedMedia)
     if (!online) return fault(RecoveryClass.Offline)
     if (status == 429) return fault(RecoveryClass.RateLimited)
+    // Nothing was refused: a server is silent. The same client gets a fresh address, and none is ruled out.
+    if (causes.any { it is NoServerAnswers }) return fault(RecoveryClass.ProviderUnavailable)
     val sabr = causes.firstNotNullOfOrNull { it as? SabrPlaybackFailure }
     if (sabr?.kind == SabrFailureKind.ATTESTATION_REQUIRED) return fault(RecoveryClass.AttestationExpired)
     if (causes.any { it is SolverUnavailableException }) return fault(RecoveryClass.SolverUnavailable)
