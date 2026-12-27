@@ -214,11 +214,12 @@ internal class DesktopAudioRuntime(
         // the whole engine for it, and every later song had to wait for a new one.
         val engineTimeout=cause is java.util.concurrent.TimeoutException&&causes.none{it is java.io.IOException}
         if(engineTimeout)mixer.signalTimeout()
-        val code=failure?.code?:if(engineTimeout)"ENGINE_TIMEOUT" else when(cause){is java.util.concurrent.TimeoutException->"SOURCE_IO_FAILED";is LinkageError->"NATIVE_DEPENDENCY_UNAVAILABLE";is java.io.IOException->"SOURCE_IO_FAILED";is InterruptedException->"CANCELLED";else->"AUDIO_COMMAND_REJECTED"}
-        val message=failure?.message?:"${cause.javaClass.simpleName}: ${if(cause is IllegalArgumentException || cause is IllegalStateException)cause.message.orEmpty().take(160) else "Audio source or output operation failed"}"
+        val refused=streamRefused(causes)
+        val code=if(refused)STREAM_REFUSED else failure?.code?:if(engineTimeout)"ENGINE_TIMEOUT" else when(cause){is java.util.concurrent.TimeoutException->"SOURCE_IO_FAILED";is LinkageError->"NATIVE_DEPENDENCY_UNAVAILABLE";is java.io.IOException->"SOURCE_IO_FAILED";is InterruptedException->"CANCELLED";else->"AUDIO_COMMAND_REJECTED"}
+        val message=if(refused)playbackFailureText(causes) else failure?.message?:playbackFailureText(causes)
         // Owner, 27 November 2026: "IllegalStateException: Check failed." reached the dock with nothing saying where.
         // A failure that is not one of our coded ones logs its type and code location only (no message: it may hold a URL).
-        if(failure==null||code=="SOURCE_IO_FAILED")
+        if(failure==null||refused||code=="SOURCE_IO_FAILED")
             System.err.println("RIFF_AUDIO_FAILURE command=${command.javaClass.simpleName} code=$code chain=${causes.joinToString(" > "){it.javaClass.simpleName}}${streamFailureDetail(causes)} at="+
                 cause.stackTrace.take(14).joinToString(" < "){"${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}"})
         return AudioResult(command.requestId,false,mixer.getTimelineEpoch(),message,
@@ -240,6 +241,28 @@ internal class DesktopAudioRuntime(
 
     // A monitor that will not stop must not keep the mixer and sessions open (audit revision, 30 November 2026).
     @Synchronized override fun close() {if(closed)return;closed=true;try{runCatching{routeMonitor?.close()};routeMonitor=null}finally{try{visualizer.close();mixer.close()}finally{musicSessions.close()}}}
+}
+
+/**
+ * 28 December 2026: YouTube itself said no to every client (a song not for this country, or "Sign in to confirm you're not
+ * a bot" on a busy or shared address). Asking three more times, some sixty requests each, only makes that worse, so
+ * this is not among [RECOVERABLE_STREAM_FAULTS]; Play asks again.
+ */
+internal const val STREAM_REFUSED = "STREAM_REFUSED"
+internal const val YOUTUBE_REFUSED = "YouTube will not play this right now. Try again later, or try another version. A VPN can cause this too."
+internal fun streamRefused(causes: List<Throwable>): Boolean =
+    causes.filterIsInstance<com.metrolist.innertubex.extraction.StreamResolveException>().firstOrNull()
+        ?.let { it.reason != com.metrolist.innertubex.extraction.StreamResolveException.Reason.NETWORK && it.reason != com.metrolist.innertubex.extraction.StreamResolveException.Reason.UNKNOWN } == true
+
+/** What people read when a song does not start: plain words, never a class name (28 December 2026). The log keeps the rest. */
+internal fun playbackFailureText(causes: List<Throwable>): String {
+    val cause = causes.last()
+    return when {
+        causes.any { it is com.metrolist.innertubex.extraction.StreamResolveException } -> YOUTUBE_REFUSED
+        cause is java.util.concurrent.TimeoutException -> "This took too long to start. Press Play to try again."
+        cause is IllegalArgumentException || cause is IllegalStateException -> cause.message.orEmpty().take(160).takeIf { it.isNotBlank() && it != "Check failed." && it != "Failed requirement." } ?: "This could not be played. Press Play to try again."
+        else -> "This could not be played. Press Play to try again."
+    }
 }
 
 /**

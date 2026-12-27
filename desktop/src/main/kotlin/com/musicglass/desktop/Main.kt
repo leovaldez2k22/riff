@@ -497,7 +497,9 @@ fun main(rawArgs: Array<String>) {
                         // Coming from the main window, the mini-player returns to where it was last left, kept on screen.
                         // Audit W15 (22 November 2026): its size is kept on screen too; it used to keep only the position.
                         val miniX=miniGeometry.miniX;val miniY=miniGeometry.miniY
-                        if((leaving==WindowMode.Main||leaving==null)&&miniX!=null&&miniY!=null){
+                        // Before 28 December 2026 it first opened at 0, 0 and that was saved: a place nobody chose.
+                        val placed=miniX!=null&&miniY!=null&&!(miniX==0f&&miniY==0f)
+                        if((leaving==WindowMode.Main||leaving==null)&&placed&&miniX!=null&&miniY!=null){
                             val place=windowStateManager.clampToScreenWorkArea(miniX.toInt(),miniY.toInt(),miniWidth.toInt(),miniHeight.toInt())
                             windowState.size=DpSize(place.width.dp,place.height.dp)
                             windowState.position=WindowPosition(place.x.dp,place.y.dp)
@@ -891,7 +893,7 @@ fun main(rawArgs: Array<String>) {
                             onDismiss = { host.dispatch(DesktopCommand.DismissNotification()) },
                             // Found in the 10 December bug hunt: over a player that fills the window (the radio room, the
                             // episode player) the pill covered its controls; there it stands at the top instead.
-                            modifier = if (hostSnapshot.playerOpen && shellState.windowMode == WindowMode.Main)
+                            modifier = if ((hostSnapshot.playerOpen || shellState.playerOpen) && shellState.windowMode == WindowMode.Main)
                                 Modifier.align(Alignment.TopCenter).padding(top = RiffNoticeTokens.overPlayerTop)
                             else Modifier.align(Alignment.BottomCenter).padding(
                                 bottom = noticeClearance(hostSnapshot.replayTarget()?.positionMs, shellState.windowMode == WindowMode.Main) + RiffDesktop.rowInset))

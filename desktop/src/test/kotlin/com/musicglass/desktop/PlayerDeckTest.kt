@@ -19,11 +19,6 @@ import javax.imageio.ImageIO
 class PlayerDeckTest {
     @Test fun marqueeAndRequestPolicyFollowAccessibilityAndActualSize() {
         assertEquals(1024,artworkRequestPixels(720f));assertEquals(2048,artworkRequestPixels(3000f))
-        assertTrue(playerTitleScrolls(false,1f,true,false,false))
-        assertFalse(playerTitleScrolls(true,1f,true,false,false))
-        assertFalse(playerTitleScrolls(false,1.5f,true,false,false))
-        assertFalse(playerTitleScrolls(false,1f,true,true,false))
-        assertFalse(playerTitleScrolls(false,1f,true,false,true))
     }
     @Test fun thumbnailCannotSatisfyHighResolutionArtworkRequest()=runBlocking {
         val root=Files.createTempDirectory("deck-art").toFile()

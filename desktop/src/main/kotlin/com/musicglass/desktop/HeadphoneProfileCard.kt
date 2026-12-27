@@ -7,7 +7,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.*
 import java.io.File
 
@@ -20,11 +21,20 @@ internal data class ProfilePreview(val fit:AutoEqFit,val target:FloatArray?=null
     var preview by remember{mutableStateOf<ProfilePreview?>(null)};var notice by remember{mutableStateOf<String?>(null)}
     LaunchedEffect(query.isNotBlank()){if(query.isNotBlank()&&library==null)library=withContext(Dispatchers.IO){AutoEqLibrary.load()}}
     LaunchedEffect(query,library){val entries=library;matches=if(entries==null)emptyList()else withContext(Dispatchers.Default){AutoEqLibrary.search(entries,query)}}
-    Column(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSpace.item).testTag("headphone_profile"),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-        RiffText("Headphone profile",style=RiffText.sectionHeading)
+    Column(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSpace.block).testTag("headphone_profile"),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+        RiffText("Headphone profile",style=RiffText.rowTitle)
         applied?.let{RiffText("Applied: ${it.name} · %.1f dB error".format(java.util.Locale.ROOT,it.errorDb),color=RiffColors.muted,maxLines=3)}
-        RiffText("Search headphones",color=RiffColors.muted)
-        BasicTextField(query,{query=it.take(80)},singleLine=true,textStyle=TextStyle(color=RiffColors.white,fontFamily=InterFamily,fontSize=RiffDesktopType.body),cursorBrush=SolidColor(LocalAccent.current),modifier=Modifier.fillMaxWidth().background(RiffColors.white.copy(alpha=RiffOpacity.card)).padding(RiffSpace.item).testTag("headphone_profile_search").riffTypingField())
+        val fieldShape=androidx.compose.foundation.shape.RoundedCornerShape(RiffRedesignSettings.findCorner)
+        Row(Modifier.fillMaxWidth().height(RiffRedesignSettings.findHeight).riffGlass(RiffGlassRole.Field,fieldShape)
+            .border(RiffRedesignShell.hairline,RiffColors.white.copy(alpha=RiffRedesignSettings.tileRimAlpha),fieldShape).padding(horizontal=RiffRedesignSettings.findPadX),
+            verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffRedesignSettings.findGap)){
+            RiffIcon(RiffIcons.Search,tint=RiffColors.muted,modifier=Modifier.size(RiffRedesignSettings.findIcon))
+            Box(Modifier.weight(1f),contentAlignment=androidx.compose.ui.Alignment.CenterStart){
+                if(query.isEmpty())RiffText("Search your headphones",style=RiffRedesignSettings.findStyle,color=RiffColors.muted,tracked=false,maxLines=1)
+                BasicTextField(query,{query=it.take(80)},singleLine=true,textStyle=RiffRedesignSettings.findStyle.copy(color=RiffColors.white),cursorBrush=SolidColor(LocalAccent.current),
+                    modifier=Modifier.fillMaxWidth().testTag("headphone_profile_search").riffTypingField().semantics{contentDescription="Search your headphones"})
+            }
+        }
         if(query.isNotBlank()&&preview==null)when {
             library==null->RiffText("Loading profiles…")
             matches.isEmpty()->RiffText("No matching headphones",color=RiffColors.muted)
@@ -32,7 +42,7 @@ internal data class ProfilePreview(val fit:AutoEqFit,val target:FloatArray?=null
                 RiffText(entry.name,maxLines=2);RiffText("Measured by ${entry.source} · ${entry.rig}",color=RiffColors.muted,maxLines=3)
             }}
         }
-        RiffText("AutoEq · © 2018–2022 Jaakko Pasanen · MIT · Measurements credited above",color=RiffColors.muted,maxLines=3)
+        RiffText("Profiles from AutoEq · © 2018–2022 Jaakko Pasanen · MIT"+if(matches.isNotEmpty()&&query.isNotBlank())" · Measurements credited above" else "",style=RiffText.subtitle,color=RiffColors.muted,maxLines=3)
         if(reading)RiffText("Reading and fitting…")else RiffButton("Import AutoEq file",{
             val file=chooseFile?.invoke()?:if(chooseFile==null)chooseDesktopOpenFile(window,"Import AutoEq profile","*.txt")else null
             if(file!=null){reading=true;scope.launch{try{val result=withContext(Dispatchers.IO){readPickedAutoEq(file)}

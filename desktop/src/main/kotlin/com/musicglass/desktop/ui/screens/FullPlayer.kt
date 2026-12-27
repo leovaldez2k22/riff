@@ -1355,7 +1355,12 @@ internal fun RiffPlayerHost(
         if (activePresent && inMain && !usesSongPlayer) {
             // Owner, 9 December 2026: as on the phone (RiffApp's inRoom / inEpisode), a live station plays in its
             // room and an episode in the episode player; a phone's output keeps the song player.
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = swap.entering }.drawWithContent {
+            // 28 December 2026: these two took neither Escape nor the keyboard, so the first Escape emptied the search
+            // field of the page underneath, and typing went there.
+            val keys = remember { FocusRequester() }
+            EscapeLayer(open) { dispatch(DesktopCommand.CloseFocusedPlayer) }
+            LaunchedEffect(open, otherKind) { if (open) keys.requestFocus() }
+            Box(Modifier.fillMaxSize().focusRequester(keys).focusable().graphicsLayer { alpha = swap.entering }.drawWithContent {
                 val picture = otherPictures[otherKind.coerceAtLeast(1) - 1]
                 picture.record { this@drawWithContent.drawContent() }
                 drawLayer(picture)

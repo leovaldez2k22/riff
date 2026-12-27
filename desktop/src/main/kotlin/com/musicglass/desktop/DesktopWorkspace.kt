@@ -279,7 +279,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                 dispatch = host::dispatch,
                                 extra = DownloadsExtraState(playingTrackId = hostSnapshot.currentTrack.id),
                             ) }
-                            WorkspaceRoute.Diagnostics -> HostSlice(pageState, {s->listOf(s.diagnostics,s.diagnosticsStatus,s.wifiSync)}) { hostSnapshot -> DiagnosticsStage(hostSnapshot.diagnostics,hostSnapshot.diagnosticsStatus,host::dispatch,wifiSync=hostSnapshot.wifiSync) }
+                            WorkspaceRoute.Diagnostics -> HostSlice(pageState, {s->listOf(s.diagnostics,s.diagnosticsStatus,s.wifiSync,s.lastPlayTold)}) { hostSnapshot -> DiagnosticsStage(hostSnapshot.diagnostics,hostSnapshot.diagnosticsStatus,host::dispatch,wifiSync=hostSnapshot.wifiSync,playTold=hostSnapshot.lastPlayTold) }
                             WorkspaceRoute.Podcasts -> HostSlice(pageState, {s->listOf(s.accountState,s.podcastFeed,s.podcastFeedScope,s.podcastGenre)}) { hostSnapshot ->
                                 val podAccountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
                                     ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name
@@ -550,6 +550,7 @@ private fun BoxScope.WorkspaceDockLayer(host: DesktopHost, hostState: State<Host
         val linkedPlayback = remoteOutput != null || connected.any { hostSnapshot.wifiSync.nowPlayingFor(it)?.playing == true }
         // RA3: how far behind the broadcast a paused live station is heard, for its Go live buttons.
         TrackLiveEdge(hostSnapshot.currentTrack.id, hostSnapshot.currentTrack.isLive, hostSnapshot.isPlaying, hostSnapshot.isBuffering)
+        val slowStart = rememberSlowStart(host.clock, hostSnapshot.currentEntryId, hostSnapshot.playWhenReady, here = hostSnapshot.remoteTargetPeerId == null && remoteOutput == null)
         val chromeMotion = LocalMotionPolicy.current
         if (showPlayerBar) {
         if (hostSnapshot.currentRoute != WorkspaceRoute.WifiSync) {
@@ -567,7 +568,7 @@ private fun BoxScope.WorkspaceDockLayer(host: DesktopHost, hostState: State<Host
             verticalAlignment = Alignment.Bottom) {
             PlayerBar(
                 currentTrack = output.track, isPlaying = output.playing,
-                isBuffering = output.buffering, position = outputPosition, volume = output.volume,
+                isBuffering = output.buffering || slowStart, position = outputPosition, volume = output.volume,
                 isShuffle = output.shuffle, repeatMode = output.repeatMode, isSing = output.sing,
                 remoteName = output.remoteName, linkedPlayback = linkedPlayback, deviceDispatch = host::dispatch,
                 onOpenDeviceSheet = { barDeviceSheetOpen = !barDeviceSheetOpen },
@@ -637,7 +638,7 @@ private fun BoxScope.WorkspaceDockLayer(host: DesktopHost, hostState: State<Host
 @Composable
 private fun MiniWorkspace(host: DesktopHost, hostState: State<HostSnapshot>, playbackPosition: State<Long>) {
         val hostSnapshot = remember(hostState) { frameState(hostState) }.value
-        MiniPlayerContent(currentTrack = hostSnapshot.currentTrack, isPlaying = hostSnapshot.playWhenReady, isBuffering = hostSnapshot.isBuffering, position = playbackPosition, volume = hostSnapshot.volume, isExpanded = hostSnapshot.windowMode == WindowMode.MiniExpanded, isAlwaysOnTop = hostSnapshot.isAlwaysOnTop,
+        MiniPlayerContent(currentTrack = hostSnapshot.currentTrack, isPlaying = hostSnapshot.playWhenReady, isBuffering = hostSnapshot.isBuffering || rememberSlowStart(host.clock, hostSnapshot.currentEntryId, hostSnapshot.playWhenReady, here = hostSnapshot.remoteTargetPeerId == null), position = playbackPosition, volume = hostSnapshot.volume, isExpanded = hostSnapshot.windowMode == WindowMode.MiniExpanded, isAlwaysOnTop = hostSnapshot.isAlwaysOnTop,
             isSaved = hostSnapshot.isCurrentTrackSaved, onTogglePlay = { host.dispatch(DesktopCommand.TogglePlayPause) }, onNext = { host.dispatch(DesktopCommand.NextTrack) }, onPrevious = { host.dispatch(DesktopCommand.PreviousTrack) }, onSeek = { host.dispatch(DesktopCommand.SeekTo(it)) }, onVolumeChange = { host.dispatch(DesktopCommand.SetVolume(it)) }, onToggleAlwaysOnTop = { host.dispatch(DesktopCommand.SetAlwaysOnTop(!hostSnapshot.isAlwaysOnTop)) }, onToggleExpand = {
                 val nextMode = if (hostSnapshot.windowMode == WindowMode.MiniExpanded) {
                     WindowMode.MiniCompact

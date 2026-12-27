@@ -42,11 +42,24 @@
 - Wi-Fi sync could leave out a playlist made or removed on the PC at the moment the phone sent its changes, until something else changed.
 - Encore counts signed-in listening beside local files, and follows a change of account.
 - Many problems with playback, downloads, search and local music, from a list of 139.
+- **Found by using the whole app for a night (28 December):**
+  - A song from an artist's page or a playlist could show its name while the song before it went on playing, or not start at all. Play now asks for the song on the page.
+  - When a song or station cannot be played, Riff says so in plain words every time. If YouTube refuses, Riff no longer asks it over and over.
+  - A song that takes long to start says **Loading…**.
+  - Space and Escape work in the podcast and radio players; before, they went to the page behind.
+  - Hints no longer stay on the screen after the pointer has left.
+  - In a small window, the player's menu scrolls to its last rows, sharing lyrics keeps its **Send** button, and the podcast player's bottom row is no longer cut off.
+  - Sound moods can be switched off again, which brings back the sound you had before.
+  - A podcast opens on its own page from Search too, and Back returns to where you were.
+  - Encore's week shows its covers, **You played X** shows the right cover, and History counts the time you really listened.
+  - Wi-Fi sync no longer offers the address of a VPN to phones.
+  - Library's list shows Liked songs once, and many smaller words, colours and places.
 
 ## Known limits
 
 - **Intel graphics:** coloured blocks can still appear for a moment behind the cover, rarely.
 - Laptops with two graphics cards use the one Windows picks.
+- **YouTube can refuse songs for a while** on an address many people share, such as a VPN's ("Sign in to confirm you're not a bot"). Riff says so; downloads and songs already on the PC still play.
 
 ## Checks
 

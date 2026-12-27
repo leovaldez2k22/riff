@@ -47,7 +47,9 @@ internal fun seekWords(positionMs: Long, part: String?, lyric: String?): String 
 internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->Unit,peakMs:Long?=null,onReplayJump:(()->Unit)?=null,probeName:String="dock-time",seekLyric:((Long)->String?)?=null,loadedMs:State<Long?>?=null,onSeekDrag:((SeekDrag?)->Unit)?=null,showTimes:Boolean=true,countdown:Boolean=false,
     barIdle:androidx.compose.ui.unit.Dp=RiffDesktop.microInset,barHeld:androidx.compose.ui.unit.Dp=RiffDesktop.smallRadius,
     playedAlpha:Float=RiffOpacity.opaque,restAlpha:Float=RiffOpacity.selected,zoom:Float=1f,
-    hitHeight:androidx.compose.ui.unit.Dp=RiffDesktop.screenVerticalInset) {
+    hitHeight:androidx.compose.ui.unit.Dp=RiffDesktop.screenVerticalInset,
+    /** False where the page shows the "Most replayed" pill itself; the pink mark on the line stays. */
+    replayPill:Boolean=true) {
     recompositionProbe(probeName)
     val line=collectHostSlice(SeekLine.Plain){it.seekLine()}
     val host=LocalDesktopHost.current
@@ -55,7 +57,7 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
     val loadedState=loadedMs?:hostLoaded?.collectAsState(initial=null)
     val peak=peakMs?.takeIf{onReplayJump!=null && it in 0 until durationMs}
     Column {
-    if(peak!=null && onReplayJump!=null)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){ReplayPeakPill(peak,onReplayJump)}
+    if(replayPill && peak!=null && onReplayJump!=null)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){ReplayPeakPill(peak,onReplayJump)}
     // Lag audit, 27 November 2026: the clock ticks ten times a second, and reading it here rebuilt the whole timeline (and
     // its glass dock) each tick. The words and the screen-reader value change once a second; the bar redraws only when
     // the played edge moves a whole pixel ([playedPx], read in the draw).

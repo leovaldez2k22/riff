@@ -449,6 +449,8 @@ internal fun FullPlayerRedesignLyricsPanel(
             } else {
                 val sourceLabel = gallery?.lyricsSourceLabel ?: document?.source ?: "Automatic"
                 val timingLabel = gallery?.lyricsTimingLabel ?: formatShortLyricsOffset(loaded?.offsetMs ?: 0L)
+                // While lines are picked only what is done with them stands here: in a small window the rest pushed Send off the edge.
+                if (!sharing) {
                 RedesignPanelChip(
                     label = sourceLabel,
                     icon = RiffIcons.MusicNote,
@@ -478,9 +480,8 @@ internal fun FullPlayerRedesignLyricsPanel(
                     semanticLabel = lyricsTimingLabel(loaded?.offsetMs ?: 0L),
                     onClick = { timingOpen = true },
                 )
-                if (sharing) {
+                } else {
                     // Feature 16: the chosen lines as text, or the whole song when none is chosen.
-                    RedesignChipSep()
                     RedesignPanelChip(
                         label = if (shareSelection == null) "Copy all" else "Copy",
                         icon = RiffIcons.Copy,
@@ -490,8 +491,8 @@ internal fun FullPlayerRedesignLyricsPanel(
                 }
                 RedesignChipSep()
                 RedesignPanelChip(
-                    label = if (sharing && shareSelection != null) "Send" else "Share",
-                    icon = RiffIcons.Share,
+                    label = if (!sharing) "Share" else if (shareSelection != null) "Send" else "Cancel",
+                    icon = if (sharing && shareSelection == null) RiffIcons.Close else RiffIcons.Share,
                     active = sharing,
                     enabled = shareable.isNotEmpty() || gallery != null,
                     semanticLabel = "Share lyrics",
@@ -2287,6 +2288,7 @@ internal fun FullPlayerRedesignDeviceSheetOverlay(
     val gallery = LocalFullPlayerGalleryOverride.current
     val effectiveOpen = open || gallery?.devicesSheetOpen == true
     if (!effectiveOpen) return
+    EscapeLayer(onEscape = onDismiss)
 
     val accent = LocalAccent.current
     val density = LocalDensity.current

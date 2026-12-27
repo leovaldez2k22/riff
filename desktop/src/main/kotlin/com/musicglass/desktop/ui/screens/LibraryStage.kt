@@ -467,7 +467,10 @@ internal fun LibraryStage(
         } else {
             LibraryListView(
                 selectedCategory = selectedCategory,
-                displayed = shownItems,
+                // The cards above the list are these two already; Liked songs stood there and again in the list, without a picture.
+                displayed = remember(shownItems, query) {
+                    if (query.isBlank()) shownItems.filterNot { it.kind == LibraryFieldKind.LikedAuto || it.kind == LibraryFieldKind.DownloadedAuto } else shownItems
+                },
                 query = query,
                 onQuery = { query = it },
                 sortByName = sortByName,

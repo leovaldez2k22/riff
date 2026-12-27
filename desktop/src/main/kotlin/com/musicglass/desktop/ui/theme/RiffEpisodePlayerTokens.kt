@@ -73,6 +73,10 @@ internal object RiffEpisodePlayer {
     val fullBarPad = 24.dp
     val fullBarGap = 16.dp
 
+    /** 28 December 2026: what stands under the picture (title, film, buttons, output), kept in the window: on a laptop its last row was cut off. */
+    val watchBelow = 392.dp
+    val watchLeast = 200.dp
+
     const val coverShare = .38f
     const val watchShare = .62f
     const val wide = 16f / 9f

@@ -584,7 +584,9 @@ internal fun SettingsRedesignPage(
                         verticalArrangement = Arrangement.spacedBy(RiffRedesignSettings.bentoGap),
                     ) {
                         soundMoods.forEach { value ->
-                            RiffChip(value.name, activeSoundMood == value, { dispatch(DesktopCommand.ApplySoundMood(value)) })
+                            RiffChip(value.name, activeSoundMood == value, {
+                                dispatch(if (activeSoundMood == value) DesktopCommand.LeaveSoundMood else DesktopCommand.ApplySoundMood(value))
+                            })
                         }
                     }
                     Row(
@@ -1321,7 +1323,7 @@ internal fun SettingsRedesignPage(
                                     )
                                     SettingsLinkTile(
                                         title = "Listening history",
-                                        help = "Kept on this PC only",
+                                        help = "Every play, day by day",
                                         icon = RiffIcons.History,
                                         onClick = { dispatch(DesktopCommand.OpenHistory()) },
                                         modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
@@ -2398,7 +2400,7 @@ internal fun BlendBetweenSongsTile(
                 }
             }
         }
-        Spacer(Modifier.height(RiffRedesignSettings.helpTop))
+        Spacer(Modifier.height(RiffSpace.tight))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             RiffText("Ending song", style = RiffRedesignSettings.tileHelpStyle, color = accent, tracked = false)
             RiffText("Next song", style = RiffRedesignSettings.tileHelpStyle, color = RiffRedesignSettings.lavender, tracked = false)

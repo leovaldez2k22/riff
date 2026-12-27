@@ -22,6 +22,22 @@ class DesktopSoundMoodTest {
         assertEquals(before.playWhenReady,after.playWhenReady)
         assertEquals("Focus",activeSoundMood(DesktopSettings.from(after))?.name)
     }
+    @Test fun leavingAMoodPutsBackTheSoundFromBeforeIt() {
+        val dir=temporary.newFolder()
+        val host=hosts.create(dir)
+        host.dispatch(DesktopCommand.SetBlend(BlendMode.Crossfade,3000,true))
+        host.dispatch(DesktopCommand.SetNormalization(false))
+        val before=currentSoundMood(DesktopSettings.from(host.snapshot),"x")
+        host.dispatch(DesktopCommand.ApplySoundMood(desktopSoundMoods.first{it.name=="Party"}))
+        // A second mood on top still leads back to the listener's own sound, also after a restart.
+        host.dispatch(DesktopCommand.ApplySoundMood(desktopSoundMoods.first{it.name=="Focus"}))
+        assertEquals("Focus",activeSoundMood(DesktopSettings.from(host.snapshot))?.name)
+        host.close()
+        val reopened=hosts.create(dir)
+        reopened.dispatch(DesktopCommand.LeaveSoundMood)
+        assertEquals(before,currentSoundMood(DesktopSettings.from(reopened.snapshot),"x"))
+        assertNull(activeSoundMood(DesktopSettings.from(reopened.snapshot)))
+    }
     @Test fun keptSoundSettingsSurviveRestartAndRemainIndependentOfProviderMoods() {
         val dir=temporary.newFolder()
         val host=hosts.create(dir)

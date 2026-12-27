@@ -248,7 +248,9 @@ internal class AccountAudioShortcut(private val holdMs:Long=ACCOUNT_SIGNED_OUT_H
     fun signedOutFirst()=signedOutUntil!=0L
     fun open(signedIn:()->CachedByteSource,signedInBehind:()->CachedByteSource=signedIn,signedOut:()->CachedByteSource):CachedByteSource {
         var signedOutFailure:Exception?=null
-        if(signedOutFirst()) try { return signedOut().also{askAgain(signedInBehind)} } catch(failure:kotlinx.coroutines.CancellationException) { throw failure } catch(failure:Exception) { signedOutFailure=failure }
+        if(signedOutFirst()) try { return signedOut().also{askAgain(signedInBehind)} } catch(failure:kotlinx.coroutines.CancellationException) { throw failure } catch(failure:Exception) { signedOutFailure=failure
+            // Logged too: the account's own list of refusals hid what YouTube told everyone (28 December 2026).
+            System.err.println("RIFF_SIGNED_OUT_AUDIO_REFUSED${streamFailureDetail(generateSequence<Throwable>(failure){it.cause}.take(16).toList())}") }
         val started=System.nanoTime()
         return try { signedIn().also { if(signedOutUntil!=0L)remember(0L) } } catch(expired:AccountAudioExpired) {
             remember(now()+holdMs)

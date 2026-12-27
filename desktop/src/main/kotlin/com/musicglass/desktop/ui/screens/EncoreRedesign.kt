@@ -815,7 +815,7 @@ private fun EncoreHeadColumn(
         val plays = gallery?.playsCount ?: summary?.plays ?: 0
         val liveChange = summary?.let { encoreChange(it) }
         val deltaText = buildAnnotatedString {
-            append("$plays plays")
+            append(counted(plays, "play"))
             if (gallery?.changeHighlight != null) {
                 append(", ")
                 withStyle(SpanStyle(color = RiffRedesignEncore.positiveGreen, fontWeight = FontWeight.SemiBold)) {
@@ -1369,7 +1369,8 @@ private fun EncoreFactsBand(
                 highlight = habits?.mostRepeatedTitle ?: topSong?.title ?: "your top song",
                 suffix = " ${habits?.mostRepeatedPlays ?: topSong?.plays ?: 1} times.",
                 small = "Your most repeated song of the period",
-                artworkKeys = listOfNotNull(topSong?.artwork),
+                // Its own cover: the song heard longest is often another one than the song repeated most.
+                artworkKeys = listOfNotNull(summary?.top(EncoreKind.SONG)?.firstOrNull { it.title == habits?.mostRepeatedTitle }?.artwork ?: topSong?.artwork),
             ),
             EncoreGalleryFact(
                 kind = "night",
@@ -1735,7 +1736,7 @@ private fun EncoreListBand(
                         Column(Modifier.weight(1f)) {
                             RiffText(item.title, style = RiffRedesignEncore.topRowTitleStyle, color = RiffColors.white, tracked = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             RiffText(
-                                "${item.artist} \u00b7 ${item.plays} plays",
+                                "${item.artist} \u00b7 ${counted(item.plays, "play")}",
                                 style = RiffRedesignEncore.daySubStyle,
                                 color = RiffColors.white.copy(alpha = RiffRedesignEncore.goalSubAlpha),
                                 tracked = false,

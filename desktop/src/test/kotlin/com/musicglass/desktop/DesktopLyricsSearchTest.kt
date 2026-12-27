@@ -93,6 +93,17 @@ class DesktopLyricsSearchTest {
         assertFalse(r.root.walkTopDown().filter{it.extension=="json"}.any{it.readText().contains("copper moon")})
         r.host.dispatch(DesktopCommand.SetSearchMode(SearchMode.Catalog));r.idle();assertEquals("",r.host.snapshot.searchQuery);assertEquals(0,r.requests.get())
     }
+    /** 28 December 2026: "All" emptied the field, though those words had been searched for before the lyrics tab was opened. */
+    @Test fun leavingWithTheWordsSearchWasAskedKeepsThem()=Rig().use {r->
+        r.context.providerCommands.kindLoader={_,_,_->emptyList<ProviderHomeCard>() to null}
+        r.host.dispatch(DesktopCommand.SetSearchQuery("copper moon"));r.idle()
+        r.host.dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics));r.idle();r.await{r.context.searchJob?.isCompleted!=false}
+        r.host.dispatch(DesktopCommand.SetSearchMode(SearchMode.Catalog,"Songs"));r.idle()
+        assertEquals("copper moon",r.host.snapshot.searchQuery);assertEquals("Songs",r.host.snapshot.searchKind.kind)
+        r.host.dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics));r.idle();r.query("silver sun")
+        r.host.dispatch(DesktopCommand.SetSearchMode(SearchMode.Catalog,"All"));r.idle()
+        assertEquals("",r.host.snapshot.searchQuery,"words typed as lyrics stay on this PC");assertEquals("All",r.host.snapshot.searchKind.kind)
+    }
     @Test fun revisionsAndOwnerChangeDiscardOldHitsAndShortQueriesDoNoIndexWork()=Rig().use {r->
         r.host.dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics));r.idle();r.query("the");assertTrue(r.searches.isEmpty())
         r.query("copper moon");assertEquals(1,r.host.snapshot.lyricsSearchHits.size)

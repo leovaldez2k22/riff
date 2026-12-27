@@ -113,7 +113,7 @@ internal sealed interface DesktopCommand {
     /** R4.12: one past search removed from the drop-down. */
     data class RemoveRecentSearch(val query:String):Provider
     data class SetSearchQuery(val query: String) : Provider
-    data class SetSearchMode(val mode:SearchMode):Provider
+    data class SetSearchMode(val mode:SearchMode,val kind:String?=null):Provider
     data class SubmitSearch(val query:String,/** Feature 9: exactly these words, not what they may have been meant to be. */val exact:Boolean=false): Provider
     /** Feature 29: the kind to search for ("All", "Albums"…); [more] asks for the rows after the ones shown. */
     data class SearchForKind(val kind:String,val more:Boolean=false): Provider
@@ -226,6 +226,8 @@ internal sealed interface DesktopCommand {
     data class PinHomeCard(val card:ProviderHomeCard,val pinned:Boolean):Shell
     data class SetMoodFilters(val enabled:Boolean):Shell
     data class ApplySoundMood(val mood:DesktopSoundMood):Shell
+    /** Puts back the sound from before the mood. */
+    data object LeaveSoundMood:Shell
     data class KeepSoundMood(val name:String):Shell
     data class RemoveSoundMood(val name:String):Shell
     data class BeginMusicSignIn(val owner:Long):Provider
@@ -483,6 +485,8 @@ internal data class HostSnapshot(
     /** Feature 54: the account is told what is played; [tellYouTubeNoticed] is that the user was told so. */
     val tellYouTube:Boolean=true,
     val tellYouTubeNoticed:Boolean=false,
+    /** What YouTube answered the last time it was told of a play, for Diagnostics; not kept. */
+    val lastPlayTold:String?=null,
     /** What pages were set to (a sort, a filter, the last page), by name; see [KEPT_CHOICES]. */
     val choices:Map<String,String> = emptyMap(),
     /** Feature 53: the rules of the smart playlists, and beside them what they hold now. */
@@ -523,7 +527,7 @@ internal data class HostSnapshot(
     /** Feature 40: what half-heard episodes are called. */
     val episodeNames:Map<String,EpisodeName> = emptyMap(),
     /** The show another page asked Podcasts to open. */
-    val podcastShow:String?=null,
+    val podcastShow:WantedShow?=null,
     val encoreMixes:List<EncoreMix> = emptyList(),
     /** Home's starter cards: the songs played last, newest first; null until they are read. */
     val homeRecent:List<SongItem>? = null,
@@ -552,6 +556,8 @@ internal data class HostSnapshot(
     val moodFiltersEnabled:Boolean=true,
     val savedSoundMoods:List<DesktopSoundMood> = emptyList(),
     val chosenSoundMood:String?=null,
+    /** The sound before a mood was chosen; choosing the lit mood again returns to it. */
+    val soundBeforeMood:DesktopSoundMood?=null,
     val catalogRequest:DesktopCommand.BrowseProvider=DesktopCommand.BrowseProvider(),
     val libraryPlaylists:List<PlaylistItem> = emptyList(),
     val hiddenPcSongs:Set<String> = emptySet(),
@@ -610,3 +616,10 @@ internal data class SavedPosition(val revision: Long, val entryId: String?, val 
 /** A9: the state as the window still shows it, while its size is changing from [applied] to the new mode. */
 internal fun HostSnapshot.inMode(applied: WindowMode?): HostSnapshot =
     if (applied == null || applied == windowMode) this else copy(windowMode = applied)
+
+/**
+ * The podcast show Podcasts is asked to open. [away]: asked for on another page, so going back from it returns there;
+ * [card]: what was clicked, for while the show loads. One value, not three fields: [HostSnapshot] has as many as a JVM
+ * constructor can take.
+ */
+internal data class WantedShow(val id: String, val away: Boolean = false, val card: ProviderHomeCard? = null)

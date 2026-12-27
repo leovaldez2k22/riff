@@ -108,7 +108,7 @@ internal fun rememberPictureWaiting(picture: VideoPictureState, wanted: Boolean,
     val status = picture.status.value
     LaunchedEffect(wanted, status, playing) {
         if (!wanted || status == VideoPictureStatus.Off || status == VideoPictureStatus.Failed) { waiting.value = false; return@LaunchedEffect }
-        if (status == VideoPictureStatus.Loading) { waiting.value = true; return@LaunchedEffect }
+        if (status == VideoPictureStatus.Loading) { waiting.value = playing; return@LaunchedEffect } // paused, nothing is being fetched
         if (!playing) { waiting.value = false; return@LaunchedEffect }
         var lastFrame = picture.frame.value
         var lastAt = System.nanoTime()

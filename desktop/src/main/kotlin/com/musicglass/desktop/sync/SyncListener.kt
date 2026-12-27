@@ -104,7 +104,7 @@ internal fun filterSyncBindAddresses(candidates: Iterable<InetAddress>): List<In
  */
 private val VIRTUAL_ADAPTER = Regex(
     """virtualbox|vboxnet|vmware|vmnet|hyper-v|vethernet|\bwsl\b|docker|virbr|\bveth|\btap\b|tap-windows|\btun\b|wintun|""" +
-        "wireguard|openvpn|nordvpn|tailscale|zerotier|npcap|loopback|bluetooth",
+        "wireguard|openvpn|nordvpn|tailscale|zerotier|cloudflare|\\bwarp\\b|vpn|tunnel|npcap|loopback|bluetooth",
     RegexOption.IGNORE_CASE,
 )
 
@@ -124,7 +124,13 @@ internal fun localSyncBindAddresses(): List<InetAddress> {
         for (iface in Collections.list(interfaces)) {
             val up = runCatching { iface.isUp && !iface.isLoopback }.getOrDefault(false)
             if (!up) continue
-            val into = if (isVirtualSyncAdapter(iface.name, iface.displayName)) virtual else real
+            // 28 December 2026: a VPN with a name of its own (Cloudflare WARP, 172.16.0.2) came before Wi-Fi too. A VPN is
+            // a line to one other end, or a network of one address; Wi-Fi and Ethernet are neither.
+            val alone = runCatching {
+                iface.isPointToPoint || iface.interfaceAddresses.filter { it.address is Inet4Address }
+                    .let { four -> four.isNotEmpty() && four.all { it.networkPrefixLength >= 31 } }
+            }.getOrDefault(false)
+            val into = if (alone || isVirtualSyncAdapter(iface.name, iface.displayName)) virtual else real
             into += Collections.list(iface.inetAddresses)
         }
     }

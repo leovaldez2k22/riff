@@ -243,7 +243,8 @@ internal fun CollectionPage(
 
     val line1 = remember(effectiveModel, isAlbum) {
         effectiveModel.summaryLine1Override ?: buildList {
-            add(if (isAlbum) "Album" else "Playlist")
+            // 28 December 2026: YouTube's own line ("Playlist • 2026") stood above a second "Playlist"; it is this line then.
+            add(if (isAlbum) "Album" else providerPlaylistLine(effectiveModel.subtitle) ?: "Playlist")
             if (!isAlbum && !effectiveModel.privacyLabel.isNullOrBlank()) add(effectiveModel.privacyLabel)
             if (!effectiveModel.year.isNullOrBlank()) add(effectiveModel.year)
         }.joinToString(" \u00b7 ")
@@ -372,7 +373,9 @@ internal fun CollectionPage(
                         activeTrackId = effectiveModel.playingTrackIdOverride ?: headerSlice.currentTrackId,
                         activeTrackScope = if (effectiveModel.playingTrackIdOverride != null) null else headerSlice.currentTrackScope,
                         hoveredRowIndex = galleryOverride?.hoveredRowIndex,
-                        compact = sideWidth < RiffRedesignCollection.compactTableBreakpoint,
+                        // No song says its album (YouTube's own playlists): no empty column for it.
+                        compact = sideWidth < RiffRedesignCollection.compactTableBreakpoint ||
+                            !isAlbum && !hasAddedDates && effectiveModel.tracks.isNotEmpty() && effectiveModel.tracks.none { it.album.isNotBlank() },
                         onSearchChange = { search = it },
                         onOpenSort = { anchor ->
                             sortAnchor = anchor
@@ -704,7 +707,7 @@ private fun CollectionCoverPane(
     val moreAt = rememberPlacedBounds()
     val roundShape = CircleShape
     val playShape = RoundedCornerShape(RiffRedesignCollection.playCorner)
-    val artistText = model.subtitle.ifBlank { if (!isAlbum && model.ownPlaylist) "You" else "" }
+    val artistText = model.subtitle.takeIf { isAlbum || providerPlaylistLine(it) == null }.orEmpty().ifBlank { if (!isAlbum && model.ownPlaylist) "You" else "" }
 
     Box(modifier = modifier) {
         // Cover picture (full-bleed cover or 2x2 mosaic on own playlists).
@@ -978,9 +981,9 @@ private fun CollectionSideList(
             contentType = { _, _ -> if (isAlbum) "album-row" else "playlist-row" },
         ) { pos, row ->
             val song = row.value
-            val isNow = song.id == activeTrackId && (activeTrackScope == null || song.scope == activeTrackScope)
+            val isNow = song.id == activeTrackId && (activeTrackScope == null || song.scope == activeTrackScope || publicSongId(song) != null)
             val prevIsNow = pos > 0 && rows[pos - 1].value.id == activeTrackId &&
-                (activeTrackScope == null || rows[pos - 1].value.scope == activeTrackScope)
+                (activeTrackScope == null || rows[pos - 1].value.scope == activeTrackScope || publicSongId(rows[pos - 1].value) != null)
             if (isAlbum) {
                 CollectionAlbumRow(
                     index = row.index,
@@ -1359,6 +1362,10 @@ private fun CollectionEqBars(color: Color) {
         Box(Modifier.width(RiffRedesignCollection.eqBarWidth).height(RiffRedesignCollection.eqBar3).clip(barShape).background(color))
     }
 }
+
+/** "Playlist • 2026" as YouTube Music writes it under a playlist's name, in Riff's own dots; null for a person's name. */
+internal fun providerPlaylistLine(subtitle: String): String? =
+    subtitle.split("\u2022", "\u00b7").map { it.trim() }.filter { it.isNotEmpty() }.takeIf { it.firstOrNull() == "Playlist" }?.joinToString(" \u00b7 ")
 
 @Composable
 private fun CollectionPlaylistColumns(showAdded: Boolean, compact: Boolean) {

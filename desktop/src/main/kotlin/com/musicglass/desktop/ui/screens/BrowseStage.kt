@@ -136,7 +136,7 @@ internal fun browseScreenStateFromHost(
     val owner = catalog.request.accountScope ?: Scopes.GUEST
     val isGenre = args.browseKind.equals("genre", ignoreCase = true)
     val title = args.browseTitle?.takeIf { it.isNotBlank() } ?: catalog.title.ifBlank { if (isGenre) "Genre" else "Mood" }
-    val tone = args.toneArgb?.let { Color(it.toInt()) }
+    val tone = args.toneArgb?.let { moodTone(Color(it.toInt())) }
         ?: if (isGenre) RiffRedesignBrowse.defaultGenreTone else RiffRedesignBrowse.defaultMoodTone
     val ready = catalog.page as? PageState.Ready<ProviderHomeCard>
     val rawSections = if (catalog.sections.isNotEmpty()) {
@@ -456,7 +456,7 @@ private fun BrowseHero(
                             .riffClickable(
                                 focusShape = mixShape,
                                 role = Role.Button,
-                                label = "Play a ${state.title} mix",
+                                label = "Play ${article(state.title)} ${state.title} mix",
                                 onClick = onPlayMix,
                             )
                             .padding(start = RiffRedesignBrowse.pmixStartPad, end = RiffRedesignBrowse.pmixEndPad)
@@ -466,7 +466,7 @@ private fun BrowseHero(
                     ) {
                         RiffIcon(RiffIcons.RadioWaves, tint = Color.Black, modifier = Modifier.size(RiffRedesignBrowse.pmixIcon))
                         RiffText(
-                            text = "Play a ${state.title} mix",
+                            text = "Play ${article(state.title)} ${state.title} mix",
                             style = RiffRedesignBrowse.pmixStyle,
                             color = Color.Black,
                             tracked = false,

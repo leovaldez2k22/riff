@@ -1,36 +1,43 @@
 package com.musicglass.desktop
 
-import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 
 /**
- * Feature 7: the full player's title scrolls when it is longer than its row, and nowhere else. The mini player,
- * lists and the queue keep the "…". [basicMarquee] only moves text that does not fit, so a short title stays
- * still; [overflowing] decides only whether the right edge fades.
+ * The full player's title scrolls when it is longer than its row, and nowhere else. A title that moves fades at both ends
+ * instead of being cut through a letter. The fade on the left lies in a strip before the row's own edge, so at rest the
+ * first letter stands where the artist's name does, at full strength.
  */
-internal fun Modifier.playerTitleMarquee(enabled: Boolean, overflowing: Boolean): Modifier =
-    if (!enabled) this else this
-        .then(if (overflowing) Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                val fade = RiffMarquee.fade.toPx().coerceAtMost(size.width / 4f)
-                drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent),
-                    startX = size.width - fade, endX = size.width), blendMode = BlendMode.DstIn)
-            } else Modifier)
-        .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = RiffMarquee.firstDelayMs,
-            repeatDelayMillis = RiffMarquee.restMs, spacing = MarqueeSpacing(RiffMarquee.gap), velocity = RiffMarquee.velocity)
-
-/**
- * Whether the title would scroll: the full player's own rules. Large text keeps two lines with "…" (more
- * readable than a moving line at that size); reduced motion keeps the "…"; and it only runs once the player
- * is fully open, not during the morph, a drag or with the queue over it.
- */
-internal fun playerTitleScrolls(reducedMotion: Boolean, fontScale: Float, fullyOpen: Boolean, queueOpen: Boolean, dragging: Boolean) =
-    !reducedMotion && fontScale < 1.5f && fullyOpen && !queueOpen && !dragging
+internal fun Modifier.playerTitleMarquee(enabled: Boolean): Modifier = if (!enabled) this else composed {
+    var textWidth by remember { mutableIntStateOf(0) }
+    layout { measurable, constraints ->
+        val fade = RiffMarquee.fade.roundToPx()
+        val row = measurable.measure(constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth + fade))
+        layout((row.width - fade).coerceIn(constraints.minWidth, constraints.maxWidth), row.height) { row.place(-fade, 0) }
+    }
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            if (textWidth <= size.width) return@drawWithContent
+            val fade = RiffMarquee.fade.toPx()
+            drawRect(Brush.horizontalGradient(0f to Color.Transparent, fade / size.width to Color.Black,
+                1f - fade / size.width to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+        }
+        .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = RiffMarquee.firstDelayMs, repeatDelayMillis = RiffMarquee.restMs)
+        .onSizeChanged { textWidth = it.width }
+        .padding(start = RiffMarquee.fade)
+}

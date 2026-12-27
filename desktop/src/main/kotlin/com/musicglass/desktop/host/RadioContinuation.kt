@@ -7,6 +7,11 @@ import kotlinx.coroutines.*
  * continuation tokens (never reseeding from the tail), buffers surplus candidates across rounds, supports on-demand
  * scroll-to-end extension up to [RADIO_QUEUE_LIMIT] (Q18-096), and announces [NO_MORE_RECOMMENDATIONS] at the last page.
  */
+/** Said, unless the player is waiting for the connection: that notice stands until it is back (28 December 2026). */
+private fun HostContext.noMoreRecommendations() {
+    if (!streamRecovery.active) mutableState.value = snapshot.copy(noticeSerial = snapshot.noticeSerial + 1, notificationMessage = NO_MORE_RECOMMENDATIONS)
+}
+
 internal class RadioContinuation(private val host: HostContext) {
     private var job: Job? = null
     private var lastKey: String? = null
@@ -137,7 +142,7 @@ internal class RadioContinuation(private val host: HostContext) {
             return
         }
         if (ended) {
-            if (onDemand) mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = NO_MORE_RECOMMENDATIONS)
+            if (onDemand) noMoreRecommendations()
             return
         }
 
@@ -184,7 +189,7 @@ internal class RadioContinuation(private val host: HostContext) {
                             commitQueue(snapshot.queueEntries + additions)
                         } else if (hitEnd) {
                             ended = true
-                            mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = NO_MORE_RECOMMENDATIONS)
+                            noMoreRecommendations()
                         }
                     }
                 } catch (cancel: CancellationException) {
@@ -262,7 +267,7 @@ internal class RadioContinuation(private val host: HostContext) {
                             commitQueue(snapshot.queueEntries + additions)
                         } else {
                             if (hitEnd) ended = true
-                            mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = NO_MORE_RECOMMENDATIONS)
+                            noMoreRecommendations()
                         }
                     }
                 } catch (cancel: CancellationException) {

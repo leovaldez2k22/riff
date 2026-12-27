@@ -164,7 +164,7 @@ internal class HostContext(
     }
     /** Actor, after every action: a position, entry or play state the host set itself moves the clock too. */
     internal fun followSnapshot() {
-        val s=snapshot;val c=mutableClock.value;val playing=s.isPlaying&&!s.isBuffering
+        val s=snapshot;val c=mutableClock.value;val playing=clockRuns(s)
         if(s.currentEntryId!=clockEntry||s.playbackPositionMs!=clockPosition)moveClockToSnapshot()
         else if(c.playing!=playing){val now=System.nanoTime();mutableClock.value=c.copy(positionMs=c.positionAt(now),anchorNanos=now,playing=playing,
             presentation=c.presentation?.let{it.copy(positionMs=c.asPresented().positionAt(now))})}
@@ -175,8 +175,13 @@ internal class HostContext(
         clockEntry = s.currentEntryId
         clockPosition = s.playbackPositionMs
         mutableClock.value = PlaybackClock(lastEpoch, s.currentEntryId, s.playbackPositionMs, System.nanoTime(), mutableClock.value.rate,
-            s.isPlaying && !s.isBuffering, s.secondaryEntryId, s.secondaryPositionMs, s.presentation)
+            clockRuns(s), s.secondaryEntryId, s.secondaryPositionMs, s.presentation)
     }
+    /**
+     * 28 December 2026: a song just picked is still opening while the last one's "playing" stands, and its time counted up
+     * without a sound. The clock waits until the engine has it.
+     */
+    private fun clockRuns(s: HostSnapshot) = s.isPlaying && !s.isBuffering && selectIntent.get() == null && !selectAwaitingStart
     val clockAnchor get() = audioBridge.clockAnchor
     internal var repository: DesktopSessionRepository? = null
     internal var library:DesktopLibraryController?=null
@@ -448,7 +453,8 @@ internal class HostContext(
      * [heard] is from before that: the worker reports a stop and an empty clock while it lets go.
      */
     private fun endedSignIn(heard:HostSnapshot){
-        if(queueOwner(snapshot.queueEntries)==null)return
+        // 28 December 2026: songs that are nobody's open with the account too ([streamTicket]), so they stop with it as well.
+        if(snapshot.queueEntries.none{it.song.playbackSource.startsWith("youtube:")&&!it.song.isLive})return
         val wanted=heard.playWhenReady||heard.isPlaying||handlingMusicSequence!=-1L&&streamRecoveryPlayIntent
         engineView=engineView.copy(engine=EngineQueue.Cold);sentSources=emptyMap()
         val same=heard.currentEntryId==snapshot.currentEntryId
@@ -468,6 +474,8 @@ internal class HostContext(
     internal var authenticationJob:kotlinx.coroutines.Job?=null
     internal var catalogJob:kotlinx.coroutines.Job?=null
     internal var lyricsSearchSource:LyricsSearchSource?=null
+    /** What Search was asked before the lyrics search took it over; it comes back unless other words were typed there. */
+    internal var searchBeforeLyrics:String?=null
     internal var lyricsSearchWatch:kotlinx.coroutines.Job?=null
     internal var searchJob: kotlinx.coroutines.Job? = null
     internal var suggestionsJob:kotlinx.coroutines.Job?=null
@@ -561,6 +569,8 @@ internal class HostContext(
     internal val radioContinuation=RadioContinuation(this)
     /** StreamRecovery.kt: the connection check while a failed stream waits; tests replace it. */
     internal var streamOnline:()->Boolean={replayNetworkAvailable()}
+    /** A refusal is asked again only when it came while the connection was away. */
+    private fun worthRetrying(code:String?)=code in RECOVERABLE_STREAM_FAULTS||code==STREAM_REFUSED&&!streamOnline()
     internal val streamRecovery=StreamRecovery(scope,{streamOnline()},{delay(it)},{System.nanoTime()/1_000_000},{block->enqueue(block)},object:StreamRecovery.Host{
         override fun selected(entry:String)=snapshot.running&&snapshot.currentEntryId==entry
         override fun waiting(entry:String){mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=true,isBuffering=true,busy=false,playbackFailure=null,notificationMessage=CONNECTION_LOST_WAITING)}
@@ -915,7 +925,7 @@ internal class HostContext(
                 if(owner!=null){
                     engineView=engineView.copy(engine=EngineQueue.Cold);sentSources=emptyMap();mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false)
                     saveOwnerQueue(owner)
-                }
+                }else endedSignIn(heard)
             }}
             mutableState.value = snapshot.copy(initialized=true,isPlaying=false,notInterestedEntries=notInterested.entries())
             // Owner, 12 December 2026 (the first song was slow): once start-up has settled, the restored song is looked up.
@@ -1096,7 +1106,7 @@ internal class HostContext(
                 if(fault.timelineEpoch>=lastEpoch&&(snapshot.undoMessage==null||snapshot.undoMessage!=snapshot.notificationMessage))mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=fault.message)
                 return@enqueue
             }
-            if(fault.errorCode in RECOVERABLE_STREAM_FAULTS){
+            if(worthRetrying(fault.errorCode)){
                 // A source fault stops the engine for good (its producer loop ends); every later command was refused with
                 // "Check failed." (owner, offline check, 27 November 2026). A fresh worker waits, paused and empty, for the
                 // retry, the next pick or Play, which load the queue again.
@@ -1117,7 +1127,7 @@ internal class HostContext(
             playRequestSerial++;playRequestPending=false
             if(fault.errorCode=="AUDIO_DEVICE_LOST")outputResume.lost(System.nanoTime()/1000000,snapshot.playWhenReady,snapshot.resumeOutput)else outputResume.cancel()
             val resumeSource=fault.errorCode=="STREAM_REPRESENTATION_CHANGED"&&(snapshot.playWhenReady||snapshot.isPlaying)
-            mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false,isBuffering=false,busy=false,playbackFailure=fault.message,notificationMessage=fault.message)
+            mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false,isBuffering=false,busy=false,playbackFailure=fault.message,noticeSerial=snapshot.noticeSerial+1,notificationMessage=fault.message)
             persistPlaybackSnapshot()
             if(fault.errorCode in setOf("WORKER_LOST","AUDIO_ENGINE_FAILED","AUDIO_DEVICE_LOST","STREAM_REPRESENTATION_CHANGED","DECODE_FAILED","CORRUPT_AUDIO_STREAM","AUDIO_SCHEDULING_UNAVAILABLE","TEMPO_DURATION_LIMIT")) {
                 val now=System.nanoTime()
@@ -1244,8 +1254,19 @@ internal class HostContext(
         if (!snapshot.running || engineView.engine != EngineQueue.Cold || snapshot.currentEntryId == null) return
         val song = snapshot.currentTrack
         if (song.isLive || !song.playbackSource.startsWith("youtube:") || downloads?.playbackSourceFor(song) != null) return
-        val ticket = runCatching { checkedLookAheadSource(audioTicket(song)) }.getOrNull() ?: return
+        val ticket = runCatching { checkedLookAheadSource(streamTicket(song)) }.getOrNull() ?: return
         audio(AudioCommand.LookAhead(audioBridge.nextId(), ticket), failed = {})
+    }
+
+    /**
+     * 28 December 2026: songs from an artist's page belong to nobody ("guest"), so with an account signed in they still opened
+     * only signed out, and YouTube refuses that for much of a big label's music (Coldplay's page played nothing). A song
+     * that is nobody's opens as the signed-in account's; its queue entry, history and downloads stay as they were.
+     */
+    private fun streamTicket(song: SongItem): String {
+        val account = if (song.scope == Scopes.GUEST && !song.isLive && song.playbackSource.startsWith("youtube:"))
+            musicSessions.lease()?.token?.scope?.takeIf { it.startsWith("account_") } else null
+        return audioTicket(if (account == null) song else song.copy(scope = account))
     }
 
     private val preparedSongs = object : LinkedHashMap<String, Long>() {
@@ -1263,7 +1284,7 @@ internal class HostContext(
         val last = preparedSongs[song.id]
         if (last != null && now - last < PREPARED_SONG_AGAIN_MS) return
         preparedSongs[song.id] = now
-        val ticket = runCatching { checkedLookAheadSource(audioTicket(song)) }.getOrNull() ?: return
+        val ticket = runCatching { checkedLookAheadSource(streamTicket(song)) }.getOrNull() ?: return
         audio(AudioCommand.LookAhead(audioBridge.nextId(), ticket), failed = {})
     }
 
@@ -1489,9 +1510,9 @@ internal class HostContext(
             }catch(error:Exception){engineView=engineView.copy(engine=EngineQueue.Cold);if(ticket==audioOperationGeneration.get())quietEngine();enqueue{if(ticket==audioOperationGeneration.get()&&snapshot.running){audioOperationPending=false
                 // The load itself could not read a streamed song: the same recovery as a fault during playback.
                 val failed=snapshot.queueEntries.firstOrNull{it.queueId==snapshot.currentEntryId}
-                if(error is AudioSendFailure&&error.code in RECOVERABLE_STREAM_FAULTS&&failed!=null&&streamRecovery.failed(failed.queueId,streamed(failed.song),play)){
+                if(error is AudioSendFailure&&worthRetrying(error.code)&&failed!=null&&streamRecovery.failed(failed.queueId,streamed(failed.song),play)){
                     mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=true,isBuffering=true,busy=false);return@enqueue}
-                mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false,isBuffering=false,busy=false,notificationMessage=error.message?.take(180)?:"Audio queue could not load")}}}
+                mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false,isBuffering=false,busy=false,noticeSerial=snapshot.noticeSerial+1,notificationMessage=error.message?.take(180)?:"Audio queue could not load")}}}
         }
     }
     /** PLAN.md Task 2.10: entry [index] and the ones after it, [AudioProtocol.PREPARE_WINDOW] in all (wrapping for repeat all). */
@@ -1518,7 +1539,7 @@ internal class HostContext(
             val vocals=if(entry.queueId in pairIds&&state.lyricsTrackId==entry.song.id&&state.lyricsTrackScope==entry.song.scope)cachedVocals else emptyList()
             val facts=com.musicglass.desktop.automix.TransitionHints(!entry.song.isEpisode,com.musicglass.desktop.automix.classicalGenres(genres),entry.song.album.takeIf{it.length<=512}.orEmpty(),vocals,entry.song.trackNumber,entry.song.isLive,entry.song.isVideo,
                 entry.song.playbackSource.let{it.startsWith("youtube:")||it.startsWith("yt:")||it.startsWith("file:")||File(it).isAbsolute},com.musicglass.desktop.automix.streamedTempoKey(entry.song))
-            PreparedSource(entry.queueId,downloads?.playbackSourceFor(entry.song)?:audioTicket(entry.song),0,effectivePlaybackSpeed(state,entry.song),facts,effectivePitchSteps(state,entry.song),singReference(entry.song,state.sourceDescriptors))
+            PreparedSource(entry.queueId,downloads?.playbackSourceFor(entry.song)?:streamTicket(entry.song),0,effectivePlaybackSpeed(state,entry.song),facts,effectivePitchSteps(state,entry.song),singReference(entry.song,state.sourceDescriptors))
         }
     }
     /** PLAN.md Task 2.10, on [audioExecutor]: the engine asked for [entryId]. Sends it and the next few. An entry no longer queued is ignored. */
@@ -1598,7 +1619,7 @@ internal class HostContext(
             val patch=when(plan){is AudioPlan.Patch->plan;is AudioPlan.PatchThenSelect->plan.patch;else->null}
             val select=when(plan){is AudioPlan.Select->plan;is AudioPlan.PatchThenSelect->plan.select;else->null}
             if(patch==null&&select==null){selectIntent.compareAndSet(intent,null);return}
-            fun send(command:AudioCommand)=audioBridge.sendCommand(command).also{check(it.success){it.error?:"Audio queue update failed"}}
+            fun send(command:AudioCommand)=audioBridge.sendCommand(command).also{if(!it.success)throw AudioSendFailure(audioErrorCode(it),it.error?:"Audio queue update failed")}
             fun applied(result:AudioResult)=result.details?.let{Json.parseToJsonElement(it).jsonObject["applied"]?.jsonPrimitive?.boolean}==true
             syncWorkerMusic()
             describeNewSources(state)
@@ -1635,6 +1656,13 @@ internal class HostContext(
                 else checkQueue()
             }
         }catch(error:Exception){
+            // 28 December 2026: YouTube said no to this very song; loading the queue again would only ask it a second time.
+            if(error is AudioSendFailure&&error.code==STREAM_REFUSED&&streamOnline()&&picked&&!audioOperationPending&&selectIntent.compareAndSet(intent,null)){
+                engineView=engineView.copy(engine=EngineQueue.Cold);quietEngine()
+                enqueue{if(snapshot.running&&!audioOperationPending&&selectIntent.get()==null&&(intent==null||snapshot.currentEntryId==intent.entryId))
+                    mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false,isBuffering=false,busy=false,noticeSerial=snapshot.noticeSerial+1,notificationMessage=error.message)}
+                return
+            }
             // A newer pick or load owns the engine now, and quietens it itself if it must.
             if(picked&&!audioOperationPending&&selectIntent.get()===intent)quietEngine()
             enqueue{if(snapshot.running&&!audioOperationPending)syncAudioQueue(snapshot.playWhenReady)}
@@ -2157,7 +2185,9 @@ internal class HostContext(
         }
         // A worker restarted after a fault holds no queue: Play loads it again.
         if(value&&engineView.engine==EngineQueue.Restarted){syncAudioQueue(true);return}
-        if(value&&engineView.engine!=EngineQueue.Loaded&&snapshot.currentTrack.scope.startsWith("account_")&&snapshot.currentTrack.playbackSource.startsWith("youtube:")){syncAudioQueue(true);return}
+        // 28 December 2026: nor does an engine whose last load failed hold this song. It still had the one before, and Play
+        // woke that: a podcast sounded under another song's name.
+        if(value&&engineView.engine!=EngineQueue.Loaded){syncAudioQueue(true);return}
         mutableState.value=snapshot.copy(playWhenReady=value,busy=value,isBuffering=false)
         val owner=positionOwner.get()
         playRequestPending=true

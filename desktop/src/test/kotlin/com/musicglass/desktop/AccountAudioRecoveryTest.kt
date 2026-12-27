@@ -68,6 +68,19 @@ class AccountAudioRecoveryTest {
         waitFor{f.publicOpens.get()>before&&f.host.snapshot.isPlaying&&f.host.snapshot.currentTrack.id=="fx000000002"}
     }
  }
+ /** 28 December 2026: songs from an artist's page are nobody's ("guest"); signed in, they open as the account's, and stay nobody's. */
+ @Test fun aSongThatIsNobodysOpensAsTheSignedInAccounts():Unit=runBlocking {
+    Fixture().use{f->f.signIn();f.host.dispatch(DesktopCommand.PlayTrack(f.track.copy(scope=com.musicglass.data.Scopes.GUEST)))
+        waitFor{f.opens.get()>0&&f.host.snapshot.isPlaying}
+        assertEquals(com.musicglass.data.Scopes.GUEST,f.host.snapshot.currentTrack.scope)
+    }
+ }
+ /** ... and it plays on when YouTube ends the sign-in, as the account's own songs do. */
+ @Test fun aSongThatIsNobodysPlaysOnWhenTheSignInHasEnded():Unit=runBlocking {
+    Fixture(failures=99,delayedFault=true,refuseFromProbe=2,signedOut=true).use{f->f.signIn();f.host.dispatch(DesktopCommand.PlayTrack(f.track.copy(scope=com.musicglass.data.Scopes.GUEST)))
+        waitFor{f.host.accounts.state.value is AccountState.Expired&&f.host.snapshot.isPlaying&&!f.host.snapshot.busy}
+    }
+ }
  /** The check at the start finds the sign-in ended: a song started meanwhile plays on, a queue at rest stays at rest. */
  @Test fun theStartChecksASignInThatHasEnded():Unit=runBlocking {
     for(playing in listOf(true,false)){

@@ -16,14 +16,20 @@ internal fun HostContext.attachLyricsSearch(source:LyricsSearchSource) {
         if(snapshot.running && snapshot.searchMode==SearchMode.Lyrics)enqueue {if(snapshot.running && snapshot.searchMode==SearchMode.Lyrics)searchLyrics(snapshot.searchQuery)}
     }}
 }
-internal fun HostContext.setSearchMode(mode:SearchMode) {
+internal fun HostContext.setSearchMode(mode:SearchMode,kind:String?=null) {
     if(snapshot.searchMode==mode)return
     searchJob?.cancel();suggestionsJob?.cancel();searchGeneration.incrementAndGet()
     // A remembered lyric must not become an online query merely by leaving this mode.
-    val query=if(mode==SearchMode.Lyrics)snapshot.searchQuery else ""
+    // Words Search was already asked come back (28 December 2026: "All" emptied the field and showed the kind from before).
+    val query=if(mode==SearchMode.Lyrics||snapshot.searchQuery==searchBeforeLyrics)snapshot.searchQuery else ""
+    searchBeforeLyrics=if(mode==SearchMode.Lyrics)query else null
     mutableState.value=snapshot.copy(searchMode=mode,searchQuery=query,lyricsSearchHits=emptyList(),
         searchResults=emptyList(),searchCards=emptyList(),searchTopResult=null,suggestions=SearchSuggestions(),searchStatus=null)
     if(mode==SearchMode.Lyrics)searchLyrics(query)
+    else {
+        if(kind!=null)handle(DesktopCommand.SearchForKind(kind))
+        if(query.isNotBlank())handle(DesktopCommand.SetSearchQuery(query))
+    }
 }
 internal fun HostContext.searchLyrics(text:String) {
     val query=text.take(200);val ticket=searchGeneration.incrementAndGet()

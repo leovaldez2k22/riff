@@ -161,7 +161,7 @@ internal class DesktopProvider(
      * song starts without either. Nothing for a song that opens from disk; nothing with Data Saver on.
      */
     fun lookAhead(videoId:String,evenIfCached:Boolean=false){
-        if(!videoId.matches(Regex("[A-Za-z0-9_-]{11}")))return
+        if(!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))||now()-refusedAtMs<REFUSED_REST_MS)return
         // Called from the mixer: everything, the network cost check included, runs on the provider's threads.
         lookupScope.launch{
             try{
@@ -238,11 +238,18 @@ internal class DesktopProvider(
             preferred?:extractor.extract(videoId,hints=hints,excludedClients=excluded,audioQuality=quality)
         })?:throw java.io.IOException("Provider returned no playable source"))
             .also{if(premiumOnlyFormat(it.itag))premium.record(premiumScope)}
+            .also{refusedAtMs=Long.MIN_VALUE/2}
             // Owner's signed-in checks, 27 November 2026: which client and format each lookup got, and what was asked.
             // No song id, address or account: only the client, format and the hints.
             .also{System.err.println("RIFF_STREAM_LOOKUP signedIn=${!signedOut} download=$download quality=${quality.name} premiumHint=${premium.confirmed(premiumScope)&&quality==AudioQuality.HIGH} sabrAllowed=${download||signedOut} excluded=${excluded.sorted()} client=${it.clientName} itag=${it.itag} mime=${it.mimeType?.substringBefore(';')} sabr=${it.sabrBootstrap!=null} bounded=${it.requireBoundedRange} hls=${it.mimeType?.contains("mpegurl",true)==true||it.audioUrl.contains(".m3u8")} cipher_ms=$cipherMs total_ms=${elapsedMs(lookupStarted)}")}
     }}catch(_:TimeoutCancellationException){throw StreamLookupTimeoutException(lookupDeadlineMs)}
-    catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
+    catch(c:CancellationException){throw c}catch(e:Exception){if(streamRefused(generateSequence<Throwable>(e){it.cause}.take(16).toList()))refusedAtMs=now()
+        if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
+    /**
+     * 28 December 2026: when YouTube last refused a song. Songs the pointer rests on are not looked up for a while after it;
+     * only what is played asks, and the first song that plays ends the rest.
+     */
+    @Volatile private var refusedAtMs=Long.MIN_VALUE/2
     /**
      * Owner, 9 December 2026 ("add the ability to stream videos in Riff"): the picture of a video, an episode or a live
      * station, asked for as the phone's ProviderStreamResolver does (`wantVideo`, capped at [maxHeight]). Media
@@ -1009,3 +1016,6 @@ internal class StreamLookupTimeoutException(ms:Long):java.io.IOException("Stream
 /** YouTube Music's Songs and Videos search filters (the `params` its own chips send). */
 private const val SONGS_FILTER = "EgWKAQIIAWoMEA4QChADEAQQCRAF"
 private const val VIDEOS_FILTER = "EgWKAQIQAWoMEA4QChADEAQQCRAF"
+
+/** How long looking ahead rests after a refusal (28 December 2026). */
+internal const val REFUSED_REST_MS=10*60_000L

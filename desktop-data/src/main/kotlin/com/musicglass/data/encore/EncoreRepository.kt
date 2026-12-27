@@ -492,7 +492,8 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
         val previousSoFar=previous?.let{soFar(scopes,period,it,now)?:previousMs}
         // The bounded cover calendar belongs to the calendar ranges; "On this day" follows every live page. A lifetime
         // page keeps its existing load path untouched (the <300 ms acceptance is measured on exactly that All-time read).
-        val withCalendar=period.range==EncoreRange.Month||period.range==EncoreRange.Year
+        // 28 December 2026: a week has them too; its page shows each day's cover, and those stood empty.
+        val withCalendar=period.range==EncoreRange.Week||period.range==EncoreRange.Month||period.range==EncoreRange.Year
         val covers=if(withCalendar)calendarCovers(scopes,minOf(period.end.minusDays(1),today))else emptyMap()
         val playedThisDay=if(period.range!=EncoreRange.All)onThisDay(scopes,today)else emptyList()
         EncoreSummary(period,recorded+estimate,estimate>0,plays,counts[EncoreKind.SONG]?:0,counts[EncoreKind.ARTIST]?:0,counts[EncoreKind.ALBUM]?:0,previousMs,

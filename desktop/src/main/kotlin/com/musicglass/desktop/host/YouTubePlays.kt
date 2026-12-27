@@ -12,6 +12,13 @@ internal const val TELL_YOUTUBE_NOTICE = "Songs you play now count in your YouTu
 
 /** A song YouTube may be told about; null for everything that stays here. */
 internal data class ToldPlay(val entry: String, val videoId: String, val lengthMs: Long, val token: AccountToken)
+/** Who else hears of the songs played, by name; History says so instead of "never sent anywhere" (28 December 2026). */
+internal fun HostSnapshot.playsToldTo(): List<String> = buildList {
+    if (!historyPrivacy.saveHistory) return@buildList
+    if (tellYouTube && accountState is AccountState.SignedIn) add("YouTube Music")
+    scrobbling.services.filter { it.connected && it.enabled }.forEach { add(when (it.service) { ScrobbleService.ListenBrainz -> "ListenBrainz"; ScrobbleService.LastFm -> "Last.fm" }) }
+}
+
 internal fun HostSnapshot.toldPlay(token: AccountToken): ToldPlay? {
     if (!tellYouTube || !historyPrivacy.saveHistory || accountState !is AccountState.SignedIn || !token.scope.startsWith("account_") || remoteTargetPeerId != null) return null
     val shown = asPresented(); val song = shown.currentTrack
@@ -42,9 +49,12 @@ internal fun HostContext.observeYouTubePlays() {
                 return@collectLatest
             }
             val lease = musicSessions.lease()?.takeIf { it.token == play.token } ?: return@collectLatest
+            fun told(answer: String) { val at = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")); enqueue { mutableState.value = snapshot.copy(lastPlayTold = "$answer at $at") } }
             try {
-                (accountMutationFactory?.invoke(lease) ?: musicCatalog.client(lease) as? AccountMutationClient)?.reportPlay(play.videoId)
+                val answer = (accountMutationFactory?.invoke(lease) ?: musicCatalog.client(lease) as? AccountMutationClient)?.reportPlay(play.videoId)
+                told(when (answer?.status) { null -> "No connection to the account"; in 200..299 -> "Accepted"; else -> "Refused (${answer.status})" })
             } catch (cancel: CancellationException) { throw cancel } catch (problem: Exception) {
+                told("Failed (${problem.javaClass.simpleName})")
                 if (problem is MusicSessionRefused && musicSessions.accepts(lease)) accountRuntime.checkSession(lease.token, forced = true)
             }
         }

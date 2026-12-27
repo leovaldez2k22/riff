@@ -43,8 +43,7 @@ import kotlin.math.roundToInt
                 RiffChip("Focused",config.focused,{update(config.copy(focused=true))})
             }
         }else{
-            HeadphoneProfileCard(config,profile,applyProfile,revertProfile,profileQuery)
-            Row(Modifier.riffHorizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
+            FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius),verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
                 EQ_PRESETS.forEach{(name,gains)->RiffChip(name,config.preset==name,{update(config.copy(manual=gains,preset=name))})}
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
@@ -69,6 +68,8 @@ import kotlin.math.roundToInt
         }
         RiffText("Balance · ${if(config.balance==0f)"Centre"else if(config.balance<0)"Left"else"Right"}", style=RiffText.subtitle, color=RiffColors.muted)
         CanonicalEqAxis(config.balance,-1f,1f,false,"Left right balance",{if(kotlin.math.abs(it)<.04f)0f else(it*100).roundToInt()/100f},spoken=::spokenBalance){update(config.copy(balance=it))}
+        // Last: the bands and presets are what people come for, a headphone profile is chosen once.
+        if(config.mode==EqMode.Manual)HeadphoneProfileCard(config,profile,applyProfile,revertProfile,profileQuery)
     }
 }
 @Composable private fun CanonicalTonePad(x:Int,y:Int,onChange:(Int,Int)->Unit){
@@ -114,7 +115,12 @@ import kotlin.math.roundToInt
         val f=fraction.coerceIn(0f,1f)
         val centre=if(vertical)Offset(size.width/2,inset+(size.height-2*inset)*(1-f))else Offset(inset+(size.width-2*inset)*f,size.height/2)
         val start=if(vertical)Offset(size.width/2,inset)else Offset(inset,size.height/2);val end=if(vertical)Offset(size.width/2,size.height-inset)else Offset(size.width-inset,size.height/2)
-        drawLine(RiffColors.white.copy(alpha=RiffOpacity.rim),start,end,RiffDesktop.microInset.toPx());drawCircle(accent,RiffDesktop.equalizerThumbRadius.toPx(),centre)
+        // The look of Riff's other sliders: a quiet rail, the accent from "no change" to the thumb, a white thumb.
+        val rail=RiffDesktop.microInset.toPx();val zero=((0f-minimum)/(maximum-minimum)).coerceIn(0f,1f)
+        val from=if(vertical)Offset(size.width/2,inset+(size.height-2*inset)*(1-zero))else Offset(inset+(size.width-2*inset)*zero,size.height/2)
+        drawLine(RiffColors.white.copy(alpha=RiffOpacity.rim),start,end,rail,androidx.compose.ui.graphics.StrokeCap.Round)
+        if(from!=centre)drawLine(accent,from,centre,rail,androidx.compose.ui.graphics.StrokeCap.Round)
+        drawCircle(RiffColors.white,inset,centre)
     }
 }
 

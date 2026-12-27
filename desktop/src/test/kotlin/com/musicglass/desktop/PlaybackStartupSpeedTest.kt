@@ -217,6 +217,24 @@ class PlaybackStartupSpeedTest {
         }
     }
 
+    /** 28 December 2026: after YouTube refused a song, songs the pointer rests on are not looked up; what is played still asks. */
+    @Test fun aRefusalRestsTheLookAheadUntilASongPlays() = runBlocking {
+        val refuse = java.util.concurrent.atomic.AtomicBoolean(true)
+        DesktopProvider(File(root, "provider-refused"), policy = { DesktopStreamingPolicy() }, networkCost = { WindowsNetworkCost.Result(1) },
+            extractOverride = { id, _ -> lookups.incrementAndGet()
+                if (refuse.get()) throw com.metrolist.innertubex.extraction.StreamResolveException(com.metrolist.innertubex.extraction.StreamResolveException.Reason.UNAVAILABLE, "none") else stream(id) }).use { provider ->
+            assertFails { provider.openAudio("abcdefghijk") }
+            val before = lookups.get()
+            provider.lookAhead("bcdefghijkl"); Thread.sleep(300)
+            assertEquals(before, lookups.get(), "YouTube was asked ahead right after it said no")
+            refuse.set(false)
+            provider.openAudio("cdefghijklm").close()
+            val played = lookups.get()
+            provider.lookAhead("bcdefghijkl")
+            waitUntil("the look-ahead to come back") { lookups.get() == played + 1 }
+        }
+    }
+
     /** Phase 5: an address looked up ahead is used by the open without another lookup. */
     @Test fun anOpenAfterALookAheadNeedsNoLookup() = runBlocking {
         provider().use { provider ->

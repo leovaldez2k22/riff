@@ -235,6 +235,8 @@ class SyncListenerTest {
             "tailscale0" to "Tailscale Tunnel",
             "net9" to "WireGuard Tunnel",
             "eth11" to "Bluetooth Device (Personal Area Network)",
+            "CloudflareWARP" to "Cloudflare WARP Interface Tunnel",
+            "eth9" to "ProtonVPN TUN",
         ).forEach { (name, display) -> assertTrue(isVirtualSyncAdapter(name, display), display) }
         listOf(
             "wireless_32768" to "Intel(R) Wi-Fi 6E AX211 160MHz",

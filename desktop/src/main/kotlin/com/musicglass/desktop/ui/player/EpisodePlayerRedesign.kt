@@ -152,7 +152,7 @@ internal fun EpisodePlayerRedesign(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val high = maxHeight
             val wide = min(maxWidth, RiffEpisodePlayer.pageWidest)
-            val cover = minOf(RiffEpisodePlayer.cover, wide - RiffEpisodePlayer.edge * 2, (high * RiffEpisodePlayer.coverShare).coerceAtLeast(RiffEpisodePlayer.coverLeast))
+            val cover = minOf(RiffEpisodePlayer.cover, wide - RiffEpisodePlayer.edge * 2, minOf(high * RiffEpisodePlayer.coverShare, high - RiffEpisodePlayer.playerTop - RiffEpisodePlayer.watchBelow).coerceAtLeast(RiffEpisodePlayer.coverLeast))
             // Owner, 10 December 2026: chapters stayed below the fold; on a wide window they stand beside the player.
             val notes = aboutWithout(about, parts)
             val besides = maxWidth >= RiffEpisodePlayer.besideFrom && (parts.isNotEmpty() || notes.isNotBlank())
@@ -172,7 +172,7 @@ internal fun EpisodePlayerRedesign(
                     track = track, film = film, length = length, watch = watch, held = held, at = at, picture = picture, loading = pictureWaiting,
                     // Owner's bug round, 10 December 2026 (FP5): an episode's picture is a 16:9 frame, so Listen shows it
                     // 16:9 too, in the room the square cover had; Watch keeps its larger picture.
-                    size = if (watch) Modifier.width(min(wide, high * RiffEpisodePlayer.watchShare * RiffEpisodePlayer.wide)).aspectRatio(RiffEpisodePlayer.wide)
+                    size = if (watch) Modifier.width(min(wide, minOf(high * RiffEpisodePlayer.watchShare, maxOf(high - RiffEpisodePlayer.playerTop - RiffEpisodePlayer.watchBelow, RiffEpisodePlayer.watchLeast)) * RiffEpisodePlayer.wide)).aspectRatio(RiffEpisodePlayer.wide)
                         else Modifier.width(min(wide, cover * RiffEpisodePlayer.wide)).aspectRatio(RiffEpisodePlayer.wide),
                     onFull = { full = true },
                 )
@@ -242,6 +242,7 @@ internal fun EpisodePlayerRedesign(
         }
         // Owner's bug round, 10 December 2026 (PC1): the queue was a bare black slab against the window's edge. It is
         // now a rounded floating card below the window controls, and a click beside it closes it.
+        EscapeLayer(queueOpen) { queueOpen = false }
         if (queueOpen) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { queueOpen = false } })
         AnimatedVisibility(queueOpen, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current)),
             exit = fadeOut(GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current)), modifier = Modifier.align(Alignment.CenterEnd)) {

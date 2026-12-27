@@ -32,7 +32,7 @@ internal fun audioFacts(values:JsonObject):List<Pair<String,String>> {
     }
 }
 
-@Composable internal fun DiagnosticsStage(values:JsonObject,status:String?,dispatch:HostCommandSink,modifier:Modifier=Modifier,wifiSync:com.musicglass.desktop.sync.WifiSyncUiState=com.musicglass.desktop.sync.WifiSyncUiState()) {
+@Composable internal fun DiagnosticsStage(values:JsonObject,status:String?,dispatch:HostCommandSink,modifier:Modifier=Modifier,wifiSync:com.musicglass.desktop.sync.WifiSyncUiState=com.musicglass.desktop.sync.WifiSyncUiState(),playTold:String?=null) {
     var showAll by remember{mutableStateOf(false)}
     var showNotes by remember{mutableStateOf(false)}
     var exportStatus by remember{mutableStateOf<String?>(null)}
@@ -55,6 +55,7 @@ internal fun audioFacts(values:JsonObject):List<Pair<String,String>> {
         item{RiffSectionCard("Wi-Fi sync",Modifier.testTag("wifi_sync_facts"),tint=RiffSettingsHome.about) {
             syncFacts.forEach{(name,value)->FactRow(name,value)}
         }}
+        playTold?.let{told->item{RiffSectionCard("YouTube Music history",tint=RiffSettingsHome.about){FactRow("Last play",told)}}}
         if(showAll)item{RiffSectionCard(tint=RiffSettingsHome.about) {
             values.forEach{(key,value)->FactRow(key,redactDiagnostics(value).let{(it as? JsonPrimitive)?.contentOrNull?:it.toString()})}
         }}

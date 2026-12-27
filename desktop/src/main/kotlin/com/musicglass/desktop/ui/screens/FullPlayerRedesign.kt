@@ -11,9 +11,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -279,13 +279,7 @@ internal fun FullPlayerRedesignControlsColumn(
                     maxLines = 1,
                     overflow = if (still) TextOverflow.Ellipsis else TextOverflow.Clip,
                     modifier = Modifier
-                        .then(
-                            if (still) Modifier else Modifier.basicMarquee(
-                                iterations = Int.MAX_VALUE,
-                                initialDelayMillis = 1200,
-                                repeatDelayMillis = 1200,
-                            ),
-                        )
+                        .playerTitleMarquee(!still)
                         .semantics { contentDescription = "Player title" },
                 )
                 Spacer(Modifier.height(RiffRedesignPlayer.byTop))
@@ -327,6 +321,7 @@ internal fun FullPlayerRedesignControlsColumn(
         }
 
         // 3. Swept current lyric line (.lline).
+        val peak = state.replay?.takeIf { it.positionMs in 0 until state.track.durationMs }
         if (state.playerLyricLine) {
             Spacer(Modifier.height(RiffRedesignPlayer.llineTop * spaceFactor))
             Row(
@@ -415,7 +410,10 @@ internal fun FullPlayerRedesignControlsColumn(
                             else -> Unit
                         }
                     }
-                    if (row != null) {
+                    // The pill arrives seconds into a song. On a row of its own it pushed the record, the title and their
+                    // buttons up at that moment; here it takes the arrow's place in a row that is always there.
+                    if (peak != null) ReplayPeakPill(peak.positionMs) { dispatch(DesktopCommand.JumpToReplayPeak(peak)) }
+                    else if (row != null) {
                         RiffText(
                             text = "\u203a",
                             style = RiffRedesignPlayer.llineStyle,
@@ -449,6 +447,7 @@ internal fun FullPlayerRedesignControlsColumn(
                 playedAlpha = RiffOpacity.opaque,
                 restAlpha = RiffRedesignPlayer.seekTrackAlpha,
                 zoom = 1f,
+                replayPill = !state.playerLyricLine,
             )
             Spacer(Modifier.height(RiffRedesignPlayer.timesTop))
             RedesignPlayerTimes(
@@ -961,11 +960,14 @@ internal fun FullPlayerRedesignMoreOverlay(
 
     val effectiveSleepText = sleepText ?: collectHostSlice<String?>(null) { sleepRemainingLabel(it.sleep) }
     val effectiveShowStats = collectHostSlice(showStatsForNerds) { it.showStatsForNerds }
-    val speedValue = gallery?.playbackToolsValues?.get("Playback speed") ?: "1.0\u00d7"
+    val speedValue = gallery?.playbackToolsValues?.get("Playback speed") ?: collectHostSlice(speedLabel(1f)) { speedLabel(it.musicPlaybackRate) }
     val singValue = gallery?.playbackToolsValues?.get("Sing") ?: collectHostSlice("Off") { if (it.singEnabled) "Voice down" else "Off" }
-    val eqValue = gallery?.playbackToolsValues?.get("Equalizer") ?: "Off"
+    val eqValue = gallery?.playbackToolsValues?.get("Equalizer") ?: collectHostSlice("Off") { if (it.equalizerConfig.enabled) it.eqPreset else "Off" }
     val sleepValue = gallery?.playbackToolsValues?.get("Sleep timer") ?: effectiveSleepText ?: "Off"
 
+    // Escape: the tools beside the menu first, then the menu; the player under them stays.
+    EscapeLayer(effectiveMenuOpen, onDismissMenu)
+    EscapeLayer(effectiveMenuOpen && toolsOpen) { toolsOpen = false }
     if (effectiveMenuOpen) {
         val hostSnapshot = host?.snapshot
         val videoId = publicSongId(song)
@@ -1041,13 +1043,16 @@ internal fun FullPlayerRedesignMoreOverlay(
                     .offset { IntOffset(mainLeftPx.roundToInt(), mainTopPx.roundToInt()) }
                     .arrives(TransformOrigin(1f, 1f))
                     .width(RiffRedesignPlayer.menuWidth)
+                    // It ends inside the window and scrolls; in a small window its last rows were past the edge.
+                    .heightIn(max = with(density) { (maxH - minTopPx - 16f).coerceAtLeast(0f).toDp() })
                     .onGloballyPositioned { menuHeightPx = it.size.height }
                     .shadow(RiffRedesignPlayer.menuShadow, menuShape)
                     .riffGlass(RiffGlassRole.Popup, menuShape, tint = RiffRedesignPlayer.menuSurface)
                     .border(RiffRedesignShell.hairline, RiffRedesignPlayer.menuRim, menuShape)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
-                    .padding(vertical = RiffRedesignPlayer.menuPadY)
-                    .testTag("player_more_menu"),
+                    .testTag("player_more_menu")
+                    .riffVerticalScroll(rememberScrollState())
+                    .padding(vertical = RiffRedesignPlayer.menuPadY),
             ) {
                 // Group 1: About this song, Add to playlist, Watch video, Share song
                 PlayerMenuRow("About this song", RiffIcons.Info, hovered = hoveredItem == "About this song") {

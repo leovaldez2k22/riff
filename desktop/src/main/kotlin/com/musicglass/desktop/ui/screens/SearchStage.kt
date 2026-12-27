@@ -130,11 +130,14 @@ internal fun SearchPage(
     // Found in the 10 December bug hunt: opening Search from the sidebar left the field unfocused, so typing went
     // nowhere. The page takes the field's focus whenever it opens, as Ctrl+F already did.
     val hidden = LocalPageHidden.current
+    var focusedFor by remember { mutableIntStateOf(focusGeneration) }
     LaunchedEffect(focusGeneration, hidden) {
         if (hidden) return@LaunchedEffect
         withFrameNanos {}
         runCatching { searchFocus.requestFocus() }
-        if (focusGeneration > 0 && headerScrollPx > 0f) activeList?.scrollToItem(0)
+        // Only when Search is asked for anew: coming back from a page opened here keeps the place (28 December 2026).
+        if (focusGeneration != focusedFor && headerScrollPx > 0f) activeList?.scrollToItem(0)
+        focusedFor = focusGeneration
     }
     LaunchedEffect(Unit) {
         if (state.exploreMoods.isEmpty() && state.newReleases.isEmpty()) {
@@ -378,7 +381,7 @@ internal fun SearchRedesignField(
     onKey: (KeyEvent) -> Boolean = { false },
     showFakeCaret: Boolean = false,
 ) {
-    var field by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
+    var field by remember { mutableStateOf(TextFieldValue(query, TextRange(0, query.length))) } // selected, so typing starts a new search
     val sent = remember { ArrayDeque<String>() }
     LaunchedEffect(query) { field = searchFieldEcho(field, sent, query) }
     val shape = RoundedCornerShape(RiffRedesignSearch.fieldCorner)
@@ -2369,7 +2372,7 @@ private fun LyricsSearchStage(
                         kinds = SEARCH_KIND_PILLS,
                         selectedKind = "All",
                         lyricsSelected = true,
-                        onSelectKind = { dispatch(DesktopCommand.SetSearchMode(SearchMode.Catalog)) },
+                        onSelectKind = { dispatch(DesktopCommand.SetSearchMode(SearchMode.Catalog, it)) },
                         onSelectLyrics = {},
                     )
                     Spacer(Modifier.height(RiffSpace.item))

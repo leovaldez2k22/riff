@@ -147,7 +147,7 @@ internal fun WifiSyncRedesignPage(
     val primaryPhone = state.pairedPhones.firstOrNull { it.id in state.connectedPhoneIds }
         ?: state.pairedPhones.firstOrNull()
     val primaryOnline = primaryPhone != null && primaryPhone.id in state.connectedPhoneIds
-    val primarySyncAgo = gallery?.syncedAgoLabel ?: primaryPhone?.let { formatSyncTimestamp(it.syncedAt, nowMs) } ?: "never"
+    val primarySyncAgo = gallery?.syncedAgoLabel ?: primaryPhone?.let { formatSyncTimestamp(it.syncedAt, nowMs) } ?: SYNC_NEVER
     val addresses = state.connectAddresses.ifEmpty { state.boundAddresses }
     val primaryHost = addresses.firstOrNull()
     val qrPayload = gallery?.qrPayloadOverride ?: remember(primaryHost, state.boundPort, state.deviceName) {
@@ -1268,7 +1268,7 @@ private fun WifiSyncStepRow(
             }
             val dotColor = when {
                 live -> accent
-                muted -> RiffColors.muted
+                muted || whenText == SYNC_NEVER -> RiffColors.muted
                 else -> RiffRedesignWifiSync.mint
             }
             Row(
@@ -1370,6 +1370,8 @@ internal fun WifiSyncPairDialogOverlay(
     }
     val pendingPhone = gallery?.pendingPairPhoneName ?: state.pendingOneTapPair?.phoneName
     val pendingId = state.pendingOneTapPair?.requestId
+
+    EscapeLayer { dispatch(DesktopCommand.WifiSync(WifiSyncAction.ClosePairing)) }
 
     // Dimmer above page & rail, below PlayerBar.
     Box(

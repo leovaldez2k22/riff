@@ -136,7 +136,8 @@ internal class DesktopHost(
             val bounded = limit.coerceIn(1, 500)
             val rows=data.history.recentOccurrences(listOf(scope),offset,bounded+1,query)
             val totalPlays=(if(query.isBlank())data.history.totals(listOf(scope),0L).plays else data.history.countOccurrences(scope,query)).toInt()
-            val fromDay=java.time.LocalDate.now().minusDays(13).toString()
+            val oldest=rows.take(bounded).lastOrNull()?.let{java.time.Instant.ofEpochMilli(it.startedMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate()}
+            val fromDay=listOfNotNull(java.time.LocalDate.now().minusDays(13),oldest).min().toString()
             val daily=data.history.dailyTotals(scope,fromDay)
             ScopedHistoryPage(
                 rows=rows.take(bounded).map{HistorySelectionRow(it.scope+":"+it.occurrence,data.song(it.track),it.startedMs)},

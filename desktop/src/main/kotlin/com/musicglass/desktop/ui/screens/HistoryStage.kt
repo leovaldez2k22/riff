@@ -211,7 +211,7 @@ internal fun HistoryStage(
         when {
             allDevices -> accountHistoryGroups(accountDays.orEmpty())
             fixture != null -> if (isPc) fixture.pcGroups else fixture.ytGroups
-            else -> buildHistoryDayGroups(loadedPage?.rows.orEmpty(), isPc)
+            else -> buildHistoryDayGroups(loadedPage?.rows.orEmpty(), isPc, loadedPage?.dailyTotalsMs.orEmpty())
         }
     }
 
@@ -258,12 +258,14 @@ internal fun HistoryStage(
     }
     val hasOlder = if (fixture != null) fixture.hasOlder && !isPc && !searching else if (searching) found?.second?.hasMore == true else loadedPage?.hasMore == true
 
-    val subtitleText = remember(isPc, totalPlays, allDevices, accountDays) {
+    val toldTo = collectHostSlice(emptyList<String>()) { it.playsToldTo() }
+    val subtitleText = remember(isPc, totalPlays, allDevices, accountDays, toldTo) {
         if (allDevices) return@remember if (accountDays == null) "Your YouTube Music account" else "${counted(totalPlays, "song")} from every device, as YouTube Music lists them"
         val count = formatHistoryCount(totalPlays)
         val word = if (totalPlays == 1) "play" else "plays"
         if (isPc) "$count $word of songs on this PC, kept on this PC only"
-        else "$count $word kept on this PC only \u00b7 never sent anywhere"
+        else if (toldTo.isEmpty()) "$count $word kept on this PC only \u00b7 never sent anywhere"
+        else "$count $word kept on this PC \u00b7 also told to ${toldTo.joinToString(" and ")}"
     }
 
 
@@ -431,7 +433,7 @@ internal fun HistoryStage(
                                         try {
                                             if (before != null) {
                                                 val next = source.scopedHistory(targetScope, before.rows.size.toLong(), HISTORY_PAGE, asked)
-                                                val all = before.copy(rows = (before.rows + next.rows).distinctBy { it.key }, hasMore = next.hasMore)
+                                                val all = before.copy(rows = (before.rows + next.rows).distinctBy { it.key }, hasMore = next.hasMore, dailyTotalsMs = before.dailyTotalsMs + next.dailyTotalsMs)
                                                 if (searching) { if (found?.second === before) found = asked to all }
                                                 else if (loadedPage === before) loadedPage = all
                                             }
@@ -1299,7 +1301,8 @@ internal fun accountHistoryGroups(days: List<Pair<String, List<SongItem>>>): Lis
         })
 }
 
-private fun buildHistoryDayGroups(rows: List<HistorySelectionRow>, isPc: Boolean): List<HistoryDayGroup> {
+/** [heardMs] is the time heard on each day; without it (a search) no time is shown, as a day's songs were seldom all heard to the end. */
+internal fun buildHistoryDayGroups(rows: List<HistorySelectionRow>, isPc: Boolean, heardMs: Map<String, Long> = emptyMap()): List<HistoryDayGroup> {
     if (rows.isEmpty()) return emptyList()
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
@@ -1315,11 +1318,10 @@ private fun buildHistoryDayGroups(rows: List<HistorySelectionRow>, isPc: Boolean
             else -> date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)
         }
         val dateText = if (date == today || date == today.minusDays(1)) date.format(fullDateFmt) else date.format(shortDateFmt)
-        val totalMs = dayRows.sumOf { it.song.durationMs }
         val metaParts = buildList {
             add(dateText)
             add(counted(dayRows.size, "play"))
-            val dur = formatDayDuration(totalMs)
+            val dur = formatDayDuration(heardMs[date.toString()] ?: 0L)
             if (dur.isNotBlank()) add(dur)
         }
 

@@ -1004,7 +1004,7 @@ internal fun ArtistRecordShelf(
         if (turned && page == null && activeCard.browseId != null) details?.want(activeCard)
     }
     val songs = remember(activeCard, page, localTracks) { recordShelfTracks(activeCard, page, localTracks) }
-    val allLabel = recordAllLabelOverride ?: recordAllSongsLabel(activeCard, page) ?: "All ${songs.size} songs"
+    val allLabel = recordAllLabelOverride ?: recordAllSongsLabel(activeCard, page) ?: if (songs.size == 1) "The song" else "All ${songs.size} songs"
     val activeSongItem = remember(activeCard, owner) { activeCard.song(owner) }
     val frontColor by rememberArtworkColour(activeSongItem)
     val infoLine = recordLineOverride ?: recordLine(activeCard, page)
@@ -1033,6 +1033,7 @@ internal fun ArtistRecordShelf(
             }
         }
 
+        EscapeLayer(turned) { turned = false }
         // 3D Stage (.stage) + optional turned-over overlay (.back2).
         Box(
             Modifier
@@ -1050,9 +1051,6 @@ internal fun ArtistRecordShelf(
                             Key.DirectionRight -> {
                                 if (activeIndex < cards.lastIndex) { activeIndex++; turned = false }
                                 true
-                            }
-                            Key.Escape -> {
-                                if (turned) { turned = false; true } else false
                             }
                             else -> false
                         }

@@ -19,8 +19,10 @@ internal fun formatCountdown(remainingMs: Long): String {
     return "$minutes:%02d".format(Locale.ROOT, seconds)
 }
 
+internal const val SYNC_NEVER = "not yet"
+
 internal fun formatSyncTimestamp(epochMs: Long, nowMs: Long = System.currentTimeMillis()): String {
-    if (epochMs <= 0L) return "never"
+    if (epochMs <= 0L) return SYNC_NEVER
     val deltaSec = ((nowMs - epochMs) / 1000L).coerceAtLeast(0L)
     return when {
         deltaSec < 60L -> "just now"

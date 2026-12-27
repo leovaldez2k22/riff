@@ -211,9 +211,11 @@ internal fun PodcastsStage(
     val pageScope = rememberCoroutineScope()
     val followedShows = collectHostSlice(emptyList<FollowedShow>()) { it.followedShows }
     val names = collectHostSlice(emptyMap<String, EpisodeName>()) { it.episodeNames }
-    val wantedShow = collectHostSlice("") { it.podcastShow.orEmpty() }
+    val wantedShow = collectHostSlice<WantedShow?>(null) { it.podcastShow }
+    var wantedCard by remember { mutableStateOf<ProviderHomeCard?>(null) }
+    var cameFromElsewhere by remember { mutableStateOf(false) }
     LaunchedEffect(wantedShow) {
-        if (wantedShow.isNotEmpty()) { activeShowId = wantedShow; dispatch(DesktopCommand.OpenPodcastShow(null)) }
+        wantedShow?.let { activeShowId = it.id; cameFromElsewhere = it.away; wantedCard = it.card; dispatch(DesktopCommand.OpenPodcastShow(null)) }
     }
     val showState = remember(activeShowId, host) { activeShowId?.let { id -> host?.let { ShowPageState(id, it.podcastShelf::show) } } }
     LaunchedEffect(showState) { showState?.open() }
@@ -228,7 +230,7 @@ internal fun PodcastsStage(
         val order = showState?.order ?: SHOW_LATEST
         val fromFeed = if (whole == null) showEpisodes(episodes, id, episodes.firstOrNull { it.showId == id }?.show.orEmpty()) else emptyList()
         val known = followedShows.firstOrNull { it.id == id }
-        val card = if (whole == null && fromFeed.isEmpty() && known == null) readySections.firstNotNullOfOrNull { s -> s.cards.firstOrNull { it.browseId == id } } else null
+        val card = if (whole == null && fromFeed.isEmpty() && known == null) readySections.firstNotNullOfOrNull { s -> s.cards.firstOrNull { it.browseId == id } } ?: wantedCard?.takeIf { it.browseId == id } else null
         val first = whole?.episodes?.firstOrNull() ?: fromFeed.firstOrNull()
         val listed = if (whole == null) fromFeed.drop(1) else showState?.episodes.orEmpty().let { if (order == SHOW_LATEST) it.drop(1) else it }
         val longest = (listOfNotNull(first) + listed).maxOfOrNull { it.seconds }?.coerceAtLeast(1) ?: 1
@@ -295,11 +297,16 @@ internal fun PodcastsStage(
         if (asVideo) dispatch(DesktopCommand.OpenVideoPlayer)
     }
 
+    // One step back is the page the show was opened from; it used to be Podcasts always, and Escape skipped Podcasts.
+    val leaveShow = {
+        if (cameFromElsewhere) dispatch(DesktopCommand.NavigateBack) else activeShowId = null
+    }
+    EscapeLayer(activeShowId != null, leaveShow)
     if (showView != null) {
         PodcastRedesignShowPage(
             state = showView,
             owner = owner,
-            onBack = { activeShowId = null },
+            onBack = leaveShow,
             onOrder = { label -> showState?.let { s -> pageScope.launch { s.order(label) } } },
             onMore = { showState?.let { s -> pageScope.launch { s.more() } } },
             onRetry = { showState?.let { s -> pageScope.launch { s.again() } } },
@@ -536,7 +543,7 @@ internal fun PodcastsStage(
                     onOpenShow = { tile ->
                         if (tile.id.isBlank()) return@PodcastShowsFlowSection
                         // Feature 33: with YouTube Music at hand every show opens here, whole.
-                        if (host != null && showId(tile.id) || episodes.any { it.showId == tile.id }) activeShowId = tile.id
+                        if (host != null && showId(tile.id) || episodes.any { it.showId == tile.id }) { cameFromElsewhere = false; activeShowId = tile.id }
                         else dispatch(DesktopCommand.BrowseProvider(tile.id, accountScope = owner.takeIf { it.startsWith("account_") }))
                     },
                 )
@@ -578,7 +585,7 @@ internal fun PodcastsStage(
                                 else {
                                     val card = section.cards.firstOrNull { it.title == item.title }
                                     card?.browseId?.let { id ->
-                                        if (host != null && showId(id)) activeShowId = id else dispatch(DesktopCommand.BrowseProvider(id, accountScope = owner.takeIf { it.startsWith("account_") }))
+                                        if (host != null && showId(id)) { cameFromElsewhere = false; activeShowId = id } else dispatch(DesktopCommand.BrowseProvider(id, accountScope = owner.takeIf { it.startsWith("account_") }))
                                     }
                                 }
                             },
@@ -616,6 +623,7 @@ internal fun PodcastsStage(
                             onButton = {
                                 dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search))
                                 dispatch(DesktopCommand.SubmitSearch("podcasts"))
+                                dispatch(DesktopCommand.SearchForKind("Podcasts"))
                             },
                             alignStart = true,
                         )
@@ -638,6 +646,7 @@ internal fun PodcastsStage(
                     .riffClickable(focusShape = shape, role = Role.Button, label = "Find a podcast") {
                         dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search))
                         dispatch(DesktopCommand.SubmitSearch("podcasts"))
+                        dispatch(DesktopCommand.SearchForKind("Podcasts"))
                     }
                     .padding(horizontal = RiffRedesignPodcasts.findPadX)
                     .testTag("podcasts_find_link"),

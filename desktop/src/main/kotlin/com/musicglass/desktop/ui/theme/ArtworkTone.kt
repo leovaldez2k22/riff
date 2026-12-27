@@ -78,6 +78,17 @@ internal fun pageTone(cover: Color, contrast: Double = RiffPageColour.CONTRAST):
     return tone
 }
 
+/** A mood's own colour, darkened only until white words can be read on it (28 December 2026: pale yellow hid the window's buttons). */
+internal fun moodTone(colour: Color): Color {
+    var tone = colour.copy(alpha = 1f)
+    repeat(120) {
+        if (pageContrastRatio(Color.White, tone) >= RiffPageColour.CONTRAST) return tone
+        tone = Color(tone.red * 0.95f, tone.green * 0.95f, tone.blue * 0.95f, 1f)
+    }
+    return tone
+}
+internal fun article(word: String): String = if (word.firstOrNull()?.lowercaseChar() in setOf('a', 'e', 'i', 'o')) "an" else "a"
+
 /**
  * Recovery R4.8 (M9): the page colour the full player fills itself with. The phone's `readableArtworkTone` was 48 % of
  * the artwork's dominant colour since the owner's 24 October decision; it moves to a new song over `artworkMs`.

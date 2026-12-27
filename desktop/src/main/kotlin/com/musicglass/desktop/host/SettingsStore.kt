@@ -97,6 +97,7 @@ internal data class DesktopSettings(
     val moodFiltersEnabled:Boolean=true,
     val savedSoundMoods:List<DesktopSoundMood> = emptyList(),
     val chosenSoundMood:String?=null,
+    val soundBeforeMood:DesktopSoundMood?=null,
     val showStatsForNerds:Boolean=true,
     /** T5.1: the living player backdrop (0.50.0 Phase 3.1); no network, reads Riff's own post-EQ audio. */
     val livingBackdrop:Boolean=true,
@@ -110,7 +111,7 @@ internal data class DesktopSettings(
     val hiddenPcSongs:Set<String> = emptySet(),
 ) {
     fun toJson(): JsonObject = buildJsonObject {
-        put("savedSoundMoods",encodeSoundMoods(savedSoundMoods));put("chosenSoundMood",chosenSoundMood);put("showStatsForNerds",showStatsForNerds)
+        put("savedSoundMoods",encodeSoundMoods(savedSoundMoods));put("chosenSoundMood",chosenSoundMood);soundBeforeMood?.let{put("soundBeforeMood",encodeSoundMoods(listOf(it)))};put("showStatsForNerds",showStatsForNerds)
         put("resumeOutput",resumeOutput);put("pauseOnMute",pauseOnMute);put("djMode",djMode.key);put("version", VERSION);put("outputDeviceId",outputDeviceId);put("homeMood",encodeHomeMood(homeMood));put("speedDialPins",encodeSpeedDialPins(speedDialPins));put("moodFilters",moodFiltersEnabled)
         put("singEnabled",singEnabled);put("lyricsTranslation",lyricsTranslation);put("lyricsBlur",lyricsBlur);put("glassQuality", glassQuality.name); put("reducedMotion", reducedMotion); put("animations", animations); put("sidebarPlaylistSort", sidebarPlaylistSort); put("closeToTray", closeToTray); put("globalShortcuts",globalShortcutsEnabled)
         put("accent",accent);put("accentTint",accentTint);put("accentMode",accentMode);put("customAccentColor",customAccentColor);put("iconStyle",iconStyle);put("playerLyricLine",playerLyricLine);put("playerStats",playerStats);put("analyseAhead",analyseAhead);put("nightMode",nightMode);put("vocalClarity",vocalClarity);put("spatialAudioEnabled",spatialAudioEnabled);put("shellBackground",shellBackground)
@@ -137,6 +138,7 @@ internal data class DesktopSettings(
                 field(key) { it.floatOrNull }?.takeIf { it.isFinite() }?.coerceIn(min.toFloat(), max.toFloat()) ?: default
             return DesktopSettings(
                 savedSoundMoods=decodeSoundMoods(json["savedSoundMoods"]),chosenSoundMood=field("chosenSoundMood"){it.contentOrNull?.take(80)},
+                soundBeforeMood=decodeSoundMoods(json["soundBeforeMood"]).firstOrNull(),
                 showStatsForNerds=field("showStatsForNerds"){it.booleanOrNull}?:d.showStatsForNerds,
                 resumeOutput=field("resumeOutput"){it.booleanOrNull}?:d.resumeOutput,pauseOnMute=field("pauseOnMute"){it.booleanOrNull}?:d.pauseOnMute,
                 djMode=field("djMode"){p->com.musicglass.desktop.automix.DjMode.entries.firstOrNull{it.key==p.contentOrNull}}?:d.djMode,
@@ -202,7 +204,7 @@ internal data class DesktopSettings(
 
         /** The durable settings held by the actor snapshot. */
         fun from(snapshot: HostSnapshot) = DesktopSettings(
-            savedSoundMoods=snapshot.savedSoundMoods,chosenSoundMood=snapshot.chosenSoundMood,
+            savedSoundMoods=snapshot.savedSoundMoods,chosenSoundMood=snapshot.chosenSoundMood,soundBeforeMood=snapshot.soundBeforeMood,
             showStatsForNerds=snapshot.showStatsForNerds,
             resumeOutput=snapshot.resumeOutput,pauseOnMute=snapshot.pauseOnMute,
             djMode=snapshot.djMode,
@@ -225,7 +227,7 @@ internal data class DesktopSettings(
 
 /** [this] snapshot with [settings] applied. */
 internal fun HostSnapshot.withSettings(settings: DesktopSettings) = copy(
-    savedSoundMoods=settings.savedSoundMoods,chosenSoundMood=settings.chosenSoundMood,
+    savedSoundMoods=settings.savedSoundMoods,chosenSoundMood=settings.chosenSoundMood,soundBeforeMood=settings.soundBeforeMood,
     showStatsForNerds=settings.showStatsForNerds,
     resumeOutput=settings.resumeOutput,pauseOnMute=settings.pauseOnMute,
     djMode=settings.djMode,

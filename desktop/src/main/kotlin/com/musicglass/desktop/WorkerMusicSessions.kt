@@ -138,4 +138,4 @@ internal class WorkerMusicSessions(
 internal class AccountAudioExpired(val scope:String,val sessionSequence:Long):AudioOperationException("ACCOUNT_SESSION_EXPIRED","YouTube Music refused the playback request",java.io.IOException("Session refused"))
 internal class AccountAudioUnavailable:AudioOperationException("ACCOUNT_SESSION_REQUIRED","Connect the source's Music account to play this track",java.io.IOException("Session unavailable"))
 
-internal class AccountAudioSourceFailure(cause:Throwable):AudioOperationException("SOURCE_IO_FAILED","The account audio source could not be read",cause)
+internal class AccountAudioSourceFailure(cause:Throwable):AudioOperationException("SOURCE_IO_FAILED","This could not be played. Press Play to try again.",cause)

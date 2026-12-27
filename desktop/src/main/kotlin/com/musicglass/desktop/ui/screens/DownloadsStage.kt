@@ -856,7 +856,9 @@ private fun DownloadsCoverPane(
             horizontalArrangement = Arrangement.spacedBy(RiffRedesignDownloads.driveGap, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // The path gives way: at full length it pushed the free room and Change out of the row (28 December 2026).
             Row(
+                Modifier.weight(1f, fill = false),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(RiffRedesignDownloads.driveFolderGap),
             ) {

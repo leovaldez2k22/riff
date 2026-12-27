@@ -18,11 +18,11 @@ internal class ProviderCommands(private val host: HostContext) {
             when (command) {
                 DesktopCommand.LoadAccountLibrary -> providerLibrary.load()
                 DesktopCommand.RefreshAccountLibrary -> providerLibrary.load(true)
-                is DesktopCommand.SetSearchMode -> setSearchMode(command.mode)
+                is DesktopCommand.SetSearchMode -> setSearchMode(command.mode,command.kind)
                 is DesktopCommand.LoadPublicFeed -> publicFeeds.load(command)
                 is DesktopCommand.FollowShow -> podcastShelf.follow(command.show,command.on)
                 is DesktopCommand.OpenPodcastShow -> {
-                    mutableState.value=snapshot.copy(podcastShow=command.id?.takeIf(::showId))
+                    mutableState.value=snapshot.copy(podcastShow=command.id?.takeIf(::showId)?.let{WantedShow(it,snapshot.currentRoute!=WorkspaceRoute.Podcasts,snapshot.cardFor(it))})
                     if(command.id!=null)handle(DesktopCommand.SetRoute(WorkspaceRoute.Podcasts))
                 }
                 DesktopCommand.LoadEncoreMixes -> encoreMixes.load()
@@ -90,7 +90,8 @@ internal class ProviderCommands(private val host: HostContext) {
                     persistPlaybackSnapshot()
                 }
                 is DesktopCommand.SetSearchQuery -> search(command.query)
-                is DesktopCommand.BrowseProvider -> browse(command)
+                // 28 December 2026: a podcast opened from Search or a shelf landed on the plain list page, not on the page shows have.
+                is DesktopCommand.BrowseProvider -> if(showId(command.id)&&command.cursor==null)handle(DesktopCommand.OpenPodcastShow(command.id))else browse(command)
                 DesktopCommand.LoadExplore -> loadExplore()
                 is DesktopCommand.LoadCharts -> loadCharts(command.countryCode)
                 DesktopCommand.SignIn,DesktopCommand.SignOut -> navigate(WorkspaceRoute.Account)

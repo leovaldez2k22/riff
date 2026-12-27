@@ -172,7 +172,7 @@ internal fun EncoreLovedPanel(songs: List<EncoreItem>, onPlay: (EncoreItem) -> U
                 Column(Modifier.width(EncoreCardTokens.lovedCover).riffClickable(focusShape = corner, role = Role.Button, label = "Play ${item.title}") { onPlay(item) }) {
                     Box(Modifier.size(EncoreCardTokens.lovedCover).clip(corner).trackArtwork(item.picture()))
                     RiffText(item.title, style = RiffRedesignEncore.oldTitleStyle, color = RiffColors.white, tracked = false, maxLines = 1, modifier = Modifier.padding(top = RiffRedesignEncore.oldTitleTop))
-                    RiffText("${item.subtitle.ifBlank { "Song" }} \u00b7 ${item.plays} plays", style = RiffRedesignEncore.oldSubStyle,
+                    RiffText("${item.subtitle.ifBlank { "Song" }} \u00b7 ${counted(item.plays, "play")}", style = RiffRedesignEncore.oldSubStyle,
                         color = RiffColors.white.copy(alpha = RiffRedesignEncore.factSmallAlpha), tracked = false, maxLines = 1)
                 }
             }

@@ -10,6 +10,15 @@ import kotlinx.serialization.json.*
  * `DesktopHost.handle` without a behaviour change.
  */
 internal class ShellCommands(private val host: HostContext) {
+    /** Sets the sound settings a mood holds, as if each had been changed by hand. */
+    private fun useSoundMood(mood:DesktopSoundMood) {
+        host.handle(DesktopCommand.SetBlend(mood.mode,mood.durationMs,mood.blend))
+        mood.boost?.let{host.handle(DesktopCommand.SetBoostPercent(it))}
+        host.handle(DesktopCommand.SetVolumeBoost(mood.boost!=null))
+        host.handle(DesktopCommand.SetNormalization(mood.normalize))
+        mood.dataSaver?.let{host.handle(DesktopCommand.SetStreamingPolicy(DesktopStreamingPolicy.from(host.snapshot).copy(dataSaver=it)))}
+    }
+
     fun handle(command: DesktopCommand.Shell) {
         with(host) {
             when (command) {
@@ -128,12 +137,14 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.ApplySoundMood -> {
                     val mood=command.mood
                     require(mood in desktopSoundMoods+snapshot.savedSoundMoods)
-                    host.handle(DesktopCommand.SetBlend(mood.mode,mood.durationMs,mood.blend))
-                    mood.boost?.let{host.handle(DesktopCommand.SetBoostPercent(it))}
-                    host.handle(DesktopCommand.SetVolumeBoost(mood.boost!=null))
-                    host.handle(DesktopCommand.SetNormalization(mood.normalize))
-                    mood.dataSaver?.let{host.handle(DesktopCommand.SetStreamingPolicy(DesktopStreamingPolicy.from(snapshot).copy(dataSaver=it)))}
-                    mutableState.value=snapshot.copy(chosenSoundMood=mood.name)
+                    val settings=DesktopSettings.from(snapshot)
+                    val before=if(activeSoundMood(settings)==null)currentSoundMood(settings,"Before") else snapshot.soundBeforeMood
+                    useSoundMood(mood)
+                    mutableState.value=snapshot.copy(chosenSoundMood=mood.name,soundBeforeMood=before)
+                }
+                DesktopCommand.LeaveSoundMood -> {
+                    useSoundMood(snapshot.soundBeforeMood?:currentSoundMood(DesktopSettings(),"Before"))
+                    mutableState.value=snapshot.copy(chosenSoundMood=null,soundBeforeMood=null)
                 }
                 is DesktopCommand.KeepSoundMood -> {
                     val name=command.name.trim().take(80)
