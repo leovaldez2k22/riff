@@ -1379,7 +1379,7 @@ private fun HomeSquareCard(
             if (tileCard.subtitle.isNotBlank()) {
                 Spacer(Modifier.height(RiffRedesignShell.coverSubTop))
                 RiffText(
-                    text = tileCard.subtitle,
+                    text = inRiffDots(tileCard.subtitle),
                     style = RiffRedesignShell.rowSubStyle.copy(textAlign = if (isArtist) TextAlign.Center else TextAlign.Start),
                     color = RiffColors.muted,
                     tracked = false,
@@ -1461,7 +1461,7 @@ private fun HomeVideoShelf(
                                 if (card.subtitle.isNotBlank()) {
                                     Spacer(Modifier.height(RiffRedesignShell.coverSubTop))
                                     RiffText(
-                                        text = homeTileCard(card).subtitle,
+                                        text = inRiffDots(homeTileCard(card).subtitle),
                                         style = RiffRedesignShell.rowSubStyle,
                                         color = RiffColors.muted,
                                         tracked = false,

@@ -928,7 +928,8 @@ internal fun FullPlayerRedesignQueuePanel(
                 "$count songs, $length \u00b7 changes go to the phone"
             } else {
                 val src = slice?.queueSourceName?.takeIf { it.isNotBlank() }
-                    ?: state.track.album.takeIf { it.isNotBlank() }
+                    // The album names the queue only when what comes next is of it (28 December 2026).
+                    ?: state.track.album.takeIf { album -> album.isNotBlank() && userUpcoming.isNotEmpty() && userUpcoming.all { it.song.album == album } }
                 val count = userUpcoming.size
                 val totalMs = userUpcoming.sumOf { it.song.durationMs.coerceAtLeast(0L) }
                 val length = episodeSpan((totalMs / 1_000L).toInt())

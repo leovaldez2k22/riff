@@ -1872,7 +1872,7 @@ private fun SearchResultsShelf(
             val round = card.kind == CatalogKind.Artist
             CardMenu(card, owner) { CoverCard(
                 title = card.title,
-                subtitle = if (round) topResultLine(card) else card.subtitle,
+                subtitle = if (round) topResultLine(card) else inRiffDots(card.subtitle),
                 width = width,
                 round = round,
                 onClick = { onRecord(card); openSearchCard(card, dispatch, owner) },
@@ -2249,7 +2249,7 @@ private fun SearchResultGridRow(
             val round = card.kind == CatalogKind.Artist
             CardMenu(card, owner) { CoverCard(
                 title = card.title,
-                subtitle = if (round) topResultLine(card) else card.subtitle,
+                subtitle = if (round) topResultLine(card) else inRiffDots(card.subtitle),
                 width = tileWidth,
                 round = round,
                 onPlay = coverPlay(card, owner, dispatch),

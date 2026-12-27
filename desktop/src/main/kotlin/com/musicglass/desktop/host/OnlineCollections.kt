@@ -131,7 +131,8 @@ internal class OnlineCollections(private val host: HostContext) {
         fun current() = ticket == generation && accounts.isCurrent(token) && snapshot.running
         job = scope.launch(Dispatchers.IO) {
             try {
-                val page = radioContinuation.stationPage(command.station, null)
+                // Someone waits for it to start, so its songs are looked for only a moment.
+                val page = radioContinuation.stationPage(command.station, null).let { it.copy(cards = songVersions.inRadio(it.cards, STATION_WAIT_MS)) }
                 enqueue {
                     if (!current()) return@enqueue
                     if (radioContinuation.startStation(command.station, page, owner)) {
@@ -155,5 +156,6 @@ internal class OnlineCollections(private val host: HostContext) {
 /** Feature 47: [songs] without those whose title is among [known], and each title once. */
 internal fun newSongs(songs: List<SongItem>, known: Set<String>): List<SongItem> = songs.filterNot { titleKey(it.title) in known }.distinctBy { titleKey(it.title) }
 
+private const val STATION_WAIT_MS = 1_500L
 private const val SURPRISE_TRIES = 4
 private const val ONLINE_COLLECTION_LIMIT = 5000

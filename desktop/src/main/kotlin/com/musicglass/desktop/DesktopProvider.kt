@@ -893,13 +893,21 @@ internal class DesktopProvider(
     override suspend fun movePlaylistSong(playlist:String,setVideoId:String,successorSetVideoId:String?):MutationReply {checkedRemotePlaylist(playlist);require(setVideoId.isNotBlank());return mutationReply{tube.movePlaylistSong(YouTubeClient.WEB_REMIX,playlist,setVideoId,successorSetVideoId.orEmpty())}}
     override suspend fun removePlaylistSong(playlist:String,setVideoId:String,videoId:String):MutationReply {checkedRemotePlaylist(playlist);require(setVideoId.matches(Regex("[A-Za-z0-9_-]{1,200}"))&&videoId.matches(Regex("[A-Za-z0-9_-]{11}")));return mutationReply{tube.removePlaylistSong(YouTubeClient.WEB_REMIX,playlist,setVideoId,videoId)}}
     @Volatile private var playerStamp:Pair<Long,Int>?=null
+    /** The library finds no timestamp in the "player_es6" build YouTube hands out now; the script itself states it. */
+    private suspend fun stampFromScript(playerUrl:String):Int? {
+        val uri=java.net.URI(playerUrl)
+        require(uri.scheme=="https"&&uri.userInfo==null&&uri.host in setOf("www.youtube.com","music.youtube.com")){"Unexpected player host"}
+        val reply=client.get(playerUrl)
+        if(reply.status.value !in 200..299)return null
+        return playerStampIn(reply.bodyAsChannel().toInputStream().use{it.readNBytes(8_000_000)}.toString(Charsets.UTF_8))
+    }
     override suspend fun reportPlay(id:String):MutationReply {
         require(id.matches(PLAYABLE_ID))
         // 28 December 2026: asked without the player's timestamp, YouTube answers "The page needs to be reloaded" and names
         // no address to tell a play to, so no play had ever counted. The timestamp changes about once a day.
         val now=System.currentTimeMillis()
         val stamp=playerStamp?.takeIf{now-it.first<PLAYER_STAMP_MS}?.second
-            ?:runCatchingUnlessCancelled{configParser.fetchConfig(id,false).signatureTimestamp}?.also{playerStamp=now to it}
+            ?:runCatchingUnlessCancelled{configParser.fetchConfig(id,false).let{it.signatureTimestamp?:stampFromScript(it.playerUrl)}}?.also{playerStamp=now to it}
         val player=mutationReply{tube.player(YouTubeClient.WEB_REMIX,id,signatureTimestamp=stamp)}
         val url=playReportUrl(player.body)?:run{playerStamp=null;return MutationReply(404,playerSays(player.body))}
         return mutationReply{tube.registerPlayback(YouTubeClient.WEB_REMIX,url,playNonce())}

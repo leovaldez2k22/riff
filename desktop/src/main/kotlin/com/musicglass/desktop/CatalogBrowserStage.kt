@@ -110,7 +110,7 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
                 Box(Modifier.size(RiffDesktop.collectionArtwork).clip(RoundedCornerShape(RiffRadius.hero)).trackArtwork(EmptyDesktopTrack.copy(id=state.request.id,title=state.title,artworkUrl=state.artwork),fallbackKey=state.request.id))
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
                     RiffText(state.title,style=RiffText.largeTitle)
-                    if(state.subtitle.isNotBlank())RiffText(state.subtitle,color=RiffColors.muted,maxLines=3)
+                    if(state.subtitle.isNotBlank())RiffText(inRiffDots(state.subtitle),color=RiffColors.muted,maxLines=3)
                     val playable=(state.page as? PageState.Ready)?.items.orEmpty().filter{it.videoId!=null}.map{it.song(owner)}.take(5000)
                     if(playable.isNotEmpty())RiffButton("Play loaded tracks (${playable.size})",{dispatch(DesktopCommand.PlayCollection(playable))})
                 }

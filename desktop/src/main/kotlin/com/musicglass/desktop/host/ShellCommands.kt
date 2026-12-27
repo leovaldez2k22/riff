@@ -200,7 +200,7 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.PlayVideoAsSong -> {
                     EpisodeWatch.watch = false; EpisodeWatch.minimizedVideoTrackId = null
                     val song = VideoSongs.of(command.video)
-                    if (song != null && snapshot.currentTrack.id == command.video.id) { handle(DesktopCommand.AddTrackToQueue(song)); handle(DesktopCommand.NextTrack) }
+                    if (song != null && snapshot.currentTrack.id == command.video.id) playInPlace(song)
                     else handle(DesktopCommand.PlayTrack(song ?: command.video.copy(isEpisode = false, isVideo = false)))
                     if (snapshot.currentRoute == WorkspaceRoute.VideoPlayer) handle(DesktopCommand.NavigateBack)
                 }

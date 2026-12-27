@@ -156,7 +156,7 @@ internal fun browseScreenStateFromHost(
     return BrowseScreenState(
         title = title,
         isGenre = isGenre,
-        tagline = catalog.subtitle,
+        tagline = inRiffDots(catalog.subtitle),
         tone = tone,
         fanArtworkUrls = fanArts,
         shelves = shelves,
@@ -743,7 +743,7 @@ private fun BrowseCoverCard(
         if (item.subtitle.isNotBlank()) {
             Spacer(Modifier.height(RiffRedesignBrowse.cardSubTop))
             RiffText(
-                text = item.subtitle,
+                text = inRiffDots(item.subtitle),
                 style = RiffRedesignBrowse.cardSubStyle.copy(textAlign = if (round) TextAlign.Center else TextAlign.Start),
                 color = RiffColors.muted,
                 tracked = false,

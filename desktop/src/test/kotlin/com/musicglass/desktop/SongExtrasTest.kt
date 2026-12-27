@@ -82,6 +82,7 @@ class SongExtrasTest {
         // What YouTube says when it is asked without the player's timestamp: no address, and the word goes to Diagnostics.
         val unasked = """{"playabilityStatus":{"status":"UNPLAYABLE","reason":"The page needs to be reloaded."}}"""
         assertNull(playReportUrl(unasked)); assertEquals("UNPLAYABLE", playerSays(unasked)); assertEquals("no answer", playerSays("not json"))
+        assertEquals(20802, playerStampIn("var a={b:1};c={signatureTimestamp:20802,d:2}")); assertEquals(20802, playerStampIn("""{"sts":"20802"}""")); assertNull(playerStampIn("tests:123456"))
         assertNull(playReportUrl("{}")); assertTrue(playNonce().matches(Regex("[A-Za-z0-9_-]{16}")))
     }
     @Test fun aPlayIsToldOnlyForASignedInAccountWithHistoryOn() {

@@ -341,7 +341,7 @@ internal fun LibraryDriftField(
                     )
                     if (front.subtitle.isNotBlank()) {
                         RiffText(
-                            text = front.subtitle,
+                            text = inRiffDots(front.subtitle),
                             style = RiffRedesignLibrary.captionSubStyle,
                             color = RiffColors.muted,
                             tracked = false,

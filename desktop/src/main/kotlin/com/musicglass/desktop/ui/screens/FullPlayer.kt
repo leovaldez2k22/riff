@@ -587,6 +587,9 @@ internal fun PlayerSongMenuRows(
     if (remoteName == null && videoId != null && !song.isEpisode && !song.isLive) RiffGlassMenuRow("Start radio", RiffIcons.Radio, compact = true) {
         onDismissMenu(); dispatch(DesktopCommand.PlayStation(songStation(videoId), "${song.title} radio", song.scope))
     }
+    if (remoteName == null && videoId != null && song.artist.isNotBlank() && !song.isEpisode && !song.isLive && !song.isVideo) RiffGlassMenuRow("Watch video", RiffIcons.TwoToneTv, compact = true) {
+        onDismissMenu(); dispatch(DesktopCommand.WatchMusicVideo(song))
+    }
     RiffGlassMenuRow("View artist", RiffIcons.Podcasts, enabled = song.artist.isNotBlank(), compact = true) {
         onDismissMenu(); onNavigateAway()
         dispatch(DesktopCommand.OpenArtistDetail(song.artistId ?: "artist:${song.artist}"))

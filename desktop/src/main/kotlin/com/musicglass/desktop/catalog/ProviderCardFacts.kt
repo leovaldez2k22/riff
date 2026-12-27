@@ -32,9 +32,17 @@ private val shortCount = Regex("""^(\d+(?:[.,\u00A0\u202F]\d+)*)\s?([KMB]?)\+?\b
 private val countWords = setOf("plays", "play", "views", "view", "streams", "stream", "listens", "listen", "subscribers", "subscriber", "monthly audience", "watching", "")
 private val explicitPlayCountWords = setOf("plays", "play", "views", "view", "streams", "stream", "listens", "listen", "watching")
 
+private val britishCount = Regex("""(?<=\d)(bn|[kmb])(?= (?:plays?|views?|streams?|listens?|subscribers?|monthly|watching)\b)""", RegexOption.IGNORE_CASE)
+private val bareCount = Regex("""\d+(?:[.,]\d+)?(?:bn|[kmb])""", RegexOption.IGNORE_CASE)
+
+/** YouTube shortens in two ways, "3.3bn plays" and "3.3B plays", by the page asked for; the app writes and reads the second. */
+internal fun inRiffCounts(text: String): String =
+    if (bareCount.matches(text.trim())) text.trim().uppercase().replace("BN", "B")
+    else britishCount.replace(text) { it.value.uppercase().replace("BN", "B") }
+
 /** "851M plays", "4.5M views", "7,146,539,479 views". Null for words it does not know: other languages shorten in other ways. */
 internal fun countNumber(text: String): Long? {
-    val clean = text.replace('\u00A0', ' ').replace('\u202F', ' ').trim()
+    val clean = inRiffCounts(text.replace('\u00A0', ' ').replace('\u202F', ' ').trim())
     val match = shortCount.find(clean) ?: return null
     val (digits, unitRaw) = match.destructured
     val unit = unitRaw.uppercase()
@@ -46,7 +54,7 @@ internal fun countNumber(text: String): Long? {
 }
 
 private fun isExplicitCount(text: String): Boolean {
-    val clean = text.replace('\u00A0', ' ').replace('\u202F', ' ').trim()
+    val clean = inRiffCounts(text.replace('\u00A0', ' ').replace('\u202F', ' ').trim())
     val match = shortCount.find(clean) ?: return false
     val (_, unitRaw) = match.destructured
     val rest = clean.substring(match.value.length).trim().lowercase()
@@ -80,7 +88,7 @@ internal fun cardFacts(item: JsonObject): CardFacts? {
     val explicit = (item["subtitleBadges"] ?: item["badges"])?.toString()?.contains("MUSIC_EXPLICIT_BADGE") == true
     val wide = item["aspectRatio"]?.textOrNull?.contains("16_9") == true
     val description = catalogText(item["description"]).trim().takeIf { it.isNotEmpty() }
-    val facts = CardFacts(count, count?.let(::countNumber), year, explicit, wide, description)
+    val facts = CardFacts(count?.let(::inRiffCounts), count?.let(::countNumber), year, explicit, wide, description)
     return facts.takeIf { it != CardFacts() }
 }
 
@@ -92,8 +100,8 @@ internal fun artistHeader(root: JsonElement): ArtistHeader? {
     val radio = playlistId?.let {
         ProviderRadio(watch?.get("videoId")?.textOrNull?.takeIf { id -> id.matches(PLAYABLE_ID) }, it, watch?.get("params")?.textOrNull)
     }
-    return ArtistHeader(catalogText(header["monthlyListenerCount"]), catalogText(catalogRenderer(root, "musicDescriptionShelfRenderer")?.get("subheader")), radio,
-        catalogText(catalogRenderer(header["subscriptionButton"], "subscribeButtonRenderer")?.get("subscriberCountText")))
+    return ArtistHeader(inRiffCounts(catalogText(header["monthlyListenerCount"])), catalogText(catalogRenderer(root, "musicDescriptionShelfRenderer")?.get("subheader")), radio,
+        inRiffCounts(catalogText(catalogRenderer(header["subscriptionButton"], "subscribeButtonRenderer")?.get("subscriberCountText"))))
 }
 
 /** An artist page put in the order of 0.46.0. Told apart by what the cards are, so it works in every language. */

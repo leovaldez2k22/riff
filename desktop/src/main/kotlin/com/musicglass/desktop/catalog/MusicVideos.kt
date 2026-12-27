@@ -37,11 +37,25 @@ internal object VideoSongs {
     fun of(video: SongItem): SongItem? = video.accountVideoId()?.let(songs::get)
 }
 
+/**
+ * Puts [other] in the place of the playing song. 28 December 2026: this went through "Play next", which calls a video with
+ * the song's own name and artist "Already playing", so nothing was added and the next song of the queue played instead.
+ */
+internal fun HostContext.playInPlace(other: SongItem) {
+    val playing = snapshot.asPresented().currentEntryId
+    val held = snapshot.queueEntries.firstOrNull { it.song.id == other.id && it.queueId != playing }
+    val entry = held?.copy(song = other, automatic = false) ?: QueueEntry(song = other)
+    val list = snapshot.queueEntries.filterTo(mutableListOf()) { it !== held }
+    list.add(queueOrder.nextSlot(list.map { it.queueId }, playing), entry)
+    commitQueue(list); queueOrder.userAdded(entry.queueId)
+    handle(DesktopCommand.NextTrack)
+}
+
 /** Finds the official video of [song] and plays it with its picture; the queue goes on after it. */
 internal fun HostContext.watchMusicVideo(song: SongItem) {
     fun watch(video: SongItem) {
         // Beside the song that plays, the rest of the queue keeps its place; any other one starts as a video does everywhere.
-        if (snapshot.currentTrack.id == song.id && snapshot.remoteTargetPeerId == null) { handle(DesktopCommand.AddTrackToQueue(video)); handle(DesktopCommand.NextTrack) }
+        if (snapshot.currentTrack.id == song.id && snapshot.remoteTargetPeerId == null) playInPlace(video)
         else handle(DesktopCommand.PlayTrack(video))
         handle(DesktopCommand.OpenVideoPlayer)
     }

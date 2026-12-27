@@ -38,6 +38,20 @@ class MusicVideosTest {
         assertTrue(host.snapshot.queueEntries.any { it.song.id == next.id })
     } }
 
+    /** 28 December 2026: "Yellow" by Coldplay and its video "Yellow" are one recording to "Play next", so the next song played. */
+    @Test fun aVideoWithTheVerySameNameStillTakesTheSongsPlace(): Unit = runBlocking { host().use { host ->
+        val yellow = song.copy(title = "Yellow", artist = "Band"); val next = song.copy(id = "youtube:song0000002", title = "Next", artist = "Band")
+        host.dispatch(DesktopCommand.PlayCollection(listOf(yellow, next), 0)); waitFor { host.snapshot.currentTrack.id == yellow.id }
+        host.musicVideoSearch = { listOf(video("Yellow")) }
+        repeat(2) {
+            host.dispatch(DesktopCommand.WatchMusicVideo(yellow)); waitFor { host.snapshot.currentTrack.id != yellow.id }
+            assertEquals("youtube:video000001", host.snapshot.currentTrack.id); assertTrue(host.snapshot.currentTrack.isVideo)
+            host.dispatch(DesktopCommand.PlayVideoAsSong(host.snapshot.currentTrack)); waitFor { host.snapshot.currentTrack.id != "youtube:video000001" }
+            assertEquals(yellow.id, host.snapshot.currentTrack.id)
+        }
+        assertEquals(listOf(next.id), host.snapshot.queueEntries.dropWhile { it.song.id != yellow.id }.drop(1).map { it.song.id }.filter { it == next.id })
+    } }
+
     @Test fun withoutAVideoTheSongPlaysOnAndSaysSo(): Unit = runBlocking { host().use { host ->
         host.dispatch(DesktopCommand.PlayTrack(song)); waitFor { host.snapshot.currentTrack.id == song.id }
         host.musicVideoSearch = { listOf(video("Something else")) }

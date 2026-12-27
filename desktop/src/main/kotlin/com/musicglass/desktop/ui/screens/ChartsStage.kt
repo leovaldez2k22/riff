@@ -511,7 +511,7 @@ private fun ChartsNumberOneCard(
     val playAction = { openSearchCard(entry.card.heard(), dispatch, owner) }
     val subLine = remember(entry) {
         listOfNotNull(
-            entry.card.subtitle.takeIf { it.isNotBlank() },
+            inRiffDots(entry.card.subtitle).takeIf { it.isNotBlank() },
             entry.statText?.takeIf { it.isNotBlank() && !entry.card.subtitle.contains(it, ignoreCase = true) },
         ).joinToString(" \u00b7 ")
     }
@@ -844,7 +844,7 @@ private fun ChartsTopArtistsSection(
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                         )
-                        val listeners = entry.statText ?: entry.card.subtitle
+                        val listeners = inRiffDots(entry.statText ?: entry.card.subtitle)
                         if (listeners.isNotBlank() || entry.move != null) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,

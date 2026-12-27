@@ -996,7 +996,7 @@ private fun RadioWindowCell(
         if (entry.subtitle.isNotBlank()) {
             Spacer(Modifier.height(RiffRedesignRadio.winSubTop))
             RiffText(
-                text = entry.subtitle,
+                text = inRiffDots(entry.subtitle),
                 style = if (big) RiffRedesignRadio.winBigSubStyle else RiffRedesignRadio.winSubStyle,
                 color = RiffColors.white.copy(alpha = RiffRedesignRadio.winSubAlpha * textAlpha),
                 tracked = false,

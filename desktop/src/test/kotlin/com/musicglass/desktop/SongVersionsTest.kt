@@ -63,6 +63,24 @@ class SongVersionsTest {
         assertSame(played, played.songsOnly(null, asked = true), "where nothing is asked nothing is held back")
     }
 
+    /** 28 December 2026: Autoplay played a fan's lyric video that YouTube's radio calls "The Scientist" by "Coldplay". */
+    @Test fun aRadioPlaysSongsAndNotTheUploadsInIt(): Unit = runBlocking {
+        val host = hosts.create(); val versions = host.songVersions
+        fun upload(title: String, id: String) = video(title, "Coldplay", 312, id).copy(officialMusicVideo = false)
+        val songs = (1..4).map { song("Song $it", "Coldplay", 200, "real000000$it") }
+        assertSame(songs, versions.inRadio(songs), "nothing to look for")
+        val answer = songs + upload("The Scientist", "upload00001") + upload("Nobody knows this", "upload00002") + video("Clip", "Coldplay", 200, "video000005")
+        assertSame(answer, versions.inRadio(answer), "where nothing is asked nothing changes")
+        versions.search = { words -> if (words.startsWith("The Scientist")) listOf(song("The Scientist", "Coldplay", 309)) else emptyList() }
+        val heard = versions.inRadio(answer)
+        assertEquals(songs.map { it.videoId } + "audio000001" + "video000005", heard.map { it.videoId }, "the found song, no unknown upload, and an official video without a song")
+        assertTrue(heard.none { it.song().isVideo })
+        val remixes = listOf(songs[0], upload("Funk (Slowed)", "upload00003"), upload("Funk 2 (Slowed)", "upload00004"), upload("Funk 3", "upload00005"))
+        assertEquals(remixes.map { it.videoId }, versions.inRadio(remixes).map { it.videoId }, "a radio made of uploads keeps them")
+        versions.search = { delay(60_000); emptyList() }
+        assertEquals(4, withTimeout(5_000) { versions.inRadio(songs + upload("Slow answer", "upload00006"), 100) }.size, "it does not wait for ever")
+    }
+
     @Test fun whatWasFoundIsKeptAndNothingFoundIsAskedAgainLater() {
         val dir = kotlin.io.path.createTempDirectory("riff-versions-").toFile()
         try {

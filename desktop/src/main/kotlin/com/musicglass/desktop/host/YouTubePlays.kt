@@ -64,6 +64,11 @@ private const val TICK_MS = 1_000L
 /** How long the player's signature timestamp is reused before it is read again. */
 internal const val PLAYER_STAMP_MS = 6 * 60 * 60_000L
 
+private val PLAYER_STAMP = Regex("""(?:signatureTimestamp|\bsts)["']?\s*[:=]\s*["']?(\d{5})(?!\d)""")
+
+/** The timestamp a player script signs for; null when it states none. */
+internal fun playerStampIn(script: String): Int? = PLAYER_STAMP.find(script)?.groupValues?.get(1)?.toInt()
+
 /** The one word YouTube's player answer gives for whether the song may be played ("OK", "UNPLAYABLE"). */
 internal fun playerSays(body: String): String = runCatching {
     val said = catalogRenderer(kotlinx.serialization.json.Json.parseToJsonElement(body), "playabilityStatus")?.get("status") as? kotlinx.serialization.json.JsonPrimitive

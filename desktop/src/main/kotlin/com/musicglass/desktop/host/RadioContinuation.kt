@@ -289,6 +289,8 @@ internal class RadioContinuation(private val host: HostContext) {
     }
 
     private suspend fun HostContext.request(seed: String, cursor: String?): DesktopCatalogPage =
+        asked(seed, cursor).let { it.copy(cards = songVersions.inRadio(it.cards)) }
+    private suspend fun HostContext.asked(seed: String, cursor: String?): DesktopCatalogPage =
         station?.let { stationPage(it, cursor) } ?: catalogGateway?.invoke(DesktopCommand.BrowseProvider(radioVideoId = seed, cursor = cursor))
             ?: publicCatalogProvider.value.recommendations(seed, cursor)
 }

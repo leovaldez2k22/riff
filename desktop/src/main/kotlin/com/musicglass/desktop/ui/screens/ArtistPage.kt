@@ -561,7 +561,7 @@ private fun ArtistRedesignHero(
             if (state.subtitle.isNotBlank()) {
                 Spacer(Modifier.height(RiffRedesignArtist.heroAudienceTop))
                 RiffText(
-                    text = state.subtitle,
+                    text = inRiffDots(state.subtitle),
                     style = RiffRedesignArtist.audienceStyle,
                     color = RiffColors.white,
                     tracked = false,

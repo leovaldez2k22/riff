@@ -77,7 +77,7 @@ internal fun ProviderHomeCard.printedPlayCount(): String? =
 }
 
 /** YouTube's own " • " between two facts is the app's " · " wherever a card's second line is shown. */
-internal fun inRiffDots(line: String): String = line.replace(" \u2022 ", " \u00b7 ")
+internal fun inRiffDots(line: String): String = inRiffCounts(line.replace(" \u2022 ", " \u00b7 "))
 
 /** "Artist · 1.7B plays": [said] with the play count after it, unless the line already states one. */
 internal fun withPlayCount(said: String, plays: String?): String {

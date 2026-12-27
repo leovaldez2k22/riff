@@ -45,6 +45,10 @@
 - **Found by using the whole app for a night (28 December):**
   - A song from an artist's page or a playlist could show its name while the song before it went on playing, or not start at all. Play now asks for the song on the page.
   - When a song or station cannot be played, Riff says so in plain words every time. If YouTube refuses, Riff no longer asks it over and over.
+  - A second song picked quickly after a slow first one no longer waits half a minute.
+  - **Autoplay and stations play the song, not a fan's upload.** YouTube's radio also names lyric videos and the like; Riff now plays the real recording instead.
+  - **Watch video** shows the video of the song you chose. For a video with the song's own name, Riff skipped to the next song. The menu in the bar offers it too.
+  - Play counts of a billion and more are shown and compared, on every page in the same words.
   - **Tell YouTube what I play** works: songs played in Riff now really count in the account's YouTube Music history.
   - If YouTube refuses a song that Autoplay picked, the next one plays instead of silence. Songs you chose yourself are never skipped.
   - A song that takes long to start says **Loading…**, and messages of two lines stay long enough to read.

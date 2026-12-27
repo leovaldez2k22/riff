@@ -291,6 +291,8 @@ internal fun PodcastsStage(
     }
 
     fun startEpisode(episode: Episode, fromMs: Long? = null, asVideo: Boolean = false) {
+        // 28 December 2026: after a music video, "Listen" opened the episode with its picture.
+        if (!asVideo) { EpisodeWatch.watch = false; EpisodeWatch.minimizedVideoTrackId = null }
         dispatch(DesktopCommand.PlayTrack(episode.card().song(owner).copy(isVideo = asVideo)))
         // Without a place of its own the host goes on where this episode was left ([HostContext.placeOf]).
         if (fromMs != null) dispatch(DesktopCommand.SeekTo(fromMs))
@@ -892,11 +894,13 @@ private fun PodcastInsideControls(
     onListen: () -> Unit,
 ) {
     val activeMs = place?.placeMs ?: 0L
-    val timeText = momentTimeOverride ?: episodeClock(activeMs)
+    // An episode not begun has no place yet: "0:00" and "From the start" said nothing (28 December 2026).
+    val begun = momentTimeOverride != null || activeMs >= 1_000L
+    val timeText = momentTimeOverride ?: if (begun) episodeClock(activeMs) else ""
     val restText = momentRestOverride ?: run {
         val chap = chapterFor(chapters, activeMs)?.title
         val leftMs = (episode.lengthMs - activeMs).coerceAtLeast(0L)
-        val leftLabel = if (episode.lengthMs > 0L) "${episodeSpan((leftMs / 1000L).toInt())} left" else null
+        val leftLabel = if (episode.lengthMs > 0L) episodeSpan((leftMs / 1000L).toInt()) + if (begun) " left" else "" else null
         listOfNotNull(chap?.takeIf { it.isNotBlank() }, leftLabel).joinToString(" \u00b7 ")
     }
     val annotated = remember(timeText, restText) {
@@ -927,7 +931,7 @@ private fun PodcastInsideControls(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(RiffRedesignShell.fullFraction).testTag("stage_moment"),
         )
-        PodcastActionPill("From the start", RiffIcons.Previous, pink = false, onClick = onFromStart)
+        if (begun) PodcastActionPill("From the start", RiffIcons.Previous, pink = false, onClick = onFromStart)
         PodcastActionPill("Watch", RiffIcons.TwoToneTv, pink = false, onClick = onWatch, modifier = Modifier.testTag("stage_watch"))
         PodcastActionPill("Listen", RiffIcons.Headphones, pink = true, onClick = onListen, modifier = Modifier.testTag("stage_listen"))
     }
@@ -1328,7 +1332,7 @@ private fun PodcastShowsFlowSection(
             ) {
                 RiffText(active.title, style = RiffRedesignPodcasts.flowTitleStyle, color = RiffColors.white, tracked = false, maxLines = 1, textAlign = TextAlign.Center)
                 if (active.subtitle.isNotBlank()) {
-                    RiffText(active.subtitle, style = RiffRedesignPodcasts.erowSubStyle, color = RiffColors.muted, tracked = false, maxLines = 1, textAlign = TextAlign.Center)
+                    RiffText(inRiffDots(active.subtitle), style = RiffRedesignPodcasts.erowSubStyle, color = RiffColors.muted, tracked = false, maxLines = 1, textAlign = TextAlign.Center)
                 }
             }
         }

@@ -388,7 +388,7 @@ internal fun SeeAllStage(
                     filteredItems.map { entry ->
                         entry.card ?: ProviderHomeCard(
                             title = entry.title,
-                            subtitle = entry.subtitle,
+                            subtitle = inRiffDots(entry.subtitle),
                             browseId = entry.id,
                             artworkUrl = entry.artworkUrl,
                             kind = CatalogKind.Album,
@@ -1140,7 +1140,7 @@ private fun SeeAllCoverCard(
         if (entry.subtitle.isNotBlank()) {
             Spacer(Modifier.height(RiffRedesignSeeAll.cardSubTop))
             RiffText(
-                text = entry.subtitle,
+                text = inRiffDots(entry.subtitle),
                 style = RiffRedesignSeeAll.cardSubStyle.copy(textAlign = if (entry.round) TextAlign.Center else TextAlign.Start),
                 color = RiffColors.muted,
                 tracked = false,
@@ -1255,7 +1255,7 @@ private fun SeeAllVideoCard(
                 if (entry.subtitle.isNotBlank()) {
                     Spacer(Modifier.height(RiffRedesignSeeAll.videoSubTop))
                     RiffText(
-                        text = entry.subtitle,
+                        text = inRiffDots(entry.subtitle),
                         style = RiffRedesignSeeAll.cardSubStyle,
                         color = RiffColors.muted,
                         tracked = false,

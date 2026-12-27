@@ -58,7 +58,7 @@ internal fun formatPlayCount(count: Long): String {
 
 /** Normalizes YouTube's `"406M views"` into `"406M plays"` for song rows while leaving `"plays"` untouched. */
 internal fun normalizePlayCountLabel(raw: String): String {
-    val clean = raw.replace('\u00A0', ' ').replace('\u202F', ' ').trim()
+    val clean = inRiffCounts(raw.replace('\u00A0', ' ').replace('\u202F', ' ').trim())
     if (clean.isEmpty()) return ""
     return VIEWS_SUFFIX.replace(clean, "plays")
 }

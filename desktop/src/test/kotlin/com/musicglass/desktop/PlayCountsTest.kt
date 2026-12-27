@@ -13,6 +13,15 @@ import kotlin.test.assertTrue
 
 /** Owner, 10 December 2026: play counts on every song row, from one shared lookup. */
 class PlayCountsTest {
+    /** 28 December 2026: "3.3bn plays" read as no number, so an artist's top songs lost their bars. */
+    @Test fun britishCountsAreReadAndWrittenLikeTheOthers() {
+        kotlin.test.assertEquals(3_300_000_000L, com.musicglass.desktop.countNumber("3.3bn plays"))
+        kotlin.test.assertEquals(501_000_000L, com.musicglass.desktop.countNumber("501m monthly audience"))
+        kotlin.test.assertEquals("Artist \u00b7 501M monthly audience", com.musicglass.desktop.inRiffDots("Artist \u2022 501m monthly audience"))
+        kotlin.test.assertEquals("3.3B plays", com.musicglass.desktop.normalizePlayCountLabel("3.3bn views"))
+        kotlin.test.assertEquals("28.7M", com.musicglass.desktop.inRiffCounts("28.7m"))
+        kotlin.test.assertEquals("Song \u00b7 blink-182 \u00b7 Route 66b", com.musicglass.desktop.inRiffDots("Song \u2022 blink-182 \u2022 Route 66b"))
+    }
     private fun song(i: Int) = ProviderHomeCard("Song $i", "Artist", null, videoId = "vid%08d".format(i).take(11), kind = CatalogKind.Song)
 
     @Test fun rowsAskingTogetherAreSentAsOneBatch() = runBlocking {

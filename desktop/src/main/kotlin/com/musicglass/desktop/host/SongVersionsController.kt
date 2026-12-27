@@ -55,6 +55,22 @@ internal class SongVersionsController(private val host: HostContext) {
         find(others.map { it.card }); show(); kept.save()
     }
 
+    /**
+     * 28 December 2026: what YouTube names for a radio also holds music videos and fans' uploads (a lyric video called
+     * "The Scientist" by "Coldplay"), and Autoplay played their sound. Each is played by its song. An upload whose song
+     * is not found is left out where the answer is mostly songs; a radio made of uploads (remixes, say) keeps them.
+     */
+    suspend fun inRadio(cards: List<ProviderHomeCard>, waitMs: Long = RADIO_WAIT_MS): List<ProviderHomeCard> {
+        if (search == null || cards.none { it.kind == CatalogKind.Song && !it.playsSong }) return cards
+        val before = kept.songs().size
+        withTimeoutOrNull(waitMs) { find(cards) }
+        val songs = kept.songs()
+        if (songs.size != before) kept.save()
+        val named = cards.map { it.asSong(songs) }
+        val without = named.filter { it.kind != CatalogKind.Song || it.playsSong || it.officialMusicVideo }
+        return (if (without.count { it.playsSong } * 2 >= named.size) without else named).map { it.heard() }
+    }
+
     private suspend fun find(videos: List<ProviderHomeCard>) = coroutineScope {
         val ask = search ?: return@coroutineScope
         val open = videos.filter { it.kind == CatalogKind.Song && it.musicVideo && it.songId == null && it.videoId != null && !kept.isKnown(it.videoId) }.distinctBy { it.videoId }
@@ -82,6 +98,7 @@ internal class SongVersionsController(private val host: HostContext) {
         const val SEARCHES_AT_ONCE = 4
         const val SONGS_LOOKED_AT = 5
         const val DESCRIBED_AT_ONCE = 50
+        const val RADIO_WAIT_MS = 6_000L
         /** Speed dial's three pages and a few that are not found. */
         const val CHART_AT_ONCE = 34
     }
