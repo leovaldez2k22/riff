@@ -22,9 +22,9 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
     SessionProblem.Unverified->"Your session could not be verified. Check your connection or reconnect."
     SessionProblem.Corrupt->"Your saved session could not be read. Reconnect to use your account."
 }
-@Composable internal fun AccountSignInAction(label:String,dispatch:HostCommandSink){
+@Composable internal fun AccountSignInAction(label:String,dispatch:HostCommandSink,emphasis:ButtonEmphasis=ButtonEmphasis.Secondary){
     val owner=LocalDesktopWindow.current
-    RiffButton(label,{dispatch(DesktopCommand.BeginMusicSignIn(owner?.let{runCatching{Pointer.nativeValue(Native.getWindowPointer(it))}.getOrDefault(0L)}?:0L))})
+    RiffButton(label,{dispatch(DesktopCommand.BeginMusicSignIn(owner?.let{runCatching{Pointer.nativeValue(Native.getWindowPointer(it))}.getOrDefault(0L)}?:0L))},emphasis=emphasis)
 }
 @Composable internal fun AccountStage(account:AccountState,signIn:MusicSignInView,token:AccountToken,dispatch:HostCommandSink,modifier:Modifier=Modifier,savedAccounts:List<SavedDesktopAccount> = emptyList()){
     var confirm by remember(token){mutableStateOf(false)}
@@ -57,7 +57,7 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
                     if(signIn.available&&!signIn.signingOut&&!signIn.cleanupRequired)AccountSignInAction("Change account",dispatch)
                     if(!signIn.signingOut)RiffButton("Sign out",{confirm=true},emphasis=ButtonEmphasis.Secondary,icon=RiffIcons.Close)
                 }
-                is AccountState.Expired->{account.profile?.let{RiffText(it.name)};RiffText(sessionProblemText(account.reason),maxLines=5);if(signIn.available&&!signIn.signingOut&&!signIn.cleanupRequired)AccountSignInAction("Reconnect",dispatch);if(!signIn.signingOut)RiffButton("Sign out",{confirm=true})}
+                is AccountState.Expired->{account.profile?.let{RiffText(it.name)};RiffText(sessionProblemText(account.reason),maxLines=5);if(signIn.available&&!signIn.signingOut&&!signIn.cleanupRequired)AccountSignInAction("Reconnect",dispatch,ButtonEmphasis.Primary);if(!signIn.signingOut)RiffButton("Sign out",{confirm=true})}
             }
             if(signIn.cleanupRequired&&!signIn.signingOut)RiffButton("Retry sign-out cleanup",{confirm=true})
             if(signIn.signingOut)RiffText("Signing out…")
@@ -81,7 +81,8 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
                 ) {
                     RiffText("Saved accounts", style = RiffText.sectionHeading)
                     savedAccounts.forEach { saved ->
-                        val isCurrent = saved.scope == token.scope && account is AccountState.SignedIn
+                        // Its sign-in may have ended; there is still nothing to switch to.
+                        val isCurrent = saved.scope == token.scope && account !is AccountState.SignedOut
                         Row(
                             Modifier.fillMaxWidth().testTag("saved_account_${saved.scope}"),
                             verticalAlignment = Alignment.CenterVertically,
@@ -92,7 +93,7 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
                                 RiffText(saved.name.ifBlank { "YouTube Music" }, style = RiffText.body, maxLines = 1)
                                 val meta = listOfNotNull(
                                     saved.handle,
-                                    if (isCurrent) "Current" else desktopAccountLastUsedLabel(nowMs, saved.lastUsedMs),
+                                    if (isCurrent) (if (account is AccountState.Expired) "Reconnect needed" else "Current") else desktopAccountLastUsedLabel(nowMs, saved.lastUsedMs),
                                 ).joinToString(" · ")
                                 RiffText(meta, style = RiffText.subtitle, color = if (isCurrent) LocalAccent.current else RiffColors.muted, maxLines = 1)
                             }
@@ -146,12 +147,13 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
 internal const val WEBVIEW2_HELP="https://developer.microsoft.com/microsoft-edge/webview2/"
 
 @Composable internal fun SessionExpiredBanner(reason:SessionProblem,dispatch:HostCommandSink){
-    Column(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSignIn.cardPad)){
-        RiffText(sessionProblemText(reason),maxLines=4)
-        Row(horizontalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)){
-            RiffButton("Review account",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})
-            RiffButton("Dismiss",{dispatch(DesktopCommand.DismissSessionBanner)})
-        }
+    // One line: what happened on the left, what to do about it on the right.
+    Row(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card))
+        .padding(horizontal=RiffSignIn.cardPad,vertical=RiffSpace.item),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){
+        RiffText(sessionProblemText(reason),modifier=Modifier.weight(1f),maxLines=3)
+        RiffButton("Dismiss",{dispatch(DesktopCommand.DismissSessionBanner)},emphasis=ButtonEmphasis.Quiet)
+        RiffButton("Review account",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))},emphasis=ButtonEmphasis.Secondary)
+        AccountSignInAction("Reconnect",dispatch,ButtonEmphasis.Primary)
     }
 }
 

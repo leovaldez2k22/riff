@@ -1542,6 +1542,7 @@ internal fun BarRedesignDeviceSheetOverlay(
     val gallery = LocalWifiSyncGalleryOverride.current
     val effectiveOpen = open || gallery?.deviceSheetOpen == true
     if (!effectiveOpen) return
+    EscapeLayer(onEscape = onDismiss)
 
     val connectedPhones = snapshot.wifiSync.pairedPhones.filter { it.id in snapshot.wifiSync.connectedPhoneIds }
     val primaryPhone = connectedPhones.firstOrNull()

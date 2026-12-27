@@ -327,6 +327,7 @@ internal fun FullPlayerRedesignLyricsPanel(
     var sourceMenuOpen by remember(key) { mutableStateOf(false) }
     var timingOpen by remember(key) { mutableStateOf(false) }
     var sharing by remember(key) { mutableStateOf(false) }
+    EscapeLayer(sharing) { sharing = false }
     var sharePopup by remember(key) { mutableStateOf(false) }
     var shareAnchor by remember(key) { mutableIntStateOf(-1) }
     var shareSelection by remember(key) { mutableStateOf<IntRange?>(null) }
@@ -414,7 +415,8 @@ internal fun FullPlayerRedesignLyricsPanel(
             }
             .testTag("player_lyrics_panel"),
     ) {
-        val headerSubtitle = if (isPhoneLyrics && remoteName != null) "${track.artist} \u00b7 on $remoteName" else track.artist
+        val headerSubtitle = if (sharing) (if (shareSelection == null) "Pick the lines to share" else "Press Send for a picture, or Copy for the text")
+            else if (isPhoneLyrics && remoteName != null) "${track.artist} \u00b7 on $remoteName" else track.artist
         FullPlayerRedesignPanelHeader(
             title = track.title,
             subtitle = headerSubtitle,
@@ -653,7 +655,7 @@ internal fun FullPlayerRedesignLyricsPanel(
                                             Modifier
                                                 .fillMaxWidth()
                                                 .padding(bottom = RiffRedesignPlayer.lyricsLineGap)
-                                                .clip(chosenShape)
+                                                // Not clipped: the round corner cut the first letter of a line's translation.
                                                 .background(
                                                     if (isChosen || index == matchLine) LocalAccent.current.copy(alpha = RiffLyricCard.chosenAlpha)
                                                     else Color.Transparent,
@@ -1200,10 +1202,12 @@ internal fun FullPlayerRedesignQueuePanel(
                     if (userUpcoming.isEmpty() && autoplayEntries.isEmpty() && (!showPlayed || earlierEntries.isEmpty())) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
                             RiffText(
-                                "Nothing else in the queue.",
+                                if (showPlayed) "Nothing was played before this song, and nothing comes after it." else "Nothing else in the queue.",
                                 style = RiffRedesignPlayer.panelSubStyle,
                                 color = RiffColors.white.copy(alpha = RiffRedesignPlayer.byAlpha),
                                 tracked = false,
+                                maxLines = 2,
+                                modifier = Modifier.padding(horizontal = RiffRedesignPlayer.queueRowPadX),
                             )
                         }
                     } else {
@@ -1235,10 +1239,10 @@ internal fun FullPlayerRedesignQueuePanel(
                                 state = queueListState,
                                 userScrollEnabled = draggingId == null,
                             ) {
-                                if (showPlayed && earlierEntries.isNotEmpty()) {
+                                if (showPlayed) {
                                     item(key = "played_heading") {
                                         RiffText(
-                                            "Played",
+                                            if (earlierEntries.isEmpty()) "Nothing was played before this song" else "Played",
                                             style = RiffRedesignPlayer.queueSecStyle,
                                             color = RiffColors.white.copy(alpha = RiffRedesignPlayer.byAlpha),
                                             tracked = false,

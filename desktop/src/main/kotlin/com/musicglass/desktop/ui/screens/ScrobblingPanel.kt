@@ -44,6 +44,7 @@ internal fun ScrobbleService.label()=if(this==ScrobbleService.ListenBrainz)"List
         }
         if(state.finishLastFm&&!state.busy)item{RiffButton("I have allowed Riff",{act(ScrobbleAction.FinishLastFm)})}
     }
+    EscapeLayer(askToken){askToken=false;token=""}
     if(askToken)Popup(alignment=Alignment.Center,onDismissRequest={askToken=false;token=""},properties=PopupProperties(focusable=true)) {
         Column(Modifier.comesAndGoes(sheet=true).widthIn(max=RiffDesktop.dialogWidth).riffGlass(RiffGlassRole.Popup,androidx.compose.foundation.shape.RoundedCornerShape(RiffDesktop.panelRadius)).padding(RiffSpace.block),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
             RiffText("Connect ListenBrainz",style=RiffText.sectionHeading)
@@ -53,6 +54,7 @@ internal fun ScrobbleService.label()=if(this==ScrobbleService.ListenBrainz)"List
             RiffButton("Cancel",{token="";askToken=false})
         }
     }
+    EscapeLayer(leaving!=null){leaving=null}
     leaving?.let{s->Popup(alignment=Alignment.Center,onDismissRequest={leaving=null},properties=PopupProperties(focusable=true)){
         Column(Modifier.comesAndGoes(sheet=true).widthIn(max=RiffDesktop.dialogWidth).riffGlass(RiffGlassRole.Popup,androidx.compose.foundation.shape.RoundedCornerShape(RiffDesktop.panelRadius)).padding(RiffSpace.block),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
             RiffText("Disconnect ${s.label()}?",style=RiffText.sectionHeading)

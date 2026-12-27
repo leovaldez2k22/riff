@@ -1501,6 +1501,7 @@ private fun SeeAllSortMenuPopup(
             }
         }
     }
+    EscapeLayer(onEscape = onDismiss)
     Popup(
         popupPositionProvider = provider,
         onDismissRequest = onDismiss,

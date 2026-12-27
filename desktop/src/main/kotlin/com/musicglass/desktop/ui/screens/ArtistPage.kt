@@ -517,7 +517,8 @@ private fun ArtistRedesignHero(
             .testTag("artist_photo"),
     ) {
         if (photo != null) {
-            Box(Modifier.fillMaxSize().trackArtwork(photo, requestPixels = 2048))
+            // From the top: cut around its middle, a wide window took the head off a standing person.
+            Box(Modifier.fillMaxSize().trackArtwork(photo, requestPixels = 2048, fromTop = true))
         } else {
             Box(Modifier.fillMaxSize().background(tone))
         }
@@ -821,7 +822,8 @@ private fun ArtistTopSongRow(
     val facts = card?.facts
     // Owner, 10 December 2026: a song whose card printed no count gets the looked-up one ("1.7B" over "plays").
     val looked = if (facts?.count.isNullOrBlank()) rememberSongPlayCount(song) else null
-    val countText = facts?.short ?: facts?.count ?: looked?.substringBefore(' ')
+    // The word stands under the number, so it is not said twice ("3.3B plays" over "plays").
+    val countText = (facts?.short ?: facts?.count ?: looked)?.let(::withoutPlaysWord)
 
     SongRowFrame(song, dispatch, onClick, shape = shape) { row ->
         Box(
@@ -1970,3 +1972,6 @@ internal fun shelfPlace(d: Float): ShelfPlace {
         dim = (abs(d) * RiffRedesignArtist.sleeveDimStep).coerceAtMost(RiffRedesignArtist.sleeveMaxDimAlpha),
     )
 }
+
+/** "3.3B plays" and "1 play" without their last word. */
+internal fun withoutPlaysWord(count: String): String = count.trim().removeSuffix("plays").removeSuffix("play").removeSuffix("views").removeSuffix("view").trim()

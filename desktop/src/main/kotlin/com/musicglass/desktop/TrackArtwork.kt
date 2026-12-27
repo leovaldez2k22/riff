@@ -23,7 +23,7 @@ internal val LocalArtworkRepository=staticCompositionLocalOf<ArtworkRepository?>
  * A draw result carries its content key, so an old asynchronous image cannot paint a new song. Recovery R4.11 (M38):
  * an image fades in over `artworkMs` on top of the dominant-colour placeholder, and snaps under reduced motion.
  */
-@Composable internal fun Modifier.trackArtwork(track:SongItem,requestPixels:Int?=null,fallbackKey:String?=null):Modifier {
+@Composable internal fun Modifier.trackArtwork(track:SongItem,requestPixels:Int?=null,fallbackKey:String?=null,fromTop:Boolean=false):Modifier {
     // Owner, 27 November 2026 ("the artwork keeps refreshing"): every tile, queue row and the dock asked for 2048 px, so each
     // fetched a 1200 px copy (5.8 MB decoded) and the 32 MB picture memory held about five; covers were dropped and faded
     // in again on every visit. Without a size, a surface now asks for the size it is drawn at, in steps.
@@ -34,7 +34,7 @@ internal val LocalArtworkRepository=staticCompositionLocalOf<ArtworkRepository?>
     // then shows at once (bug 16) instead of fading in because it came a frame after the surface.
     if(pixels==0)return sized.paintTrackArtwork(null,NO_OPACITY,track.dominantColor)
     val image=rememberTrackArtworkBitmap(track,pixels,fallbackKey)
-    return sized.paintTrackArtwork(image,rememberTrackArtworkOpacity(image),track.dominantColor)
+    return sized.paintTrackArtwork(image,rememberTrackArtworkOpacity(image),track.dominantColor,fromTop)
 }
 private val NO_OPACITY:State<Float> = mutableStateOf(0f)
 
@@ -226,16 +226,18 @@ internal fun ytimgSharpUrls(url:String?,pixels:Int):List<String> {
     return fade.asState()
 }
 
+/** How far down a picture cut from its top starts, as a share of the middle cut's distance: people's heads are there. */
+private const val TOP_BIAS=.35f
 internal fun ImageBitmap.artworkCrop(aspect:Float):IntRect {
     val sw=minOf(width,(height*aspect).toInt()).coerceAtLeast(1)
     val sh=minOf(height,(width/aspect).toInt()).coerceAtLeast(1)
     return IntRect(IntOffset((width-sw)/2,(height-sh)/2),IntSize(sw,sh))
 }
 
-internal fun Modifier.paintTrackArtwork(image:ImageBitmap?,opacity:State<Float>,placeholder:Color):Modifier =
+internal fun Modifier.paintTrackArtwork(image:ImageBitmap?,opacity:State<Float>,placeholder:Color,fromTop:Boolean=false):Modifier =
     background(placeholder).drawBehind {
         if(image!=null&&size.width>0&&size.height>0){
-            val crop=image.artworkCrop(size.width/size.height)
+            val crop=image.artworkCrop(size.width/size.height).let{if(fromTop)IntRect(IntOffset(it.left,(it.top*TOP_BIAS).toInt()),it.size)else it}
             // Use bilinear filtering (FilterQuality.Low) instead of Medium: ArtworkRepository already bicubic-downscales
             // covers to the display bucket, and Medium forces Skia Direct3D12 to generate full mipmap chains on first draw.
             drawImage(image,srcOffset=crop.topLeft,srcSize=crop.size,

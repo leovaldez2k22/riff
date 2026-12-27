@@ -28,7 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 internal fun HomeMoodsSheet(moods: List<HomeMood>, mood: HomeMood?, covers: Map<String, String>,
     onPick: (HomeMood?) -> Unit, onDismiss: () -> Unit, expanded: Boolean = true) {
     RiffGlassPopup(expanded = expanded, onDismissRequest = onDismiss, anchor = null, veil = true,
-        width = RiffDesktop.dialogWidth, paneTitle = "Moods") {
+        width = HomeMoodsWidth, paneTitle = "Moods") {
         Column(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.block, vertical = RiffSpace.item),
             verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
             RiffText("What mood?", style = RiffHome.shelfHeading,
@@ -87,6 +87,8 @@ private fun HomeMoodTile(title: String, tag: String, chosen: Boolean, coverUrl: 
 internal fun homeMoodTone(title: String): Color =
     Riff050.HomeMoods.palette[Math.floorMod(title.hashCode(), Riff050.HomeMoods.palette.size)]
 
+/** Wide enough for the moods in a few rows: at a dialog's width they made a tall list with its last row cut. */
+private val HomeMoodsWidth = RiffRevamp.blendMax
 private val HomeMoodTileHeight = Riff050.HomeMoods.tileHeight
 private val HomeMoodCover = Riff050.HomeMoods.cover
 private val HomeMoodCoverInset = Riff050.HomeMoods.coverInset

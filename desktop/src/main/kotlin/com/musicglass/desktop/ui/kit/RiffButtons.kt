@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -8,8 +9,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -67,9 +66,8 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
     var hovered by remember{mutableStateOf(false)}
     val accent=LocalAccent.current
     Box(modifier.riffClickable(role=Role.Button,label=text,onClick=onClick)
-        .onPointerEvent(PointerEventType.Enter){hovered=true}.onPointerEvent(PointerEventType.Exit){hovered=false}
-        .drawWithContent{drawContent();if(hovered)drawLine(accent,Offset(0f,size.height),Offset(size.width,size.height),RiffDesktop.hairline.toPx())}) {
-        RiffText(text,style=RiffText.subtitle,color=accent)
+        .onPointerEvent(PointerEventType.Enter){hovered=true}.onPointerEvent(PointerEventType.Exit){hovered=false},contentAlignment=Alignment.Center) {
+        RiffText(text,style=if(hovered)RiffText.subtitle.copy(textDecoration=androidx.compose.ui.text.style.TextDecoration.Underline)else RiffText.subtitle,color=accent)
     }
 }
 
@@ -82,9 +80,10 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
         .then(if(enabled)Modifier else Modifier.alpha(RiffOpacity.quiet))
         .semantics{this.selected=selected;if(!enabled)disabled()}) {
         ChipFace(selected,hovered) {
-            Row(Modifier.padding(horizontal=RiffDesktop.compactInset),verticalAlignment=Alignment.CenterVertically,
+            Row(Modifier.animateContentSize(GlassMotion.timed(GlassMotion.selectionMs,LocalMotionPolicy.current)).padding(horizontal=RiffDesktop.compactInset),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)) {
-                Box(Modifier.size(RiffDesktop.rowInset)){if(selected)RiffIcon(RiffIcons.Check,tint=RiffColors.ink,modifier=Modifier.size(RiffDesktop.rowInset))}
+                // Room for the tick only while it shows: kept empty, it pushed every name off the middle.
+                if(selected)RiffIcon(RiffIcons.Check,tint=RiffColors.ink,modifier=Modifier.size(RiffDesktop.rowInset))
                 RiffText(text,style=RiffText.subtitle,color=if(selected)RiffColors.ink else RiffColors.white)
             }
         }

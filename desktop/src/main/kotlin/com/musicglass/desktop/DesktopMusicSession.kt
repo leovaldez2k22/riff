@@ -131,10 +131,11 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
         if(result !is MusicProbeResult.Accepted)return false
         return gate.withLock {
             if(ticket!=operation.get()||!accounts.isCurrent(expected))return@withLock false
-            retiring=true;try{quiesce(false)}finally{retiring=false}
+            // The same person signing in again keeps their queue, and what is playing goes on.
+            val owner=musicScopeFor(candidate.syncId);val old=activeScope
+            retiring=true;try{quiesce(owner==old)}finally{retiring=false}
             currentCoroutineContext().ensureActive()
             if(ticket!=operation.get()||!accounts.isCurrent(expected))return@withLock false
-            val owner=musicScopeFor(candidate.syncId);val old=activeScope
             accounts.commitMusic(expected,owner,result.profile) {
                 val bytes=checkedCandidate.bytes()
                 try{vault.store(owner,"cookies",bytes)}finally{bytes.fill(0)}

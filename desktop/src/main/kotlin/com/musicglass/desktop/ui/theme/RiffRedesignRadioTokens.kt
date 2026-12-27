@@ -38,7 +38,8 @@ internal object RiffRedesignRadio {
     const val starAlphaDusk = 0.30f
     const val starAlphaNight = 0.55f
     val sunRight = 180.dp
-    val sunTop = 70.dp
+    /** Under the names of the floors, just above the roofs: at 70 it stood behind them. */
+    val sunTop = 168.dp
     val sunSize = 64.dp
     val sunRingExpand = 40.dp
     val sunGlowRadius = 110.dp
@@ -141,9 +142,12 @@ internal object RiffRedesignRadio {
     /** Radio Room (.room, .ctrl, .lw, .out). */
     /** The tallest live picture Watch asks for; a station without one takes its smallest. */
     const val livePictureHeight = 720
-    const val roomShadeTopAlpha = 0.45f
+    const val roomShadeTopAlpha = 0.55f
     const val roomShadeTopStop = 0.176f
-    const val roomShadeMidStop = 0.45f
+    const val roomShadeMidStop = 0.40f
+    /** Where the station's name starts; bright pictures left it hard to read. */
+    const val roomShadeWordsStop = 0.62f
+    const val roomShadeWordsAlpha = 0.58f
     const val roomShadeBottomAlpha = 0.85f
     val roomTopBtnTop = 34.dp
     val roomTopBtnSize = 48.dp

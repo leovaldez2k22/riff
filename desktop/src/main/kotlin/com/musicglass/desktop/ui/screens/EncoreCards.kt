@@ -152,7 +152,7 @@ internal fun EncoreDayDialog(day: LocalDate, source: EncoreDataSource, dispatch:
     }
 }
 
-private fun EncoreItem.picture() = EmptyDesktopTrack.copy(id = "encore-art:$key", title = title, artworkUrl = artwork)
+private fun EncoreItem.picture() = encorePicture(artwork, "encore-art:$key").copy(title = title)
 
 /** Feature 4: songs played often and then not for two months. The row is left out when there are none. */
 @Composable

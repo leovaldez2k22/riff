@@ -244,6 +244,9 @@ internal fun RiffFullPlayer(
     var outputAnchor by remember { mutableStateOf(Rect.Zero) }
     var addingTo by remember { mutableStateOf(false) }
     if (!ghost) {
+        // Escape goes back one step at a time: a pop-up, then share mode, then the panel, then the player.
+        EscapeLayer(open && active, onClose)
+        EscapeLayer(open && active && panel != PlayerPanel.Controls) { onPanel(if (panel == PlayerPanel.DjOrder) PlayerPanel.Queue else PlayerPanel.Controls) }
         LaunchedEffect(open, active) {
             if (open && active) focus.requestFocus()
         }

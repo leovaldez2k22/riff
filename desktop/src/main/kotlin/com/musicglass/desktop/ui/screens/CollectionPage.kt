@@ -738,6 +738,8 @@ private fun CollectionCoverPane(
                             0.00f to Color.Black.copy(alpha = RiffRedesignCollection.shadeTopBlackAlpha),
                             0.30f to Color.Transparent,
                             0.46f to Color.Transparent,
+                            // Behind the title, so it does not run into words printed on the cover.
+                            RiffRedesignCollection.shadeTitleStop to tone.copy(alpha = RiffRedesignCollection.shadeTitleAlpha),
                             1.00f to tone,
                         ),
                     )
@@ -789,12 +791,13 @@ private fun CollectionCoverPane(
         ) {
             RiffText(
                 text = model.title,
-                style = RiffRedesignCollection.coverTitleStyle,
+                // A long name in a smaller size keeps its end ("Ma Meilleure Ennemie ft. Coldp…").
+                style = if (model.title.length > RiffCollection.longName) RiffRedesignCollection.coverLongTitleStyle else RiffRedesignCollection.coverTitleStyle,
                 color = RiffColors.white,
                 tracked = false,
                 isPageTitle = true,
                 textAlign = TextAlign.Center,
-                maxLines = 2,
+                maxLines = if (model.title.length > RiffCollection.longName) 3 else 2,
                 modifier = Modifier.pageTitleFocus(),
             )
             if (artistText.isNotBlank()) {
@@ -1622,6 +1625,7 @@ private fun CollectionSortMenuPopup(
     } else {
         CollectionSortOption.entries
     }
+    EscapeLayer(onEscape = onDismiss)
     Popup(
         popupPositionProvider = provider,
         onDismissRequest = onDismiss,
@@ -1707,6 +1711,7 @@ private fun CollectionMoreMenuPopup(
         }
     }
     val shape = RoundedCornerShape(RiffRedesignCollection.menuCorner)
+    EscapeLayer(onEscape = onDismiss)
     Popup(
         popupPositionProvider = provider,
         onDismissRequest = onDismiss,

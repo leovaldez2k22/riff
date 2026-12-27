@@ -30,7 +30,7 @@ internal fun watchedFolder(root:LocalRoot,known:RootSummary?,scan:ScanProgress?,
 
 internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge,private val publish:(LibraryProjection)->Unit,private val progress:(String)->Unit,private val folders:(List<WatchedFolderInfo>)->Unit={}):AutoCloseable {
     val store=SqliteLibraryRepository(File(directory,"library"))
-    val artwork=ArtworkRepository(File(directory,"cover-art"),File(directory,"artwork-incoming"))
+    val artwork=ArtworkRepository(File(directory,"cover-art"),File(directory,"artwork-incoming")).also{it.addressOf=store::artworkAddress}
     val accountCache=ProviderLibraryCache(store)
     val playlists=PlaylistRepository(store)
     val history=HistoryRepository(store)

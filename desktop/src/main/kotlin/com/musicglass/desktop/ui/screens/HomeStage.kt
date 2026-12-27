@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -644,7 +645,7 @@ private fun HomeTopBand(
     dispatch: HostCommandSink,
 ) {
     ShelfWidthBox(Modifier.fillMaxWidth()) { maxWidth ->
-        val sideBySide = maxWidth >= RiffRedesignShell.stackSideBySideBelow && (speed.isNotEmpty() || dialWaiting) && mixes.isNotEmpty()
+        val sideBySide = maxWidth >= RiffRedesignShell.homeBesideFrom && (speed.isNotEmpty() || dialWaiting) && mixes.isNotEmpty()
         if (sideBySide) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -653,7 +654,9 @@ private fun HomeTopBand(
             ) {
                 if (dialWaiting) SpeedDialWaiting(Modifier.width(RiffRedesignHome.dialWidth))
                 else SpeedDialBand(speed, pinnedKeys, owner, dispatch, Modifier.width(RiffRedesignHome.dialWidth))
-                MixedForYouBand(mixes, starting, Modifier.weight(RiffRedesignShell.fullFraction))
+                val room = maxWidth - RiffRedesignHome.dialWidth - RiffRedesignHome.bandGap
+                val scrolls = (room - RiffRedesignHome.mixRowGap * (RiffRedesignHome.mixMaxCards - 1)) / RiffRedesignHome.mixMaxCards < RiffRedesignHome.mixLeastWidth
+                MixedForYouBand(mixes, starting, Modifier.weight(RiffRedesignShell.fullFraction), scrolls)
             }
         } else {
             Column(
@@ -914,20 +917,22 @@ private fun MixedForYouBand(
     mixes: List<HomeFanMixModel?>,
     starting: Boolean,
     modifier: Modifier = Modifier,
+    /** Too narrow for three cards: they keep their least width and the row scrolls. */
+    scrolls: Boolean = false,
 ) {
     Column(modifier) {
         ShelfHeading(if (starting) "Start here" else "Mixed for you")
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().then(if (scrolls) Modifier.riffHorizontalScroll(rememberScrollState()) else Modifier),
             horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.mixRowGap),
         ) {
             for (mix in mixes) {
-                val place = Modifier.weight(RiffRedesignShell.fullFraction)
+                val place = if (scrolls) Modifier.width(RiffRedesignHome.mixLeastWidth) else Modifier.weight(RiffRedesignShell.fullFraction)
                 if (mix != null) HomeFanMixCard(mix, place)
                 else RiffPlaceholder(RoundedCornerShape(RiffRedesignHome.mixCorner), place.height(RiffRedesignHome.mixHeight).testTag("home_mix_waiting"))
             }
             // A lone card keeps the size it has among three.
-            repeat(RiffRedesignHome.mixMaxCards - mixes.size) { Spacer(Modifier.weight(RiffRedesignShell.fullFraction)) }
+            if (!scrolls) repeat(RiffRedesignHome.mixMaxCards - mixes.size) { Spacer(Modifier.weight(RiffRedesignShell.fullFraction)) }
         }
     }
 }

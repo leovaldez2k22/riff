@@ -57,6 +57,7 @@ internal fun PictureFullScreen(
     modifier: Modifier = Modifier,
     fallback: @Composable BoxScope.() -> Unit = {},
 ) {
+    EscapeLayer(onEscape = onClose)
     val setFull = LocalWindowFullScreen.current
     DisposableEffect(Unit) { setFull(true); onDispose { setFull(false) } }
     val motion = LocalMotionPolicy.current

@@ -1122,6 +1122,7 @@ private fun HistoryClearDialogPopup(
         HistoryClearRange.All to "All ${formatHistoryCount(totalPlays)} plays",
     )
 
+    EscapeLayer(onEscape = onCancel)
     Popup(
         popupPositionProvider = provider,
         onDismissRequest = onCancel,

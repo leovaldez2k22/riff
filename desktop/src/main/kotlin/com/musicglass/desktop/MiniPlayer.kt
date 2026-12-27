@@ -253,7 +253,7 @@ private fun MiniCompact(
         Row(Modifier.align(Alignment.TopEnd).padding(top = RiffMini.topPad + RiffMini.resizeEdge + RiffMini.topSeekTouch, end = RiffMini.pad), horizontalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
             // Owner, 20 November 2026: no Lyrics (Sing) button on the mini player.
             MiniIconButton("Back to the full window", RiffIcons.Restore, onRestore)
-            MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.ArrowUp, onTogglePin)
+            MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.Pin, onTogglePin, on = pinned)
         }
     }
 }
@@ -309,7 +309,7 @@ private fun MiniExpanded(
             }
             Column(verticalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
                 MiniIconButton("Back to the full window", RiffIcons.Restore, onRestore)
-                MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.ArrowUp, onTogglePin)
+                MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.Pin, onTogglePin, on = pinned)
             }
         }
         // T11.2: an optional Up Next / Speed Dial peek, collapsed to one line and absent when there is nothing to show.
@@ -411,11 +411,11 @@ private fun MiniCircle(label: String, icon: androidx.compose.ui.graphics.vector.
 
 @Composable
 private fun MiniIconButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit,
-    onArtwork: Boolean = false) {
+    onArtwork: Boolean = false, on: Boolean = false) {
     Box(Modifier.size(RiffMini.iconButton).then(if (onArtwork) Modifier.playerCornerButton() else Modifier.clip(CircleShape))
         .riffClickable(focusShape=CircleShape,role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        RiffIcon(icon, tint = RiffColors.white.copy(alpha = RiffOpacity.nearOpaque),
+        RiffIcon(icon, tint = if (on) LocalAccent.current else RiffColors.white.copy(alpha = RiffOpacity.nearOpaque),
             modifier = Modifier.size(RiffMini.smallGlyph))
     }
 }

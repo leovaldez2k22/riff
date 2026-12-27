@@ -105,6 +105,7 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
             finally{busy=false}
         }
     }
+    EscapeLayer(selection.selected.isNotEmpty()){selection.clear();choosing=false}
     CompositionLocalProvider(LocalRowSelection provides selection){
         Box(modifier.fillMaxSize().onPreviewKeyEvent{event->
             if(event.type!=KeyEventType.KeyDown||(!rootFocused&&!selection.rowFocused&&event.key!=Key.Escape))false else when{

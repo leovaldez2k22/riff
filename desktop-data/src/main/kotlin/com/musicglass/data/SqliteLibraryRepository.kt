@@ -380,6 +380,8 @@ class SqliteLibraryRepository(
     fun collectionCount(scope:String,kind:String,id:String):Long {
         require(kind in setOf("album","artist"));return query("SELECT count(*) FROM track WHERE scope=? AND ${kind}_id=?",Scopes.validate(scope),id){it.getLong(1)}.single()
     }
+    /** The web address of a song whose saved cover is [key]; null when no song has one. */
+    fun artworkAddress(key:String):String? =query("SELECT artwork_url FROM track WHERE artwork_key=? AND artwork_url IS NOT NULL LIMIT 1",key){it.getString(1)}.firstOrNull()
     fun setArtwork(scope:String,id:String,key:String)=transaction{execute("UPDATE track SET artwork_key=? WHERE scope=? AND id=?",key,Scopes.validate(scope),id)}
     fun registerRoot(root:LocalRoot)=transaction{execute("INSERT INTO local_root(id,path,recursive,generation) VALUES(?,?,?,0) ON CONFLICT(id) DO UPDATE SET path=excluded.path,recursive=excluded.recursive",root.id,root.path,root.recursive)}
     fun roots():List<LocalRoot> =query("SELECT * FROM local_root ORDER BY path"){LocalRoot(it.getString("id"),it.getString("path"),it.getBoolean("recursive"))}

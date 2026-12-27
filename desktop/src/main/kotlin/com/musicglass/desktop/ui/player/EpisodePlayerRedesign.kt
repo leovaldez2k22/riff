@@ -161,7 +161,7 @@ internal fun EpisodePlayerRedesign(
                 if (parts.isNotEmpty()) EpisodeChapters(parts, length, at) { seek(it); if (!snapshot.isPlaying) dispatch(DesktopCommand.TogglePlayPause) }
                 notes.takeIf { it.isNotBlank() }?.let {
                     RiffText(it, style = RiffEpisodePlayer.about, color = RiffColors.white.copy(alpha = RiffEpisodePlayer.aboutAlpha),
-                        modifier = Modifier.padding(RiffEpisodePlayer.edge).testTag("episode_about"))
+                        modifier = Modifier.padding(RiffEpisodePlayer.edge).testTag("episode_about"), maxLines = Int.MAX_VALUE)
                 }
                 Spacer(Modifier.height(RiffEpisodePlayer.between))
             }
@@ -193,7 +193,8 @@ internal fun EpisodePlayerRedesign(
                             modifier = Modifier.size(RiffEpisodePlayer.iconSize))
                     }
                 }
-                EpisodeFilmStrip(film, length, parts, at, Modifier.padding(top = RiffEpisodePlayer.filmTop),
+                // As wide as what is around it: across the whole window it ran into the edges and the notes.
+                EpisodeFilmStrip(film, length, parts, at, Modifier.widthIn(max = wide).padding(horizontal = RiffEpisodePlayer.edge).padding(top = RiffEpisodePlayer.filmTop),
                     onStart = { moment = position.value; held = true },
                     onEnd = { seek(moment); held = false },
                     onMove = { moment = it })
@@ -394,7 +395,7 @@ private fun EpisodeFilmStrip(
     val held = remember { longArrayOf(0L) }
     val rest = remember { floatArrayOf(0f) }
     Box(
-        modifier.fillMaxWidth().height(RiffEpisodePlayer.film).clipToBounds()
+        modifier.fillMaxWidth().height(RiffEpisodePlayer.film).clip(RoundedCornerShape(RiffEpisodePlayer.pictureCorner))
             .draggable(
                 rememberDraggableState { dx -> rest[0] -= dx / whole * lengthMs; move((held[0] + rest[0].toLong()).coerceIn(0, (lengthMs - 1000).coerceAtLeast(0))) },
                 Orientation.Horizontal, enabled = lengthMs > 0,

@@ -134,6 +134,11 @@ internal class DesktopWindowStateManager(
 internal fun miniDefaultSize(mode: WindowMode): Pair<Float, Float> =
     if (mode == WindowMode.MiniExpanded) 360f to 460f else 360f to 160f
 
+/** Where the mini player first opens: the lower right corner of the screen, clear of the taskbar. */
+internal fun miniStartPlace(screen: Rectangle, taskbar: java.awt.Insets, width: Int, height: Int, margin: Int = 16): Pair<Int, Int> =
+    (screen.x + screen.width - taskbar.right - width - margin).coerceAtLeast(screen.x + taskbar.left) to
+        (screen.y + screen.height - taskbar.bottom - height - margin).coerceAtLeast(screen.y + taskbar.top)
+
 /** The size a mini mode opens at: its last saved size, never below the mode's default. Main has none. */
 internal fun miniSizeFor(record: WindowGeometryRecord, mode: WindowMode): Pair<Float, Float>? {
     if (mode == WindowMode.Main) return null

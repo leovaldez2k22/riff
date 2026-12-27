@@ -193,6 +193,7 @@ internal object RiffRedesignSearch {
         fontSize = mockSp(16f),
         letterSpacing = 0.em,
     )
+    const val moodTitleShadow = 0.65f
     val moodTileTitleStyle = TextStyle(
         fontFamily = SfProDisplayFamily,
         fontWeight = FontWeight.Bold,

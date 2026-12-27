@@ -59,6 +59,8 @@ internal object RiffRedesignHome {
     /** 01-home.html .mix-row / .mix: 3 fan cards, 16px gap, 410px tall, 26px corners. */
     val mixRowGap = 16.dp
     val mixHeight = 410.dp
+    /** The narrowest a mix card gets before the row scrolls instead. */
+    val mixLeastWidth = 236.dp
     val mixCorner = 26.dp
     const val mixMaxCards = 3
     const val mixSheenTopAlpha = 0.10f

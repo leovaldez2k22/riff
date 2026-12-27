@@ -17,6 +17,7 @@ internal fun lyricsOffsetKey(key:Key,alt:Boolean):Long?=if(!alt)null else when(k
 @Composable internal fun LyricsTiming(loaded:LyricsLoadState.Loaded,onDismiss:()->Unit,onNudge:(Long)->Unit,onChange:(Long)->Unit) {
     val focus=remember{FocusRequester()}
     LaunchedEffect(Unit){withFrameNanos{};focus.requestFocus()}
+    EscapeLayer(onEscape=onDismiss)
     Popup(alignment=Alignment.Center,onDismissRequest=onDismiss,properties=PopupProperties(focusable=true)){
         Column(Modifier.comesAndGoes(sheet=true).widthIn(max=RiffDesktop.dialogWidth).onPreviewKeyEvent{event->
             if(event.type!=KeyEventType.KeyDown)false else if(event.key==Key.Escape){onDismiss();true}else lyricsOffsetKey(event.key,event.isAltPressed)?.let{onNudge(it);true}?:false

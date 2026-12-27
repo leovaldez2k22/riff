@@ -207,6 +207,7 @@ internal fun HostContext.publishNavigation(loadContent: Boolean = false) {
         catalogPage = if (restoreCatalog) savedCatalog?.page ?: if (entry.args.catalogRequest == null) PageState.Empty else PageState.Loading else snapshot.catalogPage,
         catalogRequest = if (restoreCatalog) savedCatalog?.request ?: entry.args.catalogRequest ?: DesktopCommand.BrowseProvider() else snapshot.catalogRequest
     )
+    if (entry.route == WorkspaceRoute.Home) encoreMixes.shown()
     if (loadContent) when (entry.route) {
         WorkspaceRoute.AlbumDetail -> entry.args.albumId?.let { loadCollection("album", it) }
         WorkspaceRoute.ArtistDetail -> entry.args.artistId?.let { loadCollection("artist", it) }

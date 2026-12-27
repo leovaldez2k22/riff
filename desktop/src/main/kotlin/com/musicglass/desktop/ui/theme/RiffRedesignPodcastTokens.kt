@@ -52,7 +52,9 @@ internal object RiffRedesignPodcasts {
     val epCorner = 16.dp
     val epShadow = 30.dp
     const val epScrimHeightFraction = 0.60f
-    const val epScrimBottomAlpha = 0.82f
+    const val epScrimBottomAlpha = 0.90f
+    const val epScrimMidStop = 0.48f
+    const val epScrimMidAlpha = 0.68f
     val epPadX = 28.dp
     val epWhoBottom = 98.dp
     val epWhoGap = 10.dp

@@ -90,6 +90,38 @@ class LiveHlsTest {
         assertContentEquals(audio1 + audio2, out.toByteArray())
     }
 
+    @Test fun `a sound-only segment is its AAC frames after the ID3 time stamp`() {
+        val frames = byteArrayOf(0xFF.toByte(), 0xF1.toByte(), 0x50, 0x80.toByte(), 0x29, 0x7F, 0xFC.toByte(), 1, 2, 3)
+        // An ID3 tag as YouTube sends it: ten bytes, then a frame of 63 (its size is written seven bits to a byte).
+        val tag = byteArrayOf('I'.code.toByte(), 'D'.code.toByte(), '3'.code.toByte(), 3, 0, 0, 0, 0, 0, 0x3F) + ByteArray(63)
+        val out = ByteArrayOutputStream()
+        TsAudioDemuxer().apply { segment(tag + frames, out); segment(frames, out) }
+        assertContentEquals(frames + frames, out.toByteArray())
+    }
+
+    @Test fun `the better sound-only stream is taken, the small one with Data Saver`() {
+        val master = """
+            #EXTM3U
+            #EXT-X-MEDIA:URI="small.m3u8",TYPE=AUDIO,GROUP-ID="233",NAME="Default",DEFAULT=YES,AUTOSELECT=YES
+            #EXT-X-MEDIA:URI="good.m3u8",TYPE=AUDIO,GROUP-ID="234",NAME="Default",DEFAULT=YES,AUTOSELECT=YES
+            #EXT-X-STREAM-INF:BANDWIDTH=546239,CODECS="avc1.4D4015,mp4a.40.5",AUDIO="233"
+            low.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=630239,CODECS="avc1.4D4015,mp4a.40.2",AUDIO="234"
+            high.m3u8
+        """.trimIndent()
+        assertEquals(base.resolve("good.m3u8"), pickLiveAudioPlaylist(base, master, signedOut = true))
+        assertEquals(base.resolve("good.m3u8"), pickLiveAudioPlaylist(base, master))
+        assertEquals(base.resolve("small.m3u8"), pickLiveAudioPlaylist(base, master, saveData = true, signedOut = true))
+    }
+
+    @Test fun `a station whose sound cannot be read says so at once`() {
+        val list = "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:0\n" + (0 until 4).joinToString("") { "#EXTINF:1.0,\nhttps://r1.googlevideo.com/$it\n" }
+        val source = LiveHlsByteSource(URI("https://r1.googlevideo.com/x.m3u8"), fetch = { uri, _ -> if (uri.path.endsWith("m3u8")) list.toByteArray() else ByteArray(500) { 7 } }, stallMs = 60_000)
+        val started = System.nanoTime()
+        source.use { assertFailsWith<java.io.IOException> { it.readAt(0, ByteArray(10), 0, 10) } }
+        assertTrue(System.nanoTime() - started < 10_000_000_000)
+    }
+
     @Test fun `the live source follows the playlist, skips what it fell behind on and renews an expired manifest`() {
         val first = URI("https://r1.googlevideo.com/live/index.m3u8")
         val renewed = URI("https://r2.googlevideo.com/live/index.m3u8")

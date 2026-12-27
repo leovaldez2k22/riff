@@ -28,6 +28,7 @@ import kotlinx.coroutines.withContext
 @Composable internal fun BlendPanel(view:BlendView,dispatch:HostCommandSink,paste:(()->Unit)?=null){
     fun act(action:BlendAction){dispatch(DesktopCommand.Blend(action))}
     fun pasted(){if(paste!=null)paste()else pasteBlendImage(dispatch)}
+    EscapeLayer{act(BlendAction.Close)}
     val scope=rememberCoroutineScope()
     val window=LocalDesktopWindow.current
     val canRead=view.phase in setOf(BlendPhase.Preview,BlendPhase.Code,BlendPhase.Problem)&&view.mine.size>=BLEND_MIN_SONGS

@@ -210,8 +210,11 @@ internal class DesktopAudioRuntime(
         val causes=generateSequence<Throwable>(t){it.cause}.toList()
         val failure=causes.filterIsInstance<AudioOperationException>().firstOrNull()
         val cause=causes.last()
-        if(cause is java.util.concurrent.TimeoutException)mixer.signalTimeout()
-        val code=failure?.code?:when(cause){is java.util.concurrent.TimeoutException->"ENGINE_TIMEOUT";is LinkageError->"NATIVE_DEPENDENCY_UNAVAILABLE";is java.io.IOException->"SOURCE_IO_FAILED";is InterruptedException->"CANCELLED";else->"AUDIO_COMMAND_REJECTED"}
+        // 28 December 2026: a song or station that sends no sound in time is its own fault, not the engine's. Riff closed
+        // the whole engine for it, and every later song had to wait for a new one.
+        val engineTimeout=cause is java.util.concurrent.TimeoutException&&causes.none{it is java.io.IOException}
+        if(engineTimeout)mixer.signalTimeout()
+        val code=failure?.code?:if(engineTimeout)"ENGINE_TIMEOUT" else when(cause){is java.util.concurrent.TimeoutException->"SOURCE_IO_FAILED";is LinkageError->"NATIVE_DEPENDENCY_UNAVAILABLE";is java.io.IOException->"SOURCE_IO_FAILED";is InterruptedException->"CANCELLED";else->"AUDIO_COMMAND_REJECTED"}
         val message=failure?.message?:"${cause.javaClass.simpleName}: ${if(cause is IllegalArgumentException || cause is IllegalStateException)cause.message.orEmpty().take(160) else "Audio source or output operation failed"}"
         // Owner, 27 November 2026: "IllegalStateException: Check failed." reached the dock with nothing saying where.
         // A failure that is not one of our coded ones logs its type and code location only (no message: it may hold a URL).

@@ -112,10 +112,15 @@ internal fun livePlaylistChoices(base: URI, text: String): List<LivePlaylistChoi
     val lines = text.lines().map { it.trim() }
     require(lines.firstOrNull()?.startsWith("#EXTM3U") == true) { "Not an HLS playlist" }
     if (lines.any { it.startsWith("#EXTINF") }) return listOf(LivePlaylistChoice(base, "", 0, audioOnly = false))
+    // A rendition does not say how it is encoded; the pictures that use its group do.
+    val groupCodecs = lines.filter { it.startsWith("#EXT-X-STREAM-INF:") }.map(::attributes).mapNotNull { variant ->
+        val sound = variant["CODECS"].orEmpty().split(',').map { it.trim() }.firstOrNull { it.startsWith("mp4a") } ?: return@mapNotNull null
+        variant["AUDIO"]?.let { it to sound }
+    }.toMap()
     val renditions = lines.filter { it.startsWith("#EXT-X-MEDIA:") }.map(::attributes)
         .filter { it["TYPE"] == "AUDIO" && !it["URI"].isNullOrBlank() }
         .sortedByDescending { it["DEFAULT"] == "YES" }
-        .map { LivePlaylistChoice(base.resolve(it.getValue("URI")), "mp4a", it["BANDWIDTH"]?.toLongOrNull() ?: 0, audioOnly = true, rendition = true) }
+        .map { LivePlaylistChoice(base.resolve(it.getValue("URI")), groupCodecs[it["GROUP-ID"]] ?: "mp4a", it["BANDWIDTH"]?.toLongOrNull() ?: 0, audioOnly = true, rendition = true) }
     data class Variant(val uri: URI, val bandwidth: Long, val codecs: String)
     val variants = lines.mapIndexedNotNull { index, line ->
         if (!line.startsWith("#EXT-X-STREAM-INF:")) return@mapIndexedNotNull null
@@ -147,7 +152,8 @@ internal fun chooseLivePlaylist(
     saveData: Boolean,
 ): List<LivePlaylistChoice> {
     require(choices.isNotEmpty()) { "The live manifest lists no streams" }
-    val renditions = choices.filter { it.rendition }
+    // YouTube marks both its sound-only streams as the default: about 128 kbps AAC-LC, and about 48 kbps for Data Saver.
+    val renditions = choices.filter { it.rendition }.sortedByDescending { it.codecs.contains("mp4a.40.2") != saveData }
     val variants = choices.filterNot { it.rendition }
     val withAudio = variants.filter { it.codecs.isEmpty() || it.codecs.contains("mp4a") }.ifEmpty { variants }
     val audioOnly = withAudio.filter { it.audioOnly }
@@ -238,6 +244,9 @@ internal fun parseLiveMediaPlaylist(base: URI, text: String): LiveMediaPlaylist 
 /**
  * MPEG-TS to ADTS: the AAC elementary stream (stream type 0x0F) is already a run of ADTS frames, so the PES payloads
  * are joined in order and every other stream (the muxed video, timed ID3) is dropped.
+ *
+ * 28 December 2026: YouTube's sound-only live streams are "packed audio" instead (RFC 8216, 3.4): each segment is one
+ * ID3 tag holding its time stamp, then the ADTS frames themselves. Read as MPEG-TS they gave no sound at all.
  */
 internal class TsAudioDemuxer {
     private var pmtPid = -1
@@ -247,6 +256,8 @@ internal class TsAudioDemuxer {
 
     /** Feeds one segment's bytes; ADTS bytes go to [out]. A segment ends on a packet boundary, so its PES is flushed. */
     fun segment(data: ByteArray, out: ByteArrayOutputStream) {
+        val packed = packedAudioStart(data)
+        if (packed >= 0) { out.write(data, packed, data.size - packed); return }
         val bytes = if (carry.size() == 0) data else carry.toByteArray() + data
         carry.reset()
         var at = 0
@@ -258,6 +269,16 @@ internal class TsAudioDemuxer {
         }
         if (at < bytes.size) carry.write(bytes, at, bytes.size - at)
         flush(out)
+    }
+
+    /** Where the ADTS frames of a packed audio segment start, past its ID3 tags; -1 for anything else. */
+    private fun packedAudioStart(b: ByteArray): Int {
+        var at = 0
+        while (at + 10 <= b.size && b[at] == 'I'.code.toByte() && b[at + 1] == 'D'.code.toByte() && b[at + 2] == '3'.code.toByte()) {
+            val size = (6..9).fold(0) { sum, i -> (sum shl 7) or (b[at + i].toInt() and 0x7F) }
+            at += 10 + size + if (b[at + 5].toInt() and 0x10 != 0) 10 else 0
+        }
+        return if (at + 2 <= b.size && (b[at].toInt() and 0xFF) == 0xFF && (b[at + 1].toInt() and 0xF6) == 0xF0) at else -1
     }
 
     private fun packet(b: ByteArray, p: Int, out: ByteArrayOutputStream) {
@@ -648,6 +669,11 @@ internal class LiveHlsByteSource(
                         val whole = onSegment
                         if (whole != null) whole(out.toByteArray()) else append(out.toByteArray(), list.durationMsOf(index))
                         segmentsFetched++
+                        // Nothing Riff can read in several whole segments: say so, instead of waiting out the stall.
+                        if (whole == null && available == 0L && segmentsFetched >= SILENT_SEGMENTS) {
+                            synchronized(guard) { failure = IOException("This station's audio format is not supported"); guard.notifyAll() }
+                            return@launch
+                        }
                         next = sequence + 1; added = true
                     }
                     failures = 0
@@ -774,6 +800,8 @@ internal class LiveHlsByteSource(
 
 /** How many trailing playlist segments make the live target window a station starts on. */
 internal const val LIVE_EDGE_SEGMENTS = 3
+/** Whole segments without any sound Riff can read before a station is given up. */
+private const val SILENT_SEGMENTS = 3
 /** An audio-only live variant that answered HTTP 403 is not tried again for seven days. */
 internal const val LIVE_AUDIO_ONLY_REFUSAL_MS = 7L * 24 * 60 * 60 * 1000
 

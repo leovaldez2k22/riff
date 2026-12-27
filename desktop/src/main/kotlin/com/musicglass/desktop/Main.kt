@@ -379,6 +379,8 @@ fun main(rawArgs: Array<String>) {
             Window(
                 onCloseRequest = requestClose,
                 visible = windowVisible,
+                // Asked before anything else in the window, pop-ups included, so one Escape closes one thing.
+                onPreviewKeyEvent = {it.type==KeyEventType.KeyDown&&it.key==Key.Escape&&EscapeLayers.closeTop()},
                 onKeyEvent = {windowKeyHandler.get().invoke(it)},
                 state = windowState,
                 title = DesktopBuildIdentity.displayName,
@@ -461,8 +463,11 @@ fun main(rawArgs: Array<String>) {
                         miniGeometry=miniGeometry.withMini(leaving,at?.x?.value,at?.y?.value,windowState.size.width.value,windowState.size.height.value)
                     }
                     if(appliedWindowMode==WindowMode.Main && mode!=WindowMode.Main){
-                        savedMainWindowSize=windowState.size
-                        savedMainWindowPosition=windowState.position
+                        // A maximised window goes back to maximised, so what is kept is its size and place when it is not:
+                        // kept at full-screen size it came back floating, a few pixels off the screen.
+                        val filled=windowState.placement!=WindowPlacement.Floating
+                        savedMainWindowSize=if(filled)floatingSize else windowState.size
+                        savedMainWindowPosition=if(filled)floatingPosition else windowState.position
                         savedMainWindowPlacement=windowState.placement
                     }
                     val minimum=when(mode){
@@ -480,6 +485,8 @@ fun main(rawArgs: Array<String>) {
                         }
                         window.minimumSize=minimum
                         windowState.position=savedMainWindowPosition
+                        // The floating bounds arrive first; set together with them, Windows kept the window floating.
+                        if(savedMainWindowPlacement!=WindowPlacement.Floating){withFrameNanos { };withFrameNanos { }}
                         windowState.placement=savedMainWindowPlacement
                     }else{
                         // Clear the old main minimum before requesting the smaller floating frame.
@@ -494,7 +501,15 @@ fun main(rawArgs: Array<String>) {
                             val place=windowStateManager.clampToScreenWorkArea(miniX.toInt(),miniY.toInt(),miniWidth.toInt(),miniHeight.toInt())
                             windowState.size=DpSize(place.width.dp,place.height.dp)
                             windowState.position=WindowPosition(place.x.dp,place.y.dp)
-                        }else windowState.size=DpSize(miniWidth.dp,miniHeight.dp)
+                        }else{
+                            // Never moved yet: the lower right corner of its screen, not on top of whatever is at the upper left.
+                            windowState.size=DpSize(miniWidth.dp,miniHeight.dp)
+                            window.graphicsConfiguration?.let{screen->
+                                val all=screen.bounds;val edge=java.awt.Toolkit.getDefaultToolkit().getScreenInsets(screen)
+                                val (x,y)=miniStartPlace(all,edge,miniWidth.toInt(),miniHeight.toInt())
+                                windowState.position=WindowPosition(x.dp,y.dp)
+                            }
+                        }
                     }
                     appliedWindowMode=mode
                     if(modeFade.value<1f)fadeMode(modeFade,1f,GlassMotion.timed(GlassMotion.selectionMs,modeMotion))

@@ -36,6 +36,8 @@ internal class ArtworkRepository(private val directory:File,private val incoming
     val networkFetches=java.util.concurrent.atomic.AtomicLong()
     /** 0.51.0: whether an address is a cover on the user's own Jellyfin server, which may be plain HTTP at home. */
     @Volatile var ownServer:(String)->Boolean={false}
+    /** The address of the song whose saved cover has this name, when one is known. */
+    @Volatile var addressOf:(String)->String?={null}
     /** Covers are asked over HTTPS only, except of the user's own server. */
     fun fetches(url:String?):Boolean=url!=null&&(url.startsWith("https://")||url.startsWith("http://")&&ownServer(url))
     private val http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER).build()
@@ -58,7 +60,11 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         if(url!=null&&key!=null&&fetches(url)){if(urlKeys.size>4096)urlKeys.clear();urlKeys[url]=key}
     }
     private suspend fun obtainUncached(track:TrackRecord):TrackRecord=withContext(dispatcher){
-        track.artworkKey?.let{if(metadata(it)!=null)return@withContext track}
+        track.artworkKey?.let{key->
+            if(metadata(key)!=null)return@withContext track
+            // Encore keeps only the saved picture's name; once cleared from disk it is fetched again from its song's address.
+            if(track.artworkUrl==null&&track.sourcePath==null)addressOf(key)?.takeIf(::fetches)?.let{return@withContext obtainUncached(track.copy(artworkKey=null,artworkUrl=it))}
+        }
         val artworkUrl=track.artworkUrl
         if(fetches(artworkUrl)){
             val ref=File(directory,com.musicglass.data.SqliteLibraryRepository.digest("art-url-v1:$artworkUrl")+".ref")

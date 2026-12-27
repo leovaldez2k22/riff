@@ -105,7 +105,8 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                     val activeRoute = frame.navigationEntry.route
                     if (activeRoute != lastFocusedRoute) {
                         lastFocusedRoute = activeRoute
-                        if (!(activeRoute == WorkspaceRoute.Search && androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { hostState.value.searchQuery }.isNotBlank())) {
+                        // Search gives its focus to the field: the title took it a moment later, and typing went nowhere.
+                        if (activeRoute != WorkspaceRoute.Search) {
                             titleFocusGen++
                         }
                     }
@@ -788,7 +789,7 @@ private fun SessionBannerSlot(host: DesktopHost, hostState: State<HostSnapshot>,
     androidx.compose.animation.AnimatedVisibility(expired != null,
         enter = androidx.compose.animation.fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) + androidx.compose.animation.expandVertically(GlassMotion.timed(GlassMotion.screenMs, motion)),
         exit = androidx.compose.animation.fadeOut(GlassMotion.leaving(GlassMotion.menuMs, motion)) + androidx.compose.animation.shrinkVertically(GlassMotion.leaving(GlassMotion.menuMs, motion))) {
-        last[0]?.let { Box(Modifier.padding(start=clearance,top=RiffDesktop.captionRowHeight)){SessionExpiredBanner(it.reason,host::dispatch)} }
+        last[0]?.let { Box(Modifier.padding(start=clearance,end=RiffRedesignShell.edge,top=RiffDesktop.captionRowHeight,bottom=RiffSpace.item)){SessionExpiredBanner(it.reason,host::dispatch)} }
     }
 }
 

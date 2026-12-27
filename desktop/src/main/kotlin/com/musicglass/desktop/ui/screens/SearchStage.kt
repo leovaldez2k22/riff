@@ -326,6 +326,7 @@ internal fun SearchPage(
                         )
                     }
                 }
+                EscapeLayer { dropdownDismissed = true }
                 Popup(
                     popupPositionProvider = provider,
                     onDismissRequest = { dropdownDismissed = true },
@@ -1190,7 +1191,8 @@ private fun SearchMoodTile(
         }
         RiffText(
             text = tile.title,
-            style = RiffRedesignSearch.moodTileTitleStyle,
+            // White on the light tiles (yellow, mint) was hard to read without it.
+            style = RiffRedesignSearch.moodTileTitleStyle.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = RiffRedesignSearch.moodTitleShadow), blurRadius = 10f)),
             color = RiffColors.white,
             tracked = false,
             maxLines = 1,

@@ -19,7 +19,9 @@ internal fun shortcutGroups(): Pair<List<Pair<String,String>>,List<Pair<String,S
     RiffGlassPopup(expanded,onDismiss,anchor=null,veil=true,width=RiffDesktop.shortcutHelpWidth,
         paneTitle="Keyboard shortcuts") {
         val (playback,moving)=remember{shortcutGroups()}
+        Box(Modifier.height(RiffSpace.tight))
         RiffGlassMenuTitle("Keyboard shortcuts")
+        Box(Modifier.height(RiffSpace.tight))
         Row(Modifier.fillMaxWidth().padding(horizontal=RiffMenu.edge),horizontalArrangement=Arrangement.spacedBy(RiffSpace.section)) {
             ShortcutColumn("Playback",playback,Modifier.weight(1f))
             ShortcutColumn("Moving around",moving,Modifier.weight(1f))

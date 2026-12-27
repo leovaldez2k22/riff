@@ -44,6 +44,7 @@ internal fun lyricsText(lines: List<LyricLine>, chosen: IntRange?): String =
 
 @Composable
 internal fun LyricsFindBox(text: String, onText: (String) -> Unit, at: Int, found: Int, onStep: (Int) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    EscapeLayer(onEscape = onClose)
     val focus = remember { FocusRequester() }
     val asked = LocalLyricsFind.current.asked
     LaunchedEffect(asked) { withFrameNanos {}; runCatching { focus.requestFocus() } }

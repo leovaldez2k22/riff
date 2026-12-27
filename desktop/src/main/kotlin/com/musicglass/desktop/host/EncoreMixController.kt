@@ -11,6 +11,8 @@ internal class EncoreMixController(private val host:HostContext) {
     private var job:Job?=null
     private var generation=0L
     fun accountChanged(){job?.cancel();generation++;cache.clear();host.mutableState.value=host.snapshot.copy(encoreMixes=emptyList(),homeRecent=null)}
+    /** Home is on show again: after a reconnect on another page, "Start here" and the mixes stayed away. */
+    fun shown(){if(host.snapshot.initialized&&host.snapshot.homeRecent==null&&job?.isActive!=true)load()}
     fun load():Unit=with(host){
         val authority=library?:return
         job?.cancel();val ticket=++generation;val token=accounts.token.value

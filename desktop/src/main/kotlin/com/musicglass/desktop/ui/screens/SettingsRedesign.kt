@@ -1326,6 +1326,9 @@ internal fun SettingsRedesignPage(
                                         onClick = { dispatch(DesktopCommand.OpenHistory()) },
                                         modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
                                     )
+                                }
+
+                                SettingsBentoRow(compact = compactBento, gap = gap) {
                                     SettingsLinkTile(
                                         title = "Scrobbling",
                                         help = "Last.fm and ListenBrainz",
@@ -1333,9 +1336,6 @@ internal fun SettingsRedesignPage(
                                         onClick = { activeDialog = "scrobbling" },
                                         modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
                                     )
-                                }
-
-                                SettingsBentoRow(compact = compactBento, gap = gap) {
                                     SettingsLinkTile(
                                         title = "Jellyfin",
                                         help = "Play the music on your own server",
@@ -1389,7 +1389,6 @@ internal fun SettingsRedesignPage(
                                                 tracked = false,
                                             )
                                         }
-                                        RiffSoftPill("Clear Sing", RiffIcons.Sing) { dispatch(DesktopCommand.OpenSing) }
                                     }
                                     if (hidden.isNotEmpty()) {
                                         Spacer(Modifier.height(RiffSpace.item))
@@ -1485,7 +1484,7 @@ internal fun SettingsRedesignPage(
                                     )
                                     SettingsToggleTile(
                                         title = "Global shortcuts",
-                                        help = "Anywhere in Windows: Ctrl+Alt+P plays or pauses, Ctrl+Alt+Left and Right change song, Ctrl+Alt+R shows Riff",
+                                        help = "Control Riff from any app with Ctrl+Alt and P, Left, Right or R",
                                         icon = RiffIcons.Shuffle,
                                         checked = state.globalShortcutsEnabled,
                                         query = trimmedQuery,

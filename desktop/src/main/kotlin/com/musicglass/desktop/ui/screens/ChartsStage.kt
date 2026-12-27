@@ -956,6 +956,7 @@ private fun ChartsCountryMenuPopup(
     }
     val showGlobal = globalOption != null && (filter.isBlank() || globalOption.name.contains(filter.trim(), ignoreCase = true))
 
+    EscapeLayer(onEscape = onDismiss)
     Popup(
         popupPositionProvider = provider,
         onDismissRequest = onDismiss,

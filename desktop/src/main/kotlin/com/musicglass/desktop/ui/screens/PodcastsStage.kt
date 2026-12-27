@@ -806,7 +806,10 @@ private fun PodcastEpisodeCarousel(
                         .fillMaxHeight(RiffRedesignPodcasts.epScrimHeightFraction)
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = RiffRedesignPodcasts.epScrimBottomAlpha)),
+                                // Dark enough from the show's name down: names printed on the picture showed through.
+                                0f to Color.Transparent,
+                                RiffRedesignPodcasts.epScrimMidStop to Color.Black.copy(alpha = RiffRedesignPodcasts.epScrimMidAlpha),
+                                1f to Color.Black.copy(alpha = RiffRedesignPodcasts.epScrimBottomAlpha),
                             ),
                         ),
                 )

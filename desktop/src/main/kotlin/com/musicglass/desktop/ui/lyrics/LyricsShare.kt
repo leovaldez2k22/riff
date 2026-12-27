@@ -119,6 +119,7 @@ private suspend fun <T> onLyricsAwt(action:()->T):T=suspendCancellableCoroutine{
         }else onLyricsAwt{actions.save(file,suggested)}
         status=if(!success)"Save cancelled"else if(copy)"Image copied"else "Image saved"
     }catch(cancel:CancellationException){throw cancel}catch(error:Exception){status=if(error is IllegalArgumentException)"Choose up to five lines with no more than 300 characters each."else if(error.message?.contains("already exists")==true)"That file exists. Choose a new filename."else if(copy)"Could not copy image. Try again."else "Could not save image. Choose another location."}finally{busy=false}}}
+    EscapeLayer{if(!busy)onDismiss()}
     Popup(alignment=Alignment.Center,onDismissRequest={if(!busy)onDismiss()},properties=PopupProperties(focusable=true)){
         Column(Modifier.comesAndGoes(sheet=true).widthIn(max=RiffDesktop.dialogWidth).riffGlass(RiffGlassRole.Popup,RoundedCornerShape(RiffLyrics.cardCorner)).padding(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffLyrics.sheetGap)){
             RiffText("Share lyrics",style=RiffText.sectionHeading)

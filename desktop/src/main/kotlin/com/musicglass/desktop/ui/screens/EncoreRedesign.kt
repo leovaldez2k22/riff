@@ -2270,6 +2270,7 @@ internal fun EncoreCloseupOverlay(
     onHistory: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    EscapeLayer(onEscape = onDismiss)
     val gallery = LocalEncoreGalleryOverride.current
     Box(
         Modifier
@@ -2408,13 +2409,7 @@ private fun EncoreCoverBox(
     modifier: Modifier = Modifier,
     colorFilter: ColorFilter? = null,
 ) {
-    val track = remember(artworkKey, artworkUrl) {
-        EmptyDesktopTrack.copy(
-            id = "encore-art:${artworkKey ?: artworkUrl ?: "none"}",
-            artworkKey = artworkKey,
-            artworkUrl = artworkUrl,
-        )
-    }
+    val track = remember(artworkKey, artworkUrl) { encorePicture(artworkKey ?: artworkUrl) }
     if (artworkKey != null || !artworkUrl.isNullOrBlank()) {
         if (colorFilter != null) {
             val bmp = rememberTrackArtworkBitmap(track, 256)
@@ -2435,6 +2430,15 @@ private fun EncoreCoverBox(
     } else {
         Box(modifier.background(RiffColors.raised))
     }
+}
+
+/**
+ * What Encore keeps as a cover is the name of the saved picture, or its address when none was saved yet. The page took
+ * the name for an address (28 December 2026), so every cover of a song with a saved picture stayed blank.
+ */
+internal fun encorePicture(artwork: String?, id: String = "encore-art:${artwork ?: "none"}"): SongItem {
+    val address = artwork?.takeIf { "://" in it }
+    return EmptyDesktopTrack.copy(id = id, artworkKey = artwork?.takeIf { address == null && it.isNotBlank() }, artworkUrl = address)
 }
 
 private fun encoreRangeWord(range: EncoreRange): String = when (range) {

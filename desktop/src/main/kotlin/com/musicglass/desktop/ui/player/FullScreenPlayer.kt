@@ -124,6 +124,14 @@ import kotlin.math.roundToInt
     fun openSettings() { settingsOpen = true; chaptersOpen = false; tick++ }
     fun openChapters() { chaptersOpen = true; settingsOpen = false; tick++ }
 
+    EscapeLayer {
+        when {
+            locked -> unlockPrompt = true
+            settingsOpen -> settingsOpen = false
+            chaptersOpen -> chaptersOpen = false
+            else -> onClose()
+        }
+    }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     // The 3 s auto-hide, checked on the same monotonic clock the headless test drives. Every interaction restarts it;
     // while paused, scrubbing, a drawer is open or the pointer rests on the controls, the timer keeps being pushed.

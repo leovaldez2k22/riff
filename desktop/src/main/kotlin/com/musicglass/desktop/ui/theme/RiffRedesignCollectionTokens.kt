@@ -25,6 +25,8 @@ internal object RiffRedesignCollection {
 
     /** Shade over cover (.cover .shade). */
     const val shadeTopBlackAlpha = 0.18f
+    const val shadeTitleStop = 0.70f
+    const val shadeTitleAlpha = 0.74f
 
     /** Top-right glass More button on cover pane (.cmore: left 812 = end 40 on 900 cover, top 34, 48x48). */
     val cmoreSize = 48.dp
@@ -180,6 +182,8 @@ internal object RiffRedesignCollection {
         letterSpacing = (-0.0286f).em,
         shadow = coverTitleShadow,
     )
+    /** Names longer than [RiffCollection.longName]. */
+    val coverLongTitleStyle = coverTitleStyle.copy(fontSize = mockSp(42f), lineHeight = mockSp(46f))
     val coverArtistStyle = TextStyle(
         fontFamily = SfProDisplayFamily,
         fontWeight = FontWeight.Medium,

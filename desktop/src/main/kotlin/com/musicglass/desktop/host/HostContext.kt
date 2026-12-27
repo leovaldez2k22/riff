@@ -970,7 +970,8 @@ internal class HostContext(
                 val feedReady=when(account){AccountState.SignedOut->token.scope==Scopes.GUEST;AccountState.Restoring->false;is AccountState.SignedIn->musicSessions.lease(token)!=null;is AccountState.Expired->true}
                 if(changed&&snapshot.initialized&&feedReady){onLane{syncWorkerMusic()};musicCatalog.close();accountWrites.accountChanged();encoreMixes.accountChanged();smartLists.accountChanged();if(snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load();homeFeed.accountChanged();publicFeeds.accountChanged();providerLibrary.accountChanged()}
                 if(signIn.phase==MusicSignInPhase.Connected&&snapshot.currentRoute==WorkspaceRoute.SignIn){
-                    if(navigation.previousRoute==WorkspaceRoute.Account){navigation.back();publishNavigation()}else navigate(WorkspaceRoute.Account)
+                    // Back to where it was asked for: the account page, or the page whose notice said Reconnect.
+                    if(navigation.previousRoute in setOf(WorkspaceRoute.Account,WorkspaceRoute.Home,WorkspaceRoute.Library)){navigation.back();publishNavigation()}else navigate(WorkspaceRoute.Account)
                 }
             }
         }}}

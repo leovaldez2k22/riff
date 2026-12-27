@@ -176,6 +176,7 @@ internal fun RiffGlassPopup(
             returnFocus?.requestFocus()
         }
     }
+    EscapeLayer(expanded) { onDismissRequest() }
     if (!expanded && !visible) return
     val margin = with(density) { RiffGlassRoles.popupMargin.roundToPx() }
     // Audit S6 (owner, 20 November): one usable height, from the visible 72 dp bar, both to place the panel and to cap it.

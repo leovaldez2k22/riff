@@ -112,6 +112,7 @@ internal fun launchPromptMayShow(windowSeen: Boolean, initialized: Boolean, mode
 
 @Composable
 internal fun LaunchPrompt(notes: List<ReleaseNotes>, close: () -> Unit) {
+    EscapeLayer(onEscape = close)
     Popup(
         alignment = Alignment.Center,
         onDismissRequest = close,
@@ -143,6 +144,7 @@ internal fun HistoryChoicePanel(onKeep: (days: Int) -> Unit) {
 /** Closing it without an answer asks again at the next start. */
 @Composable
 internal fun HistoryChoicePrompt(onKeep: (days: Int) -> Unit, close: () -> Unit) {
+    EscapeLayer(onEscape = close)
     Popup(alignment = Alignment.Center, onDismissRequest = close, properties = PopupProperties(focusable = true)) {
         HistoryChoicePanel(onKeep) // motion: its panel
     }

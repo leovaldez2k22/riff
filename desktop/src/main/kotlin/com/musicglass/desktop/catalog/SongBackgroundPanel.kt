@@ -52,7 +52,7 @@ internal fun backgroundSections(value:SongBackground):List<BackgroundSection> = 
 @Composable internal fun AboutTop(about:SongAbout,track:SongItem,dispatch:HostCommandSink) {
     about.shownCredits(track.artist).forEach {credit->
         RiffText(credit.role,color=RiffColors.muted)
-        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
             credit.names.forEachIndexed {i,name->
                 RowLink(if(i<credit.names.lastIndex)"$name," else name,"Search for $name",RiffText.body,RiffColors.white) {
                     dispatch(DesktopCommand.CloseSongBackground);dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search))

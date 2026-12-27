@@ -34,7 +34,7 @@ internal object ShortcutRegistry {
     fun helpRows():List<Pair<String, String>> = all.groupBy{it.label}.map{(label,rows)->label to if(rows.first().id.startsWith(JUMP))"0 to 9" else rows.joinToString(", "){describe(it)}}+("Repeat a part of the song" to "Shift+drag the seek line")
     fun describe(shortcut:Shortcut):String=buildList {
         if(shortcut.keys.ctrl)add("Ctrl");if(shortcut.keys.alt)add("Alt");if(shortcut.keys.shift)add("Shift")
-        add(when(shortcut.keys.key){Key.DirectionLeft->"Left";Key.DirectionRight->"Right";Key.DirectionUp->"Up";Key.DirectionDown->"Down";Key.Spacebar->"Space";Key.Escape->"Esc";Key.Comma->",";Key.Slash->"/";else->shortcut.keys.key.toString().removePrefix("Key: ")})
+        add(when(shortcut.keys.key){Key.DirectionLeft->"Left";Key.DirectionRight->"Right";Key.DirectionUp->"Up";Key.DirectionDown->"Down";Key.Spacebar->"Space";Key.Escape->"Esc";Key.Comma->",";Key.Slash->"/";Key.LeftBracket->"[";Key.RightBracket->"]";else->shortcut.keys.key.toString().removePrefix("Key: ")})
     }.joinToString("+")
     fun match(event:KeyEvent,typing:Boolean):Shortcut?=if(event.type!=KeyEventType.KeyDown)null else find(KeyCombo(event.key,event.isCtrlPressed,event.isShiftPressed,event.isAltPressed),typing)
     fun execute(id:String,s:HostSnapshot,position:Long,dispatch:(DesktopCommand)->Unit,onSearch:()->Unit={},onOpen:()->Unit={},onQuit:()->Unit={dispatch(DesktopCommand.Quit)},onHelp:()->Unit={},onCommands:()->Unit=onSearch):Boolean {

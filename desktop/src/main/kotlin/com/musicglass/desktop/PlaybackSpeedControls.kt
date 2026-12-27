@@ -51,6 +51,7 @@ private data class SpeedSlice(val currentEntryId:String?,val currentTrack:SongIt
     var open by remember{mutableStateOf(false)}
     Box{
         Box(Modifier.riffClickable{open=true}.padding(vertical=RiffDesktop.detailGap)){RiffText(if(pitch==0)speedLabel(rate)else "${speedLabel(rate)} · ${pitchLabel(pitch)} st", style=RiffText.subtitle, color=LocalAccent.current)}
+        EscapeLayer(open){open=false}
         if(open)Popup(popupPositionProvider=remember{object:PopupPositionProvider{
             override fun calculatePosition(anchorBounds:IntRect,windowSize:IntSize,layoutDirection:LayoutDirection,popupContentSize:IntSize):IntOffset=IntOffset(
                 anchorBounds.left.coerceIn(8,(windowSize.width-popupContentSize.width-8).coerceAtLeast(8)),

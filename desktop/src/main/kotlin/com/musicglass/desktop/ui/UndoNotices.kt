@@ -59,7 +59,7 @@ import kotlinx.coroutines.delay
             }
             if (onUndo != null && undoLabel != null) RiffText(undoLabel, style = RiffText.body,
                 color = LocalAccent.current, modifier = Modifier.riffClickable(
-                    role = androidx.compose.ui.semantics.Role.Button, label = undoLabel, onClick = onUndo))
+                    role = androidx.compose.ui.semantics.Role.Button, label = undoLabel, onClick = onUndo).wrapContentHeight())
         }
     }
 }

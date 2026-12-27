@@ -1078,10 +1078,12 @@ internal fun RadioRedesignRoom(
     dispatch: HostCommandSink,
     modifier: Modifier = Modifier,
 ) {
+    EscapeLayer(onEscape = onClose)
     val accent = LocalAccent.current
     val clearance = LocalSidebarClearance.current
 
-    var mode by remember(state.station.id, state.mode) { mutableStateOf(state.mode) }
+    // Kept from one station to the next: the next station in Watch opened in Listen.
+    var mode by remember(state.mode) { mutableStateOf(state.mode) }
     var moreOpen by remember { mutableStateOf(false) }
     var moreAnchor by remember { mutableStateOf<Rect?>(null) }
 
@@ -1103,7 +1105,7 @@ internal fun RadioRedesignRoom(
         else dispatch(DesktopCommand.PlayTrack(roomTrack))
     }
     // Owner, 10 December 2026: full screen is the moving picture filling the screen, not a switch to Watch.
-    var full by remember(state.station.id) { mutableStateOf(false) }
+    var full by remember { mutableStateOf(false) }
 
     BoxWithConstraints(modifier.fillMaxSize().background(Color.Black).testTag("radio_room")) {
         val wide = maxWidth >= RiffRedesignRadio.wideBreakpoint
@@ -1132,6 +1134,7 @@ internal fun RadioRedesignRoom(
                         0f to Color.Black.copy(alpha = RiffRedesignRadio.roomShadeTopAlpha),
                         RiffRedesignRadio.roomShadeTopStop to Color.Transparent,
                         RiffRedesignRadio.roomShadeMidStop to Color.Transparent,
+                        RiffRedesignRadio.roomShadeWordsStop to Color.Black.copy(alpha = RiffRedesignRadio.roomShadeWordsAlpha),
                         1f to Color.Black.copy(alpha = RiffRedesignRadio.roomShadeBottomAlpha),
                     ),
                 ),

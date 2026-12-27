@@ -82,13 +82,12 @@ internal fun <T> collectHostSlice(key1:Any?,default:T,selector:(HostSnapshot)->T
     val owner by host.accounts.token.collectAsState()
     var clearing by remember(owner){mutableStateOf(false)}
     if(clearing)RiffGlassDialog("Clear history and Encore on this PC?",
-        "This removes this profile�s listening history and Encore statistics from this PC. Your songs and playlists stay available.",
+        "This removes this profile’s listening history and Encore statistics from this PC. Your songs and playlists stay available.",
         "Clear history",style=DialogStyle.Destructive,
         onConfirm={clearing=false;if(host.accounts.isCurrent(owner))host.dispatch(DesktopCommand.ClearHistory)},
         onDismiss={clearing=false})
     Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
         // Overnight wireframe, 22 November 2026: the card's title already says this; no second heading in capitals.
-        RiffSwitchRow("Public search suggestions",searchSuggestionsEnabled,{host.dispatch(DesktopCommand.SetSearchSuggestions(it))})
         RiffSwitchRow("Save listening history",prefs.saveHistory,{host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(saveHistory=it)))})
         val retentions=listOf(30,90,365,0)
         val retentionIndex=retentions.indexOf(prefs.retentionDays).coerceAtLeast(0)
@@ -107,7 +106,6 @@ internal fun <T> collectHostSlice(key1:Any?,default:T,selector:(HostSnapshot)->T
         }
         RiffSwitchRow("Preserve totals after retention",prefs.keepTotals,{host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(keepTotals=it)))})
         RiffButton("Clear history and Encore",{clearing=true})
-        RiffLink("Account",{host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})
     }
 }
 

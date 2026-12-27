@@ -17,7 +17,8 @@ internal object RiffEpisodePlayer {
     val edge = 20.dp
     val gap = 12.dp
     val between = 34.dp
-    val playerTop = 76.dp
+    /** Clears the Listen and Watch switch with room to spare. */
+    val playerTop = 104.dp
     val cover = 262.dp
     val coverLeast = 120.dp
     val coverCorner = 20.dp

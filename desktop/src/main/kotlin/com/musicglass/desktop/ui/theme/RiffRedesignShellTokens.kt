@@ -176,6 +176,8 @@ internal object RiffRedesignShell {
 
     /** IMPLEMENTATION-PLAN §7.5: side-by-side panels stack below 1280 dp. */
     val stackSideBySideBelow = 1280.dp
+    /** Home's Speed dial and mixes stay beside each other down to here; the mixes then scroll sideways. */
+    val homeBesideFrom = 820.dp
 
     /** Shared layout constants for T1.7 building blocks (zero literals outside ui/theme). */
     val hairline = 1.dp
