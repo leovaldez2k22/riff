@@ -2,7 +2,7 @@
 
 ## Release Metadata
 - **Package Name**: Riff (D11; installed as `Riff.exe`, Start menu group "Riff", per-user)
-- **Version**: 0.50.0 (D19, the same as the phone; the generated runtime identity matches the native package)
+- **Version**: 0.51.0 (the generated runtime identity matches the native package)
 - **Target OS**: Windows 10 (22H2, build 19045) or 11, x64 (owner, 25 November 2026)
 - **Generated**: November 2026
 - **Architecture**: Modular Compose Multiplatform JVM with isolated Audio Worker runtime
@@ -351,6 +351,28 @@ the model — and the image never carried YAMNet's Apache-2.0 notice, which was 
 - No runtime library, host, download or provider field changed. "Sounds like this" and Calm sleep keep working from
   `SongEmbeddingStore` entries; nothing generates YAMNet embeddings until `AUDIO-16` gives the model a production
   caller with its licence file and NOTICE entry.
+
+---
+## Riff Desktop 0.51.0 Release Candidate Inventory (27 December 2026, `b7322e4a`)
+- **Packaged image**: `161,011,087` bytes across `190` files, ProGuard `7.8.0` as in 0.50.0
+- **Installer**: `Riff-0.51.0.msi`, `115,405,072` bytes, SHA-256 `7be41d2fa45f015d1a78efb810cfdda570f987bb2af2a4ad3a7367aace2c465f`
+- **Worker IPC protocol**: `riff-audio/2.27`
+- **`app/desktop.jar`**: `65,881,596` bytes, SHA-256 `1be4e64eb28f86930b70fdbd1a1eee6799ab6eba5fa6a14e46a5984e34b8ea4a`. Sing's model is no longer in it.
+
+| Library in `app/native/` | Bytes | SHA-256 |
+| :--- | ---: | :--- |
+| `avcodec-62.dll` | `1,783,808` | `655291a70bfc02f8ad6aff28506f5f792a164165be1708ef635f15fd5ac9a40a` |
+| `avformat-62.dll` | `1,002,496` | `87d085764f93169e0cb1414fcd74a01e81777942b3bd85673a51858b6ec518e4` |
+| `avutil-60.dll` | `1,050,112` | `604b75ff4989f93ccff40549c75dcb5b146fb77fc30ed7100083bb1a23d7109d` |
+| `jnidispatch.dll` | `273,408` | `5a7ff949f6d93d86491eb5b26b1cfc60051168a60622650224b89995ac420023` |
+| `riff_audio.dll` | `1,001,984` | `ceac859dd81a40036701e5f655c5961120db17cc0484be76a449c0ab25e262ad` |
+| `riff_webview.dll` | `470,016` | `57f5640b5d39ae77b9dbd88198f8eedb56532f1cd73ec65e7a5b3755e0ddd232` |
+| `riff_windows.dll` | `502,272` | `55183ffb8506177e7e301eb7d4856477cd1dac6809abe618a222d20c5768065c` |
+| `sqlitejdbc.dll` | `1,001,984` | `8e818f7c14603076055db70d0a6e3f7493f63737f54926bfe1a9fc847af9d5de` |
+| `swresample-6.dll` | `296,960` | `b887ef363222841221d8bbf935c6c1a150255260dd99270f95b3319235dc463f` |
+| `WebView2Loader.dll` | `160,320` | `8427b1fc58ec707813e5c0a51eb5d69397bb333250a7b891be4d3b123f1e0f1c` |
+
+Origins and licences are those of the 0.50.0 table below. Only `riff_audio.dll` was rebuilt.
 
 ---
 ## Riff Desktop 0.50.0 Final Release Inventory (Generated 7 December 2026)
