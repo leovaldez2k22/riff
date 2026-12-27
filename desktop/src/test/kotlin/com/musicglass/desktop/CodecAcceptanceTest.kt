@@ -228,7 +228,7 @@ class CodecAcceptanceTest {
         val ffmpeg=File(root,".toolchain/desktop-native/ffmpeg-8.1-lgpl-shared").walkTopDown().first{it.name=="ffmpeg.exe"}
         val target=File(directory,"$name.flac")
         val command=mutableListOf(ffmpeg.path,"-v","error","-nostdin","-y","-i",File(root,"artifacts/desktop/phase3/corpus/flac24.flac").path,"-map","0:a:0","-c:a","copy","-map_metadata","-1","-metadata","title=Track tag fixture","-metadata","artist=Fixture artist","-metadata","album=Fixture album")
-        if(number!=null)command+=listOf("-metadata","track=$number")
+        if(number!=null)command+=listOf("-metadata","track=$number","-metadata","disc=2/3")
         command+=target.path
         val process=ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.INHERIT).start()
         assertTrue(process.waitFor(30,java.util.concurrent.TimeUnit.SECONDS));assertEquals(0,process.exitValue())
@@ -241,7 +241,8 @@ class CodecAcceptanceTest {
                 val file=taggedTrack(directory,"tag-$i",tag)
                 FfmpegPcmDecoder(file.path).use{decoder->
                     assertEquals(listOf("Track tag fixture","Fixture artist","Fixture album"),decoder.tags.take(3))
-                    assertEquals(4,decoder.tags.size)
+                    assertEquals(5,decoder.tags.size)
+                    assertEquals(if(tag==null)0 else 2,decoder.discNumber,"disc, and 0 for a file that says none")
                     assertEquals(if(tag in listOf("7","07/12"))7 else null,decoder.trackNumber,"Actual FFmpeg tag $tag")
                 }
                 assertContentEquals(longArrayOf(0,0),NativeAudio.handleCounts())

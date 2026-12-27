@@ -2,7 +2,7 @@
 
 Newest first. Release candidates before 0.9.0-rc16 were recorded only in the README; their text is kept here unchanged. Detailed implementation and verification records are in `docs/`.
 
-## Riff for Windows 0.51.0 — not published yet
+## Riff for Windows 0.51.0 — December 2026
 
 Release notes: `docs/release-notes-0.51.0.md`. Windows 10 (22H2) or later, 64-bit; unsigned installer `Riff-0.51.0.msi`, installed over 0.50.0 with all data kept.
 
