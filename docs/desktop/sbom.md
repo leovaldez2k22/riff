@@ -353,11 +353,11 @@ the model — and the image never carried YAMNet's Apache-2.0 notice, which was 
   caller with its licence file and NOTICE entry.
 
 ---
-## Riff Desktop 0.51.0 Release Candidate Inventory (27 December 2026, `b7322e4a`)
-- **Packaged image**: `161,011,087` bytes across `190` files, ProGuard `7.8.0` as in 0.50.0
-- **Installer**: `Riff-0.51.0.msi`, `115,405,072` bytes, SHA-256 `7be41d2fa45f015d1a78efb810cfdda570f987bb2af2a4ad3a7367aace2c465f`
+## Riff Desktop 0.51.0 Release Candidate Inventory (27 December 2026, `28f033db`)
+- **Packaged image**: `161,013,405` bytes across `190` files, ProGuard `7.8.0` as in 0.50.0
+- **Installer**: `Riff-0.51.0.msi`, `115,405,072` bytes, SHA-256 `de966c96099e4beb1d7428e934204b3a48d7a2fe4d6b22284b87f4f5b2b232a3`
 - **Worker IPC protocol**: `riff-audio/2.27`
-- **`app/desktop.jar`**: `65,881,596` bytes, SHA-256 `1be4e64eb28f86930b70fdbd1a1eee6799ab6eba5fa6a14e46a5984e34b8ea4a`. Sing's model is no longer in it.
+- **`app/desktop.jar`**: `65,883,914` bytes, SHA-256 `ac5bfafe1145f73561737b28066a1d162d7d09d9088de090128f778f0b552b3b`. Sing's model is no longer in it.
 
 | Library in `app/native/` | Bytes | SHA-256 |
 | :--- | ---: | :--- |
