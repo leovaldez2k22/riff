@@ -1,3 +1,11 @@
+# 0.51.0
+Riff now tells you when a new version is out, once a day. Turn it off under Settings, About.
+Ctrl+K opens one box for finding songs, pages and actions, and every page shares the same song rows and right-click menu.
+A replaced queue can be brought back with Undo, and Play next works the same everywhere.
+Follow podcasts and see all their episodes, and listen to radio stations from around the world.
+Song family shows a song's covers and samples, and Encore can show your year in pictures.
+Pages are drawn with less work, and many problems with playback, downloads, search and local music are fixed.
+
 # 0.50.1
 Encore now records and shows signed-in YouTube Music listening alongside local files, and updates automatically when switching accounts.
 Made from your listening mixes refresh as new listening accumulates, including songs played from offline downloads and top-bar search.
