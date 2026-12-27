@@ -26,6 +26,7 @@ internal data class RouteArgs(
     val countryCode: String? = null,
     val historyScope: String? = null,
     val accountScope: String? = null,
+    val jellyfin: JellyfinCard? = null,
 )
 
 /** Routes that light no rail tab or Search button (IMPLEMENTATION-PLAN §6). */
@@ -51,7 +52,7 @@ internal fun topLevelRailSection(route: WorkspaceRoute): RailSection? = when (ro
 internal fun defaultOriginFor(route: WorkspaceRoute): RailSection? = when (route) {
     WorkspaceRoute.Charts, WorkspaceRoute.Browse -> RailSection.Search
     WorkspaceRoute.Downloads, WorkspaceRoute.ThisPc, WorkspaceRoute.History,
-    WorkspaceRoute.Encore, WorkspaceRoute.ImportPlaylist -> RailSection.Library
+    WorkspaceRoute.Encore, WorkspaceRoute.ImportPlaylist, WorkspaceRoute.Jellyfin -> RailSection.Library
     else -> null
 }
 

@@ -156,6 +156,7 @@ internal fun LibraryStage(
     }
     val podcasts = state.podcasts
     val localSongs = catalog.all
+    val ownServer = rememberJellyfinName()
     val songs = if (accountShown) accountSongs else localSongs
 
     val fieldAlbums = remember(albums, state.playingFromTitle, state.pinnedKeys) {
@@ -493,6 +494,8 @@ internal fun LibraryStage(
                 },
                 onOpenThisPc = { dispatch(DesktopCommand.OpenThisPc) },
                 onPlayThisPc = { if (localSongs.isNotEmpty()) dispatch(DesktopCommand.PlayCollection(localSongs, 0)) },
+                ownServer = ownServer,
+                onOpenJellyfin = { dispatch(DesktopCommand.OpenJellyfin()) },
             )
         }
 
@@ -991,6 +994,8 @@ private fun LibraryListView(
     onPlayDownloads: () -> Unit,
     onOpenThisPc: () -> Unit,
     onPlayThisPc: () -> Unit,
+    ownServer: String? = null,
+    onOpenJellyfin: () -> Unit = {},
 ) {
     val listState = rememberRiffLazyListState()
     val scope = rememberCoroutineScope()
@@ -1001,7 +1006,7 @@ private fun LibraryListView(
 
     val showAutoCards = (selectedCategory == "All" || selectedCategory == "Playlists") &&
         query.isBlank() &&
-        (likedSongs.isNotEmpty() || downloadedTracks.isNotEmpty() || localPlaylistsCount > 0 || localSongs.isNotEmpty())
+        (likedSongs.isNotEmpty() || downloadedTracks.isNotEmpty() || localPlaylistsCount > 0 || localSongs.isNotEmpty() || ownServer != null)
 
     val findHint = libraryFindHint(selectedCategory)
     val countNoun = remember(selectedCategory) {
@@ -1115,6 +1120,17 @@ private fun LibraryListView(
                                 onPlay = onPlayThisPc,
                             )
                         }
+                        if (ownServer != null) {
+                            LibraryAutoCard(
+                                title = "Jellyfin",
+                                subtitle = "Your server \u00b7 $ownServer",
+                                cardGrad = listOf(RiffRedesignLibrary.autoPcBgStart, RiffRedesignLibrary.autoPcBgEnd),
+                                iconGrad = listOf(RiffRedesignLibrary.autoPcIconStart, RiffRedesignLibrary.autoPcIconEnd),
+                                icon = RiffIcons.Library,
+                                onClick = onOpenJellyfin,
+                                onPlay = null,
+                            )
+                        }
                     }
                 }
             }
@@ -1195,7 +1211,7 @@ private fun LibraryAutoCard(
     iconGrad: List<Color>,
     icon: ImageVector,
     onClick: () -> Unit,
-    onPlay: () -> Unit,
+    onPlay: (() -> Unit)?,
 ) {
     val shape = RoundedCornerShape(RiffRedesignLibrary.autoCardCorner)
     val iconShape = RoundedCornerShape(RiffRedesignLibrary.autoBigCorner)
@@ -1242,7 +1258,7 @@ private fun LibraryAutoCard(
                 )
             }
         }
-        Box(
+        if (onPlay != null) Box(
             Modifier
                 .align(Alignment.BottomEnd)
                 .padding(RiffRedesignLibrary.autoPlayInset)

@@ -229,6 +229,29 @@ The request is cancelled when the current song/occurrence, account authority or 
 
 Library → Import playlist and explicit file drops read CSV, Spotify account-data JSON or M3U/M3U8 locally (2 MB / 5,000 rows). There is no Spotify connection or new host/library. Find songs sends unmatched title/artist search text through the existing public YouTube Music song search, sequentially, without adding search history; direct public IDs bypass searching. M3U URLs and network shares are refused, and only readable audio paths are admitted; preview probes those local files and Save revalidates them without fetching addresses. The SQLite library stores owner-scoped preview drafts, selected public metadata/local paths, playlist names and ordered occurrences. Cancel removes the current draft; restart offers the saved preview. Portable backups carry compatible public playlist records, never Windows paths or copy bindings. The account-copy algorithm is tested with fakes only and has no production adapter or visible control until session/account writes and D8 are available.
 
+### Windows playlist from a link (27 December 2026)
+
+Library → Import playlist also takes a YouTube or YouTube Music playlist link. Nothing is asked until you press the button: then the playlist's page is read from YouTube (`music.youtube.com` or `www.youtube.com`) by the playlist's ID. If you are signed in to YouTube Music it is read as you, so that your own private playlists open too; otherwise signed out. Mixes made for one listener are refused. **Save** makes a new private playlist in the YouTube Music account you are signed in to and adds the ticked songs in parts of 50; that is the only account write, and it happens only on that press.
+
+### Windows smart playlists (27 December 2026)
+
+Smart playlists are worked out on this PC. A rule about years needs each song's year: Riff asks YouTube Music for it signed out, by the public video IDs of the songs those rules look at, and keeps the answers on this PC. The mood comes from the songs' tempo and sound as measured here. Without such a rule nothing is asked.
+
+### Windows music videos (27 December 2026)
+
+**Watch video** in a song's menu sends the song's title and artist to YouTube Music's public search, signed out, and plays the official video if one matches. Nothing is asked before you choose it.
+
+### Windows Jellyfin (27 December 2026)
+
+Riff can play the music on a Jellyfin server of your own (**Settings → Library & privacy → Jellyfin**). Until you add a server, only opening the **Connect a server** window does something: it asks your own network, by one broadcast on UDP port 7359, which Jellyfin servers there are.
+
+- Riff talks to the servers you signed in to and to no other place on their behalf. A signed-in request follows no redirect. The server is told a made-up ID for this PC, the PC's name, "Riff" and its version.
+- Your password goes to the server once and is not kept. The sign-in the server gives back is sealed with Windows DPAPI for your Windows user, sent in a header and never in an address, and is not part of backups, diagnostics or Wi-Fi sync.
+- A server without HTTPS works, with a warning before you type your password: on a public network others could read it.
+- While one of its songs plays, that server hears that it began, its place every 10 seconds, and where you left it, unless listening history is off. Its lyrics are asked for first; only a song without any is looked up by the lyric services above.
+- What you type on Riff's search page also goes to that server, for the results **From your Jellyfin**.
+- Its songs count in Riff's own history on this PC. They are never sent to YouTube Music, and Wi-Fi sync leaves them out. Scrobbling, if you connected it, counts them like other songs.
+
 ## Windows scrobbling (13 November 2026)
 
 Settings → Library and privacy → Scrobbling offers ListenBrainz, and Last.fm only when both build properties riffLastfmKey/riffLastfmSecret are present. Both start off until connected. ListenBrainz validates a user-supplied token at api.listenbrainz.org/1/validate-token. After a YouTube Music song longer than 30 seconds is heard for half its length or four minutes, Riff sends its title, artist, optional album, duration and start timestamp to api.listenbrainz.org/1/submit-listens or ws.audioscrobbler.com/2.0/. ListenBrainz additionally receives Riff/client version and the public YouTube Music URL. Local files require a separate opt-in and never send a Windows path. Now-playing is a separate opt-in, off by default, without a listen timestamp. History-off resets counting and sends/queues nothing; earlier local history is never uploaded.
@@ -292,7 +315,7 @@ Two default-off device settings enable worker-local Windows output observation. 
 
 ### Desktop Sing (R2.27)
 
-Sing uses the verified model bundled with desktop and separates a complete song locally only when you choose Prepare instrumental. No model download, audio upload, microphone, loopback capture or new host is involved; ONNX telemetry is disabled. The original remains playable. It reads a selected local file, a completed download under a deletion lease, or an already-complete playback-cache snapshot through the private worker pipe. Sing never asks the provider to fill missing bytes: incomplete streams show still loading. Live audio, episodes and more than two source channels are unsupported.
+Sing separates a complete song on this PC only when you choose Prepare instrumental. Its model file (79 MB) came with the app up to 0.50.1; from 0.51.0 it is fetched once, only when you press **Download 79 MB** in Sing, from this repository's GitHub releases (`github.com` and the file host GitHub sends downloads to). GitHub sees an ordinary download: no song, account or identifier is sent. The file is checked against its SHA-256 before it is used, and **Delete Sing's file** removes it. No audio upload, microphone or loopback capture is involved; ONNX telemetry is disabled. The original remains playable. It reads a selected local file, a completed download under a deletion lease, or an already-complete playback-cache snapshot through the private worker pipe. Sing never asks the provider to fill missing bytes: incomplete streams show still loading. Live audio, episodes and more than two source channels are unsupported.
 
 Versioned 16-bit instrumentals stay in the app's sing/instrumentals folder with hashed account/source/model fingerprints and full-file integrity checks. There is no size cap; least recently used files are removed when free space would fall below 2 GiB. Now Playing → Sing and Settings → Library → Clear Sing instrumentals offer confirmed clearing. Account changes cancel preparation, reject late results and clear the departed private account's instrumentals; shared local/guest instrumentals remain separate. Private staging copies are released on completion/cancel/shutdown. The default-off removal switch alone is persisted as a device setting; model/input/PCM/cache paths are not exported or backed up. Verification uses temporary/ignored folders, fake providers and owner-approved local recordings silently. [Receipts and held acceptance](desktop/sing-status.md).
 

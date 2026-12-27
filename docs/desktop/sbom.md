@@ -167,6 +167,8 @@ Uses the existing vendored/pinned SoundTouch 2.4.1 LGPL processor and Windows FF
 
 ## Sing model (R2.27, 14 November 2026)
 
+From 0.51.0 (owner, 27 December 2026) the model is no longer in the installer. Riff fetches the same file, with the same SHA-256, from this repository's `models-1` release on first use. The licence text stays in the app.
+
 Owner approved bundling Android's existing Deezer Spleeter 2-stems v1.4.0 model, converted to ONNX opset 13/fp32: app/src/plus/assets/sing/spleeter-2stems.onnx, **78,610,631 bytes**, SHA-256 **6fab07d704beb79a562f4f2244583400a688d34606e3108a8d6ff05a1640e4ce**. MIT, copyright 2019-present Deezer SA; licenses/SPLEETER-MIT.txt is copied into META-INF/licenses and NOTICE includes desktop. copyDesktopSingModel streams the checksum before copying into sing/spleeter-2stems.onnx resources. Runtime extraction is atomic and hash-verified before a mapped CPU session. Existing com.microsoft.onnxruntime:onnxruntime:1.31.1 is reused, with shared CPU options and telemetry disabled; no library or network host added. Conversion/provenance remains scripts/sing/README.md; no conversion/download was performed here.
 
 Owner chose preparation ahead after the full instrumental benchmark. Local full instrumental and vocal measurements, packaged-resource size/hash/license audit and integrated host/worker tests are recorded in [Sing status](sing-status.md). No installer or listening acceptance is implied by the JAR resource audit.

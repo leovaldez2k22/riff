@@ -13,6 +13,10 @@ internal class FakeAccountMutations:AccountMutationClient {
  override suspend fun rating(id:String):Boolean? {if(ratingFailure)throw java.io.IOException("invented private rating failure");return if(nullRating)null else ratings[id]?:false}
  override suspend fun rate(id:String,liked:Boolean):MutationReply {sends+=id to liked;beforeRate();if(rejectLikes)return MutationReply(403,"{}");ratings[id]=liked;return if(unknownLikes)MutationReply(500,"")else MutationReply(200,"""{"responseContext":{}}""")}
  override suspend fun append(playlist:String,id:String):MutationReply {if(rejectAddAt==additions.size+1)return MutationReply(403,"{}");additions+=playlist to id;lists.getOrPut(playlist){mutableListOf()}+=id;return if(unknownAdds)MutationReply(500,"")else MutationReply(200,"""{"status":"STATUS_SUCCEEDED"}""")}
+ val requests=java.util.concurrent.CopyOnWriteArrayList<Int>();var lostAnswerAt:Int?=null;var refuseAt:Int?=null
+ override suspend fun createFilled(title:String,ids:List<String>):MutationReply {requests+=ids.size;val reply=create(title);if(!unknownCreates)lists.getValue("VLPLcreated$made")+=ids;return reply}
+ override suspend fun appendMany(playlist:String,ids:List<String>):MutationReply {requests+=ids.size;if(refuseAt==requests.size)return MutationReply(403,"{}");lists.getOrPut(playlist){mutableListOf()}+=ids
+  return if(lostAnswerAt==requests.size)MutationReply(500,"")else MutationReply(200,"{\"status\":\"STATUS_SUCCEEDED\"}")}
  override suspend fun create(title:String):MutationReply {made++;if(unknownCreates)return MutationReply(200,"{}");val id="PLcreated$made";lists["VL$id"]=mutableListOf();return MutationReply(200,"""{"playlistId":"$id"}""")}
 }
 class AccountMutationTest {

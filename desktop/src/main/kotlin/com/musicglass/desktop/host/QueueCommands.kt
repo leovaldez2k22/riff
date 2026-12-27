@@ -16,12 +16,13 @@ internal class QueueCommands(private val host: HostContext) {
                 is DesktopCommand.QueueSelection -> {
                     if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Selection cleared: account changed");return}
                     require(command.tracks.size in 1..5000)
-                    playNext(command.tracks.filter{it.scope in setOf("local","guest",command.expected.scope)},command.tracks.size)
+                    if(!keptApart(command.tracks))playNext(command.tracks.filter{it.scope in setOf("local","guest",command.expected.scope)},command.tracks.size)
                 }
                 // 23 December 2026: one song that cannot play, or a long list, refused the whole album with an error.
-                is DesktopCommand.AddTracksToQueue -> playNext(command.tracks,command.tracks.size)
+                is DesktopCommand.AddTracksToQueue -> if(!keptApart(command.tracks))playNext(command.tracks,command.tracks.size)
                 is DesktopCommand.AddTrackToQueue -> {
                     require(command.track.available)
+                    if(keptApart(listOf(command.track)))return
                     val entries=snapshot.queueEntries
                     val current=entries.indexOfFirst{it.queueId==snapshot.asPresented().currentEntryId}
                     when(enqueueOutcome(entries,current,command.track)) {

@@ -634,7 +634,7 @@ private fun EpisodeMenu(open: Boolean, anchor: Rect?, showId: String?, track: So
         EpisodeMenuRow("Sleep timer") { onSheet("sleep") }
         EpisodeMenuRow("Equalizer") { onDismiss(); dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.SetSettingsSection(SettingsSection.Sound)) }
         if (showId != null) EpisodeMenuRow("Go to show") { onDismiss(); dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.BrowseProvider(showId)) }
-        else EpisodeMenuRow("Play as a song") { onDismiss(); EpisodeWatch.watch = false; dispatch(DesktopCommand.PlayTrack(track.copy(isEpisode = false, isVideo = false))) }
+        else EpisodeMenuRow("Play as a song") { onDismiss(); dispatch(DesktopCommand.PlayVideoAsSong(track)) }
     }
 }
 

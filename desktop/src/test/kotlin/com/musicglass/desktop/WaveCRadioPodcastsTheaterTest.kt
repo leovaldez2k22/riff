@@ -228,7 +228,7 @@ class WaveCRadioPodcastsTheaterTest {
             queueEntries = listOf(QueueEntry("ep-1", song)), playbackPositionMs = 600_000L, isPlaying = false)
         val context = HostContext(audioBridge = testAudioBridge(directory), directory = directory,
             executor = java.util.concurrent.Executor { it.run() }, audioExecutor = java.util.concurrent.Executor { it.run() },
-            initialState = initial, enableDataLayer = true, lyricsLookup = LocalOnlyTestLyricsLookup)
+            initialState = initial, enableDataLayer = true, givenLyrics = LocalOnlyTestLyricsLookup)
         try {
             context.awaitIdle().get(60, TimeUnit.SECONDS)
             context.checkpointEpisode(positionMs = 600_000L, force = true)

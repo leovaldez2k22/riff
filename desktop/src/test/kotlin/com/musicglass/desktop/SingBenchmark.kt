@@ -15,7 +15,7 @@ internal object SingBenchmark {
   val sha=singSha(input);val os=ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean
   val cpuBefore=os.processCpuTime;val begin=System.nanoTime();val loadBegin=begin
   val chunks=mutableListOf<Long>()
-  SingModel(bundledSingModel(File(directory,"model"))).use{model->
+  SingModel(projectSingModel()).use{model->
    val loaded=System.nanoTime();val measured=SpectrogramMask{magnitudes->val start=System.nanoTime();model.mask(magnitudes).also{chunks+=(System.nanoTime()-start)/1_000_000}}
    val store=SingStore(File(directory,"instrumentals"),keepFree=0)
    check(prepareSing(input,"benchmark-$sha",store,measured))

@@ -129,7 +129,7 @@ internal fun YearCardsDialog(summary: EncoreSummary, onDismiss: () -> Unit) {
         (card.lines.mapNotNull { it.artwork } + listOfNotNull(card.artwork)).distinct().filter { it !in covers && it.isNotBlank() }.forEach { source ->
             try {
                 val record = TrackRecord("guest", "art:" + com.musicglass.data.SqliteLibraryRepository.digest(source), "Artwork",
-                    artworkKey = source.takeIf { it.matches(Regex("[0-9a-f]{64}")) }, artworkUrl = source.takeIf { it.startsWith("https://") })
+                    artworkKey = source.takeIf { it.matches(Regex("[0-9a-f]{64}")) }, artworkUrl = source.takeIf { repository?.fetches(it) == true })
                 repository?.let { obtainDecoded(it, record, YearCardTokens.coverPixels) }?.let { covers[source] = it.second }
             } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) {}
         }

@@ -45,12 +45,13 @@ internal fun isVideoResult(card: ProviderHomeCard) = card.kind == CatalogKind.Li
 
 /**
  * The songs of the mixed answer. Music videos stand under Videos, except one that leads the answer (some songs exist
- * only as a video), and except when there are no other songs.
+ * only as a video), those that stand in for a missing song ([asSongs], see [songsOnlyAsVideos]), and except when there
+ * are no other songs.
  */
-internal fun searchSongCards(cards: List<ProviderHomeCard>): List<ProviderHomeCard> {
+internal fun searchSongCards(cards: List<ProviderHomeCard>, asSongs: Set<String> = emptySet()): List<ProviderHomeCard> {
     val songs = cards.filter { it.kind == CatalogKind.Song && it.videoId != null }
     val plain = songs.filterNot { it.musicVideo }
-    return if (plain.isEmpty()) songs else songs.filter { !it.musicVideo || it === songs.first() }
+    return if (plain.isEmpty()) songs else songs.filter { !it.musicVideo || it === songs.first() || it.key() in asSongs }
 }
 
 /** What a kind's answer may hold: YouTube Music sometimes adds a row of another kind. */

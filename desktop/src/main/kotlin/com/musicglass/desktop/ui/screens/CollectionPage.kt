@@ -379,7 +379,7 @@ internal fun CollectionPage(
                             sortOpen = true
                         },
                         onOpenDescription = { showDescription = true },
-                        onDownloadAll = { effectiveModel.tracks.forEach { dispatch(DesktopCommand.DownloadTrack(it)) } },
+                        onDownloadAll = { effectiveModel.tracks.filterNot { it.onJellyfin }.forEach { dispatch(DesktopCommand.DownloadTrack(it)) } },
                         onPlayAt = { position ->
                             playFromRow(filtered.map { it.value }, position)?.let { (tracks, start) ->
                                 onPlayCollection(tracks, start)
@@ -453,7 +453,7 @@ internal fun CollectionPage(
                                     sortOpen = true
                                 },
                                 onOpenDescription = { showDescription = true },
-                                onDownloadAll = { effectiveModel.tracks.forEach { dispatch(DesktopCommand.DownloadTrack(it)) } },
+                                onDownloadAll = { effectiveModel.tracks.filterNot { it.onJellyfin }.forEach { dispatch(DesktopCommand.DownloadTrack(it)) } },
                             )
                         }
                     }
@@ -1117,8 +1117,8 @@ private fun CollectionSideHeaderControls(
 
         if (isAlbum) AlbumBookletLink(model)
 
-        // Download all songs outlined pill (.dl).
-        if (model.tracks.isNotEmpty()) {
+        // Download all songs outlined pill (.dl). Songs on the user's own server are not kept offline.
+        if (model.tracks.any { !it.onJellyfin }) {
             Row(
                 Modifier
                     .height(RiffRedesignCollection.dlHeight)

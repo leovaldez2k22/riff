@@ -9,6 +9,9 @@ internal interface AccountMutationClient {
     suspend fun rate(id:String,liked:Boolean):MutationReply
     suspend fun append(playlist:String,id:String):MutationReply
     suspend fun create(title:String):MutationReply
+    /** A new private playlist with its first songs in it, and up to [LINKED_AT_ONCE] more at the end of one, repeats too. */
+    suspend fun createFilled(title:String,ids:List<String>):MutationReply = MutationReply(501, "")
+    suspend fun appendMany(playlist:String,ids:List<String>):MutationReply = MutationReply(501, "")
     suspend fun dislike(id:String):MutationReply = MutationReply(501, "")
     suspend fun feedback(tokens:List<String>):MutationReply = MutationReply(501, "")
     suspend fun nextForFeedback(id:String):MutationReply = MutationReply(501, "")

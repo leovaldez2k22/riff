@@ -23,7 +23,7 @@ internal fun Map<String, String>.keeping(name: String, value: String): Map<Strin
 
 /** The pages Riff can open on again. An album, artist or playlist page needs its account and an answer first, so the page it was opened from comes back. */
 internal val KEPT_PAGES = setOf(WorkspaceRoute.Home, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Library, WorkspaceRoute.Search,
-    WorkspaceRoute.Downloads, WorkspaceRoute.Encore, WorkspaceRoute.ThisPc, WorkspaceRoute.History, WorkspaceRoute.Charts)
+    WorkspaceRoute.Downloads, WorkspaceRoute.Encore, WorkspaceRoute.ThisPc, WorkspaceRoute.History, WorkspaceRoute.Charts, WorkspaceRoute.Jellyfin)
 internal fun keptPage(choices: Map<String, String>): WorkspaceRoute? = choices[PAGE_CHOICE]?.let { name -> KEPT_PAGES.firstOrNull { it.name == name } }
 
 /** What a page was set to, kept for the next start. [allowed] turns away a word that an older Riff wrote; without a host it lasts as long as the page. */

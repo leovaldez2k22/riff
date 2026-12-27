@@ -3,6 +3,8 @@ package com.musicglass.desktop
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -11,6 +13,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 
 /** Feature 48: what is repeated or cannot be played, with a tick beside each. Nothing goes without the button. */
 @Composable
@@ -71,10 +74,22 @@ internal fun SmartPlaylistDialog(first: SmartRule?, onDismiss: () -> Unit, onSav
                 textStyle = RiffText.body.copy(color = RiffColors.white), cursorBrush = SolidColor(accent),
                 modifier = Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Field, RoundedCornerShape(RiffDesktop.controlRadius)).padding(RiffDesktop.rowInset).riffTypingField().semantics { contentDescription = "Name" }.testTag("smart_name"),
                 decorationBox = { field -> Box { if (rule.name.isEmpty()) RiffText("Name", color = RiffColors.muted); field() } })
-            RuleRow("Played at least", SMART_PLAYS.map { if (it == 1) "Once" else "$it times" }, SMART_PLAYS.indexOf(rule.plays)) { rule = rule.copy(plays = SMART_PLAYS[it]) }
-            RuleRow("Not played for", SMART_REST.map { when (it) { 0 -> "Does not matter"; 7 -> "A week"; 30 -> "A month"; else -> "${it / 30} months" } }, SMART_REST.indexOf(rule.rest)) { rule = rule.copy(rest = SMART_REST[it]) }
-            RuleRow("Beats a minute", SmartTempo.entries.map { it.label }, rule.tempo.ordinal) { rule = rule.copy(tempo = SmartTempo.entries[it]) }
-            RuleRow("First come the", SmartOrder.entries.map { it.label }, rule.order.ordinal) { rule = rule.copy(order = SmartOrder.entries[it]) }
+            // The pop-up scrolls as a whole, so the rules need a height of their own to keep Save in sight.
+            RiffLazyColumn(Modifier.fillMaxWidth().heightIn(max = CommandBoxTokens.listHeight).testTag("smart_rules"), wrapHeight = true) { item { Column(verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
+                SmartArtists(rule.artists) { rule = rule.copy(artists = it) }
+                RuleRow("How often you played it", SMART_PLAYS.map { (from, to) -> when { to == 1 -> "Once"; to != null -> "$from to $to times"; from == 1 -> "Does not matter"; else -> "$from times or more" } }, SMART_PLAYS.indexOf(rule.plays to rule.playsTo)) {
+                    rule = rule.copy(plays = SMART_PLAYS[it].first, playsTo = SMART_PLAYS[it].second) }
+                // What was played this week cannot also have rested for a month, so a choice that rules the other out lifts it.
+                RuleRow("Last played", SMART_WITHIN.map { when (it) { 0 -> "Does not matter"; 7 -> "This week"; 30 -> "This month"; else -> "In the last ${it / 30} months" } }, SMART_WITHIN.indexOf(rule.within)) {
+                    val within = SMART_WITHIN[it]; rule = rule.copy(within = within, rest = if (within > 0 && rule.rest >= within) 0 else rule.rest) }
+                RuleRow("Not played for", SMART_REST.map { when (it) { 0 -> "Does not matter"; 7 -> "A week"; 30 -> "A month"; else -> "${it / 30} months" } }, SMART_REST.indexOf(rule.rest)) {
+                    val rest = SMART_REST[it]; rule = rule.copy(rest = rest, within = if (rest > 0 && rule.within in 1..rest) 0 else rule.within) }
+                RuleRow("Came out in", SmartYears.entries.map { it.label }, rule.years.map { it.ordinal }.toSet()) { at -> val one = SmartYears.entries[at]; rule = rule.copy(years = if (one in rule.years) rule.years - one else rule.years + one) }
+                RuleRow("Mood", listOf("Any") + SmartMood.entries.map { it.label }, (rule.mood?.ordinal ?: -1) + 1) { rule = rule.copy(mood = SmartMood.entries.getOrNull(it - 1)) }
+                RuleRow("Beats a minute", SmartTempo.entries.map { it.label }, rule.tempo.ordinal) { rule = rule.copy(tempo = SmartTempo.entries[it]) }
+                RuleRow("First come the", SmartOrder.entries.map { it.label }, rule.order.ordinal) { rule = rule.copy(order = SmartOrder.entries[it]) }
+                RuleRow("Songs at most", SMART_MOST.map { "$it" }, SMART_MOST.indexOf(rule.most)) { rule = rule.copy(most = SMART_MOST[it]) }
+            } } }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RiffSpace.item, Alignment.End)) {
                 RiffButton("Cancel", onDismiss, emphasis = ButtonEmphasis.Quiet)
                 RiffButton("Save", { onSave(rule.copy(name = rule.name.trim())) }, enabled = rule.name.isNotBlank(), emphasis = ButtonEmphasis.Primary)
@@ -82,17 +97,47 @@ internal fun SmartPlaylistDialog(first: SmartRule?, onDismiss: () -> Unit, onSav
         }
     }
 }
+/** Those played most are one click away; any other name can be typed. None ticked means every artist. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RuleRow(label: String, choices: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+private fun SmartArtists(chosen: List<String>, onChange: (List<String>) -> Unit) {
+    val host = LocalDesktopHost.current
+    val top by produceState(emptyList<String>(), host) { value = host?.topArtists().orEmpty() }
+    var typed by remember { mutableStateOf("") }
+    fun turn(name: String) = onChange(if (chosen.any { it.equals(name, true) }) chosen.filterNot { it.equals(name, true) } else (chosen + name).take(SMART_ARTISTS))
+    fun add() { val name = typed.trim(); if (name.isNotEmpty()) { if (chosen.none { it.equals(name, true) }) turn(name); typed = "" } }
+    Column(verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+        RiffText("Artists", style = RiffText.subtitle, color = RiffColors.muted)
+        val shown = (chosen + top.filter { name -> chosen.none { it.equals(name, true) } }).take(maxOf(ARTIST_CHIPS, chosen.size))
+        if (shown.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+            for (name in shown) RiffChip(name, chosen.any { it.equals(name, true) }, { turn(name) })
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+            BasicTextField(typed, { typed = it.filter { c -> !c.isISOControl() }.take(200) }, singleLine = true, textStyle = RiffText.body.copy(color = RiffColors.white), cursorBrush = SolidColor(LocalAccent.current),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { add() }),
+                modifier = Modifier.weight(1f).riffGlass(RiffGlassRole.Field, RoundedCornerShape(RiffDesktop.controlRadius)).padding(RiffDesktop.rowInset).riffTypingField().semantics { contentDescription = "Another artist" }.testTag("smart_artist"),
+                decorationBox = { field -> Box { if (typed.isEmpty()) RiffText("Another artist", color = RiffColors.muted); field() } })
+            RiffButton("Add", ::add, enabled = typed.isNotBlank() && chosen.size < SMART_ARTISTS)
+        }
+    }
+}
+private const val ARTIST_CHIPS = 12
+
+@Composable
+private fun RuleRow(label: String, choices: List<String>, selected: Int, onSelect: (Int) -> Unit) = RuleRow(label, choices, setOf(selected), onSelect)
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RuleRow(label: String, choices: List<String>, selected: Set<Int>, onSelect: (Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
         RiffText(label, style = RiffText.subtitle, color = RiffColors.muted)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-            choices.forEachIndexed { at, choice -> RiffChip(choice, at == selected, { onSelect(at) }) }
+            choices.forEachIndexed { at, choice -> RiffChip(choice, at in selected, { onSelect(at) }) }
         }
     }
 }
 
+/** What a song's sound and age are asked for, in the order the rules name them. */
+internal fun unknownRules(rule: SmartRule): String = listOfNotNull("how fast it is".takeIf { rule.tempo != SmartTempo.Any }, "how it sounds".takeIf { rule.mood != null }, "when it came out".takeIf { rule.years.isNotEmpty() }).joinToString(" or ")
 /** A smart playlist's page: the page of every playlist, with its rules where another has its description. */
 @Composable
 internal fun SmartPlaylistStage(list: SmartPlaylist?, rule: SmartRule?, dispatch: HostCommandSink, modifier: Modifier = Modifier) {
@@ -100,7 +145,7 @@ internal fun SmartPlaylistStage(list: SmartPlaylist?, rule: SmartRule?, dispatch
     var changing by remember { mutableStateOf(false) }
     val songs = list?.songs.orEmpty()
     val keys = remember(songs) { songs.map(::songSelectionKey) }
-    val words = rule.words() + "." + if ((list?.untimed ?: 0) > 0) " ${counted(checkNotNull(list).untimed, "song")} left out: no tempo known yet." else ""
+    val words = rule.words() + "." + if ((list?.untimed ?: 0) > 0) " ${counted(checkNotNull(list).untimed, "song")} left out: Riff does not know yet ${unknownRules(rule)}." else ""
     RiffTrackSelectionScope(keys, keys.zip(songs).toMap(), listKey = rule.id, dispatch = dispatch) {
         CollectionPage(CollectionPageModel(kind = "playlist", title = rule.name, subtitle = "", tracks = songs, description = words,
             color = songs.firstOrNull()?.dominantColor ?: RiffColors.raised, count = songs.size.toLong(), ownPlaylist = false, keys = keys,

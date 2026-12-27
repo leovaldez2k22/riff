@@ -110,9 +110,17 @@ internal class ProviderLibrary(val token:AccountToken,val revision:Long,private 
             WriteResult(true,added,already)
         }catch(c:CancellationException){throw c}catch(e:MusicSessionRefused){throw e}catch(e:Exception){failed(e,added,already)}
     }
-    suspend fun createPlaylist(title:String):Result<String> =editGate.withLock {
+    /** Several songs at the end of a playlist in one request, in order and with repeats. An unanswered one is not sent again here. */
+    suspend fun addMany(id:String,ids:List<String>):Result<Unit> =editGate.withLock {
+        try{
+            checkedRemotePlaylist(id);ids.forEach(::video);checkOwner()
+            val outcome=sent{playlistEditOutcome(writer().appendMany(id,ids))};checkOwner();cache.clear()
+            when(outcome){MutationOutcome.Acknowledged->Result.success(Unit);MutationOutcome.Rejected->Result.failure(AccountMutationRejected());MutationOutcome.Unknown->Result.failure(AccountMutationUnconfirmed())}
+        }catch(c:CancellationException){throw c}catch(e:MusicSessionRefused){throw e}catch(_:Exception){Result.failure(AccountMutationRejected())}
+    }
+    suspend fun createPlaylist(title:String,ids:List<String> = emptyList()):Result<String> =editGate.withLock {
         try{checkOwner();val name=title.trim();require(name.isNotEmpty()&&name.length<=150){"Use a playlist name up to 150 characters"};var reply:MutationReply?=null
-            val outcome=sent{writer().create(name).also{reply=it}.let(::createPlaylistOutcome)};checkOwner();cache.clear()
+            val outcome=sent{(if(ids.isEmpty())writer().create(name)else writer().createFilled(name,ids)).also{reply=it}.let(::createPlaylistOutcome)};checkOwner();cache.clear()
             when(outcome){MutationOutcome.Acknowledged->Result.success(checkNotNull(createdPlaylistId(checkNotNull(reply))).let{if(it.startsWith("VL"))it else "VL$it"});MutationOutcome.Rejected->Result.failure(com.musicglass.data.PlaylistCreateRejected());MutationOutcome.Unknown->Result.failure(com.musicglass.data.PlaylistCreateUnconfirmed())}
         }catch(c:CancellationException){throw c}catch(e:MusicSessionRefused){throw e}catch(_:Exception){Result.failure(com.musicglass.data.PlaylistCreateRejected())}
     }

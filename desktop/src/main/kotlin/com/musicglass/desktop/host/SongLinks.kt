@@ -19,6 +19,7 @@ internal const val ARTIST_UNAVAILABLE = "Artist is unavailable"
 
 /** Actor. Opens the song's album or artist; a YouTube Music song with no id asks the provider first, as Android does. */
 internal fun HostContext.openSongLink(song: SongItem, album: Boolean) {
+    JellyfinId.of(song.id)?.let { openServerLink(it, album); return }
     val known = if (album) song.albumId else song.artistId
     val videoId = song.accountVideoId()
     fun open(id: String) = handle(if (album) DesktopCommand.OpenAlbumDetail(id) else DesktopCommand.OpenArtistDetail(id))
@@ -30,6 +31,19 @@ internal fun HostContext.openSongLink(song: SongItem, album: Boolean) {
             if (!snapshot.running) return@enqueue
             if (found != null) open(found)
             else mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = if (album) ALBUM_UNAVAILABLE else ARTIST_UNAVAILABLE)
+        }
+    }
+}
+
+/** The album or artist of a song on the user's own server, on that server; YouTube Music is not asked. */
+private fun HostContext.openServerLink(id: JellyfinId, album: Boolean) {
+    scope.launch(Dispatchers.IO) {
+        val found = try { jellyfin.music(id)?.homeOf(id.item, album)?.also { if (jellyfin.servers.state.value.active?.key != id.server) jellyfin.servers.use(id.server) } }
+            catch (cancel: CancellationException) { throw cancel } catch (_: java.io.IOException) { null }
+        enqueue {
+            if (!snapshot.running) return@enqueue
+            if (found != null) handle(DesktopCommand.OpenJellyfin(found))
+            else mutableState.value = snapshot.copy(noticeSerial = snapshot.noticeSerial + 1, notificationMessage = if (album) ALBUM_UNAVAILABLE else ARTIST_UNAVAILABLE)
         }
     }
 }

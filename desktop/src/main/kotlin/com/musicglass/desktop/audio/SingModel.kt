@@ -20,16 +20,11 @@ internal fun verifiedSingModel(file:File):File {
     check(file.isFile&&file.length()==SING_MODEL_SIZE&&singSha(file)==SING_MODEL_SHA){"Sing model integrity check failed"}
     return file
 }
-internal fun bundledSingModel(directory:File):File = synchronized(SING_MODEL_SHA.intern()) {
-    directory.mkdirs();val model=File(directory,"spleeter-2stems-$SING_MODEL_SHA.onnx")
-    if(model.isFile)runCatching{verifiedSingModel(model)}.getOrNull()?.let{return@synchronized it}
-    val part=File(directory,"${model.name}.${java.util.UUID.randomUUID()}.part")
-    try{
-        checkNotNull(SingModel::class.java.getResourceAsStream("/sing/spleeter-2stems.onnx")){"Sing model is not bundled"}.use{input->part.outputStream().use{input.copyTo(it)}}
-        verifiedSingModel(part)
-        Files.move(part.toPath(),model.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE)
-        model
-    }finally{part.delete()}
+/** The kept model, ready for ONNX. One that was damaged on the disk goes, so that Sing offers to fetch it again. */
+internal fun openKeptSingModel(store:SingModelStore):SingModel {
+    val file=checkNotNull(store.kept()){"Sing's file is not on this PC"}
+    try{verifiedSingModel(file)}catch(error:IllegalStateException){store.delete();throw IllegalStateException("Sing's file was damaged and has to be fetched again",error)}
+    return SingModel(file)
 }
 
 internal interface SingInference:SpectrogramMask,AutoCloseable

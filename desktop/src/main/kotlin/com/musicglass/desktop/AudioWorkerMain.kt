@@ -138,7 +138,10 @@ internal object AudioWorkerMain {
                 val live=liveTicketId(source)
                 // Desktop live streams: their own HLS reader feeds the same decoder; the song branches below are unchanged.
                 val station=stationTicketId(source)
+                val own=JellyfinId.ofTicket(source)
                 if(station!=null||live!=null) FfmpegPcmDecoder(kotlinx.coroutines.runBlocking { if(station!=null)provider.openStation(station) else provider.openLive(checkNotNull(live)) })
+                // 0.51.0: a song on the user's own server; the sign-ins are read each time, as they change while Riff runs.
+                else if(own!=null) timedDecoder(openJellyfin(own,JellyfinServers(JellyfinServers.folder(DesktopPaths.root)),File(DesktopPaths.root,"audio-cache")))
                 // Owner, 12 December 2026: a song already on disk (kept by the signed-out lookup) plays from there at once.
                 else if(account!=null) timedDecoder(runCatching{kotlinx.coroutines.runBlocking{provider.openCached(account.second)}}.getOrNull()?:accountShortcut.open(
                     signedIn={ sessions.open(account.first,account.second) },

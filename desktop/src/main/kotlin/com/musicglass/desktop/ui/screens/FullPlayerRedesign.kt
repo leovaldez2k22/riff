@@ -1060,11 +1060,11 @@ internal fun FullPlayerRedesignMoreOverlay(
                     onDismissMenu()
                     dispatch(DesktopCommand.PlayStation(songStation(videoId), "${song.title} radio", song.scope))
                 }
-                // Owner, 9 December 2026 ("add the ability to stream videos in Riff"): a YouTube song's video, watched
-                // in the video player while the sound plays on.
-                if (gallery == null && !song.isEpisode && !song.isLive && song.scope !in setOf(com.musicglass.data.Scopes.LOCAL, com.musicglass.data.Scopes.GUEST) && song.id.isNotBlank()) {
+                // Owner, 9 December 2026 ("add the ability to stream videos in Riff"); since 0.51.0 its official video, and
+                // not the still picture of the song itself.
+                if (gallery == null && remoteName == null && videoId != null && !song.isEpisode && !song.isLive) {
                     PlayerMenuRow("Watch video", RiffIcons.TwoToneTv, hovered = hoveredItem == "Watch video") {
-                        onDismissMenu(); dispatch(DesktopCommand.OpenVideoPlayer)
+                        onDismissMenu(); dispatch(DesktopCommand.WatchMusicVideo(song))
                     }
                 }
                 PlayerMenuRow(

@@ -22,6 +22,7 @@ internal class DjController(private val host:HostContext,decoder:PcmDecoderFacto
         (!song.isEpisode&&!song.isLive&&song.available&&song.scope in setOf(Scopes.GUEST,Scopes.LOCAL)&&host.downloads?.repository?.get(Scopes.GUEST,song.id)?.state==DownloadState.Complete)
     /** The tempo "Sort queue" measured for [song], if it ever did. */
     fun tempo(song:SongItem):Double? =analysis.record(song)?.bpm
+    fun record(song:SongItem):com.musicglass.desktop.automix.DjRecord? =analysis.record(song)
     private fun source(song:SongItem):DjAudio? {
         djLocalFile(song)?.let{return DjAudio(it)}
         if(!available(song))return null

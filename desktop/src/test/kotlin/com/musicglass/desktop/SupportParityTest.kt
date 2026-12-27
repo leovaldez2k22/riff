@@ -48,9 +48,9 @@ class SupportParityTest {
     @Test fun bestSongKeepsExactArtistAndDoesNotDuplicateRecording() {
         val artist=ProviderHomeCard("ABBA","",null,browseId="UCabba",kind=CatalogKind.Artist)
         val song=ProviderHomeCard("ABBA song","ABBA",null,videoId="abcdefghijk")
-        assertEquals(listOf(artist,song),searchWithBestSong(listOf(artist),listOf(song),"ABBA"))
-        assertEquals(listOf(song,artist),searchWithBestSong(listOf(artist),listOf(song),"song"))
-        val unchanged=listOf(song,artist);assertSame(unchanged,searchWithBestSong(unchanged,listOf(song),"song"))
+        assertEquals(listOf(artist,song),searchTogether(listOf(artist),listOf(song),"ABBA"))
+        assertEquals(listOf(song,artist),searchTogether(listOf(artist),listOf(song),"song"))
+        val unchanged=listOf(song,artist);assertSame(unchanged,searchTogether(unchanged,listOf(song),"song"))
     }
     @Test fun radioRejectsLocalEpisodesLivesAndDuplicateRecordings() {
         val song=FixtureTracks.all.first().copy(id="youtube:abcdefghijk",title="Same",artist="Artist")

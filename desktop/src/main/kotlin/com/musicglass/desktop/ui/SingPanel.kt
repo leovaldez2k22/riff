@@ -9,12 +9,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 
 internal enum class SingSongStatus {Ready,CanPrepare,Loading,Unavailable,NoModel}
-internal data class SingView(val key:String="",val title:String="",val enabled:Boolean=false,val status:SingSongStatus=SingSongStatus.Unavailable,val job:SingJob?=null,val bytes:Long=0,val open:Boolean=false,val clearing:Boolean=false,val message:String?=null)
+internal data class SingView(val key:String="",val title:String="",val enabled:Boolean=false,val status:SingSongStatus=SingSongStatus.Unavailable,val job:SingJob?=null,val bytes:Long=0,val open:Boolean=false,val clearing:Boolean=false,val message:String?=null,
+ /** 0.51.0: the model as it comes, and how much of the disk the kept one takes. */
+ val fetch:SingFetch?=null,val modelBytes:Long=0)
 internal sealed interface SingPanelAction {
  data class Enabled(val value:Boolean):SingPanelAction
  data object Prepare:SingPanelAction
  data object Stop:SingPanelAction
  data object Clear:SingPanelAction
+ data object Fetch:SingPanelAction
+ data object StopFetch:SingPanelAction
+ data object DeleteModel:SingPanelAction
  data object Close:SingPanelAction
 }
 /** Prepare-ahead management, shared by Now Playing and Settings (R4.21, G49/M51). */
@@ -56,7 +61,21 @@ internal sealed interface SingPanelAction {
     RiffButton("Prepare this song",{send(SingPanelAction.Prepare)},emphasis=ButtonEmphasis.Primary)
    }
    view.status==SingSongStatus.Loading->RiffText("Song is still loading.",color=RiffColors.muted,maxLines=2)
-   view.status==SingSongStatus.NoModel->RiffText("Vocal removal is unavailable in this build",color=RiffColors.muted)
+   view.status==SingSongStatus.NoModel->{
+    val fetch=view.fetch
+    if(fetch?.running==true){
+     RiffText("Getting Sing ready… ${(fetch.part*100).toInt()}%",color=RiffColors.white,maxLines=2)
+     Box(Modifier.fillMaxWidth().height(SingPanelTokens.barHeight).clip(RoundedCornerShape(SingPanelTokens.barCorner))
+         .background(RiffColors.white.copy(alpha=RiffOpacity.selectionWash))) {
+      Box(Modifier.fillMaxWidth(fetch.part.coerceIn(0f,1f)).fillMaxHeight().background(LocalAccent.current))
+     }
+     RiffButton("Stop",{send(SingPanelAction.StopFetch)})
+    }else{
+     RiffText("Sing turns the vocals down on this PC. It needs a file of 79 MB, fetched once from GitHub.",color=RiffColors.muted,maxLines=4)
+     fetch?.failure?.let{RiffText(it,color=RiffColors.muted,maxLines=4)}
+     RiffButton(if(fetch?.failure==null)"Download 79 MB" else "Try again",{send(SingPanelAction.Fetch)},emphasis=ButtonEmphasis.Primary)
+    }
+   }
    else->RiffText("Choose a complete local or downloaded song.",color=RiffColors.muted,maxLines=2)
   }
   view.message?.let{RiffText(it,color=RiffColors.muted,maxLines=4)}
@@ -69,6 +88,7 @@ internal sealed interface SingPanelAction {
     }
    }else RiffButton("Clear Sing instrumentals",{clearing=true})
   }
+  if(view.modelBytes>0&&running==null&&!view.clearing)RiffButton("Delete Sing's file (${view.modelBytes/1_000_000} MB)",{send(SingPanelAction.DeleteModel)},emphasis=ButtonEmphasis.Quiet)
   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
    RiffButton("Done",{send(SingPanelAction.Close)},emphasis=ButtonEmphasis.Secondary)
   }

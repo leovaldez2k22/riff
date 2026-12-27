@@ -18,7 +18,11 @@ internal fun recentImports(playlists:List<PlaylistItem>):List<PlaylistItem> =
     playlists.filter{it.description.startsWith("Imported playlist")}.take(3)
 
 /** Mockup 20: a real drop target, a review of every match, then the saved playlist's actions. */
-@Composable internal fun ImportStage(state:PlaylistImportState,dispatch:HostCommandSink,modifier:Modifier=Modifier,chooseFile:(()->File?)?=null) {
+@Composable internal fun ImportStage(state:PlaylistImportState,dispatch:HostCommandSink,modifier:Modifier=Modifier,chooseFile:(()->File?)?=null,link:PlaylistLinkView=PlaylistLinkView()) {
+    val clipboard=androidx.compose.ui.platform.LocalClipboardManager.current
+    // While a pasted playlist is looked through, the file part steps back; an import that is going on keeps its place.
+    val fileFree=state.id.isBlank()||state.saved
+    val looking=fileFree&&link.list!=null
     val window=LocalDesktopWindow.current
     val recent=collectHostSlice(emptyList<PlaylistItem>()){recentImports(it.libraryPlaylists)}
     var name by remember(state.id,state.owner,state.picked){mutableStateOf(state.name)}
@@ -31,7 +35,8 @@ internal fun recentImports(playlists:List<PlaylistItem>):List<PlaylistItem> =
         // Overnight wireframe, 22 November 2026: the title bar's back arrow replaces "Back to Library"; one taller drop area
         // with the formats under its title; the file limit shows only when a file is refused (the host's message).
         item{RiffText("Import playlist",style=RiffPage.title)}
-        if(state.id.isBlank()||state.saved)item{
+        if(fileFree)playlistLinkItems(link,{dispatch(DesktopCommand.PlaylistLink(it))},{dispatch(it)}){runCatching{clipboard.getText()?.text}.getOrNull()}
+        if(fileFree&&!looking)item{
             RiffDropZone("Drop a playlist file","CSV · Spotify JSON · M3U · M3U8 · up to 5,000 songs",Modifier.heightIn(min=RiffRevamp.importDropHeight).testTag("import_drop")) {
                 RiffButton("Choose playlist file",{
                     val file=chooseFile?.invoke()?:if(chooseFile==null)chooseDesktopOpenFile(window,"Import playlist","*.csv;*.m3u;*.m3u8;*.json")else null
@@ -39,7 +44,7 @@ internal fun recentImports(playlists:List<PlaylistItem>):List<PlaylistItem> =
                 },emphasis=ButtonEmphasis.Primary,icon=RiffIcons.Open)
             }
         }
-        if(state.id.isBlank()||state.saved){
+        if(fileFree&&!looking){
             if(recent.isNotEmpty())item{RiffSectionCard("Recent imports",Modifier.testTag("recent_imports")) {
                 recent.forEach{playlist->Row(Modifier.fillMaxWidth().riffClickable(label="Open ${playlist.name}"){dispatch(DesktopCommand.OpenPlaylistDetail(playlist.id))}
                     .padding(vertical=RiffSpace.tight),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
@@ -103,7 +108,7 @@ internal fun recentImports(playlists:List<PlaylistItem>):List<PlaylistItem> =
                 }
             }
         }
-        if(state.saved&&state.id.isNotBlank())item{
+        if(state.saved&&state.id.isNotBlank()&&!looking)item{
             val account=collectHostSlice<Pair<Boolean,AccountToken?>>(false to null){(it.accountState is AccountState.SignedIn) to it.accountToken}
             RiffSectionCard("Saved on this PC",tint=RiffSettingsHome.library) {
                 RiffText(state.name,style=RiffText.rowTitle)

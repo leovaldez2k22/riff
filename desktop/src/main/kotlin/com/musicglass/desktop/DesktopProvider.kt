@@ -286,10 +286,11 @@ internal class DesktopProvider(
      * [known]: video ids this PC knows (played, liked, downloaded), ranked first among title matches; [suggestionsOn]:
      * whether the search box may ask YouTube Music's suggestions (SearchTitleRescue.kt asks them only then).
      */
-    suspend fun searchResults(query: String, known: Set<String> = emptySet(), suggestionsOn: Boolean = true, exact: Boolean = false, early: ((DesktopSearchResult) -> Unit)? = null): DesktopSearchResult = withinProviderDeadline(45_000) { kotlinx.coroutines.coroutineScope {
+    suspend fun searchResults(query: String, known: Set<String> = emptySet(), suggestionsOn: Boolean = true, exact: Boolean = false, mine: suspend () -> Set<String> = { emptySet() }, early: ((DesktopSearchResult) -> Unit)? = null): DesktopSearchResult = withinProviderDeadline(45_000) { kotlinx.coroutines.coroutineScope {
         require(query.length in 1..200)
         // Owner, 21 November 2026 (search was slow): the Songs-filtered search starts alongside the main one instead of
-        // after it, and is dropped when the main one already has a strong song match.
+        // after it. Owner, 27 December 2026: it is always read too, since the song asked for may be missing although
+        // another of the same name is there (SearchTogether.kt).
         val filteredSongs = async { if(exact)emptyList() else filteredSearch(query,SONGS_FILTER).orEmpty() }
         // Android also falls back to mixed search when the provider retires a static Songs filter.
         val response = tube.search(YouTubeClient.WEB_REMIX, query, params = if(exact)SEARCH_EXACT_PARAMS else null, setLogin = false)
@@ -300,19 +301,22 @@ internal class DesktopProvider(
             catch (_: ProviderUnavailableException) { DesktopSearchResult(emptyList()) }
         // Feature 9: titles are compared with the words YouTube Music searched for, not with a misspelling of them.
         val meant=music.correction?.takeIf{!it.suggested}?.shown?:query
-        // Problem 3 (25 December 2026): a search without a clear match goes on asking; what is already here shows meanwhile.
-        val songs=if(hasStrongSongMatch(music.cards,meant)){filteredSongs.cancel();emptyList()} else {
+        // Problem 3 (25 December 2026): what is already here shows while the songs are late. They get a moment first, so
+        // that the best match does not change under the pointer.
+        val songs=kotlinx.coroutines.withTimeoutOrNull(SEARCH_SONGS_GRACE_MS){filteredSongs.await()}?:run{
             if(music.cards.isNotEmpty())early?.invoke(music)
             filteredSongs.await()
         }
+        val together=searchTogether(music.cards,songs,meant,if(exact)emptySet()else mine(),known)
         // Owner, 11 December 2026: a title alone can miss the song meant; see SearchTitleRescue.kt. A failed request
         // leaves the answer as it was.
         val best=try{
-            if(exact)music.cards else rescueTitleSearch(meant,searchWithBestSong(music.cards,songs,meant),known,
+            if(exact)music.cards else rescueTitleSearch(meant,together,known,
                 suggest=if(suggestionsOn&&meant.length<=100){words->try{suggestions(words).queries}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){null}}else null,
                 songs={words->filteredSearch(words,SONGS_FILTER)},videos={words->filteredSearch(words,VIDEOS_FILTER)})
-        }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){searchWithBestSong(music.cards,songs,meant)}
-        val merged=music.copy(cards=best,topResult=music.topResult?.takeIf{best.firstOrNull()?.key()==it.key()})
+        }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){together}
+        // A song that moved to the top takes the place of YouTube's best match.
+        val merged=music.copy(cards=best,topResult=music.topResult?.let{top->best.firstOrNull()?.takeIf{it.key()!=top.key()}?:top})
         if (merged.tracks.isNotEmpty()) merged else merged.copy(cards=(merged.cards+searchPage(query).cards).distinctBy{it.key()})
     } }
 
@@ -343,6 +347,12 @@ internal class DesktopProvider(
         parseDesktopCatalogPage(payload,browseId.takeIf{it.startsWith("MPRE")}).let{page->
             if(browseId in LIKED_MUSIC_IDS&&cursor==null)page.copy(artworkUrl=LIKED_MUSIC_ART)else page
         }
+    }
+    /** A page of a playlist from a link, from YouTube itself: YouTube Music leaves some playlists empty (27 December 2026). */
+    suspend fun linkedPage(id:String,cursor:String?):LinkedPage=withinProviderDeadline(45_000){
+        require(id.matches(Regex("[A-Za-z0-9_-]{2,198}"))&&(cursor?.length?:0)<=32768)
+        val response=musicRequest{tube.browse(YouTubeClient.WEB,browseId=if(cursor==null)"VL$id"else null,params=if(cursor==null)WITH_LOST else null,continuation=cursor,setLogin=musicSession!=null)}
+        parseLinkedPage(musicPayload(response))
     }
     /**
      * A signed-out YouTube Music request with fields the library cannot send (24 December 2026). [endpoint] is one of
@@ -441,6 +451,11 @@ internal class DesktopProvider(
         channel?.takeIf{it.matches(Regex("UC[A-Za-z0-9_-]{22}"))}?.let{optional(it)}?.let{return@withTimeoutOrNull it}
         val id=searchResults(name).cards.firstOrNull{it.kind==CatalogKind.Artist&&lyricsNormalize(it.title)==lyricsNormalize(name)}?.browseId?:return@withTimeoutOrNull null
         optional(id)
+    }
+    /** The years these songs came out, as YouTube Music writes them in a queue; what it names none for is left out. */
+    suspend fun songYears(ids:List<String>):Map<String,Int> = withinProviderDeadline(30_000){
+        require(ids.size in 1..50&&ids.all(PLAYABLE_ID::matches))
+        readSongYears(musicPost("music/get_queue",mapOf("videoIds" to JsonArray(ids.map(::JsonPrimitive)))))
     }
     /** What YouTube Music's queue calls these videos, in one request (feature 40). */
     suspend fun queueCards(ids:List<String>):List<ProviderHomeCard> = withinProviderDeadline(30_000){
@@ -802,6 +817,32 @@ internal class DesktopProvider(
     override suspend fun rate(id:String,liked:Boolean):MutationReply {require(id.matches(Regex("[A-Za-z0-9_-]{11}")));return mutationReply{if(liked)tube.likeVideo(YouTubeClient.WEB_REMIX,id)else tube.unlikeVideo(YouTubeClient.WEB_REMIX,id)}}
     override suspend fun append(playlist:String,id:String):MutationReply {checkedRemotePlaylist(playlist);require(id.matches(Regex("[A-Za-z0-9_-]{11}")));return mutationReply{tube.addToPlaylist(YouTubeClient.WEB_REMIX,playlist,id)}}
     override suspend fun create(title:String):MutationReply {require(title.isNotBlank()&&title.length<=150);return mutationReply{tube.createPlaylist(YouTubeClient.WEB_REMIX,title)}}
+    /** Sent by Riff itself, because the library adds one song at a time and cannot name who may see a new playlist. */
+    override suspend fun createFilled(title:String,ids:List<String>):MutationReply {
+        require(title.isNotBlank()&&title.length<=150&&ids.size in 1..LINKED_AT_ONCE&&ids.all{it.matches(Regex("[A-Za-z0-9_-]{11}"))})
+        return mutationReply{signedMusicPost("playlist/create"){put("title",title);put("privacyStatus","PRIVATE");putJsonArray("videoIds"){ids.forEach{add(it)}}}}
+    }
+    override suspend fun appendMany(playlist:String,ids:List<String>):MutationReply {
+        checkedRemotePlaylist(playlist);require(ids.size in 1..LINKED_AT_ONCE&&ids.all{it.matches(Regex("[A-Za-z0-9_-]{11}"))})
+        // Without the last word YouTube turns the whole request down for one song that is in the playlist already.
+        return mutationReply{signedMusicPost("browse/edit_playlist"){put("playlistId",playlist.removePrefix("VL"));putJsonArray("actions"){ids.forEach{id->
+            addJsonObject{put("action","ACTION_ADD_VIDEO");put("addedVideoId",id);put("dedupeOption","DEDUPE_OPTION_SKIP")}}}}}
+    }
+    /** A change on the account that the library has no request for, signed as YouTube Music's own site signs it. Never sent twice. */
+    private suspend fun signedMusicPost(endpoint:String,fields:JsonObjectBuilder.()->Unit):io.ktor.client.statement.HttpResponse {
+        require(endpoint in setOf("playlist/create","browse/edit_playlist"))
+        val account=tube.sessionSnapshot();val key=account.sapisid;check(!account.cookie.isNullOrBlank()&&!key.isNullOrBlank()){"Connect a Music account first"}
+        val music=YouTubeClient.WEB_REMIX;val site="https://music.youtube.com";val at=System.currentTimeMillis()/1000
+        val hash=java.security.MessageDigest.getInstance("SHA-1").digest("$at $key $site".toByteArray()).joinToString(""){"%02x".format(it)}
+        val body=buildJsonObject{put("context",json.encodeToJsonElement(music.toContext(account.locale,account.visitorData,account.dataSyncId)));fields()}
+        return client.post("$site/youtubei/v1/$endpoint?prettyPrint=false") {
+            header("User-Agent",music.userAgent);header("X-YouTube-Client-Name",music.clientId);header("X-YouTube-Client-Version",music.clientVersion)
+            header("Origin",site);header("X-Origin",site);header("Referer","$site/");header("X-Goog-AuthUser",account.authUser)
+            account.delegatedSessionId?.takeIf{it.isNotBlank()}?.let{header("X-Goog-PageId",it)}
+            account.visitorData?.let{header("X-Goog-Visitor-Id",it)};header("Cookie",account.cookie);header("Authorization","SAPISIDHASH ${at}_$hash")
+            setBody(io.ktor.http.content.TextContent(body.toString(),io.ktor.http.ContentType.Application.Json))
+        }
+    }
     override suspend fun dislike(id:String):MutationReply {require(id.matches(Regex("[A-Za-z0-9_-]{11}")));return mutationReply{tube.dislikeVideo(YouTubeClient.WEB_REMIX,id)}}
     override suspend fun feedback(tokens:List<String>):MutationReply {require(tokens.isNotEmpty());return mutationReply{tube.feedback(YouTubeClient.WEB_REMIX,tokens)}}
     override suspend fun nextForFeedback(id:String):MutationReply {require(id.matches(Regex("[A-Za-z0-9_-]{11}")));return mutationReply{tube.next(YouTubeClient.WEB_REMIX,videoId=id,playlistId="RDAMVM$id")}}

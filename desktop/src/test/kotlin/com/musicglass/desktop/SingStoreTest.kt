@@ -39,8 +39,10 @@ class SingStoreTest {
   assertFails{store.put("short",48000,2,"a".repeat(64)){it.write(ByteArray(4));500}}
   assertTrue(directory.listFiles()!!.isEmpty())
  }
- @Test fun modelIsBundledVerifiedAndASingleChangedByteIsRefusedBeforeOpeningOnnx(){
-  val model=bundledSingModel(folder.newFolder());assertEquals(SING_MODEL_SIZE,model.length());assertEquals(model,verifiedSingModel(model))
+ /** The file the owner publishes is this one; a changed model needs its new size and SHA-256 in the app. */
+ @Test fun theModelIsVerifiedAndASingleChangedByteIsRefusedBeforeOpeningOnnx(){
+  val model=projectSingModel();assertEquals(SING_MODEL_SIZE,model.length());assertEquals(model,verifiedSingModel(model))
+  assertNull(SingModel::class.java.getResource("/sing/spleeter-2stems.onnx"),"the model must not be in the installer");assertTrue(SING_MODEL_URL.startsWith("https://github.com/"))
   val bad=File(folder.newFolder(),"damaged.onnx");model.copyTo(bad)
   java.io.RandomAccessFile(bad,"rw").use{f->f.seek(100);val value=f.read();f.seek(100);f.write(value xor 1)}
   assertFailsWith<IllegalStateException>{SingModel(bad)}

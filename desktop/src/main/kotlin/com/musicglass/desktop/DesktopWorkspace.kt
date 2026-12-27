@@ -305,7 +305,8 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                 SmartPlaylistStage(smart.smartPlaylists.firstOrNull{it.rule.id==shownEntry.args.playlistId},smart.smartRules.firstOrNull{it.id==shownEntry.args.playlistId},host::dispatch) } else PlaylistDetailStage(LocalDesktopCatalog.current.playlists.firstOrNull{it.id==shownEntry.args.playlistId},host::dispatch)
                             // The player lies over the page; its old page is gone, so a saved history that names it shows Home.
                             WorkspaceRoute.FocusedPlayer -> LaunchedEffect(Unit) { host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Home)) }
-                            WorkspaceRoute.ImportPlaylist -> HostSlice(pageState, {s->listOf(s.playlistImport)}) { hostSnapshot -> ImportStage(hostSnapshot.playlistImport,host::dispatch) }
+                            WorkspaceRoute.ImportPlaylist -> HostSlice(pageState, {s->listOf(s.playlistImport,s.playlistLink)}) { hostSnapshot -> ImportStage(hostSnapshot.playlistImport,host::dispatch,link=hostSnapshot.playlistLink) }
+                            WorkspaceRoute.Jellyfin -> HostSlice(pageState, {s->listOf(s.currentTrack.id)}) { hostSnapshot -> JellyfinStage(host.jellyfin, shownEntry.args.jellyfin, hostSnapshot.currentTrack.id, host::dispatch) }
                             WorkspaceRoute.Account -> HostSlice(pageState, {s->listOf(s.accountState,s.accountToken,s.musicSignIn,s.savedAccounts)}) { hostSnapshot -> AccountStage(hostSnapshot.accountState,hostSnapshot.musicSignIn,hostSnapshot.accountToken?:host.accounts.token.value,host::dispatch,savedAccounts=hostSnapshot.savedAccounts) }
                             WorkspaceRoute.SignIn -> HostSlice(pageState, {s->listOf(s.musicSignIn)}) { hostSnapshot -> SignInStage(hostSnapshot.musicSignIn,host::dispatch) }
                             WorkspaceRoute.Settings -> HostSlice(pageState, {s->listOf(DesktopSettings.from(s),s.accountState,s.homeMoods,s.homeMood,s.outputDevices,s.dataTransfer,s.neverPlayEntries,s.scrobbling,s.wifiSync)}) { hostSnapshot -> SettingsPage(DesktopSettings.from(hostSnapshot),host::dispatch,
@@ -676,12 +677,13 @@ internal fun searchScreenState(host:DesktopHost,s:HostSnapshot,catalog:DesktopCa
 internal val FULL_WIDTH_ROUTES = setOf(WorkspaceRoute.Home, WorkspaceRoute.Search, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio,
     WorkspaceRoute.Library, WorkspaceRoute.Downloads, WorkspaceRoute.Encore, WorkspaceRoute.Settings,
     WorkspaceRoute.Charts, WorkspaceRoute.ThisPc, WorkspaceRoute.History, WorkspaceRoute.Browse,
-    WorkspaceRoute.SeeAll, WorkspaceRoute.WifiSync, WorkspaceRoute.VideoPlayer)
+    WorkspaceRoute.SeeAll, WorkspaceRoute.WifiSync, WorkspaceRoute.VideoPlayer, WorkspaceRoute.Jellyfin)
 
 /** Non-rail pages that display the dedicated floating BackButton at (38, 34). */
 internal val BACK_BUTTON_ROUTES = setOf(
     WorkspaceRoute.Charts,
     WorkspaceRoute.ThisPc,
+    WorkspaceRoute.Jellyfin,
     WorkspaceRoute.Downloads,
     WorkspaceRoute.History,
     WorkspaceRoute.AlbumDetail,

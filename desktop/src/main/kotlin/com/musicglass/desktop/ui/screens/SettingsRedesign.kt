@@ -196,6 +196,7 @@ private val redesignSearchEntries = listOf(
     SettingsSearchEntry("Not interested", SettingsTile.Library, "hide hidden suggestions"),
     SettingsSearchEntry("Search suggestions", SettingsTile.Library, "privacy typing autocomplete"),
     SettingsSearchEntry("Scrobbling", SettingsTile.Library, "last.fm listenbrainz"),
+    SettingsSearchEntry("Jellyfin", SettingsTile.Library, "server own music media home"),
     SettingsSearchEntry("Tell YouTube what I play", SettingsTile.Library, "privacy history recommendations account"),
     SettingsSearchEntry("Diagnostics", SettingsTile.About, "log report problem error support"),
     SettingsSearchEntry("Keyboard shortcuts", SettingsTile.About, "keys hotkeys"),
@@ -1330,6 +1331,16 @@ internal fun SettingsRedesignPage(
                                         help = "Last.fm and ListenBrainz",
                                         icon = RiffIcons.RadioWaves,
                                         onClick = { activeDialog = "scrobbling" },
+                                        modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
+                                    )
+                                }
+
+                                SettingsBentoRow(compact = compactBento, gap = gap) {
+                                    SettingsLinkTile(
+                                        title = "Jellyfin",
+                                        help = "Play the music on your own server",
+                                        icon = RiffIcons.Computer,
+                                        onClick = { dispatch(DesktopCommand.OpenJellyfin()) },
                                         modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
                                     )
                                 }

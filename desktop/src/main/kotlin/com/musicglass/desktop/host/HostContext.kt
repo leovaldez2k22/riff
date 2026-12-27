@@ -43,7 +43,7 @@ internal class HostContext(
     internal val catalogGateway:(suspend (DesktopCommand.BrowseProvider)->DesktopCatalogPage)?=null,
     internal val searchProvider: (suspend (String) -> List<SongItem>)? = null,
     internal val sessionTiming: SessionTiming = SessionTiming(),
-    internal val lyricsLookup:LyricsLookup=DesktopLyricsLookup(),
+    givenLyrics:LyricsLookup=DesktopLyricsLookup(),
     internal val replayPeaks:ReplayPeaks?=null,
     internal val scrobbleFactory:((File,SqliteLibraryRepository)->DesktopScrobbling)?=null,
     internal val accountRuntimeFactory:((File,AccountSessionCoordinator,CoroutineScope)->DesktopAccountRuntime)?=null,
@@ -55,6 +55,7 @@ internal class HostContext(
     /** BOOT-02: `settings.json` already read by the cold bootstrap; [loadSettings] consumes it once instead of re-reading. */
     preloadedSettings:SettingsLoad?=null
 ) : AutoCloseable {
+    internal val lyricsLookup:LyricsLookup=ServerLyricsLookup(givenLyrics){song->JellyfinId.of(song.id)?.let{id->jellyfin.music(id)?.lyrics(id.item,song.durationMs)}}
     /** Consumed by the first [loadSettings] call on the actor; never read again, so a later save still writes to disk. */
     private var pendingPreloadedSettings:SettingsLoad?=preloadedSettings
     /** The running data import or export, and whether Cancel was pressed (DesktopBackupImport.cancelDataTransfer). */
@@ -285,6 +286,25 @@ internal class HostContext(
     suspend fun songUse():Map<String,com.musicglass.data.encore.SongUse>? = try{encoreRead{it.songUse(historyScopes())}}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){null}
     /** Feature 47: the songs of [artist] that were played, by title: one song can have several ids on YouTube. */
     suspend fun knownTitles(artist:String):Set<String> = songUse().orEmpty().values.filter{use->com.musicglass.desktop.automix.artistNames(use.artist).any{it.equals(artist,true)}}.mapTo(HashSet()){titleKey(it.title)}
+    private var searchArtistsKept:Triple<List<String>,Long,Set<String>>?=null
+    /** The artists this listener comes back to, in small letters; empty without listening history. Never sent anywhere. */
+    suspend fun searchArtists():Set<String> {
+        val scopes=historyScopes();val now=System.nanoTime()
+        searchArtistsKept?.takeIf{it.first==scopes&&now-it.second<SEARCH_ARTISTS_KEPT_NANOS}?.let{return it.third}
+        val found=try{encoreRead{ repo->
+            val today=java.time.LocalDate.now()
+            val ever=com.musicglass.data.encore.EncorePeriod.containing(com.musicglass.data.encore.EncoreRange.All,today,java.time.DayOfWeek.MONDAY,repo.historyStart(scopes))
+            repo.top(scopes,ever,com.musicglass.data.encore.EncoreKind.ARTIST,com.musicglass.data.encore.EncoreSort.Plays,300).filter{it.plays>=3}.mapTo(HashSet()){it.title.lowercase()}
+        }}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){null}.orEmpty()
+        searchArtistsKept=Triple(scopes,now,found)
+        return found
+    }
+    /** The artists played most, by name, for the choice in a smart playlist's rules. */
+    suspend fun topArtists():List<String> = encoreRead{ repo->
+        val scopes=historyScopes();val today=java.time.LocalDate.now()
+        val ever=com.musicglass.data.encore.EncorePeriod.containing(com.musicglass.data.encore.EncoreRange.All,today,java.time.DayOfWeek.MONDAY,repo.historyStart(scopes))
+        repo.top(scopes,ever,com.musicglass.data.encore.EncoreKind.ARTIST,com.musicglass.data.encore.EncoreSort.Plays,30).map{it.title}.filter(String::isNotBlank)
+    }.orEmpty()
     suspend fun quickSongs(words:String):List<SongItem> = try{kotlinx.coroutines.withContext(Dispatchers.IO){library?.search(words.take(200)).orEmpty()}}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){emptyList()}
     suspend fun quickOnline(words:String):SearchSuggestions = if(!snapshot.searchSuggestionsEnabled)SearchSuggestions()else
         try{publicCatalogProvider.value.suggestions(words.take(100))}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){SearchSuggestions()}
@@ -519,6 +539,9 @@ internal class HostContext(
         Thread(r, "riff-wifi-sync-io").apply { isDaemon = true }
     }
     internal val playlistImports=PlaylistImportController(this)
+    internal val playlistLinks=PlaylistLinkController(this)
+    /** 0.51.0: music from the user's own Jellyfin server. */
+    internal val jellyfin:JellyfinHost by lazy{JellyfinHost(directory,scope)}
     private val libraryCommands = LibraryCommands(this)
     internal val moodPhotos by lazy{DailyMoodPhotos(File(directory,"mood-photos"))}
     internal val radioContinuation=RadioContinuation(this)
@@ -554,6 +577,9 @@ internal class HostContext(
     internal val publicFeeds=PublicFeedController(this)
     internal val encoreMixes=EncoreMixController(this)
     internal val smartLists=SmartPlaylists(this)
+    internal var musicVideoTicket=0L
+    /** What YouTube Music's own video search answers, by nobody in particular; replaced in tests. */
+    internal var musicVideoSearch:suspend (String)->List<ProviderHomeCard> = { words -> publicCatalogProvider.value.searchKind(words,"Videos").first }
     internal val keptDownloads=KeptDownloads(this)
     internal val podcastShelf=PodcastShelf(this)
     private val openDataClient=lazy{OpenData()}
@@ -696,6 +722,10 @@ internal class HostContext(
                 if(snapshot.neverPlayEntries.isEmpty())syncAudioQueue(false)else enforceNeverPlay()
             }
             library?.start(LIBRARY_STARTUP_RECONCILE_DELAY_MS)
+            library?.let{data->
+                data.artwork.ownServer=jellyfin::owns
+                jellyfin.report(mutableState.map{it.asPresented().currentTrack.id},{data.store.privacy(Scopes.LOCAL).saveHistory}){mutableClock.value.positionAt(System.nanoTime()) to snapshot.isPlaying}
+            }
             playlistImports.restore()
             library?.let{data->
                 scrobbling=scrobbleFactory?.invoke(directory,data.store)?:DesktopScrobbling(directory,data.store);observeScrobbling(checkNotNull(scrobbling))
@@ -938,6 +968,7 @@ internal class HostContext(
                     dj.accountChanged()
                     sing.accountChanged()
                     playlistImports.restore()
+                    playlistLinks.accountChanged()
                     restoreOwnerQueue(token.scope)
                     lyricsJob?.cancel();lyricsRequestGeneration++;lyricsChoiceMemory.clear();lyricsMemoryKey=null
                     searchJob?.cancel();suggestionsJob?.cancel();searchGeneration.incrementAndGet()
@@ -2311,4 +2342,6 @@ internal class LyricsTurn(val scope:String,val id:String,val document:String?)
 
 /** Plays that make a song one the listener loved, and how many of those the Encore page shows. */
 private const val ENCORE_LOVED_PLAYS=4
+/** The artists listened to change slowly; a search asks for them again after this. */
+private const val SEARCH_ARTISTS_KEPT_NANOS=10*60*1_000_000_000L
 private const val ENCORE_LOVED_SHOWN=20

@@ -1050,18 +1050,8 @@ val buildWebView2Native=tasks.register<Exec>("buildWebView2Native") {
 tasks.matching{it.name=="run"||it.name=="createDistributable"||it.name=="createReleaseDistributable"}.configureEach{dependsOn(buildWebView2Native)}
 tasks.processResources{from(rootProject.file("licenses/WEBVIEW2-BSD-3-CLAUSE.txt")){into("META-INF/licenses")}}
 
-// R2.27: owner approved bundling Android's exact Spleeter asset, 14 November 2026.
-val copyDesktopSingModel=tasks.register<Copy>("copyDesktopSingModel"){
-    val model=rootProject.file("app/src/plus/assets/sing/spleeter-2stems.onnx")
-    from(model);into(layout.buildDirectory.dir("generated/riffResources/sing"))
-    doFirst{
-        check(model.length()==78610631L)
-        val hash=MessageDigest.getInstance("SHA-256")
-        model.inputStream().use{input->val bytes=ByteArray(65536);while(true){val n=input.read(bytes);if(n<0)break;hash.update(bytes,0,n)}}
-        check(hash.digest().joinToString(""){"%02x".format(it)}=="6fab07d704beb79a562f4f2244583400a688d34606e3108a8d6ff05a1640e4ce"){"Sing model differs from the owner-approved Android asset"}
-    }
-}
-tasks.processResources{dependsOn(copyDesktopSingModel);from(rootProject.file("licenses/SPLEETER-MIT.txt")){into("META-INF/licenses")}}
+// 0.51.0 (owner, 27 December 2026): Sing's model is fetched on first use (SingModelStore.kt) and is not in the installer.
+tasks.processResources{from(rootProject.file("licenses/SPLEETER-MIT.txt")){into("META-INF/licenses")}}
 
 // G5a = (i) (owner, 7 December 2026), NEW-01: Google Research YAMNet int8 (4.75 MiB, Apache 2.0) is no longer bundled.
 // "Sounds like this" has no production caller and the image never carried YAMNet's Apache-2.0 notice, so the model
@@ -1069,10 +1059,13 @@ tasks.processResources{dependsOn(copyDesktopSingModel);from(rootProject.file("li
 // a stale build folder cannot keep shipping it in desktop-*.jar.
 val staleDesktopYamnet = layout.buildDirectory.file("generated/riffResources/models/yamnet-int8.onnx")
 val bundledDesktopYamnet = layout.buildDirectory.file("resources/main/models/yamnet-int8.onnx")
+val staleDesktopSingModel = layout.buildDirectory.file("generated/riffResources/sing/spleeter-2stems.onnx")
+val bundledDesktopSingModel = layout.buildDirectory.file("resources/main/sing/spleeter-2stems.onnx")
 tasks.processResources {
-    outputs.upToDateWhen { !staleDesktopYamnet.get().asFile.exists() && !bundledDesktopYamnet.get().asFile.exists() }
+    outputs.upToDateWhen { !staleDesktopYamnet.get().asFile.exists() && !bundledDesktopYamnet.get().asFile.exists() &&
+        !staleDesktopSingModel.get().asFile.exists() && !bundledDesktopSingModel.get().asFile.exists() }
     doFirst {
-        for (provider in listOf(staleDesktopYamnet, bundledDesktopYamnet)) {
+        for (provider in listOf(staleDesktopYamnet, bundledDesktopYamnet, staleDesktopSingModel, bundledDesktopSingModel)) {
             val stale = provider.get().asFile
             stale.delete()
             val folder = stale.parentFile

@@ -19,3 +19,9 @@ To make it again:
 
 It prints the file's size and SHA-256 and how far ONNX Runtime is from TensorFlow, and exits non-zero if they disagree
 beyond float32 noise. tf2onnx's bytes differ from run to run, so record the hash of the copy you bundle.
+
+## Where the apps get it
+
+Riff for Windows from 0.51.0 does not carry the model: it fetches `spleeter-2stems.onnx` once, on first use, from this
+repository's GitHub release `models-1` (`SING_MODEL_URL` in `SingModelStore.kt`) and checks its size and SHA-256. That
+file must be exactly the one in `app/src/plus/assets/sing/`, and must be published before 0.51.0 is.

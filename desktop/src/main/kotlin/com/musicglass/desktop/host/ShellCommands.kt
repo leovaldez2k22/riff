@@ -182,10 +182,19 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.OpenArtistDetail -> if(command.artistId.startsWith("UC"))handle(DesktopCommand.BrowseProvider(command.artistId))else navigate(WorkspaceRoute.ArtistDetail, RouteArgs(artistId = command.artistId))
                 is DesktopCommand.OpenSongAlbum -> openSongLink(command.song, album = true)
                 is DesktopCommand.OpenSongArtist -> openSongLink(command.song, album = false)
+                is DesktopCommand.WatchMusicVideo -> watchMusicVideo(command.song)
+                is DesktopCommand.PlayVideoAsSong -> {
+                    EpisodeWatch.watch = false; EpisodeWatch.minimizedVideoTrackId = null
+                    val song = VideoSongs.of(command.video)
+                    if (song != null && snapshot.currentTrack.id == command.video.id) { handle(DesktopCommand.AddTrackToQueue(song)); handle(DesktopCommand.NextTrack) }
+                    else handle(DesktopCommand.PlayTrack(song ?: command.video.copy(isEpisode = false, isVideo = false)))
+                    if (snapshot.currentRoute == WorkspaceRoute.VideoPlayer) handle(DesktopCommand.NavigateBack)
+                }
                 is DesktopCommand.OpenPlaylistDetail -> navigate(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = command.playlistId))
                 is DesktopCommand.OpenCharts -> navigate(WorkspaceRoute.Charts, RouteArgs(countryCode = command.countryCode))
                 DesktopCommand.OpenThisPc -> navigate(WorkspaceRoute.ThisPc)
                 is DesktopCommand.OpenHistory -> navigate(WorkspaceRoute.History, RouteArgs(historyScope = command.scope))
+                is DesktopCommand.OpenJellyfin -> navigate(WorkspaceRoute.Jellyfin, RouteArgs(jellyfin = command.card))
                 is DesktopCommand.OpenBrowse -> navigate(WorkspaceRoute.Browse, RouteArgs(browseId = command.browseId, browseParams = command.params, browseTitle = command.title, browseKind = command.kind, toneArgb = command.toneArgb))
                 is DesktopCommand.OpenSeeAll -> navigate(WorkspaceRoute.SeeAll, RouteArgs(shelfTitle = command.title, shelfSource = command.source, browseId = command.browseId, browseParams = command.params, shelfKind = command.kind, accountScope = command.accountScope))
                 DesktopCommand.OpenWifiSync -> navigate(WorkspaceRoute.WifiSync)
@@ -387,7 +396,7 @@ internal class ShellCommands(private val host: HostContext) {
 }
 
 /** The content names Automix files its measurements under, for the songs of [pool] that have one. */
-private fun HostContext.measuredShas(pool: List<SongItem>): Map<String, String> {
+internal fun HostContext.measuredShas(pool: List<SongItem>): Map<String, String> {
     val downloaded = snapshot.downloads.mapNotNull { item -> item.job.sha256?.let { item.song.id to it } }.toMap()
     return pool.mapNotNull { song ->
         val sha = (snapshot.sourceDescriptors[song.playbackSource] as? DurableAudioSource.Local)?.sha256 ?: downloaded[song.id]
@@ -405,5 +414,5 @@ private fun HostContext.songPlays(owner: String): Map<String, Int> = runCatching
     }
 }.getOrDefault(emptyMap())
 /** Every local song and finished download, once each. */
-private fun HostContext.songsOnThisPc(): List<SongItem> =
+internal fun HostContext.songsOnThisPc(): List<SongItem> =
     (snapshot.libraryTracks + snapshot.downloads.filter { it.job.state == com.musicglass.data.DownloadState.Complete }.map { it.song }).distinctBy { it.id }

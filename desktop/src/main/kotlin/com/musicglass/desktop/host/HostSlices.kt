@@ -37,7 +37,7 @@ internal fun workspaceFrame(s: HostSnapshot) = WorkspaceFrame(s.windowMode, s.na
 internal fun HostSnapshot.withoutPages(): HostSnapshot = copy(
     exploreMoods = emptyList(), exploreNewReleases = emptyList(), chartsData = NO_PAGES.chartsData, radioRooms = emptyList(),
     episodeProgress = emptyList(), scrobbling = NO_PAGES.scrobbling, musicSignIn = NO_PAGES.musicSignIn, savedAccounts = emptyList(),
-    playlistImport = NO_PAGES.playlistImport, dataTransfer = NO_PAGES.dataTransfer, diagnostics = NO_PAGES.diagnostics,
+    playlistImport = NO_PAGES.playlistImport, playlistLink = NO_PAGES.playlistLink, dataTransfer = NO_PAGES.dataTransfer, diagnostics = NO_PAGES.diagnostics,
     diagnosticsStatus = null, downloads = emptyList(), libraryTracks = emptyList(), libraryCount = 0, collectionHeader = null,
     collectionTracks = emptyList(), collectionState = NO_PAGES.collectionState, collectionKind = null, collectionId = null,
     collectionCount = 0, searchStatus = null, searchUpdating = false, searchOwner = null, suggestions = NO_PAGES.suggestions,

@@ -102,7 +102,7 @@ class SingIntegrationTest {
    if(watched)entered.countDown()
    try{action.run()}finally{if(watched)delivered.countDown()}
   }
-  val context=HostContext(testAudioBridge(root),root,executor,audioExecutor=Executor{it.run()},enableDataLayer=false,lyricsLookup=LocalOnlyTestLyricsLookup,searchProvider={emptyList()})
+  val context=HostContext(testAudioBridge(root),root,executor,audioExecutor=Executor{it.run()},enableDataLayer=false,givenLyrics=LocalOnlyTestLyricsLookup,searchProvider={emptyList()})
   val completion=Executors.newSingleThreadExecutor()
   try{
    context.awaitIdle().get(10,TimeUnit.SECONDS)

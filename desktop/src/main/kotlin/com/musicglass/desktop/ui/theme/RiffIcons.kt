@@ -188,7 +188,7 @@ internal object RiffIcons {
         WorkspaceRoute.Home->Home;WorkspaceRoute.Search->Search;WorkspaceRoute.Library->Library
         WorkspaceRoute.Podcasts->Podcasts;WorkspaceRoute.Radio->Radio;WorkspaceRoute.Settings->Settings
         WorkspaceRoute.Account,WorkspaceRoute.SignIn->Account;WorkspaceRoute.Encore->Encore;WorkspaceRoute.Downloads->Download
-        WorkspaceRoute.Diagnostics->Settings;WorkspaceRoute.ThisPc->Folder;WorkspaceRoute.History->History
+        WorkspaceRoute.Diagnostics->Settings;WorkspaceRoute.ThisPc->Folder;WorkspaceRoute.Jellyfin->Computer;WorkspaceRoute.History->History
         WorkspaceRoute.WifiSync->Phone;WorkspaceRoute.Charts->Encore;WorkspaceRoute.Browse->Search
         WorkspaceRoute.VideoPlayer->Play;else->Library
     }

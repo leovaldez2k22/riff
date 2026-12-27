@@ -1464,7 +1464,7 @@ internal fun openSearchArtist(name:String,id:String?,dispatch:HostCommandSink) {
 
 /** One kind's shelf of the All answer, in the locked order (`LOCKED.md` "Search"). */
 internal data class SearchShelfBlock(val label: String, val cards: List<ProviderHomeCard>)
-internal fun searchShelfBlocks(cards: List<ProviderHomeCard>, top: ProviderHomeCard?): List<SearchShelfBlock> =
+internal fun searchShelfBlocks(cards: List<ProviderHomeCard>, top: ProviderHomeCard?, asSongs: Set<String> = emptySet()): List<SearchShelfBlock> =
     listOf(
         "Artists" to setOf(CatalogKind.Artist),
         "Albums" to setOf(CatalogKind.Album),
@@ -1472,19 +1472,11 @@ internal fun searchShelfBlocks(cards: List<ProviderHomeCard>, top: ProviderHomeC
         "Playlists" to setOf(CatalogKind.Playlist),
         "Podcasts" to setOf(CatalogKind.Podcast, CatalogKind.Episode),
     ).mapNotNull { (label, kinds) ->
-        val shelf = if (label == "Videos") { val songs = searchSongCards(cards).map { it.key() }.toSet(); cards.filter { isVideoResult(it) && it.key() !in songs && it.key() != top?.key() } }
+        val shelf = if (label == "Videos") { val songs = searchSongCards(cards, asSongs).map { it.key() }.toSet(); cards.filter { isVideoResult(it) && it.key() !in songs && it.key() != top?.key() } }
             else cards.filter { it.kind in kinds && it.key() != top?.key() }
         shelf.takeIf { it.isNotEmpty() }?.let { SearchShelfBlock(label, it) }
     }
 
-/** What follows a song's own name: "(Live)", "[Remastered]", "（…）", " - 2011 Remaster". */
-private val SEARCH_TITLE_TAIL = Regex("""\s*[(\[（【].*$|\s+[-–—]\s.*$""")
-private val SEARCH_NO_LETTER = Regex("""[^\p{L}\p{N}]+""")
-/** T6.6: two results have the same name when this is the same; case, accents and punctuation do not count. */
-internal fun searchNameKey(title: String): String {
-    val bare = title.replace(SEARCH_TITLE_TAIL, "").trim().ifEmpty { title.trim() }
-    return bare.lowercase().replace(SEARCH_NO_LETTER, " ").trim()
-}
 
 /**
  * T6.6: the Best Match's "Also called …" disambiguation. A second result with the same name as the best match (a live
@@ -1518,8 +1510,9 @@ internal fun SearchStage(
     val motion = LocalMotionPolicy.current
     val scope = rememberCoroutineScope()
     val owner = searchRecentScope(LocalDesktopHost.current)
-    val songs = remember(cards, state.matches, state.top) {
-        val providerSongs = searchSongCards(cards).filter { it.key() != state.top?.key() }.map { it.song(owner) }
+    val asSongs = remember(cards) { songsOnlyAsVideos(cards, state.correction?.takeIf { !it.suggested }?.shown ?: query) }
+    val songs = remember(cards, asSongs, state.matches, state.top) {
+        val providerSongs = searchSongCards(cards, asSongs).filter { it.key() != state.top?.key() }.map { it.song(owner) }
         val matches = state.matches.filter { it.scope == Scopes.LOCAL || cards.isEmpty() }
         (matches + providerSongs).distinctBy { it.scope to it.id }
     }
@@ -1528,7 +1521,7 @@ internal fun SearchStage(
     var filter by remember(kindShown, initialFilter) { mutableStateOf(kindShown.takeIf { it != "All" } ?: initialFilter) }
     var sort by remember(query) { mutableStateOf(SearchResultSort.Relevance) }
     val ordered = remember(sort, state.top, cards, songs) { sortSearchResults(sort, state.top, cards, songs) }
-    val blocks = remember(ordered) { searchShelfBlocks(ordered.cards, ordered.top) }
+    val blocks = remember(ordered, asSongs) { searchShelfBlocks(ordered.cards, ordered.top, asSongs) }
     val also = remember(ordered) { alsoCalled(ordered.top, ordered.cards) }
     val hasResults = ordered.top != null || ordered.cards.isNotEmpty() || ordered.songs.isNotEmpty()
     val listState = rememberRiffLazyListState()
@@ -1659,10 +1652,14 @@ internal fun SearchStage(
                         )
                     }
                 }
+                item(key = "search-jellyfin") { JellyfinSearchResults(query, state.playingTrackId, dispatch) }
             }
-            filter == "All" && !state.updating -> item(key = "search-empty") {
-                Spacer(Modifier.height(RiffRedesignSearch.resultsTopGap))
-                EmptySearchResults(dispatch)
+            filter == "All" && !state.updating -> {
+                item(key = "search-empty") {
+                    Spacer(Modifier.height(RiffRedesignSearch.resultsTopGap))
+                    EmptySearchResults(dispatch)
+                }
+                item(key = "search-jellyfin") { JellyfinSearchResults(query, state.playingTrackId, dispatch) }
             }
             filter == "All" -> Unit
             else -> {
@@ -2262,11 +2259,12 @@ private fun SearchResultGridRow(
 
 /** Redesign v2 Search song row (`02-search.html .results-songs .song`): 60 high, 48 cover, title + artist, duration, More. */
 @Composable
-private fun SearchResultSongRow(
+internal fun SearchResultSongRow(
     song: SongItem,
     playing: Boolean,
     dispatch: HostCommandSink,
-    onRecord: (ProviderHomeCard) -> Unit,
+    onRecord: (ProviderHomeCard) -> Unit = {},
+    onPlay: (() -> Unit)? = null,
 ) {
     val accent = LocalAccent.current
     val interaction = remember { MutableInteractionSource() }
@@ -2277,7 +2275,7 @@ private fun SearchResultSongRow(
         hovered -> RiffColors.white.copy(alpha = RiffRedesignShell.songHoverFillAlpha)
         else -> Color.Transparent
     }
-    SongRowFrame(song, dispatch, { onRecord(song.homeCardForSearch()); dispatch(DesktopCommand.PlayTrack(song)) }, shape = shape) { row ->
+    SongRowFrame(song, dispatch, onPlay ?: { onRecord(song.homeCardForSearch()); dispatch(DesktopCommand.PlayTrack(song)) }, shape = shape) { row ->
         Row(
             Modifier.fillMaxWidth().height(RiffRedesignShell.songRowHeight).clip(shape).then(row.fading(rowBg)).hoverable(interaction).then(row.touch),
             verticalAlignment = Alignment.CenterVertically,
@@ -2289,7 +2287,7 @@ private fun SearchResultSongRow(
             }
             Column(Modifier.weight(RiffRedesignShell.fullFraction)) {
                 RiffText(text = song.title, style = RiffRedesignShell.rowTitleStyle, color = if (playing) accent else RiffColors.white, tracked = false, maxLines = 1)
-                SongLine(song, dispatch, RiffRedesignShell.rowSubStyle, RiffColors.muted, Modifier.testTag("search_artist:${song.id}"), rememberSongPlayCount(song))
+                SongLine(song, dispatch, RiffRedesignShell.rowSubStyle, RiffColors.muted, Modifier.testTag("search_artist:${song.id}"), if (song.isVideo) "Video" else rememberSongPlayCount(song))
             }
             if (song.durationMs > 0) RiffText(formatDuration(song.durationMs), style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false,
                 modifier = Modifier.padding(end = RiffRedesignSearch.resultsSongTimePadEnd))

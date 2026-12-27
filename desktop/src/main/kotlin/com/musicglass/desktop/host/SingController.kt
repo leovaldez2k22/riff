@@ -10,8 +10,11 @@ internal class SingController(private val host:HostContext,modelFactory:((File)-
     private val root=File(host.directory,"sing")
     private val staging=File(root,"staging")
     private val stores=File(root,"instrumentals")
-    private val modelAvailable=modelFactory!=null||SingModel::class.java.getResource("/sing/spleeter-2stems.onnx")!=null
-    private val work=DesktopSingWork({ref->singStoreFor(stores,ref)}, {modelFactory?.invoke(File(root,"model"))?:SingModel(bundledSingModel(File(root,"model")))},decoder?:PcmDecoderFactory{FfmpegPcmDecoder(it)},workPriority)
+    internal var model=SingModelStore(File(root,"model"))
+    private val ownModel=modelFactory!=null
+    private val modelAvailable get()=ownModel||model.kept()!=null
+    private var fetching:Job?=null
+    private val work=DesktopSingWork({ref->singStoreFor(stores,ref)}, {modelFactory?.invoke(File(root,"model"))?:openKeptSingModel(model)},decoder?:PcmDecoderFactory{FfmpegPcmDecoder(it)},workPriority)
     private val transfers=ConcurrentHashMap<String,SingTransfer>()
     private var authority=host.accounts.token.value
     private var serial=0L
@@ -72,7 +75,7 @@ internal class SingController(private val host:HostContext,modelFactory:((File)-
         val generation=++serial;poll?.cancel();releaseReady()
         val shown=host.snapshot.asPresented();val song=shown.currentTrack;val entry=shown.currentEntryId;val token=host.accounts.token.value;val key=if(allowed(song,token))singReference(song,shown.sourceDescriptors)else null
         val state=if(!modelAvailable)SingSongStatus.NoModel else if(key==null)SingSongStatus.Unavailable else SingSongStatus.Loading
-        host.mutableState.value=host.snapshot.copy(sing=host.snapshot.sing.copy(key=key.orEmpty(),title=song.title,enabled=host.snapshot.singEnabled,status=state,message=null))
+        host.mutableState.value=host.snapshot.copy(sing=host.snapshot.sing.copy(key=key.orEmpty(),title=song.title,enabled=host.snapshot.singEnabled,status=state,message=null,modelBytes=if(ownModel)0L else model.kept()?.length()?:0L))
         host.scope.launch(Dispatchers.IO){
             val bytes=accessibleStores(token).sumOf{it.size()}
             post{if(current(generation,token,key))host.mutableState.value=host.snapshot.copy(sing=host.snapshot.sing.copy(bytes=bytes))}
@@ -135,6 +138,22 @@ internal class SingController(private val host:HostContext,modelFactory:((File)-
                 else{if(input!=null&&synchronized(leaseGuard){pendingLeases.remove(input)})input.close();host.mutableState.value=host.snapshot.copy(sing=host.snapshot.sing.copy(message="Sing is busy; wait for the current operation"))}
             }
             SingPanelAction.Stop->{expectedJob=null;work.cancel();releasePending();host.mutableState.value=host.snapshot.copy(sing=host.snapshot.sing.copy(job=null));reload()}
+            SingPanelAction.Fetch->if(fetching?.isActive!=true&&!modelAvailable){
+                fun show(fetch:SingFetch?){host.mutableState.value=host.snapshot.copy(sing=host.snapshot.sing.copy(fetch=fetch))}
+                show(SingFetch(0f))
+                // It goes on when the panel closes; one whole percent at a time is enough to see it move.
+                fetching=host.scope.launch{
+                    var shown=0
+                    val failure=try{model.fetch{part->val percent=(part*100).toInt();if(percent>shown){shown=percent;post{if(fetching?.isActive==true)show(SingFetch(part))}}}}
+                        catch(cancel:CancellationException){throw cancel}catch(_:Exception){SING_UNREACHABLE}
+                    host.enqueue{if(host.snapshot.running&&!closed){fetching=null;show(failure?.let{SingFetch(0f,it)});if(failure==null&&host.snapshot.sing.open)reload()}}
+                }
+            }
+            SingPanelAction.StopFetch->{fetching?.cancel();fetching=null;host.mutableState.value=host.snapshot.copy(sing=host.snapshot.sing.copy(fetch=null))}
+            SingPanelAction.DeleteModel->if(work.state.value?.running!=true){
+                val gone=model.delete();reload()
+                if(!gone)host.mutableState.value=host.snapshot.copy(sing=host.snapshot.sing.copy(message="Sing's file is in use. Try again in a moment."))
+            }
             SingPanelAction.Clear->{
                 serial++;poll?.cancel();releaseReady();releasePending();expectedJob=null
                 val token=host.accounts.token.value
@@ -146,13 +165,13 @@ internal class SingController(private val host:HostContext,modelFactory:((File)-
     fun accountChanged(){
         val next=host.accounts.token.value;if(next==authority)return
         val previous=authority;authority=next;serial++;poll?.cancel();releaseReady();expectedJob=null;jobOwner=null;work.cancel();releasePending()
-        host.mutableState.value=host.snapshot.copy(sing=SingView(enabled=host.snapshot.singEnabled))
+        host.mutableState.value=host.snapshot.copy(sing=SingView(enabled=host.snapshot.singEnabled,fetch=host.snapshot.sing.fetch))
         if(previous.scope.startsWith("account_")&&previous.scope!=next.scope)work.clear(storeForScope(previous.scope)){post{syncPolicy(true)}}
         syncPolicy(true)
     }
     fun close(){
         val pending=synchronized(leaseGuard){closed=true;pendingLeases.toList().also{pendingLeases.clear()}}
-        serial++;poll?.cancel();releaseReady();workInputs.clear();pending.forEach{it.close()}
+        serial++;poll?.cancel();fetching?.cancel();releaseReady();workInputs.clear();pending.forEach{it.close()}
         for(transfer in transfers.values)runCatching{transfer.release(false)}
         work.close()
     }

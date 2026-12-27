@@ -67,6 +67,8 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
     private var active:Pair<MusicSessionLease,ProviderLibrary>?=null
     @Synchronized fun accountChanged(){generation++;job?.cancel();likeJobs.forEach{it.cancel()};active=null;versions.clear();confirmed.clear();reading.clear();playlistMembersCache.clear();host.mutableState.value=host.snapshot.copy(accountLikes=emptyMap(),accountWrite=AccountWriteView());host.savedStateDirty=true}
     private fun lease(expected:AccountToken):MusicSessionLease {check(host.snapshot.accountToken==expected&&host.snapshot.accountState is AccountState.SignedIn){"The account changed. Review it before continuing."};return checkNotNull(host.musicSessions.lease(expected)){"Reconnect your Music account first"}}
+    /** The account [expected] and its writer, for a change that keeps its own state on another page. */
+    fun writerFor(expected:AccountToken):Pair<MusicSessionLease,ProviderLibrary> = lease(expected).let{it to service(it)}
     private fun current(captured:MusicSessionLease)=host.snapshot.running&&host.musicSessions.accepts(captured)
     @Synchronized private fun service(captured:MusicSessionLease):ProviderLibrary {
         if(!current(captured))throw CancellationException("Account changed")

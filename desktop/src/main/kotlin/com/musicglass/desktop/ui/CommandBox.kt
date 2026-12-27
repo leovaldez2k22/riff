@@ -38,7 +38,7 @@ private const val SONGS_SHOWN = 5
 private const val SLEEP_LIMIT_MIN = 24 * 60
 
 private val COMMAND_PAGES = listOf(WorkspaceRoute.Home, WorkspaceRoute.Search, WorkspaceRoute.Library, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio,
-    WorkspaceRoute.Downloads, WorkspaceRoute.History, WorkspaceRoute.Encore, WorkspaceRoute.Charts, WorkspaceRoute.Browse, WorkspaceRoute.ThisPc, WorkspaceRoute.Settings)
+    WorkspaceRoute.Downloads, WorkspaceRoute.History, WorkspaceRoute.Encore, WorkspaceRoute.Charts, WorkspaceRoute.Browse, WorkspaceRoute.ThisPc, WorkspaceRoute.Jellyfin, WorkspaceRoute.Settings)
 
 private val SLEEP_ORDER = Regex("""(?:sleep|stop in|timer)\s+(\d{1,4})\s*(h|hour|hours|m|min|minutes)?""")
 private val LOUDNESS = Regex("""(?:volume|vol)\s+(\d{1,3})\s*%?""")

@@ -34,6 +34,10 @@ internal class ArtworkRepository(private val directory:File,private val incoming
     private var memoryBytes=0L
     private val sessionExportLock=Any()
     val networkFetches=java.util.concurrent.atomic.AtomicLong()
+    /** 0.51.0: whether an address is a cover on the user's own Jellyfin server, which may be plain HTTP at home. */
+    @Volatile var ownServer:(String)->Boolean={false}
+    /** Covers are asked over HTTPS only, except of the user's own server. */
+    fun fetches(url:String?):Boolean=url!=null&&(url.startsWith("https://")||url.startsWith("http://")&&ownServer(url))
     private val http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER).build()
     init{check(directory.mkdirs()||directory.isDirectory)}
     /**
@@ -44,19 +48,19 @@ internal class ArtworkRepository(private val directory:File,private val incoming
     fun knownKey(url:String?):String?=url?.let(urlKeys::get)
     /** Maps an original artwork URL to its upgraded sharp cache key so scrolling back hits RAM immediately. */
     fun rememberUrlAlias(url:String?,key:String) {
-        if(url!=null&&url.startsWith("https://")&&key.matches(Regex("[0-9a-f]{64}"))) {
+        if(url!=null&&fetches(url)&&key.matches(Regex("[0-9a-f]{64}"))) {
             if(urlKeys.size>4096)urlKeys.clear()
             urlKeys[url]=key
         }
     }
     suspend fun obtain(track:TrackRecord):TrackRecord=obtainUncached(track).also{found->
         val url=track.artworkUrl;val key=found.artworkKey
-        if(url!=null&&key!=null&&url.startsWith("https://")){if(urlKeys.size>4096)urlKeys.clear();urlKeys[url]=key}
+        if(url!=null&&key!=null&&fetches(url)){if(urlKeys.size>4096)urlKeys.clear();urlKeys[url]=key}
     }
     private suspend fun obtainUncached(track:TrackRecord):TrackRecord=withContext(dispatcher){
         track.artworkKey?.let{if(metadata(it)!=null)return@withContext track}
         val artworkUrl=track.artworkUrl
-        if(artworkUrl?.startsWith("https://")==true){
+        if(fetches(artworkUrl)){
             val ref=File(directory,com.musicglass.data.SqliteLibraryRepository.digest("art-url-v1:$artworkUrl")+".ref")
             if(ref.isFile&&ref.length()<=128){
                 val key=ref.readText().trim()
@@ -65,12 +69,12 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         }
         val raw=when {
             artworkUrl?.startsWith("incoming:")==true->{val file=File(checkNotNull(artworkUrl).removePrefix("incoming:")).canonicalFile;require(file.toPath().startsWith(incoming.canonicalFile.toPath()));boundedFile(file)}
-            artworkUrl?.startsWith("https://")==true->download(URI(artworkUrl))
+            artworkUrl!=null&&fetches(artworkUrl)->if(ownServer(artworkUrl))downloadOwn(URI(artworkUrl))else download(URI(artworkUrl))
             track.sourcePath!=null->{val parent=File(track.sourcePath).parentFile;listOf("cover.jpg","cover.png","folder.jpg","folder.png","front.jpg").map{File(parent,it)}.firstOrNull{it.isFile}?.let(::boundedFile)}
             else->null
         }?:return@withContext track
         val result=ingest(raw)
-        if(artworkUrl?.startsWith("https://")==true){
+        if(fetches(artworkUrl)){
             val ref=File(directory,com.musicglass.data.SqliteLibraryRepository.digest("art-url-v1:$artworkUrl")+".ref")
             val temp=File(directory,"${ref.name}.${java.util.UUID.randomUUID()}.tmp")
             try{temp.writeText(result.key);Files.move(temp.toPath(),ref.toPath(),ATOMIC_MOVE,REPLACE_EXISTING)}finally{temp.delete()}
@@ -321,6 +325,13 @@ internal class ArtworkRepository(private val directory:File,private val incoming
             check(response.statusCode()==200){"Cover request failed (${response.statusCode()})"};return response.body()
         }
         error("Cover redirect limit exceeded")
+    }
+    /** A cover on the user's own server: asked there only, following nowhere else. */
+    private suspend fun downloadOwn(uri:URI):ByteArray {
+        networkFetches.incrementAndGet()
+        val exchange=JellyfinApi.plain.sendAsync(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(20)).GET().build(),HttpResponse.BodyHandler<ByteArray>{BoundedMediaBody(16L*1024*1024)})
+        val response=try{withinProviderDeadline(25_000){exchange.await()}}catch(error:Throwable){exchange.cancel(true);throw error}
+        check(response.statusCode()==200){"Cover request failed (${response.statusCode()})"};return response.body()
     }
     /**
      * Lag audit (11 December 2026): every saved cover listed, sized and sorted the whole cache folder (thousands of

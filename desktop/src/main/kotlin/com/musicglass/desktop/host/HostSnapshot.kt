@@ -160,16 +160,23 @@ internal sealed interface DesktopCommand {
     /** View album / View artist from a song menu: looks the id up when the song came without it (SongLinks.kt). */
     data class OpenSongAlbum(val song: SongItem) : Shell
     data class OpenSongArtist(val song: SongItem) : Shell
+    /** 0.51.0: the song's official music video, with its picture (MusicVideos.kt). */
+    data class WatchMusicVideo(val song: SongItem) : Shell
+    /** From a video back to the song it was opened from; without one, the video's own sound. */
+    data class PlayVideoAsSong(val video: SongItem) : Shell
     data class OpenPlaylistDetail(val playlistId: String) : Shell
     data class OpenCharts(val countryCode: String? = null) : Shell
     data object OpenThisPc : Shell
     data class OpenHistory(val scope: String? = null) : Shell
+    /** 0.51.0: the page of the user's own Jellyfin server, or of an album, artist or playlist on it. */
+    data class OpenJellyfin(val card: JellyfinCard? = null) : Shell
     data class OpenBrowse(val browseId: String, val params: String? = null, val title: String = "", val kind: String = "mood", val toneArgb: Long? = null) : Shell
     data class OpenSeeAll(val title: String, val source: String, val browseId: String? = null, val params: String? = null, val kind: String = "albums", val accountScope: String? = null) : Shell
     data object OpenWifiSync : Shell
     data object OpenVideoPlayer : Shell
     data class Scrobble(val action:ScrobbleAction):Library
     data class PlaylistImport(val action:PlaylistImportAction,val expected:String?=null):Library
+    data class PlaylistLink(val action:PlaylistLinkAction):Library
     data class PreviewAndroidBackup(val file:File):Library
     data object ImportAndroidBackup:Library
     /** Android's Cancel: the import or export stops before anything is replaced; the message says what happened. */
@@ -372,6 +379,7 @@ internal data class HostSnapshot(
     val savedAccounts:List<SavedDesktopAccount> = emptyList(),
     val sessionBannerDismissed:Boolean=false,
     val playlistImport:PlaylistImportState=PlaylistImportState(),
+    val playlistLink:PlaylistLinkView=PlaylistLinkView(),
     val dataTransfer:DataTransferState=DataTransferState(),
     val currentRoute: WorkspaceRoute = WorkspaceRoute.Home,
     val previousRoute: WorkspaceRoute? = null,

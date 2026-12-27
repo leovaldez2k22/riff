@@ -148,7 +148,7 @@ private const val ARTWORK_RETRY_MS=2_500L
         value=cached?.let{source to it}
         if(source!=null&&repository!=null&&value==null)try{
             val record=TrackRecord("guest","art:"+com.musicglass.data.SqliteLibraryRepository.digest(source),"Artwork",
-                artworkKey=source.takeIf{it.matches(ARTWORK_KEY)},artworkUrl=source.takeIf{it.startsWith("https://")})
+                artworkKey=source.takeIf{it.matches(ARTWORK_KEY)},artworkUrl=source.takeIf(repository::fetches))
             obtainDecoded(repository,record,pixels)?.let{value=source to it.second}
         }catch(cancel:CancellationException){throw cancel}catch(_:Exception){value=null}
     }

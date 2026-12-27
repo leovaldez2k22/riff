@@ -240,7 +240,7 @@ internal class ProviderCommands(private val host: HostContext) {
                     if (current()) mutableState.value = snapshot.copy(searchCorrection = correction, searchResults = (local + songs).distinctBy { it.scope to it.id }, searchCards = cards,
                         searchTopResult = top, searchStatus = if (done) null else snapshot.searchStatus, searchUpdating = !done, searchOwner = token.scope)
                 }
-                val response = if (searchProvider == null) publicCatalogProvider.value.searchResults(query, knownSearchSongs(), snapshot.searchSuggestionsEnabled, exact) { early ->
+                val response = if (searchProvider == null) publicCatalogProvider.value.searchResults(query, knownSearchSongs(), snapshot.searchSuggestionsEnabled, exact, ::searchArtists) { early ->
                     show(early.tracks, early.cards, early.topResult, done = false, early.correction)
                 } else null
                 val remote = response?.tracks ?: checkNotNull(searchProvider).invoke(query)

@@ -1,4 +1,10 @@
 # 0.51.0
+Play the music on your own Jellyfin server, beside YouTube Music or in its own queue. Connect it under Settings, Library and privacy.
+Paste a link to a YouTube playlist, untick what you do not want, and save your own copy.
+Watch a song's official music video from its menu, and go back to the song from the video.
+Search shows every song with the title you typed, those by artists you play first.
+Smart playlists can also ask for an artist, the years of a song and its mood.
+The installer is smaller: Sing fetches its 79 MB file the first time you use it.
 Riff now tells you when a new version is out, once a day. Turn it off under Settings, About.
 Ctrl+K opens one box for finding songs, pages and actions, and every page shares the same song rows and right-click menu.
 A replaced queue can be brought back with Undo, and Play next works the same everywhere.

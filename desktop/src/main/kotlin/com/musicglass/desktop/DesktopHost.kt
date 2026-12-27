@@ -67,6 +67,12 @@ internal class DesktopHost(
     /** Feature 33: a whole podcast show; feature 22: a live station's listeners now. */
     val podcastShelf:PodcastShelf get()=context.podcastShelf
     val worldRadio:WorldRadio get()=context.worldRadio
+    internal val sing get()=context.sing
+    internal val playlistLinks get()=context.playlistLinks
+    /** Tests answer for YouTube Music's list of videos here. */
+    internal var musicVideoSearch get()=context.musicVideoSearch;set(value){context.musicVideoSearch=value}
+    /** 0.51.0: the user's own Jellyfin server. */
+    internal val jellyfin:JellyfinHost get()=context.jellyfin
     /** Feature 56: what MusicBrainz knows of the song's relations; empty when it knows none or did not answer. */
     suspend fun songFamily(song:SongItem):SongFamily = if(song.isLive||song.isEpisode)SongFamily() else
         try{context.songFamilies.value.find(song.title,song.artist,song.durationMs)}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){SongFamily()}
@@ -143,6 +149,7 @@ internal class DesktopHost(
     override suspend fun encoreHistory(kind: String, key: String): com.musicglass.data.encore.EncoreHistory? = context.encoreHistory(kind, key)
     override suspend fun encoreArtistPhoto(artist:com.musicglass.data.encore.EncoreItem):String?=context.encoreArtistPhoto(artist)
     /** Feature 28: the command box's songs of this PC, and YouTube Music's suggestions when the listener allows those. */
+    internal suspend fun topArtists(): List<String> = try { context.topArtists() } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (_: Exception) { emptyList() }
     internal suspend fun quickSongs(words: String): List<SongItem> = context.quickSongs(words)
     internal suspend fun quickOnline(words: String): SearchSuggestions = context.quickOnline(words)
     override suspend fun encoreForgotten() = context.encoreForgotten()

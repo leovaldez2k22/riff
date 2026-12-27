@@ -43,6 +43,7 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
         // Feature 23: a song's radio from every page; it stood in two private menus only.
         song.accountVideoId()?.takeIf{!song.isLive&&!song.isEpisode}?.let{id->
             add(MenuAction("radio","Start radio",RiffIcons.Radio){context.dispatch(DesktopCommand.PlayStation(songStation(id),"${song.title} radio",song.scope))})
+            if(song.artist.isNotBlank())add(MenuAction("video","Watch video",RiffIcons.TwoToneTv){context.dispatch(DesktopCommand.WatchMusicVideo(song))})
         }
         val syncSong = song.toSyncSong()
         if (syncSong != null && context.connectedPhones.isNotEmpty()) {

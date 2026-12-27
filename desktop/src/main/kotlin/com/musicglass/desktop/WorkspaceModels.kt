@@ -17,6 +17,7 @@ internal enum class WorkspaceRoute(val label: String) {
     Library("Library"),
     ImportPlaylist("Import playlist"),
     Downloads("Downloads"),
+    Jellyfin("Jellyfin"),
     Diagnostics("Diagnostics"),
     Podcasts("Podcasts"),
     Radio("Radio"),
