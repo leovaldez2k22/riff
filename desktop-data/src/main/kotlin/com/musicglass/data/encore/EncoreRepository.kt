@@ -87,6 +87,12 @@ enum class EncoreMilestone { Hours10, Hours100, Hours1000, Play1000, Streak30, A
 /** A lifetime mark's kind and the marks it is struck at. The order is the page's order. */
 enum class CoinKind(val marks: List<Int>) { Hours(listOf(10, 100, 1000)), Plays(listOf(100, 1000, 10_000)), Artists(listOf(10, 100)), Days(listOf(3, 7, 30)) }
 
+/** The month a period's calendar shows: the period's last day that has come, and for a week the month most of it lies in. */
+fun encoreCalendarMonth(period: EncorePeriod, today: LocalDate): LocalDate {
+    val last = if (period.range == EncoreRange.Week) period.start.plusDays(3) else period.end.minusDays(1)
+    return maxOf(period.start, minOf(last, today)).withDayOfMonth(1)
+}
+
 /** One lifetime milestone: [reached] when the mark has been passed, [value] how far the level stands. */
 data class EncoreCoin(val kind: CoinKind, val mark: Int, val reached: Boolean, val value: Int) {
     val progress: Float get() = if (mark <= 0) 1f else (value.toFloat() / mark).coerceIn(0f, 1f)
@@ -188,6 +194,8 @@ data class EncoreSummary(
     val coins: List<EncoreCoin> = encoreCoins(lifetimeListenedMs, lifetimePlays, lifetimeArtists, habits.streakDays),
     /** The cover each calendar day was played most from; empty when the page has no calendar. */
     val calendarCovers: Map<LocalDate, EncoreItem> = emptyMap(),
+    /** The first day of the month the page's calendar shows: the one the period ends in, or the running one. */
+    val calendarMonth: LocalDate = period.start.withDayOfMonth(1),
     /** What was played a year ago today, most played first. */
     val onThisDay: List<EncoreItem> = emptyList()) {
     val empty get() = plays == 0 && listenedMs == 0L
@@ -493,14 +501,17 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
         // The bounded cover calendar belongs to the calendar ranges; "On this day" follows every live page. A lifetime
         // page keeps its existing load path untouched (the <300 ms acceptance is measured on exactly that All-time read).
         // 28 December 2026: a week has them too; its page shows each day's cover, and those stood empty.
-        val withCalendar=period.range==EncoreRange.Week||period.range==EncoreRange.Month||period.range==EncoreRange.Year
-        val covers=if(withCalendar)calendarCovers(scopes,minOf(period.end.minusDays(1),today))else emptyMap()
+        val month=encoreCalendarMonth(period,today)
+        val monthEnd=month.plusMonths(1)
+        val covers=if(period.range!=EncoreRange.All)calendarCovers(scopes,minOf(maxOf(period.end,monthEnd).minusDays(1),today))else emptyMap()
+        // The calendar shows a whole month, also beside a day or a week of it.
+        val monthDays=if(period.range==EncoreRange.Day||period.range==EncoreRange.Week)hourly(scopes,EncorePeriod(EncoreRange.Month,month,monthEnd)).groupBy{it.first}.mapValues{(_,parts)->parts.sumOf{it.third}} else daily
         val playedThisDay=if(period.range!=EncoreRange.All)onThisDay(scopes,today)else emptyList()
         EncoreSummary(period,recorded+estimate,estimate>0,plays,counts[EncoreKind.SONG]?:0,counts[EncoreKind.ARTIST]?:0,counts[EncoreKind.ALBUM]?:0,previousMs,
-            bars(period,daily,hourly),hours,weekHours,tops,habits,if(period.range==EncoreRange.Day||period.range==EncoreRange.Week)emptyMap()else daily,
+            bars(period,daily,hourly),hours,weekHours,tops,habits,monthDays,
             hours.withIndex().filter{it.value>0}.maxByOrNull{it.value}?.index,encorePersonality(hours,discovery,topArtistShare),encoreMilestones(before,after,streak),historyStart,
             previousSoFarMs=previousSoFar,running=running,lifetimeListenedMs=after.listenedMs,lifetimePlays=after.plays,lifetimeArtists=after.artists,
-            coins=encoreCoins(after.listenedMs,after.plays,after.artists,streak),calendarCovers=covers,onThisDay=playedThisDay)
+            coins=encoreCoins(after.listenedMs,after.plays,after.artists,streak),calendarCovers=covers,calendarMonth=month,onThisDay=playedThisDay)
     }
 
     /** Genres from the artists' time, each artist's split across its top two genres; null when genres are off or unknown. */

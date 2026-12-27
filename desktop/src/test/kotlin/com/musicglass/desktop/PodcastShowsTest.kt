@@ -82,6 +82,10 @@ class PodcastShowsTest {
         assertEquals("On air since December", onAirSince("Started streaming on Dec 16, 2025", 2025))
         assertEquals("On air for 3 hours", onAirSince("Started streaming 3 hours ago"))
         assertNull(stationNow(Json.parseToJsonElement("{}")))
+        // The page opened from the player bar says the same as the one opened in the building.
+        assertEquals("3.7K tuned in \u00b7 On air since November", stationNowLine(StationNow(3_700L, "On air since November"), 12L))
+        assertEquals("12 tuned in", stationNowLine(null, 12L))
+        assertEquals("Live", stationNowLine(StationNow(null, null), 0L))
     }
 
     @Test fun `a channel that could not be asked is not called off air`() {

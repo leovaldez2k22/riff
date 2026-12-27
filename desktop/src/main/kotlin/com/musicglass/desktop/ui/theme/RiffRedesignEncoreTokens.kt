@@ -127,6 +127,9 @@ internal object RiffRedesignEncore {
     val weekBarsTop = 22.dp
     val weekBarsHeight = 150.dp
     val weekBarsGap = 6.dp
+    /** A month has a bar for each day, closer together. */
+    val monthBarsGap = 3.dp
+    const val fewBars = 14
     val weekBarCorner = 6.dp
     val clockSize = 640.dp
     val clockTop = 8.dp
@@ -212,6 +215,9 @@ internal object RiffRedesignEncore {
     val closeupTop = 110.dp
     val closeupWidth = 440.dp
     val closeupCover = 380.dp
+    val closeupSmallestCover = 160.dp
+    /** Name, numbers and buttons under the cover. */
+    val closeupBelowCover = 256.dp
     val closeupCoverCorner = 22.dp
     val closeupCoverShadow = 30.dp
     val closeupTitleTop = 24.dp

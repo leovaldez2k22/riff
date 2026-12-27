@@ -20,6 +20,9 @@ class PlayCountsTest {
         kotlin.test.assertEquals("Artist \u00b7 501M monthly audience", com.musicglass.desktop.inRiffDots("Artist \u2022 501m monthly audience"))
         kotlin.test.assertEquals("3.3B plays", com.musicglass.desktop.normalizePlayCountLabel("3.3bn views"))
         kotlin.test.assertEquals("28.7M", com.musicglass.desktop.inRiffCounts("28.7m"))
+        // Home's Song mixes put the count after the artist themselves, and said "3.6bn plays".
+        kotlin.test.assertEquals("ZAYN \u00b7 3.6B plays", com.musicglass.desktop.homeSongLine(com.musicglass.desktop.ProviderHomeCard("Dusk Till Dawn", "ZAYN", null,
+            videoId = "abcdefghijk", kind = com.musicglass.desktop.CatalogKind.Song, facts = com.musicglass.desktop.CardFacts(count = "3.6bn plays"))))
         kotlin.test.assertEquals("Song \u00b7 blink-182 \u00b7 Route 66b", com.musicglass.desktop.inRiffDots("Song \u2022 blink-182 \u2022 Route 66b"))
     }
     private fun song(i: Int) = ProviderHomeCard("Song $i", "Artist", null, videoId = "vid%08d".format(i).take(11), kind = CatalogKind.Song)

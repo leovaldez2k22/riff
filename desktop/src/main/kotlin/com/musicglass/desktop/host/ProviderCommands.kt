@@ -91,7 +91,8 @@ internal class ProviderCommands(private val host: HostContext) {
                 }
                 is DesktopCommand.SetSearchQuery -> search(command.query)
                 // 28 December 2026: a podcast opened from Search or a shelf landed on the plain list page, not on the page shows have.
-                is DesktopCommand.BrowseProvider -> if(showId(command.id)&&command.cursor==null)handle(DesktopCommand.OpenPodcastShow(command.id))else browse(command)
+                // The library's own copy of an artist (MPLA before the channel's id) is a bare list of songs with no name: the artist's page opens.
+                is DesktopCommand.BrowseProvider -> if(command.id.startsWith(LIBRARY_ARTIST))handle(command.copy(id=command.id.removePrefix("MPLA"))) else if(showId(command.id)&&command.cursor==null)handle(DesktopCommand.OpenPodcastShow(command.id))else browse(command)
                 DesktopCommand.LoadExplore -> loadExplore()
                 is DesktopCommand.LoadCharts -> loadCharts(command.countryCode)
                 DesktopCommand.SignIn,DesktopCommand.SignOut -> navigate(WorkspaceRoute.Account)

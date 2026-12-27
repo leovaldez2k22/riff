@@ -60,6 +60,14 @@
   - Encore's week shows its covers, **You played X** shows the right cover, and History counts the time you really listened.
   - Wi-Fi sync no longer offers the address of a VPN to phones.
   - Diagnostics reads the sound facts as soon as it opens and names the last failure.
+  - **Reconnect** keeps the music: the song goes on where it was. Before, it stopped, and Play did nothing until another song was picked.
+  - Playlists you make on this PC while signed in can be renamed, deleted and put in order.
+  - An artist opened from the Library opens the artist's own page.
+  - Of several videos for a song, **Watch video** takes the artist's own, not a cover of the same name.
+  - Encore says only what is true: the biggest day is the biggest of the whole period, no streak is made up, the calendar follows the period, and a cover's close-up plays and opens the right song and album.
+  - **See all** beside Moods & genres in Search shows them all; before, it opened an empty page.
+  - Between two lines of lyrics, the line just sung no longer goes dark.
+  - The Library's letters all stand above the player bar.
   - Library's list shows Liked songs once, and many smaller words, colours and places.
 
 ## Known limits

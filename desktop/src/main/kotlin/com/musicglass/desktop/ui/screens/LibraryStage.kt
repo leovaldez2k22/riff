@@ -1189,18 +1189,24 @@ private fun LibraryListView(
 
         // 05-library.html .letters A–Z jump rail pinned at right: 8px, top: 330px.
         if (displayed.isNotEmpty() && maxWidth >= RiffRedesignLibrary.rowsStackBreakpoint) {
-            LibraryAzRail(
+            RiffAzRail(
                 activeLetter = activeLetter,
                 availableLetters = letterIndexMap.keys,
                 onSelect = { letter ->
-                    val itemIdx = letterIndexMap[letter] ?: return@LibraryAzRail
+                    val itemIdx = letterIndexMap[letter] ?: return@RiffAzRail
                     val targetRow = rowsStartIndex + (if (twoColumns) itemIdx / 2 else itemIdx)
                     scope.launch { listState.scrollToItem(targetRow) }
                 },
+                room = maxHeight - RiffRedesignLibrary.lettersTop - LocalPageBottomClearance.current,
+                width = RiffRedesignLibrary.lettersWidth,
+                pitch = RiffRedesignLibrary.lettersRowHeight + RiffRedesignLibrary.lettersGap,
+                style = RiffRedesignLibrary.letterStyle,
+                quiet = RiffColors.muted,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = RiffRedesignLibrary.lettersTop)
-                    .offset(x = RiffRedesignLibrary.lettersRightFromContent),
+                    .offset(x = RiffRedesignLibrary.lettersRightFromContent)
+                    .testTag("library_az_rail"),
             )
         }
     }
@@ -1392,47 +1398,6 @@ private fun LibraryListItemRow(
                 PopOutMenuEntry.Action("Play next", RiffIcons.Queue, onClick = onQueue),
             ),
         )
-    }
-}
-
-@Composable
-private fun LibraryAzRail(
-    activeLetter: String?,
-    availableLetters: Set<String>,
-    onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val accent = LocalAccent.current
-    Column(
-        modifier = modifier
-            .width(RiffRedesignLibrary.lettersWidth)
-            .testTag("library_az_rail"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(RiffRedesignLibrary.lettersGap),
-    ) {
-        for (letter in AZ_RAIL_LETTERS) {
-            val active = letter == activeLetter
-            val available = letter in availableLetters
-            Box(
-                Modifier
-                    .width(RiffRedesignLibrary.lettersWidth)
-                    .height(RiffRedesignLibrary.lettersRowHeight)
-                    .then(
-                        if (available) {
-                            Modifier.riffClickable(role = Role.Button, label = "Jump to $letter") { onSelect(letter) }
-                        } else Modifier,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                RiffText(
-                    text = letter,
-                    style = RiffRedesignLibrary.letterStyle,
-                    color = if (active) accent else RiffColors.muted,
-                    tracked = false,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
     }
 }
 

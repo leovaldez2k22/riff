@@ -21,6 +21,10 @@ class MusicVideosTest {
         assertTrue(officialVideoMatches(song.copy(title = "Everything Is Romantic (Live)"), video("Everything Is Romantic (Live)")))
         val wrong = video("Another song"); val right = video("Everything is romantic", id = "video000002")
         assertEquals("video000002", officialVideo(song, listOf(wrong, right))?.videoId)
+        val cover = right.copy(videoId = "video000003", durationMs = 291_000L); val real = right.copy(durationMs = 273_000L)
+        assertEquals("video000002", officialVideo(song.copy(durationMs = 267_000L), listOf(wrong, cover, real))?.videoId, "the one as long as the song")
+        assertEquals("video000003", officialVideo(song.copy(durationMs = 0L), listOf(cover, real))?.videoId)
+        assertEquals("video000002", officialVideo(song.copy(durationMs = 267_000L), listOf(right))?.videoId, "a length is not needed")
     }
 
     private suspend fun waitFor(condition: () -> Boolean) = withTimeout(20_000) { while (!condition()) delay(10) }

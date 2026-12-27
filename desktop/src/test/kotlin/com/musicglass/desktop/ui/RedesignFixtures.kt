@@ -1064,7 +1064,6 @@ internal object RedesignFixtures {
             coverGridSongs = coverGridSongs,
             driveFreeText = "41.2 GB free",
             driveUsedFraction = 0.28f,
-            undoRemovedTitle = if (undoSlowLane) "Slow Lane" else null,
         )
 
         val snapshot = base.copy(

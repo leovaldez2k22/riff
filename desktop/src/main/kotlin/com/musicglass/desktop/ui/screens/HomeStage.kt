@@ -1572,7 +1572,7 @@ internal fun homePickColumns(cards: List<ProviderHomeCard>): List<List<ProviderH
 /** "Adele · 1.7B plays" for Home's secondary line; the artist alone when YouTube sent no count. */
 internal fun homeSongLine(card: ProviderHomeCard): String {
     val artist = playerArtistLabel(card.subtitle).ifBlank { card.subtitle.trim() }
-    val count = card.facts?.count?.trim().orEmpty()
+    val count = inRiffCounts(card.facts?.count?.trim().orEmpty())
     return listOfNotNull(artist.takeIf { it.isNotBlank() }, count.takeIf { it.isNotBlank() }).joinToString(" · ")
 }
 

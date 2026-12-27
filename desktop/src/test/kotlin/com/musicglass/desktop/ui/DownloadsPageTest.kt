@@ -208,13 +208,10 @@ class DownloadsPageTest {
         assertTrue(r.tagged("downloads_table_header").isEmpty(), "no table header when empty")
     }
 
-    @Test fun removalOffersUndoToast() = withPage(pending = "local" to tracks[0].id) { r ->
+    /** 28 December 2026: the page had an Undo of its own beside the app's "Download removed", so one removal offered it twice. */
+    @Test fun aRemovedSongLeavesTheListAndTheAppsOwnNoticeOffersUndo() = withPage(pending = "local" to tracks[0].id) { r ->
         r.settle()
-        assertTrue(r.tagged("downloads_undo_toast").isNotEmpty(), "Undo toast shown")
-        val undo = r.tagged("downloads_undo_button").firstOrNull() ?: error("Undo button missing")
-        r.click(undo)
-        r.settle()
-        assertTrue(r.calls.any { it == DesktopCommand.UndoDownloadRemoval }, "Undo dispatches: ${r.calls}")
+        assertTrue(r.text(tracks[0].title) == null, "the row is gone"); assertTrue(r.text("Undo") == null, "the page offers no second Undo")
     }
 
     @Test fun searchMissShowsFilterEmptyStateWithClearActionAndNoDuplicateRowPlayTarget() = withPage(search = "NoSuchTrackXYZ") { r ->

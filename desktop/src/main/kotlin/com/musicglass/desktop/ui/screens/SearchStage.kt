@@ -647,11 +647,14 @@ private fun SearchLanding(
             .collect { latestHeaderScroll(it) }
     }
 
-    val moodTiles = remember(state.exploreMoods, state.moods) {
+    var everyMood by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val moodCount = if (state.exploreMoods.isNotEmpty()) state.exploreMoods.size else state.moods.size
+    val moodTiles = remember(state.exploreMoods, state.moods, everyMood) {
+        val shown = if (everyMood) Int.MAX_VALUE else RiffRedesignSearch.moodsMaxTiles
         if (state.exploreMoods.isNotEmpty()) {
-            state.exploreMoods.take(RiffRedesignSearch.moodsMaxTiles)
+            state.exploreMoods.take(shown)
         } else {
-            state.moods.take(RiffRedesignSearch.moodsMaxTiles).map { mood ->
+            state.moods.take(shown).map { mood ->
                 ExploreMoodTile(title = mood.title, browseId = mood.browseId, params = mood.params, kind = "mood")
             }
         }
@@ -707,7 +710,7 @@ private fun SearchLanding(
             if (moodTiles.isNotEmpty()) {
                 item(key = "search-landing-moods") {
                     Spacer(Modifier.height(RiffRedesignShell.shelfGap))
-                    SearchMoodsGrid(moodTiles, dispatch)
+                    SearchMoodsGrid(moodTiles, dispatch, everyMood, onEvery = { everyMood = !everyMood }.takeIf { moodCount > RiffRedesignSearch.moodsMaxTiles })
                 }
             }
 
@@ -1100,19 +1103,20 @@ private fun SearchRecentQueryRow(query: String, dispatch: HostCommandSink) {
 private fun SearchMoodsGrid(
     tiles: List<ExploreMoodTile>,
     dispatch: HostCommandSink,
+    every: Boolean,
+    onEvery: (() -> Unit)?,
 ) {
     Column(Modifier.fillMaxWidth()) {
         ShelfHeading(
             title = "Moods & genres",
             trailing = {
                 RiffLink("Surprise me", { dispatch(DesktopCommand.SurpriseMe) }, Modifier.testTag("surprise_me"))
-                Spacer(Modifier.width(RiffSpace.section))
-                SearchSeeAllChevron(
-                    sectionLabel = "Moods & genres",
-                    onClick = {
-                        dispatch(DesktopCommand.OpenSeeAll("Moods & genres", "search", EXPLORE_MOODS_BROWSE_ID, kind = "moods"))
-                    },
-                )
+                // They open here: the See all page shows covers, and answered "Nothing here yet" for these tiles.
+                if (onEvery != null) {
+                    Spacer(Modifier.width(RiffSpace.section))
+                    if (every) RiffLink("Show fewer", onEvery, Modifier.testTag("moods_fewer"))
+                    else SearchSeeAllChevron(sectionLabel = "Moods & genres", onClick = onEvery)
+                }
             },
         )
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -1367,7 +1371,7 @@ private fun SearchChartColumn(
                 }
                 Column(Modifier.weight(RiffRedesignShell.fullFraction)) {
                     RiffText(entry.card.title, style = RiffRedesignShell.rowTitleStyle, color = RiffColors.white, tracked = false, maxLines = 1)
-                    val line = inRiffDots(entry.card.subtitle).ifBlank { entry.statText.orEmpty() }
+                    val line = withPlayCount(entry.card.subtitle, rememberPlayCount(entry.card)).ifBlank { entry.statText.orEmpty() }
                     if (line.isNotBlank()) {
                         RiffText(line, style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false, maxLines = 1)
                     }
@@ -1672,13 +1676,14 @@ internal fun SearchStage(
                     Spacer(Modifier.height(RiffRedesignSearch.resultsTopGap))
                     ShelfHeading(
                         title = filter,
-                        trailing = {
+                        // Nothing found leaves nothing to sort; while the rows still load the button keeps its place.
+                        trailing = if (kindCards.isEmpty() && kindSongs.isEmpty() && page != null && !page.loading && page.next == null) null else ({
                             SortChip(
                                 label = "Sort: ${sort.label}",
                                 onClick = { sort = if (sort == SearchResultSort.Title) SearchResultSort.Relevance else SearchResultSort.Title },
                                 modifier = Modifier.testTag("search_sort"),
                             )
-                        },
+                        }),
                     )
                 }
                 if (filter == "Songs") items(kindSongs.size, key = { "song:" + kindSongs[it].scope + kindSongs[it].id }) { at ->
@@ -2032,7 +2037,7 @@ internal fun SearchTopCard(
         coverPlay(card, owner, dispatch)?.invoke() ?: openSearchCard(card, dispatch, owner)
     }
     val subtitleLine = remember(card, line) {
-        val count = card.facts?.count?.takeIf { it.isNotBlank() && !line.contains(it, ignoreCase = true) }
+        val count = card.facts?.count?.let(::inRiffCounts)?.takeIf { it.isNotBlank() && !line.contains(it, ignoreCase = true) }
         if (count != null) "$line \u00b7 $count" else line
     }
     val isArtistCard = card.kind == CatalogKind.Artist
@@ -2376,7 +2381,7 @@ private fun LyricsSearchStage(
                         onSelectLyrics = {},
                     )
                     Spacer(Modifier.height(RiffSpace.item))
-                    RiffText("Complete downloads \u00b7 saved lyrics only", style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false)
+                    RiffText("Looks in the saved lyrics of your downloaded songs", style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false)
                 }
             }
             state.status?.let { message ->

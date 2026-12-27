@@ -212,7 +212,7 @@ internal object RiffRedesignDownloads {
     const val emptyHowRimAlpha = 0.08f
     const val emptyHowBodyAlpha = 0.70f
 
-    /** Song context menu (.menu, .dimmer) and Undo toast (.toast). */
+    /** Song context menu (.menu, .dimmer). */
     const val menuDimmerAlpha = 0.18f
     val menuWidth = 290.dp
     val menuCorner = 28.dp
@@ -227,18 +227,6 @@ internal object RiffRedesignDownloads {
     const val menuIconAlpha = 0.80f
     const val menuDividerAlpha = 0.10f
 
-    val toastBottom = 124.dp
-    val toastHeight = 52.dp
-    val toastCorner = 26.dp
-    val toastStartPad = 22.dp
-    val toastEndPad = 10.dp
-    val toastGap = 18.dp
-    val toastUndoHeight = 36.dp
-    val toastUndoCorner = 18.dp
-    val toastUndoPadX = 16.dp
-    const val toastBgAlpha = 0.85f
-    const val toastRimAlpha = 0.12f
-    const val toastUndoBgAlpha = 0.12f
 
     val listBottomClearance = 160.dp
 
@@ -425,18 +413,6 @@ internal object RiffRedesignDownloads {
     val menuItemStyle = TextStyle(
         fontFamily = SfProDisplayFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = mockSp(15f),
-        letterSpacing = 0.em,
-    )
-    val toastTextStyle = TextStyle(
-        fontFamily = SfProDisplayFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = mockSp(15f),
-        letterSpacing = 0.em,
-    )
-    val toastUndoStyle = TextStyle(
-        fontFamily = SfProDisplayFamily,
-        fontWeight = FontWeight.Bold,
         fontSize = mockSp(15f),
         letterSpacing = 0.em,
     )

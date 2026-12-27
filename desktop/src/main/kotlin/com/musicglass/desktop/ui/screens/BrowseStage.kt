@@ -851,7 +851,8 @@ private fun BrowseSongRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (item.artist.isNotBlank()) SongLine(song, dispatch, RiffRedesignBrowse.songArtistStyle, RiffColors.white.copy(alpha = RiffRedesignBrowse.songArtistAlpha))
+            if (item.artist.isNotBlank()) SongLine(song, dispatch, RiffRedesignBrowse.songArtistStyle, RiffColors.white.copy(alpha = RiffRedesignBrowse.songArtistAlpha),
+                extra = rememberSongPlayCount(song))
         }
         if (item.durationLabel.isNotBlank()) {
             RiffText(

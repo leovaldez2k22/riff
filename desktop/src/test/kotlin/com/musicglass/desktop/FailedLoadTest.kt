@@ -129,6 +129,10 @@ class SmallWordsTest {
     }
     @Test fun youTubesPlaylistLineIsSaidOnce() {
         assertEquals("Playlist \u00b7 2026", providerPlaylistLine("Playlist \u2022 2026"))
+        assertEquals("Chart \u00b7 2026", providerPlaylistLine("Chart \u2022 2026")); assertNull(providerPlaylistLine("Chart"))
+        fun page(vararg kinds: CatalogKind) = kinds.mapIndexed { i, kind -> SeeAllEntry("$i", "T", "", card = ProviderHomeCard("T", "", null, kind = kind)) }
+        assertEquals("albums", seeAllCoversWord(page(CatalogKind.Album, CatalogKind.Album), false, false)); assertEquals("releases", seeAllCoversWord(page(CatalogKind.Album), true, false))
+        assertEquals("playlist", seeAllCoversWord(page(CatalogKind.Playlist), false, true)); assertEquals("items", seeAllCoversWord(page(CatalogKind.Playlist, CatalogKind.Album), false, false))
         assertNull(providerPlaylistLine("Mira Okafor")); assertNull(providerPlaylistLine(""))
     }
 }

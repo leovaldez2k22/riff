@@ -189,7 +189,8 @@ internal class RadioContinuation(private val host: HostContext) {
                             commitQueue(snapshot.queueEntries + additions)
                         } else if (hitEnd) {
                             ended = true
-                            noMoreRecommendations()
+                            // The song stopped meanwhile (YouTube refused it, or the listener paused): what was said about that stays.
+                            if (onDemand || snapshot.playWhenReady) noMoreRecommendations()
                         }
                     }
                 } catch (cancel: CancellationException) {

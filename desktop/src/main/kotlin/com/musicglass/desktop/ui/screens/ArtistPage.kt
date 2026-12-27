@@ -823,7 +823,7 @@ private fun ArtistTopSongRow(
     // Owner, 10 December 2026: a song whose card printed no count gets the looked-up one ("1.7B" over "plays").
     val looked = if (facts?.count.isNullOrBlank()) rememberSongPlayCount(song) else null
     // The word stands under the number, so it is not said twice ("3.3B plays" over "plays").
-    val countText = (facts?.short ?: facts?.count ?: looked)?.let(::withoutPlaysWord)
+    val countText = (facts?.short ?: facts?.count ?: looked)?.let { withoutPlaysWord(inRiffCounts(it)) }
 
     SongRowFrame(song, dispatch, onClick, shape = shape) { row ->
         Box(
@@ -1617,7 +1617,7 @@ private fun ArtistFeaturedVideoCard(
                 .padding(start = RiffRedesignArtist.videoBigCapStart, bottom = RiffRedesignArtist.videoBigCapBottom, end = RiffRedesignArtist.videoBigPlaySize + RiffRedesignArtist.videoBigPlayEnd),
         ) {
             RiffText(card.title, style = RiffRedesignArtist.videoBigTitleStyle, color = RiffColors.white, tracked = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val sub = card.facts?.count ?: withPlayCount(card.subtitle, rememberPlayCount(card))
+            val sub = card.facts?.count?.let(::inRiffCounts) ?: withPlayCount(card.subtitle, rememberPlayCount(card))
             if (sub.isNotBlank()) {
                 RiffText(sub, style = RiffRedesignArtist.recordSubStyle, color = RiffColors.white.copy(alpha = RiffRedesignArtist.turnedSubAlpha), tracked = false, maxLines = 1)
             }
@@ -1675,7 +1675,7 @@ private fun ArtistSmallVideoCard(
         }
         Spacer(Modifier.height(RiffRedesignArtist.videoSmallTitleTop))
         RiffText(card.title, style = RiffRedesignArtist.videoSmallTitleStyle, color = RiffColors.white, tracked = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        val sub = card.facts?.count ?: withPlayCount(card.subtitle, rememberPlayCount(card))
+        val sub = card.facts?.count?.let(::inRiffCounts) ?: withPlayCount(card.subtitle, rememberPlayCount(card))
         if (sub.isNotBlank()) {
             RiffText(sub, style = RiffRedesignArtist.recordSubStyle, color = RiffColors.white.copy(alpha = RiffRedesignArtist.videoSubAlpha), tracked = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

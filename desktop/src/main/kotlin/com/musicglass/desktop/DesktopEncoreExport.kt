@@ -28,7 +28,7 @@ internal object DesktopEncoreExport {
         put("heardMs",summary.listenedMs);put("plays",summary.plays);put("songs",summary.songs);put("artists",summary.artists);put("albums",summary.albums)
         put("historyStart",summary.historyStart?.let{JsonPrimitive(it.toString())}?:JsonNull)
         put("hours",JsonArray(summary.hours.map(::JsonPrimitive)))
-        put("calendar",JsonObject(summary.calendar.mapKeys{it.key.toString()}.mapValues{JsonPrimitive(it.value)}))
+        put("calendar",JsonObject(summary.calendar.filterKeys(summary.period::contains).mapKeys{it.key.toString()}.mapValues{JsonPrimitive(it.value)}))
         put("top",buildJsonObject{for(kind in listOf("song","album","artist","genre"))put(kind,JsonArray(summary.top(kind).map{item->buildJsonObject{
             put("key",item.key);put("title",item.title);put("subtitle",item.subtitle);put("plays",item.plays);put("heardMs",item.listenedMs)
         }}))})

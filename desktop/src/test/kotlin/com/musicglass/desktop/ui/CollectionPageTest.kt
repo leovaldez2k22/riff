@@ -71,7 +71,9 @@ class CollectionPageTest {
         height: Int = 900,
         search: String = "",
         block: suspend (Rig) -> Unit,
-    ) = withOffscreenUi { ui ->
+    ) = withScene(width, height, { CollectionPage(model, {}, {}, { _, _ -> }, modifier = Modifier.fillMaxSize(), initialSearch = search) }, block)
+
+    private fun withScene(width: Int, height: Int, page: @androidx.compose.runtime.Composable () -> Unit, block: suspend (Rig) -> Unit) = withOffscreenUi { ui ->
         assertTrue(java.awt.Window.getWindows().isEmpty())
         val scene = ImageComposeScene(width, height, Density(1f), ui) {
             RiffTheme(true) {
@@ -80,7 +82,7 @@ class CollectionPageTest {
                     LocalArtworkRepository provides null,
                     LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full),
                 ) {
-                    CollectionPage(model, {}, {}, { _, _ -> }, modifier = Modifier.fillMaxSize(), initialSearch = search)
+                    page()
                 }
             }
         }
@@ -134,6 +136,16 @@ class CollectionPageTest {
         r.settle()
         assertTrue(r.text("Rename playlist").isNotEmpty(), "own playlist offers Rename playlist")
         assertTrue(r.text("Delete playlist").isNotEmpty(), "own playlist offers Delete playlist")
+    }
+
+    @Test fun aPlaylistKeptForTheSignedInAccountIsAlsoOnesOwn() {
+        val kept = PlaylistItem(playlistPresentationId("account_1", "pl"), "Night drive", "", tracks[0].dominantColor, tracks, tracks.indices.map { "e$it" }, scope = "account_1", storageId = "pl")
+        withScene(1440, 900, { PlaylistDetailStage(kept, {}, Modifier.fillMaxSize()) }) { r ->
+            r.settle()
+            r.click(r.tagged("collection_cover_more") ?: error("the More button"))
+            r.settle()
+            assertTrue(r.text("Rename playlist").isNotEmpty() && r.text("Delete playlist").isNotEmpty(), "songs saved while signed in make such a playlist")
+        }
     }
 
     @Test fun anAccountPlaylistHasNoRenameOrDelete() = withPage(playlist.copy(ownPlaylist = false)) { r ->

@@ -76,6 +76,9 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
     private val wallClock: () -> Long = System::currentTimeMillis) :AutoCloseable {
     /** Before an account goes: whether the owner stays, as when YouTube ends the sign-in. */
     @Volatile internal var quiesce:suspend(ownerStays:Boolean)->Unit={}
+    /** The same person is signing in again: the new session takes the old one's place in one step, with no signed-out moment between. */
+    @Volatile internal var renewing=false
+        private set
     @Volatile internal var onVerifiedAccount: (stableId: String, localScope: String) -> Unit = { _, _ -> }
     @Volatile private var retiring=false
     private val gate=Mutex();private val operation=AtomicLong()
@@ -133,7 +136,7 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
             if(ticket!=operation.get()||!accounts.isCurrent(expected))return@withLock false
             // The same person signing in again keeps their queue, and what is playing goes on.
             val owner=musicScopeFor(candidate.syncId);val old=activeScope
-            retiring=true;try{quiesce(owner==old)}finally{retiring=false}
+            retiring=true;renewing=owner==old;try{quiesce(owner==old)}finally{retiring=false;renewing=false}
             currentCoroutineContext().ensureActive()
             if(ticket!=operation.get()||!accounts.isCurrent(expected))return@withLock false
             accounts.commitMusic(expected,owner,result.profile) {

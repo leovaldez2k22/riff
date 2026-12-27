@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,6 +24,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 
 /**
  * Redesign v2 §10 `PageTitleRow` (`shell.css .top`, `.title`, `.avatar`):
@@ -180,3 +186,27 @@ internal fun ShelfHeading(
 }
 
 internal val AZ_RAIL_LETTERS: List<String> = listOf("#") + ('A'..'Z').map { it.toString() }
+
+/**
+ * The letters down the side of a long list. In a window too short for the design's spacing they move closer, so that
+ * V to Z no longer stand behind the player bar; where not even that fits, the list goes without them.
+ */
+@Composable
+internal fun RiffAzRail(
+    activeLetter: String?, availableLetters: Set<String>, onSelect: (String) -> Unit,
+    room: Dp, width: Dp, pitch: Dp, style: TextStyle, quiet: Color, modifier: Modifier = Modifier,
+) {
+    val step = minOf(pitch, room / AZ_RAIL_LETTERS.size)
+    if (step < RiffRedesignShell.azSmallestPitch) return
+    Column(modifier.width(width), horizontalAlignment = Alignment.CenterHorizontally) {
+        for (letter in AZ_RAIL_LETTERS) {
+            Box(
+                Modifier.width(width).height(step)
+                    .then(if (letter in availableLetters) Modifier.riffClickable(role = Role.Button, label = "Jump to $letter") { onSelect(letter) } else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                RiffText(letter, modifier = Modifier.wrapContentHeight(unbounded = true), style = style, color = if (letter == activeLetter) LocalAccent.current else quiet, tracked = false, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}

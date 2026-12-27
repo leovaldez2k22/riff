@@ -51,6 +51,12 @@ class RemainingProblemsTest {
         withTimeout(10_000) { host.state.first { it.catalogRequest.id == "UCDPM_n1atn2ijUwHd0NNRQw" } }
     }
 
+    @Test fun anArtistFromTheLibraryOpensTheArtistsPage(): Unit = runBlocking {
+        val host = hosts.create()
+        host.dispatch(DesktopCommand.BrowseProvider("MPLAUCDPM_n1atn2ijUwHd0NNRQw"))
+        withTimeout(10_000) { host.state.first { it.catalogRequest.id == "UCDPM_n1atn2ijUwHd0NNRQw" } }
+    }
+
     // N17: "[offset:+n]" brings the words forward, as other players read it.
     @Test fun aPositiveLyricsOffsetBringsTheWordsForward() {
         val sooner = assertNotNull(parseLrc("[offset:+500]\n[00:02.00]<00:02.00>one <00:03.00>two<00:04.00>", 20_000, "t", "u"))

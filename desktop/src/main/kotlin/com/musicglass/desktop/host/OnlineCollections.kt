@@ -35,7 +35,7 @@ internal class OnlineCollections(private val host: HostContext) {
                 suspend fun page(cursor: String?) = load(DesktopCommand.BrowseProvider(command.id, cursor, accountScope = lease?.token?.scope), lease)
                 var page = page(null)
                 val first = page
-                if (command.id.startsWith("UC") || command.id.startsWith("MPLAUC")) {
+                if (command.id.startsWith("UC") || command.id.startsWith(LIBRARY_ARTIST)) {
                     // An artist's page shows five songs and says where the rest are.
                     val shelf = page.sections.firstOrNull { section -> section.cards.any { it.videoId != null && it.kind == CatalogKind.Song } }
                     val more = shelf?.more
@@ -159,3 +159,6 @@ internal fun newSongs(songs: List<SongItem>, known: Set<String>): List<SongItem>
 private const val STATION_WAIT_MS = 1_500L
 private const val SURPRISE_TRIES = 4
 private const val ONLINE_COLLECTION_LIMIT = 5000
+
+/** How YouTube Music's library names an artist: MPLA before the channel's own id. */
+internal const val LIBRARY_ARTIST = "MPLAUC"

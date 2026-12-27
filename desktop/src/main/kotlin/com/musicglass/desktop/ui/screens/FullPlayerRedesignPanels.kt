@@ -82,6 +82,7 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -247,6 +248,21 @@ private fun formatShortLyricsOffset(offsetMs: Long): String {
     val sign = if (tenths > 0) "+" else if (tenths < 0) "\u2212" else ""
     val absT = abs(tenths)
     return "$sign${absT / 10}.${absT % 10} s"
+}
+
+/**
+ * How bright a line that is not being sung stands, by its distance from the one that is. 28 December 2026: between two lines
+ * the one just sung fell below its neighbours, a dark gap in the middle of the page, until the next began.
+ */
+internal fun restingLyricAlpha(index: Int, focus: Int): Float {
+    val distance = index - focus
+    return when {
+        focus < 0 -> RiffRedesignPlayer.lyricsD3Alpha
+        distance <= -2 -> RiffRedesignPlayer.lyricsPastAlpha
+        abs(distance) <= 1 -> RiffRedesignPlayer.lyricsD1Alpha
+        distance == 2 -> RiffRedesignPlayer.lyricsD2Alpha
+        else -> RiffRedesignPlayer.lyricsD3Alpha
+    }
 }
 
 /**
@@ -640,16 +656,12 @@ internal fun FullPlayerRedesignLyricsPanel(
                                             }
                                         }
                                     } else {
-                                        val distance = if (focusIndex >= 0) index - focusIndex else 0
                                         val lineAlpha = when {
                                             index == matchLine -> RiffOpacity.opaque
                                             sharing && !isChosen -> RiffRedesignPlayer.lyricsD2Alpha
                                             !timed -> RiffOpacity.opaque
                                             isActive -> RiffOpacity.opaque
-                                            distance <= -2 -> RiffRedesignPlayer.lyricsPastAlpha
-                                            abs(distance) == 1 -> RiffRedesignPlayer.lyricsD1Alpha
-                                            distance == 2 -> RiffRedesignPlayer.lyricsD2Alpha
-                                            else -> RiffRedesignPlayer.lyricsD3Alpha
+                                            else -> restingLyricAlpha(index, focusIndex)
                                         }
                                         val chosenShape = RoundedCornerShape(RiffLyrics.chosenCorner)
                                         Column(
@@ -919,7 +931,7 @@ internal fun FullPlayerRedesignQueuePanel(
     }
     val (userUpcoming, autoplayEntries) = remember(afterEntries) { splitUpcomingAndAutoplay(afterEntries) }
 
-    val computedSubtitle = remember(gallery?.queueSubtitle, slice, userUpcoming, remoteName) {
+    val computedSubtitle = remember(gallery?.queueSubtitle, slice, userUpcoming, autoplayEntries, remoteName) {
         gallery?.queueSubtitle ?: run {
             val remoteQ = slice?.remoteQueue
             if (isRemote && remoteQ != null) {
@@ -936,7 +948,7 @@ internal fun FullPlayerRedesignQueuePanel(
                 buildList {
                     if (src != null) add("From $src")
                     if (count > 0) add("$count ${if (count == 1) "song" else "songs"}, $length")
-                }.joinToString(" \u00b7 ").ifBlank { "From your queue" }
+                }.joinToString(" \u00b7 ").ifBlank { if (autoplayEntries.isNotEmpty()) "Autoplay goes on from here" else "Nothing after this song" }
             }
         }
     }
@@ -1315,7 +1327,7 @@ internal fun FullPlayerRedesignQueuePanel(
                                 if (autoplayEntries.isNotEmpty()) {
                                     item(key = "autoplay_heading") {
                                         RedesignAutoplayHeader(
-                                            subtitle = "Songs like this, after the album",
+                                            subtitle = "Songs like this",
                                             onNewBatch = { dispatch(DesktopCommand.RefreshSuggestions) },
                                         )
                                         StationMoodChips(slice?.stationMoods.orEmpty(), dispatch)
@@ -1840,6 +1852,7 @@ private fun RedesignQueueItemRow(
             else -> false
         }
     }
+    val compact = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } < RiffRedesignPlayer.queueCompactWindow
     val row = @Composable {
     Row(
         Modifier
@@ -1863,15 +1876,15 @@ private fun RedesignQueueItemRow(
             )
             .padding(horizontal = RiffRedesignPlayer.queueRowPadX, vertical = RiffRedesignPlayer.queueRowPadY),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(RiffRedesignPlayer.queueRowGap),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) RiffRedesignPlayer.queueCompactGap else RiffRedesignPlayer.queueRowGap),
     ) {
         Box(
-            Modifier.width(RiffRedesignPlayer.queueSlotWidth),
+            Modifier.width(if (compact) RiffRedesignPlayer.queueCompactSlot else RiffRedesignPlayer.queueSlotWidth),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 Modifier
-                    .size(coverSize)
+                    .size(if (compact) minOf(coverSize, RiffRedesignPlayer.queueCompactSlot) else coverSize)
                     .shadow(RiffRedesignPlayer.queueCoverShadow, coverShape)
                     .clip(coverShape)
                     .background(RiffPageColour.slot),
@@ -1926,6 +1939,8 @@ private fun RedesignQueueItemRow(
                 }
             }
         }
+        // The two buttons stand side by side: a gap between them only took room from the name.
+        Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier
                 .size(RiffRedesignPlayer.queueIconSlot)
@@ -1973,6 +1988,7 @@ private fun RedesignQueueItemRow(
             }
         } else {
             Spacer(Modifier.size(RiffRedesignPlayer.queueIconSlot))
+        }
         }
     }
     }

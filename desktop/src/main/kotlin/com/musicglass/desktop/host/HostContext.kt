@@ -381,15 +381,16 @@ internal class HostContext(
     private val accountStreamRetries=java.util.concurrent.ConcurrentHashMap<String,Boolean>()
     internal val accountWrites=AccountWriteController(this)
     internal val musicSessions get()=accountRuntime.sessions
-    private fun syncWorkerMusic(clear:Boolean=false)=synchronized(workerMusicLock){
-        if(!audioBridge.connected)return@synchronized
+    /** True when the worker was given another session, for which it lets go of every song it had open. */
+    private fun syncWorkerMusic(clear:Boolean=false):Boolean=synchronized(workerMusicLock){
+        if(!audioBridge.connected)return@synchronized false
         val lease=if(clear)null else musicSessions.lease()
         val generation=audioBridge.connectionGeneration
-        if(workerMusicGeneration==generation&&workerMusicLease?.session===lease?.session&&workerMusicLease?.token==lease?.token)return@synchronized
-        if(lease==null&&workerMusicLease==null){workerMusicGeneration=generation;return@synchronized}
+        if(workerMusicGeneration==generation&&workerMusicLease?.session===lease?.session&&workerMusicLease?.token==lease?.token)return@synchronized false
+        if(lease==null&&workerMusicLease==null){workerMusicGeneration=generation;return@synchronized false}
         val result=audioBridge.sendCommand(AudioCommand.MusicSessionUpdate(audioBridge.nextId(),++workerMusicSequence,lease?.session),15)
-        if(!result.success){audioBridge.restartWorker();val handshake=audioBridge.sendCommand(AudioCommand.Handshake(audioBridge.nextId(),AudioProtocol.BUILD_ID,java.security.SecureRandom().nextLong()));check(handshake.success){"Music worker cleanup failed"};workerMusicLease=null;workerMusicGeneration=audioBridge.connectionGeneration;if(lease!=null){val installed=audioBridge.sendCommand(AudioCommand.MusicSessionUpdate(audioBridge.nextId(),++workerMusicSequence,lease.session),15);check(installed.success){"Music session could not reach the worker"};workerMusicLease=lease};return@synchronized}
-        workerMusicLease=lease;workerMusicGeneration=generation
+        if(!result.success){audioBridge.restartWorker();val handshake=audioBridge.sendCommand(AudioCommand.Handshake(audioBridge.nextId(),AudioProtocol.BUILD_ID,java.security.SecureRandom().nextLong()));check(handshake.success){"Music worker cleanup failed"};workerMusicLease=null;workerMusicGeneration=audioBridge.connectionGeneration;if(lease!=null){val installed=audioBridge.sendCommand(AudioCommand.MusicSessionUpdate(audioBridge.nextId(),++workerMusicSequence,lease.session),15);check(installed.success){"Music session could not reach the worker"};workerMusicLease=lease};return@synchronized true}
+        workerMusicLease=lease;workerMusicGeneration=generation;true
     }
     /** HOST-04: at most one `ACCOUNT_SESSION_REQUIRED` replay per scope per this window, so a stuck source cannot loop. */
     private var requiredRecoveryScope:String?=null
@@ -452,6 +453,18 @@ internal class HostContext(
      * queue is still its owner's, so it stays; the worker let the account's sound go, and what was playing goes on signed out.
      * [heard] is from before that: the worker reports a stop and an empty clock while it lets go.
      */
+    /**
+     * Actor. The worker gets the account's session. 28 December 2026: what played stopped when someone pressed Reconnect, and
+     * Play then said that no song was loaded: the worker had let go of it for the new session, and nobody gave it back.
+     */
+    private fun takeAccountToWorker() {
+        onLane {
+            val heard = liveSnapshot
+            if (syncWorkerMusic()) enqueue {
+                if (snapshot.running && heard.currentEntryId != null) endedSignIn(heard.copy(playWhenReady = heard.playWhenReady || snapshot.playWhenReady))
+            }
+        }
+    }
     private fun endedSignIn(heard:HostSnapshot){
         // 28 December 2026: songs that are nobody's open with the account too ([streamTicket]), so they stop with it as well.
         if(snapshot.queueEntries.none{it.song.playbackSource.startsWith("youtube:")&&!it.song.isLive})return
@@ -919,14 +932,14 @@ internal class HostContext(
                     }
                 }
             }
-            musicSessions.quiesce={ownerStays->val heard=liveSnapshot;musicCatalog.close();syncWorkerMusic(clear=true);enqueue{
+            musicSessions.quiesce={ownerStays->val heard=liveSnapshot;musicCatalog.close();if(!musicSessions.renewing){syncWorkerMusic(clear=true);enqueue{
                 if(ownerStays){endedSignIn(heard);return@enqueue}
                 val owner=queueOwner(snapshot.queueEntries)
                 if(owner!=null){
                     engineView=engineView.copy(engine=EngineQueue.Cold);sentSources=emptyMap();mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false)
                     saveOwnerQueue(owner)
                 }else endedSignIn(heard)
-            }}
+            }}}
             mutableState.value = snapshot.copy(initialized=true,isPlaying=false,notInterestedEntries=notInterested.entries())
             // Owner, 12 December 2026 (the first song was slow): once start-up has settled, the restored song is looked up.
             scope.launch { delay(STARTUP_LOOK_AHEAD_DELAY_MS); enqueue { lookAheadRestoredSong() } }
@@ -978,7 +991,7 @@ internal class HostContext(
                 if(account==AccountState.SignedOut&&snapshot.accountToken?.scope?.startsWith("account_")==true)streamRecoveryPlayIntent=false
                 mutableState.value=snapshot.copy(accountState=account,accountToken=token,musicSignIn=signIn,savedAccounts=saved,sessionBannerDismissed=if(snapshot.accountState!=account||snapshot.accountToken!=token)false else snapshot.sessionBannerDismissed)
                 val feedReady=when(account){AccountState.SignedOut->token.scope==Scopes.GUEST;AccountState.Restoring->false;is AccountState.SignedIn->musicSessions.lease(token)!=null;is AccountState.Expired->true}
-                if(changed&&snapshot.initialized&&feedReady){onLane{syncWorkerMusic()};musicCatalog.close();accountWrites.accountChanged();encoreMixes.accountChanged();smartLists.accountChanged();if(snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load();homeFeed.accountChanged();publicFeeds.accountChanged();providerLibrary.accountChanged()}
+                if(changed&&snapshot.initialized&&feedReady){takeAccountToWorker();musicCatalog.close();accountWrites.accountChanged();encoreMixes.accountChanged();smartLists.accountChanged();if(snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load();homeFeed.accountChanged();publicFeeds.accountChanged();providerLibrary.accountChanged()}
                 if(signIn.phase==MusicSignInPhase.Connected&&snapshot.currentRoute==WorkspaceRoute.SignIn){
                     // Back to where it was asked for: the account page, or the page whose notice said Reconnect.
                     if(navigation.previousRoute in setOf(WorkspaceRoute.Account,WorkspaceRoute.Home,WorkspaceRoute.Library)){navigation.back();publishNavigation()}else navigate(WorkspaceRoute.Account)

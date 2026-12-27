@@ -650,6 +650,20 @@ private fun groupArtistRecordsByYear(
     return groups.entries.map { it.key to it.value }
 }
 
+/** What a page of covers counts: a shelf of playlists said "42 albums", and New music, singles and all, too. */
+internal fun seeAllCoversWord(items: List<SeeAllEntry>, newMusic: Boolean, one: Boolean): String {
+    val kinds = items.mapNotNullTo(HashSet()) { it.card?.kind }
+    val word = when {
+        newMusic -> "release"
+        kinds.isEmpty() || kinds == setOf(CatalogKind.Album) -> "album"
+        kinds == setOf(CatalogKind.Playlist) -> "playlist"
+        kinds == setOf(CatalogKind.Artist) -> "artist"
+        kinds == setOf(CatalogKind.Podcast) -> "podcast"
+        else -> "item"
+    }
+    return if (one) word else word + "s"
+}
+
 @Composable
 private fun SeeAllHead(
     state: SeeAllScreenState,
@@ -680,7 +694,7 @@ private fun SeeAllHead(
                 }
                 if (count > 0) {
                     val unit = when (state.kind) {
-                        SeeAllKind.Albums -> if (count == 1) "album" else "albums"
+                        SeeAllKind.Albums -> seeAllCoversWord(state.items, state.newMusic, count == 1)
                         SeeAllKind.Songs -> if (count == 1) "song" else "songs"
                         SeeAllKind.Videos -> if (count == 1) "video" else "videos"
                         SeeAllKind.ArtistRecords -> if (count == 1) "record" else "records"
@@ -1420,7 +1434,8 @@ private fun SeeAllSongRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (entry.subtitle.isNotBlank()) SongLine(song, dispatch, RiffRedesignSeeAll.songArtistStyle, RiffColors.white.copy(alpha = RiffRedesignSeeAll.songArtistAlpha))
+                if (entry.subtitle.isNotBlank()) SongLine(song, dispatch, RiffRedesignSeeAll.songArtistStyle, RiffColors.white.copy(alpha = RiffRedesignSeeAll.songArtistAlpha),
+                    extra = entry.card?.let { rememberPlayCount(it) } ?: rememberSongPlayCount(song))
             }
             if (showAlbum) {
                 Box(Modifier.width(RiffRedesignSeeAll.songAlbumWidth)) { SongAlbumLink(song, dispatch, RiffRedesignSeeAll.songAlbumStyle, RiffColors.white.copy(alpha = RiffRedesignSeeAll.songAlbumAlpha)) }

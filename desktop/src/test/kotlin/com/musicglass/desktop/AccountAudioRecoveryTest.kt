@@ -81,6 +81,19 @@ class AccountAudioRecoveryTest {
         waitFor{f.host.accounts.state.value is AccountState.Expired&&f.host.snapshot.isPlaying&&!f.host.snapshot.busy}
     }
  }
+ /** 28 December 2026: Reconnect stopped the song, and Play then answered that no song was loaded. */
+ @Test fun aSongPlaysOnWhenTheSamePersonSignsInAgain():Unit=runBlocking {
+    for(playing in listOf(true,false))Fixture().use{f->f.signIn();f.host.dispatch(DesktopCommand.PlayTrack(f.track));waitFor{f.host.snapshot.isPlaying}
+        if(!playing){f.host.dispatch(DesktopCommand.SetPlaying(false));waitFor{!f.host.snapshot.isPlaying}}
+        val token=f.host.snapshot.accountToken;val opened=f.opens.get()
+        assertTrue(f.account.sessions.accept(fakeMusicSession("recovery-A")));waitFor{f.host.snapshot.accountToken!=token&&f.installs.last().session!=null}
+        repeat(3){f.host.awaitIdle().get(20,java.util.concurrent.TimeUnit.SECONDS);delay(100)}
+        if(!playing){assertFalse(f.host.snapshot.isPlaying);f.host.dispatch(DesktopCommand.SetPlaying(true))}
+        waitFor{f.host.snapshot.isPlaying&&f.opens.get()>opened&&!f.host.snapshot.busy}
+        delay(300);assertTrue(f.host.snapshot.isPlaying,"goes on: ${f.host.snapshot.notificationMessage}")
+        assertEquals("fx000000001",f.host.snapshot.currentTrack.id)
+    }
+ }
  /** The check at the start finds the sign-in ended: a song started meanwhile plays on, a queue at rest stays at rest. */
  @Test fun theStartChecksASignInThatHasEnded():Unit=runBlocking {
     for(playing in listOf(true,false)){

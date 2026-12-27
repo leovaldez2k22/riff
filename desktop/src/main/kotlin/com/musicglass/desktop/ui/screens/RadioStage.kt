@@ -97,6 +97,25 @@ internal data class RadioWindowEntry(
     val station: RadioStation? = null,
 )
 
+/** Feature 22: how many listen to the station [id] now, and since when it is on air, asked again each minute while the page shows. */
+@Composable
+private fun rememberStationNow(id: String?): StationNow? {
+    val host = LocalDesktopHost.current
+    val hidden = LocalPageHidden.current
+    var now by remember(id) { mutableStateOf<StationNow?>(null) }
+    LaunchedEffect(id, hidden, host) {
+        if (id != null && host != null && !hidden) while (true) {
+            host.stationNow(id)?.let { now = StationNow(it.listeners ?: now?.listeners, it.since ?: now?.since) }
+            delay(LISTENERS_EVERY_MS) // motion: loop
+        }
+    }
+    return now
+}
+
+/** "3.7K tuned in \u00b7 On air since November", or "Live" while the number is not known. */
+internal fun stationNowLine(now: StationNow?, listeners: Long): String =
+    listOfNotNull((now?.listeners ?: listeners).let { if (it > 0) "${listenersShort(it)} tuned in" else "Live" }, now?.since).joinToString(" \u00b7 ")
+
 /**
  * Owner, 9 December 2026 ("radio should function exactly like the phone"): a live station is played in its room, as
  * the phone's `RadioRoomHost` does for every live track, wherever it was started. The station is read from the playing
@@ -116,16 +135,20 @@ internal fun LiveRadioPlayer(snapshot: HostSnapshot, dispatch: HostCommandSink, 
     // (owner, 9 December 2026: with no room kept they did nothing). The building's list is loaded if it is not yet.
     val feed = snapshot.radioFeed
     LaunchedEffect(feed == PageState.Empty) { if (feed == PageState.Empty) dispatch(DesktopCommand.LoadPublicFeed(false, snapshot.radioCategory)) }
-    val order = remember(feed, rooms, snapshot.radioCategory) {
-        val answers = if (feed is PageState.Ready) radioAnswers(feed.items.flatMap { it.cards }, snapshot.radioCategory) else emptyMap()
+    val answers = remember(feed, snapshot.radioCategory) {
+        if (feed is PageState.Ready) radioAnswers(feed.items.flatMap { it.cards }, snapshot.radioCategory) else emptyMap()
+    }
+    val order = remember(answers, rooms) {
         val yours = rooms.map { RadioStation(it.handle, it.title, "", it.handle, "") }
         (yours + radioFloors(answers, rooms, YOUR_ROOMS).flatMap { it.stations }).distinctBy { it.id }
     }
+    val known = remember(answers, id) { answers.values.firstNotNullOfOrNull { list -> list.firstOrNull { it.id == id } } }
     val state = RadioRoomViewState(
         station = station,
         artworkUrl = track.artworkUrl ?: station.large,
-        listenersLabel = "Live",
-        floorName = track.album,
+        // Opened from the player bar the page said only "Live"; from the building it named the listeners and the room.
+        listenersLabel = stationNowLine(rememberStationNow(id), known?.listeners ?: 0L),
+        floorName = track.album.ifBlank { known?.category.orEmpty() },
         kept = kept,
         // A station that is still starting counts as playing, so its button stops it (28 December 2026).
         playing = snapshot.isPlaying || snapshot.playWhenReady,
@@ -237,21 +260,12 @@ internal fun RadioStage(
 
     var activeRoom by remember { mutableStateOf<RadioStation?>(null) }
     // Feature 22: while a room is open its listeners are asked again each minute.
-    val host = LocalDesktopHost.current
-    val roomHidden = LocalPageHidden.current
-    var roomNow by remember(activeRoom?.id) { mutableStateOf<StationNow?>(null) }
-    LaunchedEffect(activeRoom?.id, roomHidden, host) {
-        val id = activeRoom?.id
-        if (id != null && host != null && !roomHidden) while (true) {
-            host.stationNow(id)?.let { roomNow = StationNow(it.listeners ?: roomNow?.listeners, it.since ?: roomNow?.since) }
-            delay(LISTENERS_EVERY_MS) // motion: loop
-        }
-    }
+    val roomNow = rememberStationNow(activeRoom?.id)
     val effectiveRoom = gallery?.room ?: activeRoom?.let { st ->
         RadioRoomViewState(
             station = st,
             artworkUrl = st.large,
-            listenersLabel = listOfNotNull((roomNow?.listeners ?: st.listeners).let { if (it > 0) "${listenersShort(it)} tuned in" else "Live" }, roomNow?.since).joinToString(" \u00b7 "),
+            listenersLabel = stationNowLine(roomNow, st.listeners),
             floorName = st.category,
             kept = st.id in kept,
             playing = playing.id == st.id && playing.playing,

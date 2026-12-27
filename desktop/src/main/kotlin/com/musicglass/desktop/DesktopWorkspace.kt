@@ -615,7 +615,7 @@ private fun BoxScope.WorkspaceDockLayer(host: DesktopHost, hostState: State<Host
                 onPlay = {
                     val src = activeEncoreCloseup.source
                     encoreCloseup = null
-                    if (src != null) activeEncoreCloseup.onOpenItem(src)
+                    if (src != null) activeEncoreCloseup.onPlayItem(src)
                 },
                 onOpenAlbum = {
                     val src = activeEncoreCloseup.source

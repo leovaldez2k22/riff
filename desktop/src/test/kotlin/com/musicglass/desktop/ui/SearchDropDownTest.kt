@@ -117,6 +117,32 @@ class SearchDropDownTest {
         } finally { scene.close() }
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
+    /** 28 December 2026: "See all" beside Moods & genres led to a page that said "Nothing here yet". */
+    @Test fun everyMoodOpensWhereTheyStand() = withOffscreenUi { ui ->
+        val said = mutableListOf<DesktopCommand>()
+        val scene = ImageComposeScene(1280, 2400, Density(1f), ui) {
+            RiffTheme(true) {
+                CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
+                    SearchPage(
+                        state = SearchScreenState(query = "", catalog = LocalDesktopCatalog.current, suggestions = SearchSuggestions(emptyList(), emptyList()),
+                            recent = emptyList(), status = null, top = null, cards = emptyList(), mode = SearchMode.Catalog,
+                            exploreMoods = (1..40).map { ExploreMoodTile(title = "Mood $it", browseId = "FEmood$it", params = null, kind = "mood") }),
+                        dispatch = { said += it }, searchFocus = FocusRequester(), focusGeneration = 0,
+                    )
+                }
+            }
+        }
+        val r = Rig(scene)
+        try {
+            r.settle()
+            fun tiles() = r.nodes().count { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("mood:") == true }
+            suspend fun press(tag: String) { r.nodes().first { it.config.getOrNull(SemanticsProperties.TestTag) == tag }.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!(); r.settle() }
+            assertEquals(12, tiles())
+            press("search_see_all:Moods & genres"); assertEquals(40, tiles())
+            press("moods_fewer"); assertEquals(12, tiles())
+            assertTrue(said.none { it is DesktopCommand.OpenSeeAll })
+        } finally { scene.close() }
+    }
     /** Ctrl+K on a scrolled page must bring the floating field back into view, never focus it off-screen. */
     @Test fun ctrlKOnAScrolledPageBringsTheFieldBackIntoView() = withOffscreenUi { ui ->
         assertTrue(java.awt.Window.getWindows().isEmpty())

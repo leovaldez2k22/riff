@@ -72,7 +72,7 @@ internal fun rankedEntries(cards: List<ProviderHomeCard>, raw: JsonElement?): Li
     val stated = raw?.let(::statedRanks).orEmpty()
     return cards.mapIndexed { index, card ->
         val said = card.videoId?.let(stated::get) ?: card.browseId?.let(stated::get)
-        ChartEntry(rank = said?.first ?: (index + 1), card = card, move = said?.second, statText = card.facts?.count)
+        ChartEntry(rank = said?.first ?: (index + 1), card = card, move = said?.second, statText = card.facts?.count?.let(::inRiffCounts))
     }
 }
 

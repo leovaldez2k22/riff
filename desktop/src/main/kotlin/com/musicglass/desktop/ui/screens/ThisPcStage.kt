@@ -206,6 +206,7 @@ internal fun ThisPcStage(
     }
 
     CompositionLocalProvider(LocalColumnSort provides columnSort) { BoxWithConstraints(modifier.fillMaxSize().testTag("this_pc_stage")) {
+        val pageHeight = maxHeight
         val stageWidth = maxWidth
         if (isEmpty) {
             Column(Modifier.fillMaxSize()) {
@@ -482,17 +483,23 @@ internal fun ThisPcStage(
 
             // 14-this-pc.html .az right-edge A–Z jump rail on Songs Table.
             if (showTableColumns && columnSort.column in setOf(null, SongColumn.Title) && filteredSongs.isNotEmpty() && stageWidth >= RiffRedesignThisPc.hideYearBreakpoint) {
-                ThisPcAzRail(
+                RiffAzRail(
                     activeLetter = activeLetter,
                     availableLetters = letterIndexMap.keys,
                     onSelect = { letter ->
-                        val songIdx = letterIndexMap[letter] ?: return@ThisPcAzRail
+                        val songIdx = letterIndexMap[letter] ?: return@RiffAzRail
                         scope.launch { listState.scrollToItem(4 + songIdx) }
                     },
+                    room = pageHeight - RiffRedesignThisPc.azTop - LocalPageBottomClearance.current,
+                    width = RiffRedesignThisPc.azWidth,
+                    pitch = RiffRedesignThisPc.azRowHeight + RiffRedesignThisPc.azGap,
+                    style = RiffRedesignThisPc.azLetterStyle,
+                    quiet = RiffColors.white.copy(alpha = RiffRedesignThisPc.azMutedAlpha),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(top = RiffRedesignThisPc.azTop)
-                        .offset(x = RiffRedesignThisPc.azRightFromContent),
+                        .offset(x = RiffRedesignThisPc.azRightFromContent)
+                        .testTag("this_pc_az_rail"),
                 )
             }
         }
@@ -1392,47 +1399,6 @@ private fun ThisPcEmptyDropZone(
                 tracked = false,
                 textAlign = TextAlign.Center,
             )
-        }
-    }
-}
-
-@Composable
-private fun ThisPcAzRail(
-    activeLetter: String?,
-    availableLetters: Set<String>,
-    onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val accent = LocalAccent.current
-    Column(
-        modifier = modifier
-            .width(RiffRedesignThisPc.azWidth)
-            .testTag("this_pc_az_rail"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(RiffRedesignThisPc.azGap),
-    ) {
-        for (letter in AZ_RAIL_LETTERS) {
-            val active = letter == activeLetter
-            val available = letter in availableLetters
-            Box(
-                Modifier
-                    .width(RiffRedesignThisPc.azWidth)
-                    .height(RiffRedesignThisPc.azRowHeight)
-                    .then(
-                        if (available) {
-                            Modifier.riffClickable(role = Role.Button, label = "Jump to $letter") { onSelect(letter) }
-                        } else Modifier,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                RiffText(
-                    text = letter,
-                    style = RiffRedesignThisPc.azLetterStyle,
-                    color = if (active) accent else RiffColors.white.copy(alpha = RiffRedesignThisPc.azMutedAlpha),
-                    tracked = false,
-                    textAlign = TextAlign.Center,
-                )
-            }
         }
     }
 }

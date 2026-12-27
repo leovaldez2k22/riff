@@ -61,7 +61,8 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
             }
             if(signIn.cleanupRequired&&!signIn.signingOut)RiffButton("Retry sign-out cleanup",{confirm=true})
             if(signIn.signingOut)RiffText("Signing out…")
-            signIn.message?.let{RiffText(it,maxLines=5)}
+            // Under the profile "YouTube Music connected" already stands; the sign-in's own word for it is not said again.
+            signIn.message?.takeUnless{account is AccountState.SignedIn&&signIn.phase==MusicSignInPhase.Connected}?.let{RiffText(it,maxLines=5)}
             if(confirm&&!signIn.signingOut){
                 RiffGlassDialog("Sign out on this PC?",
                     "The YouTube Music session and sign-in browser data will be removed. Your local library, files and listening history stay on this PC.",

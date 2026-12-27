@@ -143,6 +143,8 @@ internal data class EncoreGalleryCoin(
     val unit: String,
     val metal: String, // "gold" | "silver" | "copper"
     val reachedLabel: String,
+    /** What its other side says. */
+    val back: String = reachedLabel,
 )
 
 internal data class EncoreGalleryCloseup(
@@ -151,9 +153,11 @@ internal data class EncoreGalleryCloseup(
     val artworkKey: String,
     val listened: String,
     val plays: String,
-    val songsValue: String,
-    val songsLabel: String,
-    val firstDay: String,
+    val songsValue: String? = null,
+    val songsLabel: String = "",
+    val firstDay: String? = null,
+    val playsLabel: String = "plays",
+    val openLabel: String = "Open album",
 )
 
 /**
@@ -244,6 +248,7 @@ internal data class EncoreCloseupRequest(
     val source: EncoreItem?,
     val onOpenItem: (EncoreItem) -> Unit,
     val onOpenHistory: () -> Unit,
+    val onPlayItem: (EncoreItem) -> Unit = onOpenItem,
 )
 
 @Composable
@@ -271,6 +276,9 @@ internal fun EncoreRedesignPage(
     onOpenDay: (LocalDate) -> Unit = {},
     /** Feature 55: opens the year's pictures; null while the year holds too little. */
     onYearCards: (() -> Unit)? = null,
+    /** The close-up's two buttons: the song, album or artist played, and its page opened. */
+    onPlayItem: (EncoreItem) -> Unit = onOpenItem,
+    onShowItem: (EncoreItem) -> Unit = onOpenItem,
 ) {
     val gallery = LocalEncoreGalleryOverride.current
     val scroll = rememberScrollState()
@@ -376,16 +384,17 @@ internal fun EncoreRedesignPage(
                             onTapHeapItem = { item, rank ->
                                 val model = EncoreGalleryCloseup(
                                     title = item.title,
-                                    byLine = listOfNotNull(item.subtitle.takeIf { it.isNotBlank() }, "number $rank this ${encoreRangeWord(range)}").joinToString(" \u00b7 "),
+                                    byLine = listOfNotNull(item.subtitle.takeIf { it.isNotBlank() }, "number $rank ${encoreThisRange(range)}").joinToString(" \u00b7 "),
                                     artworkKey = item.artwork.orEmpty(),
                                     listened = encoreShortTime(item.listenedMs),
                                     plays = item.plays.toString(),
-                                    songsValue = item.plays.coerceAtLeast(1).toString(),
-                                    songsLabel = "plays",
-                                    firstDay = periodLabel.take(6),
+                                    playsLabel = if (item.plays == 1) "play" else "plays",
+                                    songsValue = encoreShare(item, summary),
+                                    songsLabel = "of your listening",
+                                    openLabel = if (item.kind == EncoreKind.ARTIST) "Open artist" else "Open album",
                                 )
                                 if (onOpenCloseup != null) {
-                                    onOpenCloseup(EncoreCloseupRequest(model, item, onOpenItem, onOpenHistory))
+                                    onOpenCloseup(EncoreCloseupRequest(model, item, onShowItem, onOpenHistory, onPlayItem))
                                 } else {
                                     closeupSource = item
                                     closeupItem = model
@@ -472,13 +481,13 @@ internal fun EncoreRedesignPage(
                     val src = closeupSource
                     closeupItem = null
                     closeupSource = null
-                    if (src != null) onOpenItem(src)
+                    if (src != null) onPlayItem(src)
                 },
                 onOpenAlbum = {
                     val src = closeupSource
                     closeupItem = null
                     closeupSource = null
-                    if (src != null) onOpenItem(src)
+                    if (src != null) onShowItem(src)
                 },
                 onHistory = {
                     closeupItem = null
@@ -1049,25 +1058,11 @@ private fun EncoreMiddleBand(
     onOpenItem: (EncoreItem) -> Unit,
 ) {
     val accent = LocalAccent.current
-    val days = gallery?.weekDays ?: remember(summary) {
-        val bars = summary?.bars.orEmpty().take(7)
-        val maxMs = bars.maxOfOrNull { it.listenedMs }?.coerceAtLeast(1L) ?: 1L
-        val peakIdx = bars.indices.maxByOrNull { bars[it].listenedMs } ?: 0
-        bars.mapIndexed { idx, bar ->
-            val dow = bar.start.dayOfWeek
-            EncoreGalleryDay(
-                fullName = dow.getDisplayName(DayTextStyle.FULL, Locale.US),
-                shortName = dow.getDisplayName(DayTextStyle.SHORT, Locale.US),
-                durationLabel = encoreShortTime(bar.listenedMs),
-                barPercent = (bar.listenedMs.toFloat() / maxMs.toFloat()).coerceIn(0.08f, 1f),
-                artworkKey = summary?.calendarCovers?.get(bar.start)?.artwork.orEmpty(),
-                selected = idx == peakIdx,
-            )
-        }
-    }
+    val days = gallery?.weekDays ?: remember(summary) { encoreBarCards(summary) }
+    val barWord = remember(summary) { encoreBiggestWord(summary) }
     // The biggest day until the listener picks another; the pick stays when new listening updates the numbers.
     val peakDayIdx = days.indexOfFirst { it.selected }.coerceAtLeast(0)
-    val dayStands = gallery != null || summary?.bars.orEmpty().take(7).any { it.listenedMs > 0L }
+    val dayStands = gallery != null || summary?.bars.orEmpty().any { it.listenedMs > 0L }
     var pickedDay by remember(summary?.period, gallery) { mutableStateOf<Int?>(null) }
     val selectedDayIdx = pickedDay?.takeIf { it in days.indices } ?: peakDayIdx
 
@@ -1076,11 +1071,11 @@ private fun EncoreMiddleBand(
         EncoreDarkPanel(panelMod.testTag("encore_biggest")) {
             val activeDay = days.getOrNull(selectedDayIdx)
             val heading = gallery?.biggestDayHeading
-                ?: activeDay?.takeIf { dayStands }?.let { if (selectedDayIdx == peakDayIdx) "${it.fullName} was your biggest day" else it.fullName }
-                ?: "Biggest day"
+                ?: activeDay?.takeIf { dayStands }?.let { if (selectedDayIdx == peakDayIdx) "${it.fullName} was your biggest $barWord" else it.fullName }
+                ?: "Biggest $barWord"
             val sub = gallery?.biggestDaySub
                 ?: activeDay?.takeIf { dayStands }?.let { "${it.durationLabel} listened" }
-                ?: "No day stands out yet."
+                ?: "No $barWord stands out yet."
             RiffText(heading, style = RiffRedesignEncore.sectionTitleStyle, color = RiffColors.white, tracked = false)
             RiffText(
                 sub,
@@ -1089,8 +1084,9 @@ private fun EncoreMiddleBand(
                 tracked = false,
                 modifier = Modifier.padding(top = RiffRedesignEncore.sectionSubTop),
             )
-            // 3 day covers centered: prev (270, 0.5), chosen (390, 1.0), next (270, 0.5).
-            Row(
+            // 3 day covers centered: prev (270, 0.5), chosen (390, 1.0), next (270, 0.5). Without any cover the bars take the room.
+            val pictured = days.any { it.artworkKey.isNotBlank() }
+            if (pictured) Row(
                 Modifier
                     .fillMaxWidth()
                     .padding(top = RiffRedesignEncore.daysTop)
@@ -1146,8 +1142,8 @@ private fun EncoreMiddleBand(
                 Modifier
                     .fillMaxWidth()
                     .padding(top = RiffRedesignEncore.weekBarsTop)
-                    .height(RiffRedesignEncore.weekBarsHeight),
-                horizontalArrangement = Arrangement.spacedBy(RiffRedesignEncore.weekBarsGap),
+                    .height(if (pictured) RiffRedesignEncore.weekBarsHeight else RiffRedesignEncore.weekBarsHeight + RiffRedesignEncore.daysHeight),
+                horizontalArrangement = Arrangement.spacedBy(if (days.size > RiffRedesignEncore.fewBars) RiffRedesignEncore.monthBarsGap else RiffRedesignEncore.weekBarsGap),
                 verticalAlignment = Alignment.Bottom,
             ) {
                 val barShape = RoundedCornerShape(RiffRedesignEncore.weekBarCorner)
@@ -1189,6 +1185,7 @@ private fun EncoreMiddleBand(
                             color = if (on) RiffColors.white else RiffColors.white.copy(alpha = RiffRedesignEncore.goalSubAlpha),
                             tracked = false,
                             maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Visible,
                         )
                     }
                 }
@@ -1309,16 +1306,16 @@ private fun EncoreMiddleBand(
                         listOf("12 am" to 0, "6 am" to 6, "12 pm" to 12, "6 pm" to 18).forEach { (label, h) ->
                             val a = (h.toDouble() / 24.0) * 2.0 * PI - PI / 2.0
                             val layout = measurer.measure(label, tickStyle)
-                            val tx = cx + (96f * scale * cos(a)).toFloat() - layout.size.width / 2f
-                            val ty = cy + (96f * scale * sin(a)).toFloat() - layout.size.height / 2f
+                            val tx = cx + (90f * scale * cos(a)).toFloat() - layout.size.width / 2f
+                            val ty = cy + (90f * scale * sin(a)).toFloat() - layout.size.height / 2f
                             drawText(layout, topLeft = Offset(tx, ty))
                         }
                     }
-                    // Center circular artwork (140 dp in 470 viewBox -> scaled to 640: ~190.6 dp!).
-                    val centerArtDp = RiffRedesignEncore.clockSize * (140f / 470f)
+                    // 140 of the clock's 470, as wide as the clock really is: kept at its full size in a narrower panel, the
+                    // cover lay over "6 am" and "6 pm", which stand halfway between it and the bars.
                     Box(
                         Modifier
-                            .size(centerArtDp)
+                            .fillMaxWidth(140f / 470f).aspectRatio(1f)
                             .clip(CircleShape)
                             .riffClickable(focusShape = CircleShape, enabled = topCover != null, role = Role.Button, label = topCover?.title ?: "Top album") {
                                 topCover?.let(onOpenItem)
@@ -1340,12 +1337,12 @@ private fun EncoreMiddleBand(
             Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(RiffRedesignEncore.bandGap),
         ) {
-            BiggestDayPanel(Modifier.weight(1.25f).fillMaxHeight())
+            if (days.isNotEmpty()) BiggestDayPanel(Modifier.weight(1.25f).fillMaxHeight())
             HourClockPanel(Modifier.weight(1f).fillMaxHeight())
         }
     } else {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffRedesignEncore.bandGap)) {
-            BiggestDayPanel(Modifier.fillMaxWidth())
+            if (days.isNotEmpty()) BiggestDayPanel(Modifier.fillMaxWidth())
             HourClockPanel(Modifier.fillMaxWidth())
         }
     }
@@ -1358,43 +1355,13 @@ private fun EncoreFactsBand(
     wide: Boolean,
 ) {
     val accent = LocalAccent.current
-    val cards = gallery?.facts ?: remember(summary) {
-        val habits = summary?.habits
-        val topSong = summary?.top(EncoreKind.SONG)?.firstOrNull()
-        val songArts = summary?.top(EncoreKind.SONG)?.mapNotNull { it.artwork }.orEmpty()
-        listOf(
-            EncoreGalleryFact(
-                kind = "repeat",
-                prefix = "You played ",
-                highlight = habits?.mostRepeatedTitle ?: topSong?.title ?: "your top song",
-                suffix = " ${habits?.mostRepeatedPlays ?: topSong?.plays ?: 1} times.",
-                small = "Your most repeated song of the period",
-                // Its own cover: the song heard longest is often another one than the song repeated most.
-                artworkKeys = listOfNotNull(summary?.top(EncoreKind.SONG)?.firstOrNull { it.title == habits?.mostRepeatedTitle }?.artwork ?: topSong?.artwork),
-            ),
-            EncoreGalleryFact(
-                kind = "night",
-                prefix = "Peak listening around ",
-                highlight = encore12HourLabel(summary?.goldenHour ?: 23),
-                suffix = ".",
-                small = "Your golden hour",
-                artworkKeys = listOfNotNull(summary?.top(EncoreKind.ALBUM)?.firstOrNull()?.artwork ?: topSong?.artwork),
-            ),
-            EncoreGalleryFact(
-                kind = "session",
-                prefix = "${habits?.longestSessionPlays ?: 0} songs without a break.",
-                highlight = "",
-                suffix = "",
-                small = encoreShortTime(habits?.longestSessionMs ?: 0L),
-                artworkKeys = songArts.take(11),
-            ),
-        )
-    }
+    val cards = gallery?.facts ?: remember(summary) { encoreFacts(summary) }
+    if (cards.isEmpty()) return
 
     Column(Modifier.fillMaxWidth().testTag("encore_facts")) {
         RiffText("Only you did this", style = RiffRedesignEncore.sectionTitleStyle, color = RiffColors.white, tracked = false)
         RiffText(
-            "Three things nobody else\u2019s week had",
+            encoreFactsLine(cards.size, summary?.period?.range ?: EncoreRange.Week),
             style = RiffRedesignEncore.sectionSubStyle,
             color = RiffColors.white.copy(alpha = RiffRedesignEncore.bodyAlpha),
             tracked = false,
@@ -1409,6 +1376,7 @@ private fun EncoreFactsBand(
                 cards.forEach { card ->
                     EncoreFactStageCard(card, isFixture = gallery != null, accent = accent, modifier = Modifier.weight(1f).fillMaxHeight())
                 }
+                repeat(3 - cards.size) { Spacer(Modifier.weight(1f)) }
             }
         } else {
             Column(
@@ -1779,7 +1747,7 @@ private fun EncoreListBand(
 
     @Composable
     fun EveryDayPanel(panelMod: Modifier) {
-        val monthDate = summary?.period?.start ?: LocalDate.now()
+        val monthDate = remember(summary) { summary?.calendarMonth ?: LocalDate.now() }
         val monthName = gallery?.calendarMonthName
             ?: monthDate.month.getDisplayName(DayTextStyle.FULL, Locale.US)
         val leadEmpties = gallery?.calendarLeadEmpties
@@ -1805,7 +1773,7 @@ private fun EncoreListBand(
         EncoreDarkPanel(panelMod.testTag("encore_every_day")) {
             RiffText("Every day", style = RiffRedesignEncore.sectionTitleStyle, color = RiffColors.white, tracked = false)
             RiffText(
-                "Each day\u2019s most played cover, as large as that day",
+                if (gallery != null || artByDay.isNotEmpty()) "Each day\u2019s most played cover, as large as that day" else "The days you listened",
                 style = RiffRedesignEncore.sectionSubStyle,
                 color = RiffColors.white.copy(alpha = RiffRedesignEncore.bodyAlpha),
                 tracked = false,
@@ -1942,16 +1910,11 @@ private fun EncoreEndBand(
     val reachedCoins = gallery?.coins ?: remember(summary) {
         summary?.coins?.filter { it.reached }?.take(3).orEmpty().mapIndexed { idx, c ->
             val metal = listOf("gold", "silver", "copper").getOrElse(idx) { "copper" }
-            val unit = when (c.kind) {
-                CoinKind.Hours -> "hours"
-                CoinKind.Plays -> "plays"
-                CoinKind.Artists -> "artists"
-                CoinKind.Days -> "days"
-            }
-            EncoreGalleryCoin("%,d".format(c.mark), unit, metal, "reached")
+            EncoreGalleryCoin("%,d".format(c.mark), encoreCoinUnit(c.kind, c.mark), metal, "reached", back = "%,d\nnow".format(c.value))
         }
     }
     var flippedCoinIdx by remember { mutableStateOf<Int?>(null) }
+    val topSongs = if (gallery != null) 25 else summary?.top(EncoreKind.SONG)?.size?.coerceAtMost(25) ?: 0
 
     val nextCoin = remember(summary) { summary?.coins?.firstOrNull { !it.reached } }
     val fanArts = gallery?.fanArtworkKeys ?: remember(summary) {
@@ -2029,13 +1992,13 @@ private fun EncoreEndBand(
     fun CoinsPanel(panelMod: Modifier) {
         EncoreDarkPanel(panelMod.testTag("encore_coins")) {
             RiffText(
-                gallery?.coinsHeading ?: "${reachedCoins.size} coins so far",
+                gallery?.coinsHeading ?: if (reachedCoins.size == 1) "1 coin so far" else "${reachedCoins.size} coins so far",
                 style = RiffRedesignEncore.sectionTitleStyle,
                 color = RiffColors.white,
                 tracked = false,
             )
             RiffText(
-                "Turn one over for the day it was struck",
+                if (gallery != null) "Turn one over for the day it was struck" else "Turn one over to see where you stand now",
                 style = RiffRedesignEncore.sectionSubStyle,
                 color = RiffColors.white.copy(alpha = RiffRedesignEncore.bodyAlpha),
                 tracked = false,
@@ -2066,7 +2029,7 @@ private fun EncoreEndBand(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             if (flipped) {
-                                RiffText(coin.reachedLabel, style = RiffRedesignEncore.coinUnitStyle, color = ink, tracked = false, textAlign = TextAlign.Center)
+                                RiffText(coin.back, style = RiffRedesignEncore.coinUnitStyle, color = ink, tracked = false, textAlign = TextAlign.Center, maxLines = 2)
                             } else {
                                 RiffText(coin.value, style = RiffRedesignEncore.coinNumStyle, color = ink, tracked = false)
                                 RiffText(coin.unit, style = RiffRedesignEncore.coinUnitStyle, color = ink, tracked = false, modifier = Modifier.padding(top = RiffRedesignEncore.coinLabelTop))
@@ -2098,7 +2061,7 @@ private fun EncoreEndBand(
         EncoreDarkPanel(panelMod.testTag("encore_next_coin")) {
             RiffText("Next coin", style = RiffRedesignEncore.sectionTitleStyle, color = RiffColors.white, tracked = false)
             RiffText(
-                gallery?.nextCoinSub ?: "14 days in a row with at least ten minutes of music",
+                gallery?.nextCoinSub ?: nextCoin?.let(::encoreCoinToGo).orEmpty(),
                 style = RiffRedesignEncore.sectionSubStyle,
                 color = RiffColors.white.copy(alpha = RiffRedesignEncore.bodyAlpha),
                 tracked = false,
@@ -2109,7 +2072,7 @@ private fun EncoreEndBand(
                 horizontalArrangement = Arrangement.spacedBy(RiffRedesignEncore.coinsGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val fillFrac = gallery?.nextCoinFill ?: nextCoin?.progress ?: 0.5f
+                val fillFrac = gallery?.nextCoinFill ?: nextCoin?.progress ?: 0f
                 Box(
                     Modifier
                         .size(RiffRedesignEncore.coinSize)
@@ -2134,13 +2097,13 @@ private fun EncoreEndBand(
                     )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         RiffText(
-                            gallery?.nextCoinValue ?: (nextCoin?.mark?.toString() ?: "14"),
+                            gallery?.nextCoinValue ?: nextCoin?.let { "%,d".format(it.mark) }.orEmpty(),
                             style = RiffRedesignEncore.coinNumStyle,
                             color = RiffColors.white.copy(alpha = RiffRedesignEncore.bodyAlpha),
                             tracked = false,
                         )
                         RiffText(
-                            gallery?.nextCoinUnit ?: "days in a row",
+                            gallery?.nextCoinUnit ?: nextCoin?.let { encoreCoinUnit(it.kind, it.mark) }.orEmpty(),
                             style = RiffRedesignEncore.coinUnitStyle,
                             color = RiffColors.white.copy(alpha = RiffRedesignEncore.bodyAlpha),
                             tracked = false,
@@ -2149,7 +2112,7 @@ private fun EncoreEndBand(
                     }
                 }
                 RiffText(
-                    text = gallery?.nextCoinCopy ?: "Keep listening to strike your next coin.",
+                    text = gallery?.nextCoinCopy ?: nextCoin?.let(::encoreCoinSoFar).orEmpty(),
                     style = RiffRedesignEncore.heroSubStyle,
                     color = RiffColors.white.copy(alpha = RiffRedesignEncore.bodyAlpha),
                     tracked = false,
@@ -2165,7 +2128,7 @@ private fun EncoreEndBand(
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 RiffText("Now play it back", style = RiffRedesignEncore.sectionTitleStyle, color = RiffColors.white, tracked = false, textAlign = TextAlign.Center)
                 RiffText(
-                    "Your top 25 songs of the week, in order",
+                    encoreTopSongsLine(topSongs, summary?.period?.range ?: EncoreRange.Week),
                     style = RiffRedesignEncore.sectionSubStyle,
                     color = RiffColors.white.copy(alpha = RiffRedesignEncore.bodyAlpha),
                     tracked = false,
@@ -2219,12 +2182,12 @@ private fun EncoreEndBand(
                         .height(RiffRedesignEncore.whiteBtnHeight)
                         .clip(wShape)
                         .background(RiffColors.white, wShape)
-                        .riffClickable(focusShape = wShape, role = Role.Button, label = "Play your top 25", onClick = onPlayTop25),
+                        .riffClickable(focusShape = wShape, role = Role.Button, label = encoreTopSongs(topSongs), onClick = onPlayTop25),
                     horizontalArrangement = Arrangement.spacedBy(RiffRedesignEncore.whiteBtnGap, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RiffIcon(RiffIcons.Play, tint = RiffRedesignEncore.darkButtonText, modifier = Modifier.size(RiffRedesignEncore.whiteBtnIcon))
-                    RiffText("Play your top 25", style = RiffRedesignEncore.whiteBtnStyle, color = RiffRedesignEncore.darkButtonText, tracked = false)
+                    RiffText(encoreTopSongs(topSongs), style = RiffRedesignEncore.whiteBtnStyle, color = RiffRedesignEncore.darkButtonText, tracked = false)
                 }
                 val gShape = RoundedCornerShape(RiffRedesignEncore.glassBtnCorner)
                 Box(
@@ -2246,19 +2209,19 @@ private fun EncoreEndBand(
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffRedesignEncore.bandGap)) {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(RiffRedesignEncore.bandGap)) {
                 if (memories.isNotEmpty()) MemoriesPanel(Modifier.weight(1.25f).fillMaxHeight())
-                CoinsPanel(Modifier.weight(1f).fillMaxHeight())
+                if (reachedCoins.isNotEmpty()) CoinsPanel(Modifier.weight(1f).fillMaxHeight())
             }
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(RiffRedesignEncore.bandGap)) {
-                NextCoinPanel(Modifier.weight(1f).fillMaxHeight())
-                PlayItBackPanel(Modifier.weight(1.25f).fillMaxHeight())
+                if (gallery != null || nextCoin != null) NextCoinPanel(Modifier.weight(1f).fillMaxHeight())
+                if (topSongs > 0) PlayItBackPanel(Modifier.weight(1.25f).fillMaxHeight())
             }
         }
     } else {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffRedesignEncore.bandGap)) {
             if (memories.isNotEmpty()) MemoriesPanel(Modifier.fillMaxWidth())
-            CoinsPanel(Modifier.fillMaxWidth())
-            NextCoinPanel(Modifier.fillMaxWidth())
-            PlayItBackPanel(Modifier.fillMaxWidth())
+            if (reachedCoins.isNotEmpty()) CoinsPanel(Modifier.fillMaxWidth())
+            if (gallery != null || nextCoin != null) NextCoinPanel(Modifier.fillMaxWidth())
+            if (topSongs > 0) PlayItBackPanel(Modifier.fillMaxWidth())
         }
     }
 }
@@ -2282,13 +2245,16 @@ internal fun EncoreCloseupOverlay(
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
             .testTag("encore_closeup_dimmer"),
     )
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .zIndex(RiffRedesignEncore.closeOverlayZIndex)
             .comesAndGoes(TransformOrigin(.5f, .3f), sheet = true),
         contentAlignment = Alignment.TopCenter,
     ) {
+        // In a short window the cover gives way, so the buttons stand above the player bar.
+        val coverSize = (maxHeight - RiffRedesignEncore.closeupTop - RiffRedesignEncore.closeupBelowCover - RiffRedesignShell.pageBottomClearance)
+            .coerceIn(RiffRedesignEncore.closeupSmallestCover, RiffRedesignEncore.closeupCover)
         Column(
             Modifier
                 .padding(top = RiffRedesignEncore.closeupTop)
@@ -2300,7 +2266,7 @@ internal fun EncoreCloseupOverlay(
             val cShape = RoundedCornerShape(RiffRedesignEncore.closeupCoverCorner)
             Box(
                 Modifier
-                    .size(RiffRedesignEncore.closeupCover)
+                    .size(coverSize)
                     .shadow(RiffRedesignEncore.closeupCoverShadow, cShape)
                     .clip(cShape),
             ) {
@@ -2328,11 +2294,11 @@ internal fun EncoreCloseupOverlay(
                 Modifier.padding(top = RiffRedesignEncore.closeupNumsTop),
                 horizontalArrangement = Arrangement.spacedBy(RiffRedesignEncore.closeupNumsGap),
             ) {
-                listOf(
+                listOfNotNull(
                     closeup.listened to "listened",
-                    closeup.plays to "plays",
-                    closeup.songsValue to closeup.songsLabel,
-                    closeup.firstDay to "first played",
+                    closeup.plays to closeup.playsLabel,
+                    closeup.songsValue?.let { it to closeup.songsLabel },
+                    closeup.firstDay?.let { it to "first played" },
                 ).forEach { (v, l) ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         RiffText(v, style = RiffRedesignEncore.closeupStatStyle, color = RiffColors.white, tracked = false)
@@ -2366,10 +2332,10 @@ internal fun EncoreCloseupOverlay(
                         .height(RiffRedesignEncore.glassBtnHeight)
                         .clip(gShape)
                         .background(RiffColors.white.copy(alpha = RiffRedesignEncore.closeupGlassBtnAlpha), gShape)
-                        .riffClickable(focusShape = gShape, role = Role.Button, label = "Open album", onClick = onOpenAlbum),
+                        .riffClickable(focusShape = gShape, role = Role.Button, label = closeup.openLabel, onClick = onOpenAlbum),
                     contentAlignment = Alignment.Center,
                 ) {
-                    RiffText("Open album", style = RiffRedesignEncore.glassBtnStyle, color = RiffColors.white, tracked = false)
+                    RiffText(closeup.openLabel, style = RiffRedesignEncore.glassBtnStyle, color = RiffColors.white, tracked = false)
                 }
                 Box(
                     Modifier
@@ -2442,14 +2408,6 @@ internal fun encorePicture(artwork: String?, id: String = "encore-art:${artwork 
     return EmptyDesktopTrack.copy(id = id, artworkKey = artwork?.takeIf { address == null && it.isNotBlank() }, artworkUrl = address)
 }
 
-private fun encoreRangeWord(range: EncoreRange): String = when (range) {
-    EncoreRange.Day -> "day"
-    EncoreRange.Week -> "week"
-    EncoreRange.Month -> "month"
-    EncoreRange.Year -> "year"
-    EncoreRange.All -> "history"
-}
-
 internal fun encoreShortTime(ms: Long): String {
     val totalMin = (ms / 60_000L).toInt().coerceAtLeast(0)
     val h = totalMin / 60
@@ -2457,7 +2415,7 @@ internal fun encoreShortTime(ms: Long): String {
     return if (h > 0) "$h h %02d m".format(Locale.US, m) else "$m m"
 }
 
-private fun encore12HourLabel(hour: Int): String = when (val h = Math.floorMod(hour, 24)) {
+internal fun encore12HourLabel(hour: Int): String = when (val h = Math.floorMod(hour, 24)) {
     0 -> "12 am"
     in 1..11 -> "$h am"
     12 -> "12 pm"

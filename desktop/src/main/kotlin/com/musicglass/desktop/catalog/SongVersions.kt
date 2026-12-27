@@ -25,6 +25,8 @@ internal fun songOfVideo(video: ProviderHomeCard, song: ProviderHomeCard, place:
     fun plain(title: String) = lyricsNormalize(BRACKETS.replace(lyricsQueryTitle(title), " ").substringBefore(" | "))
     val wanted = plain(video.title); val found = plain(song.title)
     if (wanted.isNotBlank() && wanted == found) return true
+    // "yung kai - blue (official music video)": many videos carry the singer before or behind the name.
+    if (found.isNotBlank() && (singers(video) + singers(song)).any { wanted == it + found || wanted == found + it }) return true
     val a = video.durationMs; val b = song.durationMs
     return place == 0 && a != null && b != null && kotlin.math.abs(a - b) <= SAME_LENGTH_MS && scriptOf(video.title) != scriptOf(song.title)
 }

@@ -25,6 +25,12 @@ class PlayerLyricRowTest {
     )
     private val lyrics = PlayerLyrics.of(LyricsDocument("fixture", "", lines))!!
 
+    @Test fun theLineJustSungIsNeverDarkerThanTheLinesAroundIt() {
+        val around = (3..9).map { restingLyricAlpha(it, 5) }
+        assertEquals(around.max(), restingLyricAlpha(5, 5)); assertTrue(restingLyricAlpha(3, 5) < restingLyricAlpha(4, 5))
+        assertEquals(restingLyricAlpha(0, -1), restingLyricAlpha(7, -1), "before the first line all stand alike")
+    }
+
     @Test fun anIntroAndABreakShowTheDotsFillingAsTheyPass() {
         val intro = assertIs<PlayerLyricRow.Gap>(lyrics.rowAt(2_500))
         assertEquals(.5f, intro.progress, .01f)

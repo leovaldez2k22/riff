@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.musicglass.data.PageState
 import com.musicglass.data.TrackSort
 import kotlinx.coroutines.delay
@@ -104,6 +105,24 @@ class LibraryTabsTest {
         assertTrue("Playlists" in text && "Albums" in text, "the chips stay visible: $text")
         assertNotNull(r.tagged("library_az_rail"), "A-Z rail is shown in List mode")
         assertFalse(text.any { it.contains("Back to collections") }, "no Back control: $text")
+    }
+
+    @Test fun everyLetterStandsAboveThePlayerBar() = withOffscreenUi { ui ->
+        val scene = ImageComposeScene(1456, 820, Density(1f), ui) {
+            RiffTheme(true) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalPageBottomClearance provides 110.dp) {
+                    LibraryStage(state(), {}, {}, modifier = Modifier.fillMaxSize(), initialTab = "Playlists")
+                }
+            }
+        }
+        val r = Rig(scene, mutableStateOf(state()))
+        try {
+            r.settle()
+            r.invokeTag("library_view_list")
+            r.settle()
+            val last = assertNotNull(r.textNode("Z"), "Z is drawn: ${r.text()}").boundsInRoot
+            assertTrue(last.height > 0f && last.bottom <= 820f - 110f + 1f, "Z ends above the bar: $last")
+        } finally { scene.close() }
     }
 
     @Test fun noChipEverShowsABackControl() = withRig { r ->

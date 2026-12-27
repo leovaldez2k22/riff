@@ -27,6 +27,9 @@ class SongVersionsTest {
         assertFalse(same(cyrillic, song("PESHTA", "Xamdam Sobirov", 178), 1)); assertFalse(same(cyrillic, song("Malohat", "Xamdam Sobirov", 197)))
 
         val snowman = video("Snowman", "Sia", 173)
+        assertTrue(same(video("yung kai - blue (official music video)", "yung kai", 214), song("blue", "yung kai", 214), 1), "the singer in front of the name")
+        assertTrue(same(video("Snowman - Sia", "Sia", 173), song("Snowman", "Sia", 166)))
+        assertFalse(same(video("Sia - Snowman (Live)", "Sia", 173), song("Snowman", "Sia", 166)))
         assertFalse(same(snowman, song("Snowman", "Somebody", 173)), "another singer")
         assertFalse(same(snowman, song("Snowman (Slowed)", "Sia", 210)), "another take")
         assertFalse(same(snowman, song("Everyday Is Christmas", "Sia", 173)), "another song of the same length")

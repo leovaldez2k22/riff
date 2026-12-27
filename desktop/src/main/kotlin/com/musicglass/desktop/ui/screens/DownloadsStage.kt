@@ -101,7 +101,6 @@ internal data class DownloadsExtraState(
     val playingTrackId: String = "",
     val initialKind: DownloadsKind = DownloadsKind.Songs,
     val initialMenuRowIndex: Int? = null,
-    val undoRemovedTitle: String? = null,
     val arrivingSummary: String? = null,
     val arrivingDetailsByTrackId: Map<String, String> = emptyMap(),
     val downloadedDateByTrackId: Map<String, String> = emptyMap(),
@@ -133,7 +132,7 @@ private val MOVING_STATES = setOf(
  *   (wide white pill) / Change folder, and drive path + mint free-room meter.
  * - Right: collapsible glass "Arriving" card (progress rings, status words, Pause all, per-row pause/resume/retry),
  *   YouTube Music download kind pills (Songs, Albums, Playlists, Episodes), Search downloads, Sort chip, Songs table
- *   (Title, Album, Size, Downloaded, mint tick before artist) / 4-across Albums & Playlists grid, Song menu, Undo toast,
+ *   (Title, Album, Size, Downloaded, mint tick before artist) / 4-across Albums & Playlists grid, Song menu,
  *   and Empty state ("Nothing downloaded yet", Browse Home, 3 hints).
  */
 @Composable
@@ -181,11 +180,6 @@ internal fun DownloadsStage(
     val base = remember(rows, pending, pendingMany) {
         val leaving = pendingMany.toHashSet()
         rows.filter { (it.job.scope to it.job.trackId).let { key -> key != pending && key !in leaving } }
-    }
-    val removedTitle = remember(rows, pending, effectiveExtra.undoRemovedTitle) {
-        effectiveExtra.undoRemovedTitle ?: pending?.let { p ->
-            rows.firstOrNull { (it.job.scope to it.job.trackId) == p }?.song?.title
-        }
     }
     val isEmpty = base.isEmpty() && effectiveExtra.collections.isEmpty()
 
@@ -407,17 +401,6 @@ internal fun DownloadsStage(
                     dispatch = dispatch,
                     forgotten = forgottenLine,
                 )
-
-                // Undo toast centred over the right pane, above the player bar.
-                if (removedTitle != null && (pending != null || effectiveExtra.undoRemovedTitle != null)) {
-                    DownloadsUndoToast(
-                        removedTitle = removedTitle,
-                        onUndo = { dispatch(DesktopCommand.UndoDownloadRemoval) },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = RiffRedesignDownloads.toastBottom),
-                    )
-                }
             }
         } else {
             // Narrow window (< 1100 dp): stacked hero over list, zero clipping.
@@ -490,15 +473,6 @@ internal fun DownloadsStage(
                         },
                         dispatch = dispatch,
                         forgotten = forgottenLine,
-                    )
-                }
-                if (removedTitle != null && (pending != null || effectiveExtra.undoRemovedTitle != null)) {
-                    DownloadsUndoToast(
-                        removedTitle = removedTitle,
-                        onUndo = { dispatch(DesktopCommand.UndoDownloadRemoval) },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = RiffRedesignDownloads.toastBottom),
                     )
                 }
             }
@@ -2041,52 +2015,6 @@ private fun DownloadsMenuDivider() {
             .height(RiffRedesignShell.hairline)
             .background(RiffColors.white.copy(alpha = RiffRedesignDownloads.menuDividerAlpha)),
     )
-}
-
-@Composable
-private fun DownloadsUndoToast(
-    removedTitle: String,
-    onUndo: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val accent = LocalAccent.current
-    val shape = RoundedCornerShape(RiffRedesignDownloads.toastCorner)
-    val undoShape = RoundedCornerShape(RiffRedesignDownloads.toastUndoCorner)
-    Row(
-        modifier = modifier
-            .height(RiffRedesignDownloads.toastHeight)
-            .clip(shape)
-            .background(RiffRedesignDownloads.menuSurface.copy(alpha = RiffRedesignDownloads.toastBgAlpha))
-            .border(
-                RiffRedesignShell.hairline,
-                RiffColors.white.copy(alpha = RiffRedesignDownloads.toastRimAlpha),
-                shape,
-            )
-            .padding(start = RiffRedesignDownloads.toastStartPad, end = RiffRedesignDownloads.toastEndPad)
-            .testTag("downloads_undo_toast"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(RiffRedesignDownloads.toastGap),
-    ) {
-        RiffText(
-            text = "\u201c$removedTitle\u201d removed from downloads",
-            style = RiffRedesignDownloads.toastTextStyle,
-            color = RiffColors.white,
-            tracked = false,
-            maxLines = 1,
-        )
-        Box(
-            Modifier
-                .height(RiffRedesignDownloads.toastUndoHeight)
-                .clip(undoShape)
-                .background(accent.copy(alpha = RiffRedesignDownloads.toastUndoBgAlpha))
-                .riffClickable(focusShape = undoShape, role = Role.Button, label = "Undo", onClick = onUndo)
-                .padding(horizontal = RiffRedesignDownloads.toastUndoPadX)
-                .testTag("downloads_undo_button"),
-            contentAlignment = Alignment.Center,
-        ) {
-            RiffText("Undo", style = RiffRedesignDownloads.toastUndoStyle, color = accent, tracked = false)
-        }
-    }
 }
 
 private data class DriveSpaceInfo(

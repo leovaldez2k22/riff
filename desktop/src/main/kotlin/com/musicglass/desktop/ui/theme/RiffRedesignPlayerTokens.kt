@@ -172,6 +172,10 @@ internal object RiffRedesignPlayer {
     val queueRowCorner = 14.dp
     val queueRowGap = 16.dp
     val queueSlotWidth = 80.dp
+    /** Below this the panel is half of a small window, and its rows close up so that the song's name keeps the room. */
+    val queueCompactWindow = 1200.dp
+    val queueCompactSlot = 54.dp
+    val queueCompactGap = 12.dp
     val queueCoverSizes = listOf(80.dp, 70.dp, 62.dp, 54.dp, 48.dp)
     val queueCoverCorner = 10.dp
     val queueAtWidth = 74.dp

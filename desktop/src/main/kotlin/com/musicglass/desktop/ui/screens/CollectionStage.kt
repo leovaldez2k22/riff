@@ -26,7 +26,10 @@ import androidx.compose.ui.Modifier
     }
 }
 
-/** R4.15: the playlist page on the same layout; a local playlist is one of the owner's, with Rename and Delete. */
+/**
+ * R4.15: the playlist page on the same layout. Every playlist kept on this PC is one of the owner's, with Rename and Delete:
+ * also one kept for the signed-in account, which is what saving any song while signed in makes.
+ */
 @Composable
 internal fun PlaylistDetailStage(playlist:PlaylistItem?,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
     if(playlist==null){StageStateView("Playlist unavailable","This playlist is no longer in the local library.");return}
@@ -34,7 +37,7 @@ internal fun PlaylistDetailStage(playlist:PlaylistItem?,dispatch:HostCommandSink
     RiffTrackSelectionScope(keys,keys.zip(playlist.tracks).toMap(),listKey=playlist.id,dispatch=dispatch) {
     CollectionPage(CollectionPageModel(kind="playlist",title=playlist.name,subtitle="",tracks=playlist.tracks,
         description=playlist.description,color=playlist.dominantColor,count=playlist.trackCount,
-        ownPlaylist=playlist.scope=="local",playlistId=playlist.id,keys=keys),dispatch,
+        ownPlaylist=true,playlistId=playlist.id,keys=keys),dispatch,
         onPlay={dispatch(DesktopCommand.PlayTrack(it))},
         onPlayCollection={tracks,index->dispatch(DesktopCommand.PlayCollection(tracks,index))},
         onBack={dispatch(DesktopCommand.NavigateBack)},modifier=modifier)

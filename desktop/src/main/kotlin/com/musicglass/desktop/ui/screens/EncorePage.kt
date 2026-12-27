@@ -79,7 +79,7 @@ internal fun EncoreSettingsSheet(goalHours: Int, onGoalHours: (Int) -> Unit, gen
                 onSelect = { onGoalHours(ENCORE_GOAL_HOURS[it]) }, tag = "encore_goal_setting")
             RiffText("Find genres", style = RiffText.body)
             RiffText(if (genresOn) (genreProgress ?: "Genres will be checked in the background.")
-                else "Genres are off. Turn on Find genres in Settings → Privacy & data.",
+                else "Genres are off. Turn on Find genres in Settings → Library & privacy.",
                 style = RiffText.subtitle, color = RiffColors.muted, maxLines = 3)
             Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                 if (onExportCsv != null) {

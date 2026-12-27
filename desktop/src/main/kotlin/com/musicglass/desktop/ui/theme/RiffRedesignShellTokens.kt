@@ -137,6 +137,8 @@ internal object RiffRedesignShell {
     val songRowHeight = 60.dp
     val playlistRowHeight = 64.dp
     val songRowCorner = 12.dp
+    /** The letters down a long list are never set closer than this. */
+    val azSmallestPitch = 9.dp
     val songRowPadX = 8.dp
     val songRowGap = 12.dp
     val songCoverSize = 48.dp

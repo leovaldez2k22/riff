@@ -1,4 +1,4 @@
-﻿package com.musicglass.desktop
+package com.musicglass.desktop
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -61,9 +61,23 @@ import kotlinx.coroutines.withContext
                 if (item.key.startsWith("id:")) DesktopCommand.BrowseProvider(item.key.removePrefix("id:"))
                 else DesktopCommand.OpenArtistDetail("artist:${item.title}"),
             )
-            EncoreKind.ALBUM -> dispatch(DesktopCommand.OpenAlbumDetail("album:${item.title}:${item.subtitle}"))
+            EncoreKind.ALBUM -> dispatch(DesktopCommand.OpenAlbumDetail(encoreAlbumId(item)))
             else -> Unit
         }
+    }
+    val catalog = LocalDesktopCatalog.current
+    val playItem: (EncoreItem) -> Unit = { item ->
+        val online = if (item.kind == EncoreKind.ALBUM) encoreAlbumId(item).takeIf { it.startsWith("MPRE") }
+            else item.key.removePrefix("id:").takeIf { item.kind == EncoreKind.ARTIST && it.startsWith("UC") }
+        val onThisPc = catalog.albums.firstOrNull { item.kind == EncoreKind.ALBUM && it.id == encoreAlbumId(item) }?.tracks.orEmpty()
+        when {
+            online != null -> dispatch(DesktopCommand.PlayOnline(online, item.title))
+            onThisPc.isNotEmpty() -> dispatch(DesktopCommand.PlayCollection(onThisPc))
+            else -> openItem(item)
+        }
+    }
+    val showItem: (EncoreItem) -> Unit = { item ->
+        if (item.kind == EncoreKind.SONG) scope.launch { source.encoreTrack(item.key)?.let { dispatch(DesktopCommand.OpenSongAlbum(it)) } } else openItem(item)
     }
     EncoreRedesignPage(
         summary = summary,
@@ -93,6 +107,8 @@ import kotlinx.coroutines.withContext
         },
         onOpenHome = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Home)) },
         onOpenItem = openItem,
+        onPlayItem = playItem,
+        onShowItem = showItem,
         onOpenHistory = { dispatch(DesktopCommand.OpenHistory()) },
         onPlayTopSongs = { items ->
             scope.launch {
@@ -120,3 +136,6 @@ import kotlinx.coroutines.withContext
     summary?.takeIf { yearOpen && yearReady(it, today) }?.let { year -> YearCardsDialog(year) { yearOpen = false } }
     openDay?.let { day -> EncoreDayDialog(day, source, dispatch) { openDay = null } }
 }
+
+/** The album's page: its YouTube Music id, which Encore keeps as the key of an album played from there, or its place in the library. */
+internal fun encoreAlbumId(item: EncoreItem): String = item.key.takeIf { it.startsWith("MPRE") } ?: "album:${item.title}:${item.subtitle}"

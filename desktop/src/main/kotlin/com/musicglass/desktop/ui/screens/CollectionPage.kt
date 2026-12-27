@@ -1363,9 +1363,9 @@ private fun CollectionEqBars(color: Color) {
     }
 }
 
-/** "Playlist • 2026" as YouTube Music writes it under a playlist's name, in Riff's own dots; null for a person's name. */
+/** "Playlist • 2026" (a chart's says "Chart • 2026") as YouTube Music writes it under a playlist's name, in Riff's own dots; null for a person's name. */
 internal fun providerPlaylistLine(subtitle: String): String? =
-    subtitle.split("\u2022", "\u00b7").map { it.trim() }.filter { it.isNotEmpty() }.takeIf { it.firstOrNull() == "Playlist" }?.joinToString(" \u00b7 ")
+    subtitle.split("\u2022", "\u00b7").map { it.trim() }.filter { it.isNotEmpty() }.takeIf { it.firstOrNull() == "Playlist" || it.firstOrNull() == "Chart" && it.size > 1 }?.joinToString(" \u00b7 ")
 
 @Composable
 private fun CollectionPlaylistColumns(showAdded: Boolean, compact: Boolean) {
