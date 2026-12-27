@@ -16,7 +16,7 @@ Android 11 or later, 64-bit ARM phones. Both update 0.50.1 in place: downloads, 
 - **The player.** Up to 4K, captions, chapters, preview pictures while you drag, playing on with the screen off or in a small window, and double tap to skip. Turn the phone for full screen.
 - **Skipping parts.** Sponsors and other marked parts are skipped, or get a Skip button, as you choose for each kind.
 - **Downloads.** Keep videos on the phone and watch them without internet.
-- **Your own Jellyfin server.** Its music is in Listen, its films, shows and live TV are in Watch. Administrators can manage the server too.
+- **Your own Jellyfin server.** Its music is in Listen, its films, shows and live TV are in Watch. Administrators can manage the server too. To connect it: Settings, Library & privacy, Jellyfin.
 - **Smart playlists** that fill themselves by rules, and a copy of any playlist from its link, saved to your own account.
 - **A smaller download.** Sing fetches its model the first time you use it.
 
@@ -28,7 +28,10 @@ Android 11 or later, 64-bit ARM phones. Both update 0.50.1 in place: downloads, 
 
 **Known limits**
 
-- To be written after the final check and the tests on slower phones.
+- The first song after Riff has been opened can take a second longer to start now and then.
+- Watch depends on YouTube. When YouTube changes something, a part of it can stop working until an update.
+- Jellyfin needs a server with version 10.10 or newer.
+- Not tried on phones with little memory yet. *(For the owner: leave out, or replace once tried.)*
 
 > The owner chose on 27 December to have liking, commenting, subscribing, saving and live chat on in the release. The first real use of each is still the owner's.
 
