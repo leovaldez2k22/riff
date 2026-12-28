@@ -44,7 +44,7 @@ internal object ShortVideoWarm {
             val held = try { SabrAcquisitions.attach(name, 0L) { emit ->
                 SabrServers.stream(http, bootstrap.serverAbrStreamingUrl) { own -> SabrVideoStream(own, bootstrap, onResponse = {}, initialPlayerTimeMs = 0).chunks() }
                     .collect { chunk -> emit(chunk.data) }
-            } } catch (e: Exception) { if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "short_warm failed ${e.javaClass.simpleName}"); return@launch }
+            } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "short_warm failed ${e.javaClass.simpleName}"); return@launch }
             if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", "short_warm attached readers=${held.readerCount}")
             delay(KEEP_MS); held.detach()
         }

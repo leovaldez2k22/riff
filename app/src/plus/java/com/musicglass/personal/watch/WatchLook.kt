@@ -133,6 +133,8 @@ internal object WatchLook {
     val poster = 118.dp
     const val POSTER_EVERY = 128
     val shortWide = 166.dp
+    /** The line that names a Short's sound: how high it is, how far it sits below the words, its picture and the note in place of one. */
+    val soundHigh = 30.dp; val soundUnder = 4.dp; val soundPicture = 22.dp; val soundNote = 14.dp; val soundGap = 6.dp
     val shortHigh = 276.dp
     val shortCorner = 8.dp
     val chapterCard = 136.dp

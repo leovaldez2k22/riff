@@ -69,8 +69,8 @@ internal fun readSoundPage(root: JsonElement?): Pair<WatchPage, SoundFacts?> {
 private const val SOUND_RESTS_MS = 1_200L
 
 /** What a Short sounds like, on the picture; a tap opens the page of that sound. Kept small, and low on the picture. */
-@Composable internal fun SoundLine(sound: ShortSound, onOpen: () -> Unit) = Row(Modifier.heightIn(min = 30.dp).offset(y = 4.dp).clip(CircleShape).clickable(onClickLabel = string(R.string.watch_sound_open), role = Role.Button, onClick = hapticClick(onOpen)).padding(end = WatchLook.gap).testTag("watch_short_sound"), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-    Box(Modifier.size(22.dp).clip(CircleShape).background(WatchLook.shade), contentAlignment = Alignment.Center) { if (sound.cover != null) AsyncImage(sound.cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Icon(Icons.Outlined.MusicNote, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
+@Composable internal fun SoundLine(sound: ShortSound, onOpen: () -> Unit) = Row(Modifier.heightIn(min = WatchLook.soundHigh).offset(y = WatchLook.soundUnder).clip(CircleShape).clickable(onClickLabel = string(R.string.watch_sound_open), role = Role.Button, onClick = hapticClick(onOpen)).padding(end = WatchLook.gap).testTag("watch_short_sound"), Arrangement.spacedBy(WatchLook.soundGap), Alignment.CenterVertically) {
+    Box(Modifier.size(WatchLook.soundPicture).clip(CircleShape).background(WatchLook.shade), contentAlignment = Alignment.Center) { if (sound.cover != null) AsyncImage(sound.cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Icon(Icons.Outlined.MusicNote, null, tint = Color.White, modifier = Modifier.size(WatchLook.soundNote)) }
     Text(sound.name, color = Color.White, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)) }
 
 /** The Shorts made with one sound; the route names a Short that has it. */

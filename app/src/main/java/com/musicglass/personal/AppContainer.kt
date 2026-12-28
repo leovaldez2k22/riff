@@ -241,7 +241,7 @@ internal class AppContainer(context: Context, val runtime: RuntimeDependencies =
      */
     val stateReady: Deferred<Unit> by lazy {
         stateScope.async {
-            runCatching { epochs.warm() }.onFailure { eventLog.append("state_open_failed kind=${it::class.simpleName}") }
+            suspendCatching { epochs.warm() }.onFailure { eventLog.append("state_open_failed kind=${it::class.simpleName}") }
             runCatching { legacyState.run() }.onFailure { eventLog.append("legacy_migration_failed kind=${it::class.simpleName}") }
             // Feature 12: plays kept from before Encore get their daily totals once, after the version 2 upgrade.
             if (libraryState.upgradedFrom1) runCatching { history.rebuildEncore() }.onFailure { eventLog.append("encore_rebuild_failed kind=${it::class.simpleName}") }
