@@ -27,10 +27,14 @@ internal fun officialVideoMatches(song: SongItem, video: ProviderHomeCard): Bool
     // The whole name has to be the same, with the artist before or behind it: a part of it is also in medleys and remixes.
     return wanted.isNotBlank() && plain(video.title).let { it == wanted || it == name + wanted || it == wanted + name }
 }
-/** YouTube also calls a cover "Yellow" by "Coldplay" official and names it first (28 December 2026): of several, the one as long as the song. */
+/**
+ * YouTube also calls a cover "Yellow" by "Coldplay" official and names it first (28 December 2026): of several, the one
+ * as long as the song. Without a length (a mixed Search row names none), the one watched most: the cover had 1M views
+ * and the video 1.4B.
+ */
 internal fun officialVideo(song: SongItem, cards: List<ProviderHomeCard>): ProviderHomeCard? {
     val found = cards.take(VIDEOS_LOOKED_AT).filter { officialVideoMatches(song, it) }
-    if (song.durationMs <= 0) return found.firstOrNull()
+    if (song.durationMs <= 0) return found.maxByOrNull { it.facts?.number ?: Long.MIN_VALUE }
     return found.minByOrNull { video -> video.durationMs?.let { kotlin.math.abs(it - song.durationMs) } ?: Long.MAX_VALUE }
 }
 private const val VIDEOS_LOOKED_AT = 20

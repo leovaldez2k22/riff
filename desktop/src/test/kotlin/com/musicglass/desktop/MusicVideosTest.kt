@@ -9,8 +9,8 @@ import kotlin.test.*
 class MusicVideosTest {
     @get:Rule val temporary = TemporaryFolder()
     private val song = EmptyDesktopTrack.copy(id = "youtube:song0000001", title = "Everything Is Romantic (feat. Guest)", artist = "Band", artistId = "UCband", scope = "guest", durationMs = 200_000)
-    private fun video(title: String, by: String = "Band \u2022 3M views \u2022 3:20", official: Boolean = true, id: String = "video000001", artistId: String? = null) =
-        ProviderHomeCard(title, by, null, videoId = id, musicVideo = true, officialMusicVideo = official, artistId = artistId)
+    private fun video(title: String, by: String = "Band \u2022 3M views \u2022 3:20", official: Boolean = true, id: String = "video000001", artistId: String? = null, views: Long? = null) =
+        ProviderHomeCard(title, by, null, videoId = id, musicVideo = true, officialMusicVideo = official, artistId = artistId, facts = views?.let { CardFacts(count = "$it views", number = it) })
 
     @Test fun onlyTheOfficialVideoOfThatSongMatches() {
         for (title in listOf("Everything is romantic", "Band - Everything is romantic (Official Video)", "Everything is romantic - Band [4K Remastered]")) assertTrue(officialVideoMatches(song, video(title)), title)
@@ -21,9 +21,11 @@ class MusicVideosTest {
         assertTrue(officialVideoMatches(song.copy(title = "Everything Is Romantic (Live)"), video("Everything Is Romantic (Live)")))
         val wrong = video("Another song"); val right = video("Everything is romantic", id = "video000002")
         assertEquals("video000002", officialVideo(song, listOf(wrong, right))?.videoId)
-        val cover = right.copy(videoId = "video000003", durationMs = 291_000L); val real = right.copy(durationMs = 273_000L)
+        val cover = right.copy(videoId = "video000003", durationMs = 291_000L, facts = CardFacts(count = "1M views", number = 1_000_000L))
+        val real = right.copy(durationMs = 273_000L, facts = CardFacts(count = "1.4B views", number = 1_400_000_000L))
         assertEquals("video000002", officialVideo(song.copy(durationMs = 267_000L), listOf(wrong, cover, real))?.videoId, "the one as long as the song")
-        assertEquals("video000003", officialVideo(song.copy(durationMs = 0L), listOf(cover, real))?.videoId)
+        assertEquals("video000002", officialVideo(song.copy(durationMs = 0L), listOf(cover, real))?.videoId, "no length: the one watched most (Yellow by Coldplay, 28 December 2026)")
+        assertEquals("video000003", officialVideo(song.copy(durationMs = 0L), listOf(cover.copy(facts = null), real.copy(facts = null)))?.videoId, "no length and no views: the first match")
         assertEquals("video000002", officialVideo(song.copy(durationMs = 267_000L), listOf(right))?.videoId, "a length is not needed")
     }
 
