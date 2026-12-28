@@ -348,6 +348,13 @@ class WaveCHomeSearchLibraryTest {
     private fun libraryState(account: AccountLibraryView = AccountLibraryView(), available: Boolean = account.owner != null) =
         LibraryScreenState(libraryCatalog, emptyList(), null, table, null, account, available)
 
+    /** 28 December 2026: the Library said "1 song" under every playlist that was not open: one preview track stood in for the count. */
+    @Test fun aPlaylistInTheLibraryShowsItsCountNotItsOnePreviewTrack() {
+        val catalog = DesktopCatalog(FixtureTracks.all, emptyList(), listOf(
+            PlaylistItem("pl-many", "Encore top 25", "", RiffColors.pink, listOf(FixtureTracks.all.first()), trackCount = 24)))
+        assertEquals("24 songs", playlistTiles(catalog).single().detail)
+    }
+
     @Test fun likedSongsAreDeduplicatedAndTheLikedPlaylistIsNotRepeated() = withOffscreenUi { ui ->
         val owner = "account_" + "a".repeat(64)
         val song = ProviderHomeCard("Cinnamon Girl", "Lana Del Rey", null, videoId = "aaaaaaaaaaa", kind = CatalogKind.Song)

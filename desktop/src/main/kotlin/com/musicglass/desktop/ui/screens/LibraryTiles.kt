@@ -9,7 +9,8 @@ internal data class LibraryTile(val key: String, val title: String, val detail: 
     val round: Boolean = false, val tracks: List<SongItem> = emptyList(), val account: Boolean = false)
 
 internal fun playlistTiles(catalog: DesktopCatalog) = catalog.playlists.map { playlist ->
-    LibraryTile(playlist.id, playlist.name, songCount(playlist.tracks.size), playlist.tracks.firstOrNull(), tracks = playlist.tracks)
+    // A playlist not on screen brings one track for its cover (DesktopLibraryController); its count is trackCount.
+    LibraryTile(playlist.id, playlist.name, counted(playlist.trackCount, "song"), playlist.tracks.firstOrNull(), tracks = playlist.tracks)
 }
 internal fun albumTiles(catalog: DesktopCatalog) = catalog.albums.map { album ->
     LibraryTile(album.id, album.title, listOfNotNull(album.artist.takeIf { it.isNotBlank() },
