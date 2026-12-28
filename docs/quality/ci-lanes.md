@@ -7,7 +7,7 @@ One entry point, `scripts/quality/verify.py` (or `scripts/quality/verify.ps1` on
 | Lane | Command | Installs | Where it runs |
 |---|---|---|---|
 | Pull request | `verify.py --lane pr` | nothing | CI on every push and pull request (`ci.yml`), and locally |
-| Emulator | `verify.py --lane emulator --allow-install` | the debug app and its test APK on one emulator | CI on API 31, 33 and 36 after a push to `main` or `work/**` (`emulator.yml`), and locally |
+| Emulator | `verify.py --lane emulator --allow-install` | the debug app and its test APK on one emulator | CI on API 31, 33 and 36 after a push to `main` (`emulator.yml`), and locally |
 | Physical device | `verify.py --lane device --allow-install --serial <id> --tier R\|L` | the same pair, on the named phone | locally, on an authorized test phone |
 | Benchmarks | `verify.py --lane benchmark --allow-install --serial <id> --tier R\|L` | the benchmark build (its own package id) | locally, on a phone of that tier |
 | Packaging | `verify.py --lane packaging --allow-install --previous-apk artifacts/release/riff-0.21.0.apk --probe-apk artifacts/quality/packaging-probe/edition-switch-probe.apk` | signed 0.21.0, both candidates and signed test probe on a fresh disposable emulator | locally, for a candidate |
@@ -52,7 +52,7 @@ In a git worktree, which has no `.toolchain` of its own, the main checkout's `.t
 
 ## CI
 
-`ci.yml` runs the pull-request lane on pushes to `main`, `fix/**` and `work/**`, and on pull requests. `emulator.yml` runs the emulator lane on API 31, 33 and 36 after a push to `main` or `work/**`, and on request. `desktop.yml` runs the desktop lane on `windows-latest` with JDK 21 (job `desktop-unit`, no Android SDK) on pushes to `main`, `fix/**`, `work/**` and `desktop/**` and on pull requests, but only when the desktop projects, the Gradle files, `scripts/quality` or the workflow itself change. It runs unit tests only: the native, codec, Automix corpus and load tests need local files and the audio device, and stay in the local lanes. `test_desktop_lane.py` checks that it runs the whole lane, needs no secret and pins the same action commits as `ci.yml`. All three:
+`ci.yml` runs the pull-request lane on pushes to `main` and `fix/**`, and on pull requests. `emulator.yml` runs the emulator lane on API 31, 33 and 36 after a push to `main`, and on request. `desktop.yml` runs the desktop lane on `windows-latest` with JDK 21 (job `desktop-unit`, no Android SDK) on pushes to `main`, `fix/**` and `desktop/**` and on pull requests, but only when the desktop projects, the Gradle files, `scripts/quality` or the workflow itself change. It runs unit tests only: the native, codec, Automix corpus and load tests need local files and the audio device, and stay in the local lanes. `test_desktop_lane.py` checks that it runs the whole lane, needs no secret and pins the same action commits as `ci.yml`. All three:
 - cancel a superseded run of the same branch;
 - use a read-only token and no secret;
 - pin each action to a reviewed commit;
