@@ -35,10 +35,16 @@ private val explicitPlayCountWords = setOf("plays", "play", "views", "view", "st
 private val britishCount = Regex("""(?<=\d)(bn|[kmb])(?= (?:plays?|views?|streams?|listens?|subscribers?|monthly|watching)\b)""", RegexOption.IGNORE_CASE)
 private val bareCount = Regex("""\d+(?:[.,]\d+)?(?:bn|[kmb])""", RegexOption.IGNORE_CASE)
 
-/** YouTube shortens in two ways, "3.3bn plays" and "3.3B plays", by the page asked for; the app writes and reads the second. */
-internal fun inRiffCounts(text: String): String =
-    if (bareCount.matches(text.trim())) text.trim().uppercase().replace("BN", "B")
-    else britishCount.replace(text) { it.value.uppercase().replace("BN", "B") }
+/**
+ * YouTube shortens in two ways, "3.3bn plays" and "3.3B plays", by the page asked for; the app writes and reads the
+ * second. A card's count puts a non-breaking space before "plays" ("3.3bn\u00a0plays"): read as a space, or an artist's
+ * Top songs kept saying "3.3bn" (28 December 2026).
+ */
+internal fun inRiffCounts(text: String): String {
+    val spaced = text.replace('\u00A0', ' ').replace('\u202F', ' ')
+    return if (bareCount.matches(spaced.trim())) spaced.trim().uppercase().replace("BN", "B")
+    else britishCount.replace(spaced) { it.value.uppercase().replace("BN", "B") }
+}
 
 /** "851M plays", "4.5M views", "7,146,539,479 views". Null for words it does not know: other languages shorten in other ways. */
 internal fun countNumber(text: String): Long? {

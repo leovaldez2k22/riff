@@ -20,6 +20,10 @@ class PlayCountsTest {
         kotlin.test.assertEquals("Artist \u00b7 501M monthly audience", com.musicglass.desktop.inRiffDots("Artist \u2022 501m monthly audience"))
         kotlin.test.assertEquals("3.3B plays", com.musicglass.desktop.normalizePlayCountLabel("3.3bn views"))
         kotlin.test.assertEquals("28.7M", com.musicglass.desktop.inRiffCounts("28.7m"))
+        // 28 December 2026: a card's count has a non-breaking space before "plays", so an artist's Top songs still said
+        // "3.3bn" and "2.5bn".
+        kotlin.test.assertEquals("3.3B plays", com.musicglass.desktop.inRiffCounts("3.3bn\u00a0plays"))
+        kotlin.test.assertEquals("2.5B", com.musicglass.desktop.CardFacts(count = com.musicglass.desktop.inRiffCounts("2.5bn\u00a0plays"), number = 2_500_000_000L).short)
         // Home's Song mixes put the count after the artist themselves, and said "3.6bn plays".
         kotlin.test.assertEquals("ZAYN \u00b7 3.6B plays", com.musicglass.desktop.homeSongLine(com.musicglass.desktop.ProviderHomeCard("Dusk Till Dawn", "ZAYN", null,
             videoId = "abcdefghijk", kind = com.musicglass.desktop.CatalogKind.Song, facts = com.musicglass.desktop.CardFacts(count = "3.6bn plays"))))
