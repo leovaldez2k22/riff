@@ -13,16 +13,16 @@ internal class LibraryCommands(private val host: HostContext) {
     private var undoGeneration=0L
     private fun playlistId(id:String)=host.snapshot.libraryPlaylists.firstOrNull{it.id==id}?.storageId?:id
     private fun playlistScope(id:String)=(host.snapshot.libraryPlaylists.firstOrNull{it.id==id}?.scope?:Scopes.LOCAL).also{check(it in setOf(Scopes.LOCAL,host.accounts.token.value.scope)){"Playlist owner changed"}}
-    private fun edit(id:String,action:(PlaylistRepository)->Unit) {
+    private fun edit(id:String,said:String=PLAYLIST_UPDATED,action:(PlaylistRepository)->Unit) {
         val repository=checkNotNull(host.library){"Library unavailable"}.playlists
         val before=repository.snapshotLocal(playlistId(id),playlistScope(id))
         action(repository);undo=before
-        host.mutableState.value=host.snapshot.copy(playlistUndoAvailable=true,notificationMessage=PLAYLIST_UPDATED,undoMessage=PLAYLIST_UPDATED,clearedSearches=null)
+        host.mutableState.value=host.snapshot.copy(playlistUndoAvailable=true,notificationMessage=said,undoMessage=said,clearedSearches=null)
         val generation=++undoGeneration
         host.timer.schedule({host.enqueue{
             if(host.snapshot.running&&undoGeneration==generation) {
                 undo=null
-                host.mutableState.value=host.snapshot.copy(playlistUndoAvailable=false,notificationMessage=host.snapshot.notificationMessage?.takeUnless{it==PLAYLIST_UPDATED})
+                host.mutableState.value=host.snapshot.copy(playlistUndoAvailable=false,notificationMessage=host.snapshot.notificationMessage?.takeUnless{it==said})
             }
         }},UNDO_FALLBACK_S,java.util.concurrent.TimeUnit.SECONDS)
     }
@@ -79,7 +79,7 @@ internal class LibraryCommands(private val host: HostContext) {
                 }
                 is DesktopCommand.CreatePlaylist -> library?.playlists?.create(Scopes.LOCAL, command.title)
                 is DesktopCommand.RenamePlaylist -> library?.playlists?.rename(playlistScope(command.id), playlistId(command.id), command.title)
-                is DesktopCommand.DeletePlaylist -> edit(command.id){it.delete(playlistScope(command.id), playlistId(command.id))}
+                is DesktopCommand.DeletePlaylist -> edit(command.id,PLAYLIST_DELETED){it.delete(playlistScope(command.id), playlistId(command.id))}
                 is DesktopCommand.AddToPlaylist -> {
                     val target=playlistScope(command.id);check(!command.track.scope.startsWith("account_")||command.track.scope==target){"Keep account-only songs in their owning account's playlists"}
                     val data=checkNotNull(library){"Library unavailable"}

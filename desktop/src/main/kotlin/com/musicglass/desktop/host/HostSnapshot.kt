@@ -618,7 +618,7 @@ internal fun HostSnapshot.inMode(applied: WindowMode?): HostSnapshot =
     if (applied == null || applied == windowMode) this else copy(windowMode = applied)
 
 /**
- * The podcast show Podcasts is asked to open. [away]: asked for on another page, so going back from it returns there;
+ * The podcast show Podcasts is asked to open, or Podcasts itself when [id] is empty. [away]: asked for on another page, so going back from it returns there;
  * [card]: what was clicked, for while the show loads. One value, not three fields: [HostSnapshot] has as many as a JVM
  * constructor can take.
  */

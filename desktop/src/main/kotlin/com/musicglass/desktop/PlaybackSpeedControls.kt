@@ -65,6 +65,8 @@ private data class SpeedSlice(val currentEntryId:String?,val currentTrack:SongIt
 }
 
 @Composable internal fun PitchControls(song:SongItem,steps:Int,choose:(Int)->Unit){
+    // A podcast has no key: its speed window said "Pitch is for songs only" under a slider that is not there.
+    if(song.isEpisode)return
     Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
         val unavailable=pitchUnavailable(song)
         if(unavailable!=null){

@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -631,18 +632,20 @@ private fun EpisodeListenWatch(watch: Boolean, onMode: (Boolean) -> Unit) {
 @Composable
 private fun EpisodeMenu(open: Boolean, anchor: Rect?, showId: String?, track: SongItem, onDismiss: () -> Unit, onSheet: (String) -> Unit, dispatch: HostCommandSink) {
     RiffGlassPopup(expanded = open, onDismissRequest = onDismiss, anchor = anchor, width = RiffToolDialog.compactWidth, paneTitle = track.title) {
-        EpisodeMenuRow("Sleep timer") { onSheet("sleep") }
-        EpisodeMenuRow("Equalizer") { onDismiss(); dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.SetSettingsSection(SettingsSection.Sound)) }
-        if (showId != null) EpisodeMenuRow("Go to show") { onDismiss(); dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.BrowseProvider(showId)) }
-        else EpisodeMenuRow("Play as a song") { onDismiss(); dispatch(DesktopCommand.PlayVideoAsSong(track)) }
+        EpisodeMenuRow("Sleep timer", RiffIcons.Timer) { onSheet("sleep") }
+        EpisodeMenuRow("Equalizer", RiffIcons.GraphicEq) { onDismiss(); dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.SetSettingsSection(SettingsSection.Sound)) }
+        if (showId != null) EpisodeMenuRow("Go to show", RiffIcons.Podcasts) { onDismiss(); dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.BrowseProvider(showId)) }
+        else EpisodeMenuRow("Play as a song", RiffIcons.MusicNote) { onDismiss(); dispatch(DesktopCommand.PlayVideoAsSong(track)) }
     }
 }
 
 @Composable
-private fun EpisodeMenuRow(label: String, onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().heightIn(min = RiffEpisodePlayer.touch)
+private fun EpisodeMenuRow(label: String, icon: ImageVector, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = RiffEpisodePlayer.touch)
         .riffClickable(role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick)
-        .padding(horizontal = RiffEpisodePlayer.edge), contentAlignment = Alignment.CenterStart) {
+        .padding(horizontal = RiffEpisodePlayer.edge), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RiffEpisodePlayer.pillGap)) {
+        RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(RiffEpisodePlayer.pillIcon))
         RiffText(label, style = RiffEpisodePlayer.button, color = RiffColors.white)
     }
 }

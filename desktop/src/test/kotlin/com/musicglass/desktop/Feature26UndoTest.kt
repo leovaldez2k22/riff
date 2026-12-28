@@ -31,7 +31,7 @@ class Feature26UndoTest {
     }
 
     @Test fun aLaterUnrelatedNoticeCarriesNoUndo() {
-        val offered=HostSnapshot(notificationMessage="Local playlist updated",undoMessage="Local playlist updated",playlistUndoAvailable=true)
+        val offered=HostSnapshot(notificationMessage=PLAYLIST_UPDATED,undoMessage=PLAYLIST_UPDATED,playlistUndoAvailable=true)
         assertNotNull(noticeUndo(offered){})
         assertNull(noticeUndo(offered.copy(notificationMessage="Changing Windows audio output")){},"Undo would take back a removal this message does not name")
         val second=offered.copy(notificationMessage=REMOVED_FROM_QUEUE,undoMessage=REMOVED_FROM_QUEUE,lastRemovedQueueItem=0 to QueueEntry(song=FixtureTracks.all.first()))
@@ -43,7 +43,7 @@ class Feature26UndoTest {
     @Test fun undoAnswersTheNoticeShownNotAnOlderOneStillWaiting() {
         val waiting=HostSnapshot(playlistUndoAvailable=true,djUndoAvailable=true,pendingDownloadRemoval="guest" to "a",
             lastRemovedQueueItem=0 to QueueEntry(song=FixtureTracks.all.first()),clearedSearches=listOf("old"))
-        mapOf(REMOVED_FROM_QUEUE to DesktopCommand.UndoQueueAction,DOWNLOAD_REMOVED to DesktopCommand.UndoDownloadRemoval,PLAYLIST_UPDATED to DesktopCommand.UndoPlaylistEdit,
+        mapOf(REMOVED_FROM_QUEUE to DesktopCommand.UndoQueueAction,DOWNLOAD_REMOVED to DesktopCommand.UndoDownloadRemoval,PLAYLIST_UPDATED to DesktopCommand.UndoPlaylistEdit,PLAYLIST_DELETED to DesktopCommand.UndoPlaylistEdit,
             DJ_ORDER_APPLIED to DesktopCommand.Dj(DjAction.Undo),SEARCHES_CLEARED to DesktopCommand.UndoClearSearchHistory).forEach { (notice,expected)->
             var sent:DesktopCommand?=null;assertNotNull(noticeUndo(waiting.copy(notificationMessage=notice,undoMessage=notice)){sent=it},notice).invoke()
             assertEquals(expected,sent,notice)

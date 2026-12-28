@@ -131,6 +131,8 @@ internal object RiffRedesignEncore {
     val monthBarsGap = 3.dp
     const val fewBars = 14
     val weekBarCorner = 6.dp
+    /** One or two months of listening are bars too, not a wall across the panel. */
+    val weekBarMaxWidth = 88.dp
     val clockSize = 640.dp
     val clockTop = 8.dp
 

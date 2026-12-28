@@ -216,7 +216,12 @@ internal fun PodcastsStage(
     var wantedCard by remember { mutableStateOf<ProviderHomeCard?>(null) }
     var cameFromElsewhere by remember { mutableStateOf(false) }
     LaunchedEffect(wantedShow) {
-        wantedShow?.let { activeShowId = it.id; cameFromElsewhere = it.away; wantedCard = it.card; dispatch(DesktopCommand.OpenPodcastShow(null)) }
+        val wanted = wantedShow ?: return@LaunchedEffect
+        // Podcasts itself (28 December 2026): a show opened from Search stayed here for good, for its Back led to Search
+        // and the rail led to the show. A show opened here stays when you come back, and a second click on the rail leaves it.
+        if (wanted.id.isEmpty()) { if (cameFromElsewhere || !wanted.away) { activeShowId = null; cameFromElsewhere = false } }
+        else { activeShowId = wanted.id; cameFromElsewhere = wanted.away; wantedCard = wanted.card }
+        dispatch(DesktopCommand.OpenPodcastShow(null))
     }
     val showState = remember(activeShowId, host) { activeShowId?.let { id -> host?.let { ShowPageState(id, it.podcastShelf::show) } } }
     LaunchedEffect(showState) { showState?.open() }
@@ -1631,7 +1636,7 @@ private fun PodcastRedesignShowPage(
                 .testTag("podcast_show_back"),
             contentAlignment = Alignment.Center,
         ) {
-            RiffIcon(RiffIcons.ChevronLeft, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignPodcasts.showBackIcon))
+            RiffIcon(RiffIcons.Back, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignPodcasts.showBackIcon))
         }
     }
 }

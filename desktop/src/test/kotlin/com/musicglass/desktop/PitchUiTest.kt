@@ -33,8 +33,10 @@ class PitchUiTest {
   }finally{scene.close()}
   assertTrue(java.awt.Window.getWindows().isEmpty())
  }
- @Test fun episodeLiveAndLongRecordingsExplainTheUnavailableControl():Unit=withOffscreenUi{ui->
+ @Test fun liveAndLongRecordingsExplainTheUnavailableControlAndAPodcastHasNone():Unit=withOffscreenUi{ui->
   val song=FixtureTracks.all.first()
-  for(blocked in listOf(song.copy(isEpisode=true),song.copy(isLive=true),song.copy(durationMs=14400001))){val sent=mutableListOf<Int>();val scene=ImageComposeScene(800,600,Density(1f),ui){RiffTheme(true){PitchControls(blocked,0){sent+=it}}};try{repeat(4){Snapshot.sendApplyNotifications();scene.render(System.nanoTime()).close();delay(10)};val text=scene.renderedText();assertTrue(text.contains(pitchUnavailable(blocked)));assertFalse(text.contains("Raise pitch"));assertTrue(sent.isEmpty())}finally{scene.close()}}
+  for(blocked in listOf(song.copy(isLive=true),song.copy(durationMs=14400001))){val sent=mutableListOf<Int>();val scene=ImageComposeScene(800,600,Density(1f),ui){RiffTheme(true){PitchControls(blocked,0){sent+=it}}};try{repeat(4){Snapshot.sendApplyNotifications();scene.render(System.nanoTime()).close();delay(10)};val text=scene.renderedText();assertTrue(text.contains(pitchUnavailable(blocked)));assertFalse(text.contains("Raise pitch"));assertTrue(sent.isEmpty())}finally{scene.close()}}
+  val podcast=ImageComposeScene(800,600,Density(1f),ui){RiffTheme(true){PitchControls(song.copy(isEpisode=true),0){}}}
+  try{podcast.render().close();assertTrue(podcast.renderedText().none{"Pitch" in it})}finally{podcast.close()}
  }
 }

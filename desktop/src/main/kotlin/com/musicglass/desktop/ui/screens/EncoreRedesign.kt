@@ -1076,7 +1076,7 @@ private fun EncoreMiddleBand(
             val sub = gallery?.biggestDaySub
                 ?: activeDay?.takeIf { dayStands }?.let { "${it.durationLabel} listened" }
                 ?: "No $barWord stands out yet."
-            RiffText(heading, style = RiffRedesignEncore.sectionTitleStyle, color = RiffColors.white, tracked = false)
+            RiffText(heading, style = RiffRedesignEncore.sectionTitleStyle, color = RiffColors.white, tracked = false, maxLines = 2)
             RiffText(
                 sub,
                 style = RiffRedesignEncore.sectionSubStyle,
@@ -1170,7 +1170,7 @@ private fun EncoreMiddleBand(
                         ) {
                             Box(
                                 Modifier
-                                    .fillMaxWidth()
+                                    .widthIn(max = RiffRedesignEncore.weekBarMaxWidth).fillMaxWidth()
                                     .fillMaxHeight((day.barPercent * 0.78f).coerceIn(0.08f, 0.90f))
                                     .clip(barShape)
                                     .background(

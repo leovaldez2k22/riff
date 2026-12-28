@@ -180,7 +180,12 @@ internal class ShellCommands(private val host: HostContext) {
                     if (snapshot.currentTrack.id.isNotBlank() || snapshot.remoteTargetPeerId != null) {
                         mutableState.value = snapshot.copy(playerOpen = true)
                     }
-                } else navigate(if (command.route == WorkspaceRoute.Discover) WorkspaceRoute.Search else command.route)
+                } else {
+                    // Podcasts itself is asked for, not the show that was opened there from another page.
+                    if (command.route == WorkspaceRoute.Podcasts && snapshot.podcastShow == null)
+                        mutableState.value = snapshot.copy(podcastShow = WantedShow("", snapshot.currentRoute != WorkspaceRoute.Podcasts))
+                    navigate(if (command.route == WorkspaceRoute.Discover) WorkspaceRoute.Search else command.route)
+                }
                 // A section tile changes the open Settings entry in place: no new history step, no route slide,
                 // and the page keeps its scroll.
                 is DesktopCommand.SetSettingsSection -> if (snapshot.currentRoute == WorkspaceRoute.Settings &&

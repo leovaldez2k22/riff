@@ -60,6 +60,10 @@ class SecondClickThroughTest {
             assertEquals(WorkspaceRoute.Search, host.snapshot.currentRoute, "back is where it was opened")
             host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Podcasts)); host.dispatch(DesktopCommand.OpenPodcastShow("MPSPPLshow"))
             assertFalse(host.snapshot.podcastShow!!.away, "from Podcasts itself, back is Podcasts")
+            host.dispatch(DesktopCommand.OpenPodcastShow(null)); host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Podcasts))
+            assertEquals(WantedShow(""), host.snapshot.podcastShow, "a second click on the rail asks for Podcasts itself")
+            host.dispatch(DesktopCommand.OpenPodcastShow(null)); host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Home)); host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Podcasts))
+            assertEquals(WantedShow("", away = true), host.snapshot.podcastShow)
         }
     }
 }

@@ -63,10 +63,13 @@ internal fun RiffRailAndSearch(
     recompositionProbe("sidebar")
     var dropped by remember { mutableStateOf<List<SongItem>>(emptyList()) }
     val firstEntryFocus = remember { FocusRequester() }
+    val input = androidx.compose.ui.platform.LocalInputModeManager.current
     LaunchedEffect(requestStartFocus) {
         if (!requestStartFocus) return@LaunchedEffect
         withFrameNanos {}
         runCatching { firstEntryFocus.requestFocus() }
+        // The keyboard starts at Home, but Riff opened with a ring round it before anyone had touched a key. The first key brings the ring.
+        input.requestInputMode(androidx.compose.ui.input.InputMode.Touch)
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val compact = maxHeight < RiffRedesignShell.searchButtonCompactThreshold
