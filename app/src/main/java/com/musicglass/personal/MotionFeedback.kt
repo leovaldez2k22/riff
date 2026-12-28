@@ -15,8 +15,8 @@ internal fun Modifier.motionClickable(onClick: () -> Unit): Modifier = composed 
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val motion = LocalMotionPolicy.current
-    val scale = animateFloatAsState(if (pressed && !motion.reduced) .985f else 1f,
-        GlassMotion.timed(GlassMotion.pressMs, motion), label = "surface press")
+    val scale = animateFloatAsState(if (pressed && !motion.reduced) .97f else 1f,
+        GlassMotion.press(motion), label = "surface press")
     this.clickable(interactionSource = source, indication = null, onClick = hapticClick(onClick))
         .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
 }

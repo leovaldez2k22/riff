@@ -30,6 +30,11 @@ class FrameBenchmark {
         openPlayer(); openQueue(); scrollScreen("queue_list"); closeQueue(); closePlayer()
     }
 
+    @Test fun watchScroll() {
+        org.junit.Assume.assumeTrue("Riff Lite has no Watch", HAS_WATCH)
+        frames(CompilationMode.Partial(BaselineProfileMode.Require), { openWatch() }) { scrollScreen("watch_home") }
+    }
+
     private fun frames(mode: CompilationMode, arrive: MacrobenchmarkScope.() -> Unit, loop: MacrobenchmarkScope.() -> Unit) = rule.measureRepeated(
         packageName = TARGET, metrics = listOf(FrameTimingMetric(), MissedDeadlineMetric()), compilationMode = mode,
         iterations = iterations(5),

@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import org.junit.Assert.assertFalse
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
@@ -12,10 +13,10 @@ import org.robolectric.annotation.Config
 /** M2: the page background's choices, their keys (the desktop's), the gradients' meshes and the wash's darkening. */
 @RunWith(RobolectricTestRunner::class) @Config(sdk = [36])
 class ShellBackgroundTest {
-    @Test fun `the keys are the desktop's, an unknown one is the glow, and each gradient is a full 6x6 mesh`() {
-        assertEquals(listOf("wash", "glow", "nightshade", "aurora", "ember", "lagoon", "orchid", "sunset", "forest", "wine", "glacier"),
+    @Test fun `the keys are the desktop's but for black, an unknown one is the dark glow, and each gradient is a full 6x6 mesh`() {
+        assertEquals(listOf("black", "wash", "glow", "nightshade", "aurora", "ember", "lagoon", "orchid", "sunset", "forest", "wine", "glacier"),
             ShellBackground.entries.map { it.key })
-        assertEquals(ShellBackground.Glow, ShellBackground.of(null)); assertEquals(ShellBackground.Glow, ShellBackground.of("neon"))
+        assertEquals(ShellBackground.Glow, ShellBackground.of(null)); assertEquals(ShellBackground.Glow, ShellBackground.of("neon")); assertEquals(ShellBackground.Black, ShellBackground.of("black")); assertEquals(ShellBackground.Glow, ShellBackground.of("glow"))
         assertEquals(ShellBackground.Lagoon, ShellBackground.of("lagoon"))
         assertEquals(9, ShellBackground.gradients.size)
         for (gradient in ShellBackground.gradients) {
@@ -43,8 +44,9 @@ class ShellBackgroundTest {
     @Test fun `the choice is kept, and Gradient brings back the last gradient`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val settings = AccessibilitySettings(context)
-        assertEquals(ShellBackground.Glow, settings.background); assertEquals(ShellBackground.Nightshade, settings.lastGradient)
-        settings.updateBackground(ShellBackground.Ember); settings.updateBackground(ShellBackground.Wash)
+        assertEquals("Dark glow where nothing was chosen", ShellBackground.Glow, settings.background); assertFalse(BlackPages.on); assertEquals(ShellBackground.Nightshade, settings.lastGradient)
+        settings.updateBackground(ShellBackground.Black); assertTrue(BlackPages.on); assertEquals("A black chosen stays black", ShellBackground.Black, AccessibilitySettings(context).background)
+        settings.updateBackground(ShellBackground.Ember); assertFalse("Pages take the colour of their cover again", BlackPages.on); settings.updateBackground(ShellBackground.Wash)
         val again = AccessibilitySettings(context)
         assertEquals(ShellBackground.Wash, again.background); assertEquals(ShellBackground.Ember, again.lastGradient)
     }

@@ -123,6 +123,7 @@ class PlayerConfigBoundaryTest {
         val start = code("Strings.kt").substringAfter("class RiffApplication").substringAfter("override fun onCreate()").substringBefore("\n    }")
         assertEquals(listOf("super.onCreate()", "role = processRole(getProcessName(), packageName)", "StartupDiagnostics.installTraceFile(this, role.name.lowercase())", "CrashRecorder.install(this, role)", "if (role == ProcessRole.Main) configureArtworkLoader(this)",
             "if (role == ProcessRole.Main) warmStartupPreferences(this)",
+            "if (role == ProcessRole.Main) Edition.appStarted(this)",
             "if (role == ProcessRole.Main) Thread({ runCatching { recordProcessExits(this) } }, \"riff-exit-records\").start()"),
             start.lines().map(String::trim).filter { it.isNotEmpty() && it != "{" && !it.startsWith("//") })
         // Memory pressure, too, is answered in the main process only (performance audit, 12 December 2026).

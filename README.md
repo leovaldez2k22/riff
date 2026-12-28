@@ -250,7 +250,7 @@ Interactive 14-body physics cover heap, 24-hour listening dial, biggest day, str
 <summary><b>Requirements, Gradle commands &amp; verification lanes</b></summary>
 <br />
 
-Requirements: **JDK 21**, **Android SDK platform 37**, **build-tools 36.0.0**, and **Gradle 9.8.2** via the included wrapper (dependencies pinned in `gradle/verification-metadata.xml`).
+Requirements: **JDK 21**, **Android SDK platform 37.2**, **build-tools 36.0.0**, and **Gradle 9.9.4** via the included wrapper (dependencies pinned in `gradle/verification-metadata.xml`).
 
 ```powershell
 $env:JAVA_HOME = 'C:\path\to\jdk-21'

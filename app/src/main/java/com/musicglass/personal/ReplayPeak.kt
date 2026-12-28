@@ -2,7 +2,6 @@ package com.musicglass.personal
 
 import android.content.Context
 import android.net.ConnectivityManager
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -104,13 +103,13 @@ internal fun ReplayPeakBar(playback: PlaybackGateway, mediaId: String, durationM
     }
     val peak = peakMs?.takeIf { !live && it in 0 until durationMs }
     Column {
-        AnimatedVisibility(peak != null, Modifier.align(Alignment.End)) {
-            val at = playerClock(peak ?: 0)
+        Unfolding(peak, Modifier.align(Alignment.End)) { place ->
+            val at = playerClock(place)
             val label = string(R.string.replay_peak_jump, at)
             Text(string(R.string.replay_peak, at), color = White, fontSize = RiffType.detail,
                 modifier = Modifier.clip(RoundedCornerShape(RiffRadius.pill)).background(White.copy(alpha = .12f))
-                    .clickable { uiHaptic(); peak?.let(playback::seekTo) }
-                    .testTag("replay_peak").clearAndSetSemantics { contentDescription = label; onClick(label) { peak?.let(playback::seekTo); true } }
+                    .clickable { uiHaptic(); playback.seekTo(place) }
+                    .testTag("replay_peak").clearAndSetSemantics { contentDescription = label; onClick(label) { playback.seekTo(place); true } }
                     .padding(horizontal = RiffSpace.rowGap, vertical = RiffSpace.tight))
         }
         Box {

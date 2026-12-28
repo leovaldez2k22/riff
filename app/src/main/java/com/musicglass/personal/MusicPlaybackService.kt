@@ -20,8 +20,6 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.*
 import java.util.UUID
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
 
 /** Background playback for real provider streams and on-device audio. */
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class, androidx.media3.common.util.ExperimentalApi::class])
@@ -108,8 +106,8 @@ class MusicPlaybackService : MediaLibraryService() {
             SleepRestore.None -> if(saved>0) persistSleepDeadline(0)
         }
     }
-    private var recoverySignal = RecoverySignal()
-    private val sabrHttp by lazy { HttpClient(OkHttp) { engine { sharePlaybackConnections() } } }
+    private var recoverySignal = RecoverySignal(); private var streamAwake: StreamAwake? = null
+    private val sabrHttp by lazy { SabrServers.says = events::append; SabrServers.client() }
     private val offline by lazy {OfflineMusicStore.get(this)}
     private var listeningId=""
     /** Feature 12: listened time per play for Encore, serialized off the main thread (M3 H15). */
@@ -121,7 +119,7 @@ class MusicPlaybackService : MediaLibraryService() {
     private val cacheSkips=CacheSkips {s,id->cleanCacheLater(this,"skip") {CacheRules.skipped(it,s,id)}}
     private val snapshotPrefs by lazy {getSharedPreferences("last_playback",MODE_PRIVATE)}
     private var taskRemoved=false; private var saveJob: Job?=null; private var episodes:EpisodeKeeper?=null
-    private val persistence:PlaybackPersistence by lazy {AppContainer.get(this).let {process->PlaybackPersistence(process.snapshots,{process.stateReady},{offline.currentScope},{queue.radioSeed},events={events.append(it)})}}
+    private val persistence:PlaybackPersistence by lazy {AppContainer.get(this).let {process->PlaybackPersistence(process.snapshots,{process.stateReady},{offline.currentScope},{queue.radioSeed},events={events.append(it)},radioMix={queue.radioMix})}}
     private val history by lazy {AppContainer.get(this).history}
     private val plays=LogicalPlays()
     /** Feature 2: plays sent to ListenBrainz and Last.fm, when connected. */
@@ -146,7 +144,7 @@ class MusicPlaybackService : MediaLibraryService() {
         // this catch, and the process dies; built here on the main thread first, Media3 finds it ready. 12+ is unchanged.
         if (android.os.Build.VERSION.SDK_INT < 31) runCatching { com.google.android.gms.cast.framework.CastContext.getSharedInstance(this) }
         androidx.media3.cast.Cast.getSingletonInstance(this).initialize()
-        val sync = CastSync(serviceScope, {mainPlayer}, {item->provider.resolve(item.mediaId.removePrefix("yt:")).getOrNull()}, events::append) {item->
+        val sync = CastSync(serviceScope, {mainPlayer}, {item->providerOf(this,provider,item).resolve(item.mediaId.removePrefix("yt:")).getOrNull()}, events::append) {item->
             android.widget.Toast.makeText(this, getString(R.string.cast_song_refused, item.mediaMetadata.title ?: ""), android.widget.Toast.LENGTH_SHORT).show()
         }
         val remote = androidx.media3.cast.RemoteCastPlayer.Builder(this).setMediaItemConverter(RiffCastConverter).build()
@@ -233,7 +231,7 @@ class MusicPlaybackService : MediaLibraryService() {
             .build().apply {
             // The flag on, in list order: QueueOrder shuffles the list itself, once.
             setShuffleOrder(androidx.media3.exoplayer.source.ShuffleOrder.UnshuffledShuffleOrder(0))
-            setWakeMode(C.WAKE_MODE_NETWORK)
+            setWakeMode(C.WAKE_MODE_LOCAL); streamAwake = StreamAwake.of(this@MusicPlaybackService).also(::addListener)
             setAudioAttributes(AudioAttributes.Builder()
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                 .setUsage(C.USAGE_MEDIA).build(), true)
@@ -243,6 +241,7 @@ class MusicPlaybackService : MediaLibraryService() {
             PictureSwitch(serviceScope, this, this@MusicPlaybackService, queue::reloadPicture)
             setHandleAudioBecomingNoisy(true)
             nerdStats?.let { addAnalyticsListener(it.listener) }
+            setVideoFrameMetadataListener(RoundPictures.frames)
             addAnalyticsListener(StartupAudioListener())
             audio.attach(this)
             routeWatch = RouteWatch(this@MusicPlaybackService, this, events) { (castPlayer ?: this@apply).deviceInfo.playbackType == androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_LOCAL }
@@ -283,7 +282,7 @@ class MusicPlaybackService : MediaLibraryService() {
                 override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
                     // Feature 15: the speed asked for is remembered for this kind of item. The crossfade's own small
                     // corrections are made on its tail player, never here.
-                    speeds.remember(isMusic(this@apply.currentMediaItem),playbackParameters.speed)
+                    if(!PlaybackModes.watches(this@apply.currentMediaItem)) speeds.remember(isMusic(this@apply.currentMediaItem),playbackParameters.speed)
                     // Feature 23: pitch is Riff+'s, for songs; anything else asking for it gets its own pitch back.
                     val music=isMusic(this@apply.currentMediaItem) && !this@apply.isCurrentMediaItemLive
                     if(playbackParameters.pitch!=1f && (!Edition.plus || !music)) this@apply.playbackParameters=androidx.media3.common.PlaybackParameters(playbackParameters.speed,1f)
@@ -292,7 +291,7 @@ class MusicPlaybackService : MediaLibraryService() {
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     CacheProtection.hold("player",playerSongs(this@apply) {queue.trackFromItem(it).videoId})
                     sources.selected(mediaItem?.entryId())
-                    val wanted=speeds.forKind(isMusic(mediaItem))
+                    val wanted=if(PlaybackModes.watches(mediaItem)) PlaybackModes.watchSpeed else speeds.forKind(isMusic(mediaItem))
                     val pitch=speeds.pitchFor(isMusic(mediaItem))
                     if(kotlin.math.abs(this@apply.playbackParameters.speed-wanted)>.001f || kotlin.math.abs(this@apply.playbackParameters.pitch-pitch)>.0001f)
                         this@apply.playbackParameters=androidx.media3.common.PlaybackParameters(wanted,pitch)
@@ -315,12 +314,12 @@ class MusicPlaybackService : MediaLibraryService() {
                     val causes = generateSequence(error as Throwable?) { it.cause }
                         .take(5).joinToString(">") { it.javaClass.simpleName }
                     events.append("player_error=${error.errorCodeName} causes=$causes")
-                    this@apply.currentMediaItem?.mediaId?.takeIf {it.startsWith("yt:")}?.removePrefix("yt:")?.let(provider::invalidateStream)
+                    this@apply.currentMediaItem?.mediaId?.takeIf {it.startsWith("yt:")}?.removePrefix("yt:")?.let(providerOf(this@MusicPlaybackService,provider,this@apply.currentMediaItem)::invalidateStream)
                     generateSequence(error as Throwable?) {it.cause}.filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.let {failure ->
                         val uri=failure.dataSpec.uri
                         events.append("http_rejected code=${failure.responseCode} host=${hostClass(uri.host)} kind=${if(uri.path?.contains(".m3u8")==true) "manifest" else "segment"} at_kb=${failure.dataSpec.position/1024}")
                         // 20 Nov: a fresh address from a refused client is refused too, so the client is ([ProviderStreamResolver.refuseClient]).
-                        if(failure.responseCode==403) this@apply.currentMediaItem?.let(queue::streamFor)?.takeIf {it.sabrBootstrap==null}?.profileId?.let(provider::refuseClient)
+                        if(failure.responseCode==403) this@apply.currentMediaItem?.let(queue::streamFor)?.takeIf {it.sabrBootstrap==null}?.profileId?.let(providerOf(this@MusicPlaybackService,provider,this@apply.currentMediaItem)::refuseClient)
                     }
                     // Every retry is decided in one place (Q07).
                     this@apply.currentMediaItem?.let {item->recovery.failed(item.entryId(),faults.of(item,error.errorCodeName,error))}
@@ -331,7 +330,7 @@ class MusicPlaybackService : MediaLibraryService() {
             Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        mainPlayer = player; AppContainer.get(this).let {c->serviceScope.launch {c.followEpisodePlaces()};episodes=EpisodeKeeper(serviceScope,player,c.episodePlaces,{offline.currentScope},{historyEnabled(this)},runtime.clocks::wallTimeMillis,EncoreWriter::post)}
+        mainPlayer = player; AppContainer.get(this).let {c->serviceScope.launch {c.followEpisodePlaces()};episodes=EpisodeKeeper(serviceScope,player,c.episodePlaces,{offline.currentScope},{historyEnabled(this)},runtime.clocks::wallTimeMillis,{id,at->withContext(Dispatchers.IO) {runCatching {Edition.placeBeside(this@MusicPlaybackService,offline.currentScope,id,at)}.getOrNull()}},EncoreWriter::post)}
         liveLocalAudioPositionMs = { player.currentPosition.coerceAtLeast(0L) }
         provider.onAppReturn = {mainPlayer?.let(sources::readySelected)}
         val shown = WaitingSessionPlayer(player) { recovery.masksError }.also {
@@ -356,7 +355,7 @@ class MusicPlaybackService : MediaLibraryService() {
                     .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                         .buildUpon().add(SessionCommand(PLAY_PROVIDER_STREAM, Bundle.EMPTY))
                         .add(SessionCommand(PLAY_LOCAL_AUDIO, Bundle.EMPTY)).add(SessionCommand(RETRY_PLAYBACK, Bundle.EMPTY))
-                        .add(SessionCommand(PLAY_CATALOG_QUEUE,Bundle.EMPTY)).add(SessionCommand(RESHUFFLE_QUEUE,Bundle.EMPTY)).add(SessionCommand(RESTORE_SAVED_QUEUE,Bundle.EMPTY)).add(SessionCommand(SET_SLEEP_TIMER,Bundle.EMPTY)).add(SessionCommand(LOAD_MORE_QUEUE,Bundle.EMPTY)).add(SessionCommand(REFRESH_SUGGESTIONS,Bundle.EMPTY)).addEditionStats()
+                        .add(SessionCommand(PLAY_CATALOG_QUEUE,Bundle.EMPTY)).add(SessionCommand(RESHUFFLE_QUEUE,Bundle.EMPTY)).add(SessionCommand(RESTORE_SAVED_QUEUE,Bundle.EMPTY)).add(SessionCommand(LEAVE_SIDE,Bundle.EMPTY)).add(SessionCommand(SET_SLEEP_TIMER,Bundle.EMPTY)).add(SessionCommand(LOAD_MORE_QUEUE,Bundle.EMPTY)).add(SessionCommand(REFRESH_SUGGESTIONS,Bundle.EMPTY)).addEditionStats()
                         .apply {mediaButtonCommands.forEach {add(SessionCommand(it,Bundle.EMPTY))}}.build())
                     .build()
             }
@@ -414,6 +413,8 @@ class MusicPlaybackService : MediaLibraryService() {
                 }
                 if(customCommand.customAction==RESHUFFLE_QUEUE) {queue.queueOrder.reshuffle(player);persistence.save(player);return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))}
                 if(customCommand.customAction==REFRESH_SUGGESTIONS) {
+                    if(args.getBoolean("mixes")) {queue.readMixes(player);return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))}
+                    args.getString("mix")?.let {queue.chooseMix(player,it);return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))}
                     args.getString("chosen")?.let {queue.choose(player,it)}?:queue.refreshSuggestions(player);persistence.save(player)
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
@@ -441,6 +442,11 @@ class MusicPlaybackService : MediaLibraryService() {
                             }
                         })
                     }
+                }
+                if(customCommand.customAction==LEAVE_SIDE) {val watch=args.getBoolean("watch")
+                    if(player.mediaItemCount>0 && isWatch(player.currentMediaItem)!=watch) internally {player.pause();cast?.ownerChanged();queue.clearForSide(player)}
+                    return queueCommand(replaces=args.getBoolean("leaving"),prepare={if(watch) null else persistence.loadNewest()}) {_,stored->
+                        if(stored!=null && player.mediaItemCount==0) queue.restore(player,stored);SessionResult(SessionResult.RESULT_SUCCESS)}
                 }
                 if(customCommand.customAction==PLAY_CATALOG_QUEUE) {
                     // Phase 1: in-process queue key avoids JSON/disk I/O; queueInline and queueFile stay as fallback.
@@ -514,10 +520,12 @@ class MusicPlaybackService : MediaLibraryService() {
         saveJob=serviceScope.launch {while(isActive){delay(5000);persistence.save(player);sources.longSongs.follow(player)
             val now=android.os.SystemClock.elapsedRealtime();val delta=(now-lastListenTick).coerceIn(0,5000);lastListenTick=now
             recordHistory(player)
+            Edition.ownTick(this@MusicPlaybackService,player.currentMediaItem,player.currentPosition,player.isPlaying,if(player.isCurrentMediaItemLive) 0L else player.duration.coerceAtLeast(0),player.playbackParameters.speed)
             scrobbler.tick(delta,player.isPlaying,player.currentPosition) {scrobblePlay(player.currentMediaItem,player.duration.coerceAtLeast(0),offline.currentScope)}
             if(player.isPlaying) encore.heard(delta)
             if(player.isPlaying && sleepSongs.onLastSong) rearmSleepSong()
-            if(player.isPlaying && player.currentMediaItem?.mediaId?.startsWith("yt:")==true) {
+            if(player.isPlaying && isWatch(player.currentMediaItem)) Edition.watched(this@MusicPlaybackService,offline.currentScope,queue.trackFromItem(player.currentMediaItem!!),player.currentPosition,player.duration.coerceAtLeast(0))
+            else if(player.isPlaying && player.currentMediaItem?.mediaId?.startsWith("yt:")==true) {
                 val track=queue.trackFromItem(player.currentMediaItem!!);val id=track.videoId
                 val duration=player.duration.coerceAtLeast(0);val newPlay=id!=listeningId;listeningId=id
                 recordListened(newPlay) {withContext(Dispatchers.IO) {offline.listened(track,duration,delta,newPlay)}}
@@ -544,7 +552,7 @@ class MusicPlaybackService : MediaLibraryService() {
 
     /** A play counts once it has been heard for one tick (about 5 s); repeats of the same item count again. */
     private fun recordHistory(player: Player) {
-        val item=player.currentMediaItem?:return
+        val item=player.currentMediaItem?.takeUnless(::isWatch)?:return
         val m=item.mediaMetadata
         if(!plays.qualifies(item.mediaId,player.isPlaying,m.extras?.getBoolean("live")==true)) return
         if(!historyEnabled(this)) return
@@ -640,7 +648,7 @@ class MusicPlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         StartupDiagnostics.point(StartupDiagnostics.Stage.ServiceDestroy, StartupDiagnostics.Kind.Source)
-        encore.ended(EncoreEnded.STOPPED);episodes?.close();episodes=null;recovery.clear()
+        encore.ended(EncoreEnded.STOPPED);Edition.ownTick(this,null,0,false);episodes?.close();episodes=null;recovery.clear()
         CacheProtection.release("player");sources.longSongs.stop()
         networkCallback?.let {callback-> runCatching {getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(callback)}}
         networkCallback=null
@@ -660,7 +668,7 @@ class MusicPlaybackService : MediaLibraryService() {
         provider.onAppReturn = null; session = null; sessionPlayer = null; mainPlayer = null; castPlayer = null; liveLocalAudioPositionMs = null
         offline.playbackBusy=false
         queue.resetForNewQueue(keepQueuedIds=true);serviceScope.cancel()
-        sabrHttp.close()
+        sabrHttp.close(); SabrServers.says = {}; streamAwake?.release(); streamAwake = null
         super.onDestroy()
     }
 }

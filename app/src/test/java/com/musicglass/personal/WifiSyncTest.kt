@@ -180,7 +180,8 @@ class WifiSyncTest {
         val owner = "s2_" + "d".repeat(64)
         // Silent laptop accepts auth and reads frames without ever acknowledging.
         val fake = FakeLaptop { _, _, link ->
-            runCatching { Thread.sleep(2_000) }
+            // Longer than a busy computer needs to read every store: a laptop that hangs up in time is no time-out.
+            runCatching { Thread.sleep(15_000) }
             link.close()
         }.also { laptop = it }
         val store = store()

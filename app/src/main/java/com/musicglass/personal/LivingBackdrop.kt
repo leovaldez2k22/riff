@@ -238,6 +238,9 @@ internal fun livingBackdropShouldRun(
     videoAlpha: Float = 0f,
 ): Boolean = enabled && !reducedMotion && !powerSave && playing && !dragging && !queueOpen
 
+/** Where the colours were when the player was last seen, so one opened again goes on from there. */
+private var lastLivingPhase = 0f
+
 /** Holds draw-phase animation state and reusable native painters for [drawLivingBackdrop]. */
 internal class LivingBackdropState(
     private val enabledProvider: () -> Boolean,
@@ -245,8 +248,9 @@ internal class LivingBackdropState(
     private val powerSaveProvider: () -> Boolean,
     private val videoAlphaProvider: () -> Float,
     private val pulseProvider: () -> Float,
+    startPhase: Float = 0f,
 ) {
-    val phase = mutableFloatStateOf(0f)
+    val phase = mutableFloatStateOf(startPhase)
     internal var shaderRenderer: Any? = null
     internal val lissajous = LissajousBackdropPainter()
 
@@ -255,7 +259,8 @@ internal class LivingBackdropState(
     private val anchorsTo = IntArray(4)
     private val anchorsNow = IntArray(4)
     private var anchorsStartMs = 0L
-    private var anchorsReady = false
+    // Read while drawing: the first palette must draw the backdrop again, whenever it comes.
+    private var anchorsReady by mutableStateOf(false)
 
     fun visibility(): Float {
         if (!enabledProvider() || reducedProvider() || powerSaveProvider()) return 0f
@@ -336,7 +341,7 @@ internal fun rememberLivingBackdropState(
     val motion = LocalMotionPolicy.current
     val powerSave = rememberPowerSaveMode()
     val active = livingBackdropShouldRun(
-        enabled = preferences.livingBackdrop,
+        enabled = preferences.livingBackdrop && !preferences.lightEffects,
         reducedMotion = motion.reduced,
         powerSave = powerSave,
         playing = playing,
@@ -351,11 +356,12 @@ internal fun rememberLivingBackdropState(
     // Keep one stable state instance across recompositions so phase never resets or decouples from the frame loop.
     val state = remember {
         LivingBackdropState(
-            enabledProvider = { latestPreferences.livingBackdrop },
+            enabledProvider = { latestPreferences.livingBackdrop && !latestPreferences.lightEffects },
             reducedProvider = { latestMotion.reduced },
             powerSaveProvider = { latestPowerSave },
             videoAlphaProvider = { latestVideoAlpha() },
             pulseProvider = { 0f },
+            startPhase = lastLivingPhase,
         )
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -368,7 +374,7 @@ internal fun rememberLivingBackdropState(
                 val dt = if (last == 0L) 0L else now - last
                 if (last != 0L && dt < LIVING_BACKDROP_FRAME_MS) continue
                 last = now
-                if (dt > 0L) state.phase.floatValue = (state.phase.floatValue + dt.coerceAtMost(100L) / 1000f) % 3600f
+                if (dt > 0L) { state.phase.floatValue = (state.phase.floatValue + dt.coerceAtMost(100L) / 1000f) % 3600f; lastLivingPhase = state.phase.floatValue }
                 delay(LIVING_BACKDROP_SLEEP_MS)
             }
         }

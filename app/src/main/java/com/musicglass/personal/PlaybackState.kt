@@ -42,7 +42,7 @@ internal enum class PlaybackFailureKind {
     CollectionInvalid, CollectionTooLarge, CollectionRejected, CollectionPrepare,
     StreamRejected, StreamCommand, LocalUnavailable, LocalCommand,
     // Decided by recovery (Q07) and published by the service.
-    CouldNotPlay, SessionExpired, LocalFileMissing, DownloadInvalid, SolverUnavailable;
+    CouldNotPlay, SessionExpired, LocalFileMissing, DownloadInvalid, SolverUnavailable, ServerSilent;
     companion object { fun of(name: String?) = entries.firstOrNull { it.name == name } }
 }
 
@@ -67,11 +67,12 @@ internal data class PlaybackFailure(val kind: PlaybackFailureKind, val detail: S
         PlaybackFailureKind.CouldNotPlay -> string(R.string.could_not_play_this_item)
         PlaybackFailureKind.SessionExpired -> string(R.string.sign_in_again_to_access_account_content)
         PlaybackFailureKind.LocalFileMissing -> string(R.string.file_unavailable_on_this_device)
+        PlaybackFailureKind.ServerSilent -> string(R.string.server_silent)
         PlaybackFailureKind.DownloadInvalid -> string(R.string.download_incomplete_or_unavailable)
         PlaybackFailureKind.SolverUnavailable -> string(R.string.online_playback_resolver_unavailable)
     }
     fun actions(): List<FailureAction> = when (kind) {
-        PlaybackFailureKind.CouldNotPlay -> listOf(FailureAction.Retry, FailureAction.Skip)
+        PlaybackFailureKind.CouldNotPlay, PlaybackFailureKind.ServerSilent -> listOf(FailureAction.Retry, FailureAction.Skip)
         PlaybackFailureKind.SessionExpired -> listOf(FailureAction.SignIn)
         PlaybackFailureKind.LocalFileMissing -> listOf(FailureAction.Skip)
         PlaybackFailureKind.DownloadInvalid -> listOf(FailureAction.Redownload, FailureAction.RemoveDownload)
@@ -207,3 +208,10 @@ internal fun removalPlan(count: Int, current: Int, removed: Set<Int>): RemovalPl
     current !in removed || (current + 1 until count).any { it !in removed } -> RemovalPlan.Proceed
     else -> (current - 1 downTo 0).firstOrNull { it !in removed }?.let { RemovalPlan.SelectBefore(it) } ?: RemovalPlan.Proceed
 }
+
+/** A song in the queue. */
+@androidx.compose.runtime.Immutable internal data class QueueEntry(val mediaId: String, val title: String, val artist: String, val artworkUrl: String? = null,val queueId:String="",
+    /** Its length when known; null for a song YouTube Music listed without one (13 Nov, the queue's time left). */
+    val durationMs: Long? = null,
+    /** Autoplay added it; the user did not choose it. */
+    val automatic: Boolean = false)

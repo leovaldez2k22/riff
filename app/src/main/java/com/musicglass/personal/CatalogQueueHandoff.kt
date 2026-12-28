@@ -38,7 +38,7 @@ internal fun buildCatalogSnapshot(
 ): PlaybackSnapshot = PlaybackSnapshot(
     queue = tracks.map { t ->
         SavedQueueItem(
-            mediaId = "yt:${t.videoId}",
+            mediaId = mediaIdOf(t.videoId),
             title = t.title.take(180),
             artist = t.artist.take(180),
             artworkUrl = t.artworkUrl,
@@ -48,6 +48,7 @@ internal fun buildCatalogSnapshot(
             live = t.isLive,
             music = t.isMusic,
             durationMs = t.durationMs ?: 0L,
+            watch = t.watch,
         )
     },
     index = index,
@@ -90,13 +91,14 @@ internal fun tapOverlapWantVideo(track: ProviderTrack, watchPicture: Boolean): B
     !track.isLive && !track.isMusic && watchPicture
 
 internal suspend fun tapOverlapResolve(context: Context, track: ProviderTrack, provider: YouTubeMusicProvider) {
-    if (track.isLive) return
+    if (track.isLive || ownServer(track.videoId)) return
     val wantVideo = tapOverlapWantVideo(track, PlaybackModes.picture)
     val offline = OfflineMusicStore.get(context)
     val scopeKey = offline.currentScope
+    val who = if (track.watch) Edition.watchProvider(context, provider) else provider
     tapOverlapResolve(
         hasDownload = { !wantVideo && offline.audio(scopeKey, track.videoId) != null },
-        hasDiskCache = { !wantVideo && MusicDiskCache.playable(context, scopeKey, track.videoId, provider.streamQualityName()) != null },
-        resolve = { provider.resolve(track.videoId, live = false, video = wantVideo) },
+        hasDiskCache = { !wantVideo && MusicDiskCache.playable(context, cacheScope(who, provider, scopeKey), track.videoId, who.streamQualityName()) != null },
+        resolve = { who.resolve(track.videoId, live = false, video = wantVideo) },
     )
 }

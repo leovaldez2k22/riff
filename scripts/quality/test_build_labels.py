@@ -12,7 +12,7 @@ PLACEHOLDERS = {"debug": ("riffDebugLabel", "Riff Debug"), "stress": ("riffStres
 def label_ref(source_set):
     manifest = (APP / source_set / "AndroidManifest.xml").read_text(encoding="utf-8")
     application = re.search(r"<application\b[^>]*>", manifest, re.S).group(0)
-    assert 'tools:replace="android:label"' in application, f"{source_set} does not replace the label"
+    assert re.search(r'tools:replace="[^"]*\bandroid:label\b[^"]*"', application), f"{source_set} does not replace the label"
     return re.search(r'android:label="([^"]+)"', application).group(1)
 
 
@@ -30,7 +30,7 @@ class BuildLabelsTest(unittest.TestCase):
             self.assertEqual("${" + placeholder + "}", label_ref(source_set))
             resource = f"{source_set}_app_name"
             self.assertIn(f'manifestPlaceholders["{placeholder}"] = if (sideBySide) "@string/{resource}"', gradle)
-            for edition, prefix in (("riff", "Riff"), ("plus", "Riff+")):
+            for edition, prefix in (("riff", "Riff Lite"), ("plus", "Riff")):
                 strings = (APP / edition / "res/values/edition.xml").read_text(encoding="utf-8")
                 self.assertIn(f'<string name="{resource}">{prefix} {source_set.title()}</string>', strings)
 

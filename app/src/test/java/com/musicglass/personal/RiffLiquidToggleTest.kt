@@ -1,6 +1,13 @@
 package com.musicglass.personal
 
 import android.content.Context
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.CompositionLocalProvider
@@ -8,6 +15,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
@@ -18,6 +29,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.kyant.backdrop.backdrops.emptyBackdrop
 import org.junit.Assert.assertEquals
@@ -77,6 +90,41 @@ class RiffLiquidToggleTest {
         }
         compose.waitForIdle()
         assertEquals("the drag flips it once and the row does not also take it as a tap", 2, flips); assertTrue(!on)
+    }
+
+    /** Owner, 25 December: the thumb goes with the finger, and a list still scrolls from it. */
+    @Test fun aFingerThatScrollsFromTheSwitchLeavesItAsItIs() {
+        var asked = 0
+        lateinit var scroll: ScrollState
+        compose.setContent {
+            CompositionLocalProvider(LocalGlassStyle provides SOLID, LocalMotionPolicy provides STILL) {
+                scroll = rememberScrollState()
+                Column(Modifier.size(200.dp).verticalScroll(scroll)) {
+                    GlassSwitch(false, Modifier.testTag("fixture_switch")) { asked++ }
+                    Spacer(Modifier.height(900.dp))
+                }
+            }
+        }
+        // Up the page first, and then swaying further to the side than the switch is long.
+        compose.onNodeWithTag("fixture_switch").performTouchInput {
+            down(center); repeat(6) { moveBy(Offset(1f, -14f)) }; repeat(8) { moveBy(Offset(14f, -2f)) }; up()
+        }
+        compose.waitForIdle()
+        assertEquals("scrolling is not a drag of the thumb", 0, asked); assertTrue("the list went with the finger", scroll.value > 0)
+    }
+
+    @Test fun fromRightToLeftTheThumbIsDraggedTheOtherWay() {
+        val asked = ArrayList<Boolean>()
+        compose.setContent {
+            CompositionLocalProvider(LocalGlassStyle provides SOLID, LocalMotionPolicy provides STILL, LocalLayoutDirection provides LayoutDirection.Rtl) {
+                var on by remember { mutableStateOf(false) }
+                GlassSwitch(on, Modifier.testTag("fixture_switch")) { on = it; asked += it }
+            }
+        }
+        fun drag(x: Float) { compose.onNodeWithTag("fixture_switch").performTouchInput { down(center); repeat(10) { moveBy(Offset(x, 0f)) }; up() }; compose.waitForIdle() }
+        drag(12f); assertEquals("off lies at the right here", emptyList<Boolean>(), asked)
+        drag(-12f); assertEquals(listOf(true), asked)
+        drag(12f); assertEquals(listOf(true, false), asked)
     }
 
     @Test fun theGlassFollowsTheUsersIntensityAndFrost() {

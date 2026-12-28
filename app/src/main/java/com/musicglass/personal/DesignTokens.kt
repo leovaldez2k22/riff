@@ -17,10 +17,19 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+import kotlin.math.ceil
 
 /** Global typography scale (review 2.2, owner answer #6: every text style scaled by 0.88). */
 internal const val RIFF_TYPE_SCALE = .88f
-internal fun TextUnit.scaled(): TextUnit = if (isSpecified) this * RIFF_TYPE_SCALE else this
+/** Listen's words are a tenth larger than that and stand at whole sizes, rounded up (owner, 25 December: 14 is 16, 15 is 17, 17 is 19). */
+internal const val LISTEN_GROWTH = 1.1f
+/** What is smaller than this, or below nothing, is the space between letters: it grows with them and is not rounded. */
+private const val LEAST_WORD = 6f
+/** Below this a size is whole already: what is left over from counting with fractions, not a size. */
+private const val HAIR = .01f
+/** A size as Listen shows it. Every size passes here once: [scaled] ends here, and a size written in a screen's own file comes here itself. Watch's own sizes never do; see [here]. */
+internal fun TextUnit.larger(): TextUnit = when { !isSp -> this; value * LISTEN_GROWTH < LEAST_WORD -> this * LISTEN_GROWTH; else -> ceil(value * LISTEN_GROWTH - HAIR).sp }
+internal fun TextUnit.scaled(): TextUnit = if (isSpecified) (this * RIFF_TYPE_SCALE).larger() else this
 
 /**
  * Q12: the measures screens are built from, in one place. Colours are Ink, Raised, Muted, Pink and White
@@ -187,10 +196,10 @@ internal object RiffMenu {
     /** A line under a row's words (a sort option it cannot offer, say). */
     val detail = TextStyle(fontFamily = InterFamily, fontSize = 14.sp.scaled(), lineHeight = 18.sp.scaled(), letterSpacing = (-.15).sp.scaled())
     val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 20.sp.scaled(), lineHeight = 25.sp.scaled(), fontWeight = FontWeight.SemiBold, letterSpacing = (-.35).sp.scaled())
-    /** The glass's tint, a neutral grey rather than the app's blue-black, and its rim. */
-    val tint = Color(0xFF2A2C31)
+    /** The glass's tint, black (owner, 24 December 2026), and the rim that parts it from a black page. */
+    val tint = Color.Black
     val tintAlpha = .72f
-    val rim = Color.White.copy(alpha = .10f)
+    val rim = Color.White.copy(alpha = .16f)
     val rimWidth = 1.dp
 }
 
@@ -293,6 +302,10 @@ internal object RiffShell {
     val linkedPlaybackArtwork = 38.dp
     val linkedPlaybackArtworkCorner = 8.dp
     val linkedPlaybackVerticalPadding = 7.dp
+    /** A tab's name; Watch keeps the smaller one. */
+    val tabName = 10.sp.larger()
+    val tabNameKept = 10.sp
+    val tabLine = 19.sp
 
     /** The rail's width, and the room it leaves at the start of the screens with [railEdge] on each side. */
     val rail = 80.dp
@@ -375,15 +388,12 @@ internal object RiffNerdStats {
     val rowGap = 2.dp
 }
 
-/** Feature 11: the dark fade at the top and bottom of the screen, under the status bar and behind the floating bar. */
+/** Feature 11: the dark fade at the top of the screen, under the status bar. */
 internal object RiffEdgeFade {
     /** Below the status bar, the top fade carries on this far. */
     val topExtra = 28.dp
-    /** Above the navigation bar, the bottom fade reaches this far (behind the floating home, mini player and search). */
-    val bottomHeight = 120.dp
-    /** How dark each fade is at the very edge: "slightly dark", text under it still faintly visible. */
+    /** How dark it is at the very edge: "slightly dark", text under it still faintly visible. */
     const val topPeak = .72f
-    const val bottomPeak = .62f
     /** With high contrast on, the status bar always gets a dark base. */
     const val highContrastPeak = .9f
 }

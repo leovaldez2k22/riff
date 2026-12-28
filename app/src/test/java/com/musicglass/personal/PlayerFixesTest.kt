@@ -195,8 +195,10 @@ class PlayerFixesTest {
         var p = 0f
         while (p <= 1f) {
             if (morphHandoff(p) > 0f) assertEquals("at $p", 1f, morphTravel(p), 0f)
-            // Between them, the copy and the real element never add up to more than one.
-            assertTrue("at $p", morphCopyAlpha(p) + morphHandoff(p) <= 1.0001f)
+            // They lie on each other by then, so one of the two is always whole: half of each let the background through
+            // (owner, 25 December 2026). What one can see through never adds up to more than one.
+            if (p > MORPH_SHOWN) assertEquals("at $p", 1f, maxOf(morphCopyAlpha(p), morphHandoff(p)), 1e-4f)
+            assertTrue("at $p", morphFaintCopyAlpha(p) + morphHandoff(p) <= 1.0001f)
             p += .0005f
         }
         assertEquals(0f, morphTravel(0f), 0f)
@@ -221,7 +223,11 @@ class PlayerFixesTest {
         p = 0f
         while (p < MORPH_MINI_HANDOFF_END) { assertEquals("at $p", 0f, morphRestyle(morphTravel(p)), 0f); p += .0005f }
         assertEquals(1f, morphRestyle(.45f), 0f)
-        assertEquals(14f, miniTitleSize(1f).value, 0f); assertEquals(12f, miniTitleSize(1.6f).value, 0f)
+        assertEquals(16f, RiffChromeCollapse.miniTitle.fontSize.value, 0f); assertEquals(14f, RiffChromeCollapse.miniTitleSmall.fontSize.value, 0f)
+        // Both lines stand in the mini player at every size of text up to the one that leaves the artist out.
+        val room = RiffChromeCollapse.miniExpandedHeight.value
+        assertTrue((RiffChromeCollapse.miniTitle.lineHeight.value + RiffChromeCollapse.miniArtist.lineHeight.value) * 1.5f <= room)
+        assertTrue((RiffChromeCollapse.miniTitleSmall.lineHeight.value + RiffChromeCollapse.miniArtistSmall.lineHeight.value) * 1.8f <= room)
         assertEquals(1f, morphCopyAlpha(MORPH_MINI_HANDOFF_END), 0f)
         assertEquals(0f, miniPlayerAlpha(MORPH_MINI_HANDOFF_END), 0f)
         assertTrue("then the surface moves", morphGeometry(.035f) > 0f && morphTravel(.035f) > 0f)

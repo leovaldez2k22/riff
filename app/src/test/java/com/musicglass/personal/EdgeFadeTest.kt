@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Feature 11: the top and bottom fades: dark at the edge, nothing where they stop, no banding steps. */
+/** Feature 11: the fade at the top: dark at the edge, nothing where they stop, no banding steps. */
 class EdgeFadeTest {
     @Test fun theFadeStartsAtThePeakAndEndsAtNothing() {
         val stops = edgeFadeStops(RiffEdgeFade.topPeak)
@@ -17,12 +17,12 @@ class EdgeFadeTest {
     }
 
     @Test fun itOnlyEverGetsLighterTowardsTheMiddle() {
-        val alphas = edgeFadeStops(RiffEdgeFade.bottomPeak).map { it.second.alpha }
+        val alphas = edgeFadeStops(RiffEdgeFade.topPeak).map { it.second.alpha }
         assertTrue(alphas.zipWithNext().all { (a, b) -> b <= a })
     }
 
     @Test fun itIsOnlySlightlyDark() {
-        assertTrue(RiffEdgeFade.topPeak < .8f && RiffEdgeFade.bottomPeak < .8f)
+        assertTrue(RiffEdgeFade.topPeak < .8f)
         assertTrue(RiffEdgeFade.highContrastPeak > RiffEdgeFade.topPeak)
     }
 }

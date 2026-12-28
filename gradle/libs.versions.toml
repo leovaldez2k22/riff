@@ -1,18 +1,18 @@
 [versions]
-agp = "9.4.1"
-kotlin = "2.4.10"
+agp = "9.5.3"
+kotlin = "2.4.21"
 # Kyant Phase 6.1 (13 Nov): Backdrop 2.0.1 is built on Compose 1.12.0; 2026.09.00 is the stable BOM with 1.12.1.
-composeBom = "2026.09.00"
-activityCompose = "1.13.0"
-coil = "3.3.0"
-media3 = "1.11.1"
-ktor = "3.6.0"
+composeBom = "2026.12.00"
+activityCompose = "1.13.1"
+coil = "3.7.0"
+media3 = "1.11.2"
+ktor = "3.6.3"
 # Q14 chose the stable 1.5.0. Q18-023: 1.5.0's runner waits for ever after the first launch on the owner's Android 16
 # phone; 1.6.0-alpha01 (the only newer release on 19 October 2026) is tried for that. Back to stable once one ships.
-benchmark = "1.6.0-alpha01"
+benchmark = "1.6.0-alpha04"
 profileinstaller = "1.4.1"
 # Feature 19: the version media3-cast 1.11.1 itself asks for.
-mediarouter = "1.8.1"
+mediarouter = "1.9.1"
 
 [libraries]
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
@@ -24,26 +24,29 @@ compose-tooling = { module = "androidx.compose.ui:ui-tooling" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 compose-icons = { module = "androidx.compose.material:material-icons-extended" }
 # Kyant Phase 6 (owner, 11 Nov): Kyant's Backdrop renderer for the liquid glass, Apache 2.0 (Maven Central).
-kyant-backdrop = { module = "io.github.kyant0:backdrop", version = "2.0.1" }
+kyant-backdrop = { module = "io.github.kyant0:backdrop", version = "2.0.2" }
 # Automix stage 4: Beat This! small0 run on the phone (MIT). Debug builds only for now (owner, 30 Oct).
-onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version = "1.31.1" }
+onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version = "1.32.0" }
 # Automix plan 0.3 (owner, 13 Nov, Q12): the same runtime for the PC, in the Riff+ unit tests only, so the model runs there.
-onnxruntime-jvm = { module = "com.microsoft.onnxruntime:onnxruntime", version = "1.31.1" }
+onnxruntime-jvm = { module = "com.microsoft.onnxruntime:onnxruntime", version = "1.32.0" }
 # The QR scanner (both editions since 10 Dec 2026; first Riff+'s blend, feature 24) and the camera that reads it. Apache 2.0.
-zxing-core = { module = "com.google.zxing:core", version = "3.5.3" }
-camera-camera2 = { module = "androidx.camera:camera-camera2", version = "1.4.2" }
-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version = "1.4.2" }
-camera-view = { module = "androidx.camera:camera-view", version = "1.4.2" }
+zxing-core = { module = "com.google.zxing:core", version = "3.5.4" }
+camera-camera2 = { module = "androidx.camera:camera-camera2", version = "1.7.0" }
+camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version = "1.7.0" }
+camera-view = { module = "androidx.camera:camera-view", version = "1.7.0" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
 media3-exoplayer-hls = { module = "androidx.media3:media3-exoplayer-hls", version.ref = "media3" }
 # Feature 9: Media3's own extractor behind the MediaExtractor API, to read a cached stream's tail without its middle.
 media3-inspector = { module = "androidx.media3:media3-inspector", version.ref = "media3" }
+media3-muxer = { module = "androidx.media3:media3-muxer", version.ref = "media3" }
 media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 media3-cast = { module = "androidx.media3:media3-cast", version.ref = "media3" }
 mediarouter = { module = "androidx.mediarouter:mediarouter", version.ref = "mediarouter" }
-innertubex = { module = "com.github.MetrolistGroup.innertubex:innertubex", version = "0.13.2" }
+# Plays the drawings that move on YouTube's like button (Riff 1.0, Watch only).
+lottie-compose = { module = "com.airbnb.android:lottie-compose", version = "6.7.1" }
+innertubex = { module = "com.github.MetrolistGroup.innertubex:innertubex", version = "0.14.0" }
 # Desktop's own provider version (desktop PLAN.md Task 1.7), so raising Android's above doesn't change desktop
 # unnoticed; :desktop:verifyProviderJvm fails if desktop resolves anything else. Changing it voids the desktop's
 # live provider evidence until that is re-run (docs/desktop/capability-matrix.md). Not "innertubex-desktop": that

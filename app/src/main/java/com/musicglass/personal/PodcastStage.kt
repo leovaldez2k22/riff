@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.min
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -72,7 +73,7 @@ import kotlin.math.roundToInt
         delay(BEFORE_MS); var last = withFrameNanos { it }
         while (isActive) { withFrameNanos { now -> val passed = (now - last) / 1_000_000; last = now
             if (may()) { previewing = true; look = (look + passed * length / THROUGH_MS).let { if (it >= length - 1000) 0 else it } } }
-            if (!may()) delay(COVERED_MS) } } }
+            delay(if (may()) CALM_SLEEP_MS else COVERED_MS) } } }
 
     Column(Modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -145,5 +146,19 @@ private const val ON_TOP = 50f
         Text(string(if (picked && second > 0) R.string.starts_at_x else R.string.inside_x, episodeClock(second * 1000)), color = White, style = RiffPodcast.moment, maxLines = 1, modifier = Modifier.testTag("stage_moment"))
         Text(chapters.getOrNull(chapterAt(chapters, second * 1000))?.title ?: if (still) string(R.string.sound_only) else "", color = White.copy(alpha = .9f), style = RiffPodcast.line, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (picked && second > 0) Box(Modifier.heightIn(min = RiffSpace.touch).clickable(role = Role.Button) { uiHaptic(); onStart() }.testTag("stage_from_start"), contentAlignment = Alignment.Center) { Text(string(R.string.from_the_start), color = White, style = RiffPodcast.moment, maxLines = 1) }
+    }
+}
+
+/** The stage's place while it loads: the front episode, the two beside it as they turn away, and the film. */
+@Composable internal fun Bones.PodcastStageBones() = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val wide = min(if (maxWidth > RiffPodcast.roomy) RiffPodcast.cardWide else RiffPodcast.card, maxWidth * CARD_SHARE); val high = wide / EPISODE_WIDE
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(high), Alignment.TopCenter) {
+            floatArrayOf(-1f, 1f).forEach { q -> Slab(Modifier.size(wide, high).graphicsLayer { val scale = 1f / (1f + SMALLER); scaleX = scale; scaleY = scale; alpha = 1f - DARKER
+                translationX = q * BESIDE * this.size.width * scale; rotationY = -q * TURN; cameraDistance = CAMERA }, RiffPodcast.cardCorner) }
+            // The front one stands before them.
+            Box(Modifier.size(wide, high).clip(RoundedCornerShape(RiffPodcast.cardCorner)).background(RiffPodcast.celluloid)); Slab(Modifier.size(wide, high), RiffPodcast.cardCorner)
+        }
+        Slab(Modifier.fillMaxWidth().height(RiffPodcast.film), Dp.Hairline)
     }
 }

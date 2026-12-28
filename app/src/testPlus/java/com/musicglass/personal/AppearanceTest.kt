@@ -4,8 +4,11 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioManager
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.*
@@ -13,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 
@@ -157,6 +161,26 @@ class AppearanceTest {
         assertEquals("Idempotent", listOf("LauncherDuotoneIndigo"), on())
         Appearance.applyLauncher(activity, AppearanceChoice())
         assertEquals(listOf("LauncherARose"), on())
+    }
+
+    @Test fun theIconChangesOnlyOnceRiffWasLeft() {
+        val screen = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val pm = context.packageManager
+        fun on(key: String) = pm.getComponentEnabledSetting(ComponentName(context, launcherIcons.getValue(key).alias)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        val gold = AppearanceChoice(AccentPreset.Gold)
+        Appearance.save(context, gold); val key = Appearance.choice(context).iconKey
+        Appearance.applyIcon(screen.get())
+        assertFalse("Android would close Riff under the finger", on(key))
+        screen.pause()
+        assertFalse(on(key))
+        val sound = shadowOf(context.getSystemService(AudioManager::class.java)); sound.setIsMusicActive(true)
+        screen.stop()
+        assertFalse("The music would stop", on(key))
+        sound.setIsMusicActive(false)
+        screen.restart().start().resume(); assertEquals(Lifecycle.State.RESUMED, screen.get().lifecycle.currentState)
+        screen.pause().stop(); assertEquals(Lifecycle.State.CREATED, screen.get().lifecycle.currentState)
+        assertFalse(context.getSystemService(AudioManager::class.java).isMusicActive); assertFalse(screen.get().getSystemService(AudioManager::class.java).isMusicActive)
+        assertTrue(on(key))
     }
 
     @Test fun riffClearsTheLaunchScreenOnlyWhenRiffPlusSetOne() {

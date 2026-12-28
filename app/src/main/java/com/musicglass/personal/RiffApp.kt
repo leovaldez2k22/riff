@@ -30,7 +30,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.ui.input.key.*
@@ -78,7 +77,8 @@ import androidx.compose.runtime.setValue
 
 internal val Ink = Color.Black
 
-internal val Raised = Color(0xFF181A22)
+/** Under a cover that is not there, and the few raised pieces: a grey without a hue. */
+internal val Raised = Color(0xFF161616)
 
 internal val Muted = Color(0xFFADB0BF)
 
@@ -235,6 +235,7 @@ internal fun RiffApp() {
                 }, onFailure = { snackbar.showSnackbar(it.message ?: string(R.string.could_not_load_liked_songs)) })
             AppShortcut.Resume -> if (playback.state.queue.isNotEmpty()) playback.resume() else playback.restoreSavedQueue { if (it) playback.resume() }
             AppShortcut.Encore -> model.push(Route.Encore)
+            AppShortcut.Settings -> model.push(Route.Settings())
         }
     } }
     // One-Tap Wi-Fi Sync QR deep link: opens Settings -> Devices -> Wi-Fi sync and starts pairing immediately.
@@ -363,6 +364,10 @@ internal fun RiffApp() {
         reduced = motion.reduced) { model.back() }
     val pagePreview = if (model.sheet.isEmpty() && model.route.isNotEmpty()) Modifier.pageBackPreview(backGesture) else Modifier
 
+    // 1.0: Listen and Watch never play at the same time, nor one of them behind the other's back.
+    val door = LocalSideDoor.current
+    DisposableEffect(door, playback) { door?.leaves = { playback.stopForSide(watch = true, leaving = true) }; door?.stays = { playback.staysOnSide(watch = false) }; onDispose { door?.leaves = null; door?.stays = null } }
+    LaunchedEffect(playback.state.watch) { if (playback.state.watch) playback.stopForSide(watch = false) }
     CompositionLocalProvider(LocalShellModel provides model,LocalRadioRooms provides rooms,LocalGlassBounds provides categoryBounds,LocalGlassChips provides categoryChips,
         LocalFrostedBackdrop provides frostedBackdrop,LocalRiffBackdrop provides glassBackdrop,LocalPageBackdrop provides pageBackdrop,LocalGlassStyle provides glassStyle,LocalFrostedIntensity provides if(accessibility.solidControls) -1f else accessibility.frostedIntensity,
         LocalSongCrossfade provides SongCrossfadeState.active,
@@ -518,7 +523,7 @@ internal fun RiffApp() {
             // Feature 2: snack bars are one panel of Menu glass over the immediate background (player, lyrics, or shell);
             // a dark tint in the same shape keeps them readable over bright covers. Not Material's Snackbar: it pads its
             // own container inside whatever it is given, which drew a dark box inside the glass (phone checks 29 Oct, bug 10).
-            SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter)
+            NoticeHost(snackbar, Modifier.align(Alignment.TopCenter)
                 .padding(WindowInsets.safeDrawing.asPaddingValues()).padding(top = 12.dp)) { data ->
                 GlassNotice(data, backdrop = overlayBackdrop.takeIf { frostedBackdrop.surfaceViews == 0 })
             }
@@ -526,7 +531,7 @@ internal fun RiffApp() {
         }
         }
         // Feature 29: once after an update, or the first-run tips on a new install.
-        WhatsNewSheet(model)
+        WhatsNewSheet(model, updates, installer)
         UpdateInstallHost(installer, updates.pageHosts)
         UpdatePromptHost(homeClear = model.tab == "Home" && model.route.isEmpty() && model.sheet.isEmpty() && !showPlayer && !keyboardOpen &&
             cardPeek.card == null && StartQuestions.answered, updates, installer)

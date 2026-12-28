@@ -1,5 +1,9 @@
 package com.musicglass.personal
 
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -17,12 +21,30 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.isSpecified
+
+/** The font of a page that does not use Riff's own; null for Riff's own. The shared parts that name their font take it with [here]. */
+internal val LocalPageFont = staticCompositionLocalOf<FontFamily?> { null }
+/**
+ * This style in the font of the page it stands on. Watch's words did not grow with Listen's: a size there is the one it was, which for
+ * every whole size up to 30 is [RIFF_TYPE_SCALE] of the one Listen shows. [kept] says it for a style of another size.
+ */
+@Composable internal fun TextStyle.here(kept: TextStyle? = null): TextStyle = LocalPageFont.current?.let { font ->
+    (kept ?: copy(fontSize = fontSize.before(), lineHeight = lineHeight.before())).copy(fontFamily = font, letterSpacing = TextUnit.Unspecified) } ?: this
+/** The same for a part that names a size alone. */
+@Composable internal fun TextUnit.here(): TextUnit = if (LocalPageFont.current != null) before() else this
+/** The size [scaled] was given its tenth on. */
+internal fun TextUnit.before(): TextUnit = if (isSpecified) this * RIFF_TYPE_SCALE else this
 
 /** A round button on a page in a cover's colour. */
-@Composable internal fun RoundAction(icon: ImageVector, label: String, tag: String, light: Boolean = false, enabled: Boolean = true, size: Dp = RiffArtist.action, onClick: () -> Unit) {
-    Box(Modifier.size(size).clip(CircleShape).background(if (light) White else White.copy(alpha = .17f)).clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) {
-        Icon(icon, label, tint = (if (light) Color.Black else White).copy(alpha = if (enabled) 1f else .5f))
+@Composable internal fun RoundAction(icon: ImageVector, label: String, tag: String, light: Boolean = false, enabled: Boolean = true, size: Dp = RiffArtist.action, onHold: (() -> Unit)? = null, holdWords: String? = null, onClick: () -> Unit) {
+    Box(Modifier.size(size).clip(CircleShape).background(if (light) White else White.copy(alpha = .17f)).combinedClickable(enabled = enabled, role = Role.Button, onLongClickLabel = holdWords, onLongClick = onHold, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = (if (light) Color.Black else White).copy(alpha = if (enabled) 1f else .5f), modifier = Modifier.popsWith(icon))
     }
 }
 /** The same with a word beside the icon. */
@@ -30,14 +52,15 @@ import androidx.compose.ui.unit.Dp
     Row(Modifier.heightIn(min = RiffArtist.action).clip(CircleShape).background(if (light) White else White.copy(alpha = .17f)).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .padding(start = RiffSpace.block, end = RiffSpace.screenEdge).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
         val ink = (if (light) Color.Black else White).copy(alpha = if (enabled) 1f else .5f)
-        Icon(icon, null, tint = ink); Text(label, color = ink, style = RiffArtist.button, maxLines = 1)
+        Icon(icon, null, tint = ink, modifier = Modifier.popsWith(icon)); Text(label, color = ink, style = RiffArtist.button.here(), maxLines = 1)
     }
 }
 /** One of two or three ways to look at a section. */
 @Composable internal fun ChoiceChip(label: String, chosen: Boolean, tag: String, ground: Color = White.copy(alpha = .15f), edge: Modifier = Modifier, onClick: () -> Unit) {
-    Box(Modifier.widthIn(min = RiffSpace.touch).heightIn(min = RiffSpace.touch).clip(CircleShape).background(if (chosen) White else ground).then(if (chosen) Modifier else edge).selectable(chosen, role = Role.Tab, onClick = onClick)
+    val on = rememberChosen(chosen)
+    Box(Modifier.widthIn(min = RiffSpace.touch).heightIn(min = RiffSpace.touch).clip(CircleShape).drawBehind { drawRect(lerp(ground, White, on.value)) }.then(edge).selectable(chosen, role = Role.Tab, onClick = onClick)
         .padding(horizontal = RiffSpace.block).testTag(tag), contentAlignment = Alignment.Center) {
-        Text(label, color = if (chosen) Color.Black else White, style = RiffArtist.title, maxLines = 1)
+        BasicText(label, style = RiffArtist.title, maxLines = 1, color = { lerp(White, Color.Black, on.value) })
     }
 }
 /** A section's name, with "See all" where there is more. */

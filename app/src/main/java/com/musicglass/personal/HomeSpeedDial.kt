@@ -33,13 +33,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /** Under a speed-dial tile's title. The title's top edge is 22 dp up; by there the black is deep enough for 4.5:1 (Q13). */
-internal const val SPEED_DIAL_SCRIM_DP = 42
+internal const val SPEED_DIAL_SCRIM_DP = 46
 internal val speedDialScrim = arrayOf(0f to Color.Transparent, .45f to Color.Black.copy(alpha = .62f), 1f to Color.Black.copy(alpha = .9f))
 
 /** 5.6.3: two columns on a narrow window or at large text, so a label has room; three otherwise. */
@@ -79,8 +77,7 @@ internal fun HomeSpeedDial(cards: List<ProviderHomeCard>, pinned: Set<String>, o
                                     if (card.key() in pinned) Icon(Icons.Rounded.PushPin, string(R.string.pinned), tint = White,
                                         modifier = Modifier.align(Alignment.TopEnd).padding(RiffSpace.tight).size(RiffSpace.icon).clip(CircleShape)
                                             .background(Color.Black.copy(alpha = .55f)).padding(RiffSpace.tight))
-                                    Text(card.title, color = White, fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                    Text(card.title, color = White, style = RiffHome.dialName, maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.align(Alignment.BottomStart)
                                             .padding(8.dp))

@@ -61,7 +61,7 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
         CatalogArtwork(card.artworkUrl,card.key(),
             modifier=Modifier.size(48.dp).clip(if(card.kind==CatalogKind.Artist) CircleShape else RoundedCornerShape(12.dp)).background(Raised))
         Column(Modifier.weight(1f).padding(start=12.dp)) {
-            Text(card.title,color=White,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text(card.title,color=White,fontSize=14.sp.larger(),maxLines=1,overflow=TextOverflow.Ellipsis)
             Text(catalogRowLabel(card.kind,card.subtitle),color=Muted,fontSize=RiffType.detail,maxLines=2,overflow=TextOverflow.Ellipsis)
         }
         if(onEnqueue!=null && card.track()!=null) Box {
@@ -82,19 +82,21 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
     if(showId(id)) {key(id) {PodcastShowPage(model,bottom,id,routeTitle,provider,playback)};return}
     var page by remember(id) { mutableStateOf(provider.cachedCollection(id)) };var loading by remember(id) { mutableStateOf(true) }
     var error by remember(id) { mutableStateOf<String?>(null) };var retry by remember(id) { mutableIntStateOf(0) }
-    var moreError by remember(id) { mutableStateOf<String?>(null) }
+    var moreError by remember(id) { mutableStateOf<String?>(null) };val opened=rememberOpened()
     LaunchedEffect(id,provider.authRevision,provider.libraryRevision,retry) {
         loading=true;error=null;moreError=null
         (if(collectionNeedsAll(id)) provider.completeCollection(id) else provider.browseCatalog(id)).fold(onSuccess={page=it},onFailure={error=it.message});loading=false
     }
     val shown=page?:provider.partialCollection(id)
-    if(shown!=null && id.startsWith("UC")) {key(id) {ArtistPage(model,bottom,id,shown,provider,playback,onNotice,error) {retry++}};return}
-    if(shown!=null && shownRoute?.videos==true) {
-        key(id) {ArtistVideosScreen(model,bottom,id,routeTitle,shown,provider,playback,onNotice,complete=page!=null,loadingError=error,onRetry={retry++})};return
+    if(shown!=null && id.startsWith("UC")) {key(id) {Box(Modifier.arrives(opened())) {ArtistPage(model,bottom,id,shown,provider,playback,onNotice,error) {retry++}}};return}
+    if(shownRoute?.videos==true && (shown!=null || loading)) {
+        key(id) {Box(Modifier.arrives(opened())) {ArtistVideosScreen(model,bottom,id,routeTitle,shown?:CatalogPage(emptyList(),title=routeTitle),provider,playback,onNotice,complete=page!=null,loadingError=error,onRetry={retry++})}};return
     }
     if(shown!=null && (id.startsWith("MPRE") || id.startsWith("VL"))) {
-        key(id) {ImmersiveCollectionDetail(model,bottom,shown,provider,playback,onNotice,complete=page!=null,loadingError=error,onRetry={retry++})};return
+        key(id) {Box(Modifier.arrives(opened())) {ImmersiveCollectionDetail(model,bottom,shown,provider,playback,onNotice,complete=page!=null,loadingError=error,onRetry={retry++})}};return
     }
+    // An album, a playlist and an artist have pages of their own, and so has their loading.
+    if(loading && (id.startsWith("UC") || id.startsWith("MPRE") || id.startsWith("VL"))) {CatalogSkeleton(id,routeTitle,bottom,model::back);return}
     fun open(card:ProviderHomeCard)=openCatalogCard(model,card) { scope.launch { playRealTrack(provider,playback,it,onNotice) } }
     ScreenList(model,bottom) {
         item { BackHeading(string(R.string.back),model::back) }
@@ -102,14 +104,14 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
             modifier=Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(RiffRadius.hero)).testTag("collection_artwork")) } }
         item { ScreenTitle(page?.title?.ifBlank { routeTitle }?:routeTitle,
             page?.subtitle?.takeIf(String::isNotBlank)?.take(600)) }
-        if(loading && page==null) item(key="state:loading") { ListSkeleton(string(R.string.loading)) }
+        if(loading && page==null) item(key="state:loading") { Lively { ListSkeleton(string(R.string.loading)) } }
         error?.let { item(key="state:problem") { ContentProblem(it,onRetry={retry++},onSignIn={model.push(Route.Account)}) } }
         val data=page
         if(!loading && error==null && data!=null && data.cards.isEmpty() && data.shelves.isEmpty()) item(key="state:empty") { ContentEmpty(string(R.string.nothing_here_yet)) }
         if(data!=null) {
             if(data.shelves.size>1) data.shelves.forEachIndexed { i,shelf -> item(key="shelf:$i") {
                 HomeCardShelf(shelf.title,shelf.cards,150.dp,onOpen=::open)
-            } } else items(data.cards,key={it.key()}) {card->CatalogCardRow(card,onEnqueue={scope.launch{enqueueRealTrack(provider,playback,card,onNotice)}}) {open(card)}}
+            } } else items(data.cards,key={it.key()}) {card->Lively {CatalogCardRow(card,onEnqueue={scope.launch{enqueueRealTrack(provider,playback,card,onNotice)}}) {open(card)}}}
             moreError?.let { item(key="state:more") { Text(it,color=White,fontSize=RiffType.body,modifier=Modifier.testTag("load_more_problem")) } }
             if(data.next!=null) item { Button({ uiHaptic(); 
                 val token=data.next;val revision=provider.authRevision;loading=true;moreError=null
@@ -127,7 +129,8 @@ internal suspend fun enqueueRealTrack(provider:YouTubeMusicProvider,playback:Pla
     val track=card.track()?:return
     if(playback is MusicPlaybackGateway) {
         val outcome=if(playback.state.queue.isEmpty()) EnqueueOutcome.Added else enqueueOutcome(playback.state.queue,playback.state.index,track)
-        playback.enqueueSong(track);uiHaptic(HapticCue.Queue);onNotice(enqueueNotice(outcome));return
+        if(!playback.enqueueSong(track)) {uiHaptic(HapticCue.Reject);onNotice(string(R.string.queue_kept_apart));return}
+        uiHaptic(HapticCue.Queue);onNotice(enqueueNotice(outcome));return
     }
     val revision=provider.authRevision
     provider.resolve(track.videoId,track.isLive).fold(onSuccess={stream->

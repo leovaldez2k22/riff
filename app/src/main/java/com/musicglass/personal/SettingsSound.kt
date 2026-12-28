@@ -2,10 +2,6 @@ package com.musicglass.personal
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -70,11 +66,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Time for the settings' little moving pictures, a frame at a time while shown; still under reduced motion. */
-@Composable private fun rememberLoopClock(): () -> Long {
+@Composable internal fun rememberLoopClock(): () -> Long {
     val motion = LocalMotionPolicy.current
-    var now by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(motion.reduced) { if (!motion.reduced) while (true) withFrameMillis { now = it } }
-    return { now }
+    val now = rememberCalmClock(!motion.reduced)
+    return { now.value }
 }
 
 /** Sound: what shapes the audio itself — equalizer, normalize volume, and the booster dial (Phase S, 0.40.0). */
@@ -92,7 +87,7 @@ import kotlin.math.sin
                         Icons.Rounded.Compress, "settings_normalize_volume", m) })
             },
             {
-                AnimatedVisibility(audio.enabled, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                AnimatedVisibility(audio.enabled, enter = unfolds(), exit = folds()) {
                     BentoSlider(string(R.string.boost_level), "${boostLevel.toInt()}%", Icons.AutoMirrored.Rounded.VolumeUp) {
                         CapsuleSlider(boostLevel, { boostLevel = it }, valueRange = 100f..300f,
                             onValueChangeFinished = { audio.updatePercent(boostLevel.toInt()) },
@@ -116,7 +111,7 @@ import kotlin.math.sin
             { BlendTile(crossfade, length, { length = it }) },
             {
                 // Automix plan 2.7: for the smart blends, which read each song's end and start.
-                AnimatedVisibility(crossfade.enabled && crossfade.mode != BlendMode.Crossfade, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                AnimatedVisibility(crossfade.enabled && crossfade.mode != BlendMode.Crossfade, enter = unfolds(), exit = folds()) {
                     BentoToggle(string(R.string.analyse_ahead), crossfade.analyseAhead, crossfade::updateAnalyseAhead,
                         Icons.Rounded.Downloading, "settings_analyse_ahead")
                 }
@@ -191,7 +186,7 @@ import kotlin.math.sin
             Column(Modifier.weight(1f)) {
                 BentoTitle(string(R.string.blend_between_songs))
             }
-            GlassSwitch(crossfade.enabled)
+            GlassSwitch(crossfade.enabled, onCheckedChange = crossfade::updateEnabled)
         }
         Canvas(Modifier.fillMaxWidth().height(RiffSettings.wave).padding(vertical = RiffSpace.item)) {
             val t = clock() / 1000f
@@ -233,7 +228,7 @@ import kotlin.math.sin
             modes.indexOf(crossfade.mode).coerceAtLeast(0), { crossfade.updateMode(modes[it]); if (!crossfade.enabled) crossfade.updateEnabled(true) },
             "settings_blend", tags = modes.map { "settings_blend_${it.wire}" })
         // The length is the plain crossfade's: Smart and Automix take theirs from each song (owner, 30 Oct).
-        AnimatedVisibility(crossfade.mode == BlendMode.Crossfade, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+        AnimatedVisibility(crossfade.mode == BlendMode.Crossfade, enter = unfolds(), exit = folds()) {
             Column(Modifier.padding(top = RiffSpace.item)) {
                 Row(Modifier.fillMaxWidth()) {
                     Text(string(R.string.crossfade_length), color = White, fontSize = RiffType.body, modifier = Modifier.weight(1f))
@@ -285,6 +280,7 @@ import kotlin.math.sin
                 GlassSampleTile()
             },
             { BackgroundTile(preferences) },
+            { VisualEffectsTile(preferences) },
             {
                 BentoTile(Modifier.fillMaxWidth()) {
                     SettingsToggleRow(string(R.string.living_backdrop), preferences.livingBackdrop, preferences::updateLivingBackdrop,
@@ -292,7 +288,7 @@ import kotlin.math.sin
                     SettingsDivider()
                     SettingsToggleRow(string(R.string.animated_covers), preferences.animatedCovers, preferences::updateAnimatedCovers,
                         Icons.Rounded.MotionPhotosAuto, "settings_animated_covers")
-                    AnimatedVisibility(preferences.animatedCovers, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    AnimatedVisibility(preferences.animatedCovers, enter = unfolds(), exit = folds()) {
                         Column {
                             SettingsDivider()
                             SettingsToggleRow(string(R.string.animated_covers_wifi_only), preferences.animatedCoversWifiOnly, preferences::updateAnimatedCoversWifiOnly,
@@ -329,11 +325,11 @@ import kotlin.math.sin
                         Icons.Rounded.SlowMotionVideo, "settings_calm_transitions", m) })
             },
             {
-                BentoPair(
+                Column(verticalArrangement = Arrangement.spacedBy(RiffSettings.tileGap)) { Edition.SideSwitchTile(); BentoPair(
                     { m -> BentoToggle(string(R.string.reduce_motion), preferences.reduceMotion, preferences::updateReduceMotion,
                         Icons.Rounded.MotionPhotosOff, "settings_reduce_motion", m) },
                     { m -> BentoToggle(string(R.string.high_contrast_controls), preferences.solidControls, preferences::updateSolidControls,
-                        Icons.Rounded.Contrast, "settings_solid_controls", m) })
+                        Icons.Rounded.Contrast, "settings_solid_controls", m) }) }
             },
             {
                 val statsUi = Edition.statsUi
@@ -369,6 +365,14 @@ import kotlin.math.sin
                 .riffGlass(GlassRole.Bar, RiffRadius.pill, backdrop = stripes, kyant = true))
         }
     }
+}
+
+/** 1.0: how much the phone draws, and what Light leaves out. */
+@Composable private fun VisualEffectsTile(preferences: AccessibilitySettings) = BentoTile(Modifier.fillMaxWidth()) {
+    BentoTitle(string(R.string.visual_effects))
+    GlassSegmented(listOf(string(R.string.visual_effects_automatic), string(R.string.visual_effects_full), string(R.string.visual_effects_light)), preferences.visualEffects.ordinal,
+        { preferences.updateVisualEffects(VisualEffects.entries[it]) }, "settings_visual_effects")
+    BentoHelp(string(if (preferences.lightEffects) R.string.visual_effects_light_help else R.string.visual_effects_full_help))
 }
 
 /** Lyrics: a preview that sings a line as the player's lyric line does, then the switches. */

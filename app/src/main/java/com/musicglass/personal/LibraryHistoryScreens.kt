@@ -119,16 +119,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
             }
         }
         if (!historyEnabled(context)) item {
-            Text(string(R.string.saving_history_is_off_turn_it_on), color = Muted, fontSize = 13.sp)
+            Text(string(R.string.saving_history_is_off_turn_it_on), color = Muted, fontSize = 13.sp.larger())
         }
         if (!onDevice && accountKey == UNVERIFIED_SCOPE_KEY) item {
             Text(string(R.string.riff_could_not_verify_this_account_so),
-                color = Muted, fontSize = 13.sp, modifier = Modifier.testTag("history_unverified"))
+                color = Muted, fontSize = 13.sp.larger(), modifier = Modifier.testTag("history_unverified"))
         }
         if (!earlier.empty) item {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Raised).padding(12.dp).testTag("history_earlier"),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(earlierDataSummary(earlier), color = White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text(earlierDataSummary(earlier), color = White, fontSize = 13.sp.larger(), modifier = Modifier.weight(1f))
                 TextButton({ uiHaptic(); model.push(Route.Settings(SettingsSection.EarlierData)) }, modifier = Modifier.testTag("history_earlier_review")) { Text(string(R.string.review), color = Pink) }
             }
         }
@@ -138,7 +138,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
                 modifier = Modifier.fillMaxWidth().testTag("history_search"))
         }
         when {
-            shown == null -> item { Text(string(R.string.loading_your_history), color = Muted) }
+            shown == null -> item(key = "loading") { Lively { HistorySkeleton() } }
             shown.isEmpty() && query.isNotBlank() -> item { Text(string(R.string.no_plays_match_x, query), color = Muted) }
             shown.isEmpty() -> item { Text(if (onDevice) string(R.string.audio_you_play_from_this_phone_will) else string(R.string.songs_you_play_will_appear_here), color = Muted) }
         }
@@ -148,12 +148,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
             if (day != lastDay) {
                 lastDay = day
                 item(key = "day:$index") {
-                    Text(day, color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                    Text(day, color = White, fontSize = 16.sp.larger(), fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(top = 10.dp))
                 }
             }
             item(key = "play:${entry.eventId}") {
-                HistoryRow(entry, timeFormat.format(java.util.Date(entry.playedAt))) { play(entry) }
+                Lively { HistoryRow(entry, timeFormat.format(java.util.Date(entry.playedAt))) { play(entry) } }
             }
         }
         if (next != null) item {
@@ -183,11 +183,11 @@ internal fun earlierDataSummary(earlier: UnassignedInventory): String {
             else Icon(Icons.Rounded.MusicNote, null, tint = Muted)
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(entry.title.ifBlank { string(R.string.unknown_song) }, color = White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(playerArtistLabel(entry.artist).ifBlank { if (card == null) string(R.string.on_this_phone) else "" }, color = Muted, fontSize = 12.sp,
+            Text(entry.title.ifBlank { string(R.string.unknown_song) }, color = White, fontSize = 14.sp.larger(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(playerArtistLabel(entry.artist).ifBlank { if (card == null) string(R.string.on_this_phone) else "" }, color = Muted, fontSize = 12.sp.larger(),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(time, color = Muted, fontSize = 12.sp)
+        Text(time, color = Muted, fontSize = 12.sp.larger())
     }
 }
 
@@ -206,17 +206,17 @@ internal fun earlierDataSummary(earlier: UnassignedInventory): String {
         item { ScreenTitle(string(R.string.not_interested)) }
         if (entries.isEmpty()) item { Text(string(R.string.nothing_hidden_use_not_interested_in_a), color = Muted) }
         items(entries, key = { it.key }) { entry ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).testTag("not_interested_row"), verticalAlignment = Alignment.CenterVertically) {
+            Row(lively().fillMaxWidth().heightIn(min = 60.dp).testTag("not_interested_row"), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Raised), contentAlignment = Alignment.Center) {
                     val art = entry.artworkUrl ?: entry.key.takeIf { entry.song }?.let(::providerArtworkUrl)
                     if (art != null) AsyncImage(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     else Icon(Icons.Rounded.MusicNote, null, tint = Muted)
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(entry.title.ifBlank { if (entry.song) string(R.string.song) else string(R.string.collection) }, color = White, fontSize = 14.sp,
+                    Text(entry.title.ifBlank { if (entry.song) string(R.string.song) else string(R.string.collection) }, color = White, fontSize = 14.sp.larger(),
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(listOf(if (entry.song) string(R.string.song) else string(R.string.album_or_playlist), playerArtistLabel(entry.subtitle))
-                        .filter(String::isNotBlank).joinToString(" · "), color = Muted, fontSize = 12.sp,
+                        .filter(String::isNotBlank).joinToString(" · "), color = Muted, fontSize = 12.sp.larger(),
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 TextButton({ uiHaptic(HapticCue.Confirm); scope.launch { undoNotInterested(context, provider, entry, onNotice) } },

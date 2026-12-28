@@ -232,7 +232,8 @@ internal suspend fun newPlaylistWithAll(mutations:ProviderMutations,name:String,
         text={Column(Modifier.testTag("encore_save_dialog")) {
             OutlinedTextField(name,{name=it.take(PLAYLIST_TITLE_LIMIT)},enabled=!busy,singleLine=true,
                 label={Text(string(R.string.playlist_name))},modifier=Modifier.fillMaxWidth().testTag("encore_save_name"))
-            if(busy) LinearProgressIndicator({done.toFloat()/tracks.size.coerceAtLeast(1)},Modifier.fillMaxWidth().padding(top=RiffSpace.item))
+            val got=rememberSteady(done.toFloat()/tracks.size.coerceAtLeast(1))
+            if(busy) LinearProgressIndicator({got.value},Modifier.fillMaxWidth().padding(top=RiffSpace.item))
             Text(string(R.string.encore_save_playlist_detail,tracks.size),color=Muted,modifier=Modifier.padding(top=RiffSpace.item))
             error?.let {Text(it,color=Pink,modifier=Modifier.padding(top=RiffSpace.item))}
         }},
@@ -249,7 +250,7 @@ internal suspend fun newPlaylistWithAll(mutations:ProviderMutations,name:String,
 }
 
 /** Q18-081: Library's New playlist. An empty private playlist on the account; [onCreated] hears its name. */
-@Composable internal fun NewPlaylistDialog(provider:YouTubeMusicProvider,onDismiss:()->Unit,onCreated:(String)->Unit) {
+@Composable internal fun NewPlaylistDialog(provider:YouTubeMusicProvider,onDismiss:()->Unit,more:@Composable ()->Unit={},onCreated:(String)->Unit) {
     val scope=rememberCoroutineScope()
     var name by remember {mutableStateOf("")};var busy by remember {mutableStateOf(false)};var error by remember {mutableStateOf<String?>(null)}
     FrostedAlertDialog(onDismissRequest={if(!busy) onDismiss()},title={Text(string(R.string.new_playlist))},
@@ -258,6 +259,7 @@ internal suspend fun newPlaylistWithAll(mutations:ProviderMutations,name:String,
                 label={Text(string(R.string.playlist_name))},modifier=Modifier.fillMaxWidth().testTag("new_playlist_name"))
             if(busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top=RiffSpace.item))
             error?.let {Text(it,color=Pink,modifier=Modifier.padding(top=RiffSpace.item))}
+            if(!busy) Box(Modifier.padding(top=RiffSpace.item)) {more()}
         }},
         confirmButton={TextButton(enabled=name.isNotBlank() && !busy,modifier=Modifier.testTag("create_playlist"),onClick={
             busy=true;error=null;val title=name.trim()

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -90,11 +91,12 @@ private const val QUEUE_CLOCK_SLACK_MS = 20_000L
     LaunchedEffect(state.queue) { if (reshuffled) { reshuffled = false; listState.requestScrollToItem(0) } }
     // Q18-096: scrolling to the last song asks for more recommendations; a collection is already whole.
     val radio = state.queueMessage !in setOf("Album order", "Collection order")
+    if (Edition.queueMixes && radio && state.queueMixes.isEmpty()) LaunchedEffect(playback) { playback.readQueueMixes() }
     val upNext by rememberUpdatedState(rows.size + (if (heading != null) 1 else 0))
     val hasNext by rememberUpdatedState(rows.size > playingAt + 1)
     LaunchedEffect(listState, radio) {
         if (!radio) return@LaunchedEffect
-        snapshotFlow { (hasNext && queueWantsMore(listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1, upNext)) to drag.queue.size }
+        snapshotFlow { (hasNext && queueWantsMore(listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1, upNext)) to drag.queue.lastOrNull()?.let { it.queueId.ifEmpty { it.mediaId } } }
             .distinctUntilChanged().collect { (wants, _) -> if (wants) playback.loadMoreQueue() }
     }
     // Times: only while the song plays, and with repeat one only its own.
@@ -105,7 +107,7 @@ private const val QUEUE_CLOCK_SLACK_MS = 20_000L
     val context = LocalContext.current
     val clock = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
 
-    val tone = rememberPageTone(state.artworkUrl)
+    val tone = rememberPageGround(state.artworkUrl)
     val behindBar = rememberRiffBackdrop()
     var headerPx by remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize().testTag("inline_queue")) {
@@ -116,10 +118,15 @@ private const val QUEUE_CLOCK_SLACK_MS = 20_000L
             // the distance dragged when the song was let go, and the song left the screen (seen on the phone, 5 Nov).
             LazyColumn(Modifier.fillMaxSize().testTag("queue_list").onGloballyPositioned { drag.coordinates = it }, state = listState, userScrollEnabled = drag.order == null,
                 contentPadding = PaddingValues(top = header, bottom = below + RiffQueuePage.bar + RiffQueuePage.barBottom * 2)) {
-                rows.forEachIndexed { place, entry ->
-                    if (place == heading) item("queue_autoplay", contentType = "heading") { QueueAutoplayHeading(Modifier.animateItem()) { uiHaptic(HapticCue.Spin); playback.refreshSuggestions() } }
-                    val away = place - playingAt
-                    item(queueRowKey(queue, entry.index, entry.value), contentType = if (away == 0) "playing" else "song") {
+                val autoplay: LazyListScope.() -> Unit = { item("queue_autoplay", contentType = "heading") {
+                    Column(lively()) {
+                        QueueAutoplayHeading { uiHaptic(HapticCue.Spin); playback.refreshSuggestions() }
+                        if (state.queueMixes.isNotEmpty()) QueueMixChips(state.queueMixes, state.queueMix, playback::chooseQueueMix)
+                    }
+                } }
+                fun part(from: Int, to: Int) = items(to - from, { rows[from + it].let { row -> queueRowKey(queue, row.index, row.value) } }, { if (from + it == playingAt) "playing" else "song" }) { nth ->
+                    val place = from + nth; val entry = rows[place]; val away = place - playingAt
+                    run {
                         if (away == 0) QueuePlayingRow(playback, provider, entry.value, history, drag, rows, artworkModifier, onClose, onLike, onMore, onMoreBounds)
                         else {
                             val at = starts.getOrNull(away - 1)?.takeIf { away > 0 }
@@ -134,6 +141,11 @@ private const val QUEUE_CLOCK_SLACK_MS = 20_000L
                         }
                     }
                 }
+                val split = heading?.takeIf { it in rows.indices } ?: rows.size
+                part(0, split)
+                if (split < rows.size) { autoplay(); part(split, rows.size) }
+                // Nothing of autoplay's is left to come: its mixes are still there to choose from.
+                if (heading == null && state.queueMixes.isNotEmpty() && drag.key == null) autoplay()
                 if (hasNext && state.queueLoading) item("queue_loading") { QueueNote(string(R.string.finding_more_music), Modifier.testTag("queue_loading_more")) }
                 if (!hasNext) item("queue_end") { QueueNote(string(if (state.queueLoading) R.string.finding_more_music else R.string.you_re_at_the_end_of_this)) }
             }
@@ -182,8 +194,8 @@ private const val QUEUE_CLOCK_SLACK_MS = 20_000L
 }
 
 /** What autoplay added, under its own heading, with a fresh batch one tap away (owner, 13 Nov: the user's own picks stay). */
-@Composable private fun QueueAutoplayHeading(modifier: Modifier, onNew: () -> Unit) {
-    Row(modifier.fillMaxWidth().heightIn(min = RiffQueuePage.heading).padding(horizontal = RiffQueuePage.edge), verticalAlignment = Alignment.CenterVertically) {
+@Composable private fun QueueAutoplayHeading(onNew: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = RiffQueuePage.heading).padding(horizontal = RiffQueuePage.edge), verticalAlignment = Alignment.CenterVertically) {
         Text(string(R.string.queue_autoplay), color = White, style = RiffQueuePage.autoplay, modifier = Modifier.weight(1f).semantics { heading() })
         Box(Modifier.heightIn(min = RiffQueuePage.round).clip(CircleShape).background(PageColour.button).clickable(onClick = onNew, role = Role.Button, onClickLabel = string(R.string.refresh_suggestions))
             .padding(horizontal = RiffSpace.block).testTag("queue_refresh_suggestions"), contentAlignment = Alignment.Center) { Text(string(R.string.queue_new_ones), color = White, style = RiffQueuePage.bold) }

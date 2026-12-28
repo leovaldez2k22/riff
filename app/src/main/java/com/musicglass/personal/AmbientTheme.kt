@@ -1,5 +1,7 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RadialGradient
@@ -182,11 +184,14 @@ private class AmbientGlowShaderRenderer {
     }
 }
 
+/** Drawn once and kept as a picture, and drawn again only when what it reads changes: a page that scrolls over it does not. */
+internal fun Modifier.keptPicture(): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+
 @Composable
 internal fun AmbientBackdrop(palette: State<AmbientPalette>, modifier: Modifier = Modifier) {
     val shaderRenderer = remember { if (Build.VERSION.SDK_INT >= 33) AmbientGlowShaderRenderer() else null }
     val ditherPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG) }
-    Box(modifier.fillMaxSize().drawBehind {
+    Box(modifier.fillMaxSize().keptPicture().drawBehind {
         val colors = palette.value
         val canvas = drawContext.canvas.nativeCanvas
         if (Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated && shaderRenderer != null) {

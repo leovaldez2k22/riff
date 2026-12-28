@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -116,10 +117,14 @@ private fun AnnotatedString.mapAnnotated(fit: Float): AnnotatedString = Annotate
 
 /** "15 songs, 13 albums, 13 artists": each is also the way to see them. */
 @Composable internal fun EncoreKindChips(summary: EncoreSummary?, kind: String, onKind: (String) -> Unit) = Box(Modifier.fillMaxWidth().heightIn(min = RiffSpace.touch), Alignment.Center) {
-    if (summary != null) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = RiffEncorePage.edge), Arrangement.spacedBy(RiffSpace.item)) {
+    if (summary == null) Row(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(RiffSpace.item)) { repeat(3) { Box(Modifier.size(RiffEncorePage.chipWide, RiffSpace.touch).clip(CircleShape).background(RiffEncorePage.chip)) } }
+    else Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = RiffEncorePage.edge), Arrangement.spacedBy(RiffSpace.item)) {
         encoreKinds(summary).forEach { one -> val n = encoreKindCount(summary, one)
             ChoiceChip(quantity(when (one) { EncoreKind.SONG -> R.plurals.encore_n_songs; EncoreKind.ALBUM -> R.plurals.encore_n_albums; EncoreKind.ARTIST -> R.plurals.encore_n_artists; else -> R.plurals.encore_n_genres }, n), one == kind, "encore_kind_$one", RiffEncorePage.chip) { uiHaptic(HapticCue.Selection); onKind(one) } } }
 }
+
+/** The place of [EncoreLine] until there is something to say. */
+@Composable internal fun EncoreLineQuiet() = Box(Modifier.fillMaxWidth(), Alignment.Center) { Text("", style = RiffEncorePage.line); Quiet(RiffEncorePage.line.lineHeight) }
 
 /** "23 plays, 53 m less than by now last week", and the goal of the week. */
 @Composable internal fun EncoreLine(summary: EncoreSummary, goal: Int) = Column(Modifier.fillMaxWidth().padding(horizontal = RiffEncorePage.edge), horizontalAlignment = Alignment.CenterHorizontally) {

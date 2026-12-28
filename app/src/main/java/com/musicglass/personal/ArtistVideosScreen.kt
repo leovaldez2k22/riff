@@ -119,8 +119,8 @@ private fun artistVideosPrefs(context: Context) = context.applicationContext.get
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     var headHeight by remember { mutableStateOf(RiffArtist.bar + status + RiffSpace.block) }
     val drift = rememberDriftState(collectionId)
-    val front = videos.getOrNull(drift.middle)
-    val tone = rememberPageTone(front?.artworkUrl ?: data.artworkUrl)
+    val front = videos.getOrNull(drift.middle); val opened = rememberOpened()
+    val tone = rememberPageGround(front?.artworkUrl ?: data.artworkUrl)
 
     Box(Modifier.fillMaxSize().drawBehind {
         drawRect(tone.value)
@@ -130,9 +130,8 @@ private fun artistVideosPrefs(context: Context) = context.applicationContext.get
             videos.isEmpty() && loadingError != null -> Box(Modifier.padding(top = headHeight, start = RiffArtist.edge, end = RiffArtist.edge)) {
                 ContentProblem(loadingError, onRetry = onRetry, onSignIn = { model.push(Route.Account) })
             }
-            videos.isEmpty() && !complete -> Box(Modifier.padding(top = headHeight, start = RiffArtist.edge, end = RiffArtist.edge)) {
-                ListSkeleton(string(R.string.loading_from_youtube_music))
-            }
+            videos.isEmpty() && !complete -> if (asList) Box(Modifier.padding(top = headHeight)) { VideoRowsSkeleton() }
+                else FieldSkeleton(string(R.string.loading_from_youtube_music), headHeight, bottom)
             videos.isEmpty() -> Box(Modifier.padding(top = headHeight, start = RiffArtist.edge, end = RiffArtist.edge)) {
                 ContentEmpty(string(R.string.nothing_more_here))
             }
@@ -144,10 +143,12 @@ private fun artistVideosPrefs(context: Context) = context.applicationContext.get
                     }
                     if (byName) matched.sortedBy { it.title.lowercase() } else matched
                 }
+                // By the video and not by its place, so that another order moves the rows.
+                val keys = remember(filtered) { occurrenceKeys(filtered) { it.key() } }
                 val listState = rememberLazyListState()
                 val soft = with(density) { RiffLibrary.soft.toPx() }
                 LazyColumn(
-                    Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+                    Modifier.fillMaxSize().arrives(opened()).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
                         drawContent()
                         val a = headHeight.toPx()
                         drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = a - soft / 2, endY = a + soft / 2), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
@@ -174,7 +175,7 @@ private fun artistVideosPrefs(context: Context) = context.applicationContext.get
                         Text(string(R.string.nothing_matches_x, query.trim()), color = PageColour.dim, style = RiffArtist.body,
                             modifier = Modifier.padding(RiffArtist.edge))
                     }
-                    itemsIndexed(filtered, key = { i, card -> "$i:${card.key()}" }, contentType = { _, _ -> "video_row" }) { index, card ->
+                    itemsIndexed(filtered, key = { i, _ -> keys[i] }, contentType = { _, _ -> "video_row" }) { index, card -> Lively {
                         ArtistVideoRow(
                             card = card,
                             index = index,
@@ -187,14 +188,14 @@ private fun artistVideosPrefs(context: Context) = context.applicationContext.get
                             onNotice = onNotice,
                             scope = scope,
                         )
-                    }
+                    } }
                 }
             }
             else -> {
                 DriftField(
                     state = drift,
                     cards = videos,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().arrives(opened()),
                     top = headHeight,
                     bottom = bottom + RiffPosters.caption,
                     anyOpens = true,

@@ -20,7 +20,7 @@ import java.io.OutputStream
 
 // ---- settings that travel
 
-private class SettingSpec(val prefs: String, val key: String, val accept: (Any?) -> Any?) { val name = "$prefs.$key" }
+internal class SettingSpec(val prefs: String, val key: String, val accept: (Any?) -> Any?) { val name = "$prefs.$key" }
 private val acceptBool = { v: Any? -> v as? Boolean }
 private fun acceptInt(allowed: (Int) -> Boolean) = { v: Any? ->
     (v as? Number)?.takeIf { it !is Float && it !is Double || it.toDouble() == it.toInt().toDouble() }?.toInt()?.takeIf(allowed)
@@ -35,14 +35,16 @@ private fun acceptWord(allowed: Set<String>) = { v: Any? -> (v as? String)?.take
  */
 private val SETTINGS = listOf(
     SettingSpec("accessibility_display", "haptic_feedback", acceptBool), SettingSpec("accessibility_display", "haptic_strength", acceptWord(HapticStrength.entries.map { it.key }.toSet())), SettingSpec("accessibility_display", "solid_controls", acceptBool),
-    SettingSpec("accessibility_display", "reduce_motion", acceptBool), SettingSpec("accessibility_display", "frosted_glass", acceptBool),
+    SettingSpec("accessibility_display", "reduce_motion", acceptBool), SettingSpec("accessibility_display", "visual_effects", acceptWord(VisualEffects.entries.map { it.key }.toSet())), SettingSpec("accessibility_display", "frosted_glass", acceptBool),
     SettingSpec("accessibility_display", "glass_intensity", acceptFloat(0f..1.5f)), SettingSpec("accessibility_display", "frosted_intensity", acceptFloat(0f..1.5f)),
     SettingSpec("accessibility_display", "living_backdrop", acceptBool), SettingSpec("accessibility_display", "collapse_bottom_bar", acceptBool),
+    SettingSpec("accessibility_display", "shell_background", acceptWord(ShellBackground.entries.map { it.key }.toSet())), SettingSpec("accessibility_display", "last_gradient", acceptWord(ShellBackground.gradients.map { it.key }.toSet())),
     SettingSpec(AUDIO_BOOST_PREFS, "enabled", acceptBool), SettingSpec(AUDIO_BOOST_PREFS, "percent", acceptInt { it in 100..300 }), SettingSpec(AUDIO_BOOST_PREFS, NORMALIZE_KEY, acceptBool), SettingSpec(AUDIO_BOOST_PREFS, SKIP_END_SILENCE_KEY, acceptBool), SettingSpec(AUDIO_BOOST_PREFS, SKIP_ALL_SILENCE_KEY, acceptBool), SettingSpec(AUDIO_BOOST_PREFS, BT_RESUME_KEY, acceptBool), SettingSpec(AUDIO_BOOST_PREFS, MUTE_PAUSE_KEY, acceptBool),
     *equalizerSettingSpecs().map { (key, accept) -> SettingSpec(EQUALIZER_PREFS, key, accept) }.toTypedArray(),
     SettingSpec(CROSSFADE_PREFS, "enabled", acceptBool), SettingSpec(CROSSFADE_PREFS, "seconds", acceptInt { it in 1..12 }), SettingSpec(CROSSFADE_PREFS, SMART_CROSSFADE_KEY, acceptBool), SettingSpec(CROSSFADE_PREFS, BLEND_MODE_KEY, acceptWord(BlendMode.entries.map { it.wire }.toSet())),
     SettingSpec(DATA_SAVER_PREFS, "enabled", acceptBool), SettingSpec(DATA_SAVER_PREFS, SONG_QUALITY_KEY, acceptWord(SongQuality.entries.map { it.key }.toSet())), *listOf(SONG_QUALITY_UNMETERED_KEY, SONG_QUALITY_METERED_KEY).map { SettingSpec(DATA_SAVER_PREFS, it, acceptWord(SongQuality.entries.map { q -> q.key }.toSet())) }.toTypedArray(), SettingSpec(DATA_SAVER_PREFS, VIDEO_QUALITY_KEY, acceptWord(VideoQuality.entries.map { it.key }.toSet())),
     SettingSpec("music_collections", "history_enabled", acceptBool), SettingSpec("music_collections", RETENTION_KEY, acceptInt { it in setOf(30, 90, 365) }),
+    *Edition.travels.toTypedArray(),
 ).associateBy { it.name }
 private const val RETENTION_KEY = "history_retention_days"
 private const val RETENTION_NAME = "music_collections.$RETENTION_KEY"
@@ -97,6 +99,8 @@ internal fun encodeRecord(record: DataRecord): String = when (record) {
     is DataRecord.NeverPlay -> JSONObject().put("t", "never_play").put("key", record.entry.key).put("artist", record.entry.artist)
         .put("name", record.entry.name.take(180)).put("at", record.entry.at.coerceAtLeast(0))
     is DataRecord.PhoneList -> JSONObject().put("t", "phone_list").put("pid", record.id).put("name", record.name.take(300)).put("at", record.createdAt.coerceAtLeast(0))
+    is DataRecord.Side -> JSONObject().put("t", SIDE_RECORD).put("id", record.id).put("b", record.body)
+    is DataRecord.SmartRules -> JSONObject().put("t", "smart_list").put("pid", record.id).put("rules", record.rules)
     is DataRecord.PhoneSong -> JSONObject().put("t", "phone_song").put("pid", record.listId).put("id", record.track.videoId)
         .put("title", record.track.title.take(180)).put("artist", record.track.artist.take(180))
         .also { o -> record.track.artistId?.takeIf(PROVIDER_ID::matches)?.let { o.put("artistId", it) } }
@@ -150,6 +154,10 @@ internal fun parseRecord(kind: OwnerKind, o: JSONObject, now: Long): DataRecord?
     EPISODE_RECORD -> if (kind == OwnerKind.Device) null else parseEpisodeRecord(o, now)?.let(DataRecord::Episode)
     "phone_list" -> if (kind == OwnerKind.Device) null else o.text("pid", 64).takeIf(PHONE_LIST_ID::matches)?.let { id ->
         DataRecord.PhoneList(id, o.text("name", 300).filter { it >= ' ' }.trim().ifBlank { "Playlist" }, (o.whole("at") ?: 0L).coerceIn(0L, now + DAY_MS)) }
+    "smart_list" -> if (kind == OwnerKind.Device) null else o.text("pid", 64).takeIf(PHONE_LIST_ID::matches)?.let { id ->
+        o.text("rules", SMART_RULES_LENGTH).takeIf { smartRulesId(it) == id }?.let { DataRecord.SmartRules(id, it) } }
+    // Checked again, field by field, by the side it belongs to.
+    SIDE_RECORD -> if (kind == OwnerKind.Device) null else o.text("id", SIDE_NAME_MOST).takeIf { it.isNotBlank() }?.let { id -> o.text("b", SIDE_BODY_MOST).takeIf { it.startsWith("{") }?.let { DataRecord.Side(id, it) } }
     "phone_song" -> if (kind == OwnerKind.Device) null else o.text("pid", 64).takeIf(PHONE_LIST_ID::matches)?.let { id ->
         parseTrack(o)?.takeIf { !it.isLive }?.let { DataRecord.PhoneSong(id, it) } }
     else -> null
@@ -221,8 +229,10 @@ private class Admission {
             is DataRecord.Setting -> "setting" to SETTINGS.size * 4
             is DataRecord.NeverPlay -> "never_play" to NEVER_PLAY_LIMIT
             is DataRecord.PhoneList -> "phone_list" to PHONE_PLAYLISTS_LIMIT
+            is DataRecord.SmartRules -> "smart_list" to SMART_LISTS_LIMIT
             is DataRecord.PhoneSong -> "phone_song" to PHONE_SONG_CAP
             is DataRecord.Episode -> EPISODE_RECORD to EPISODE_PLACES_KEPT
+            is DataRecord.Side -> SIDE_RECORD to SIDE_RECORDS_MOST
         }
         val count = (seen["$section/$name"] ?: 0) + 1
         seen["$section/$name"] = count
@@ -279,9 +289,10 @@ private fun SectionCounts.with(record: DataRecord) = when (record) {
     is DataRecord.Play -> copy(plays = plays + 1)
     is DataRecord.Download -> copy(downloads = downloads + 1)
     is DataRecord.NeverPlay -> copy(neverPlay = neverPlay + 1)
-    is DataRecord.PhoneList -> copy(phoneLists = phoneLists + 1)
+    is DataRecord.PhoneList, is DataRecord.SmartRules -> copy(phoneLists = phoneLists + 1)
     is DataRecord.PhoneSong -> copy(phoneSongs = phoneSongs + 1)
     is DataRecord.Episode -> copy(episodes = episodes + 1)
+    is DataRecord.Side -> copy(videos = videos + 1)
 }
 
 /**
@@ -301,6 +312,7 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
     private val maxBytes: Long = LOCAL_DATA_MAX_BYTES, private val historyCap: Int = HISTORY_ROW_CAP,
     private val neverPlay: () -> NeverPlayStore = { NeverPlayStore.get(context) },
     private val phoneLists: () -> PhonePlaylistStore = { PhonePlaylistStore.get(context) },
+    private val side: () -> SideData? = { Edition.sideData(context) },
     private val pins: () -> SpeedDialPins = { SpeedDialPins.get(context) }) {
     private val app = context.applicationContext
     private val work = File(app.cacheDir, "local-data-transfer")
@@ -332,7 +344,7 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
             recents = storedCollection(app, key, "online_history").size, searches = searches().count(key),
             plays = history.count(key), downloads = downloads().downloadList(key).size,
             neverPlay = neverPlay().entries(key).size,
-            phoneLists = phoneLists().lists(key).size, phoneSongs = phoneLists().lists(key).sumOf { it.songs.size }, episodes = episodePlaces(db.readableDatabase, key).size)
+            phoneLists = phoneLists().lists(key).size + phoneLists().smartRules(key).size, phoneSongs = phoneLists().lists(key).sumOf { it.songs.size }, episodes = episodePlaces(db.readableDatabase, key).size, videos = side()?.all(key)?.size ?: 0)
     }
 
     /**
@@ -343,7 +355,7 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
         val collectionKey = Regex("account_(.+)_online_(?:favorites|playlist|history)")
         val keys = history.scopes() + downloads().scopes() + searches().owners() +
             prefs("music_collections").all.keys.mapNotNull { collectionKey.matchEntire(it)?.groupValues?.get(1) } +
-            neverPlay().owners() + phoneLists().owners() + episodeOwners(db.readableDatabase)
+            neverPlay().owners() + phoneLists().owners() + episodeOwners(db.readableDatabase) + side()?.owners().orEmpty()
         val active = owner().key
         val accounts = keys.filter { kindOf(it) == OwnerKind.Provider && it != UNVERIFIED_SCOPE_KEY }.distinct().sortedBy { it != active }
         (listOf(DEVICE_LOCAL_SCOPE_KEY, GUEST_SCOPE_KEY) + accounts).map { ExportOwner(it, kindOf(it), counts(it)) }
@@ -386,7 +398,9 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
                             downloads().downloadList(source.key).forEach { put(DataRecord.Download(it)) }
                             neverPlay().entries(source.key).forEach { put(DataRecord.NeverPlay(it)) }
                             episodePlaces(db.readableDatabase, source.key).filter(::validPlace).forEach { put(DataRecord.Episode(it)) }
+                            side()?.all(source.key)?.entries?.take(SIDE_RECORDS_MOST)?.forEach { (id, body) -> put(DataRecord.Side(id, body)) }
                             // A playlist's YouTube Music copy stays out: it names that account's playlist.
+                            phoneLists().smartRules(source.key).forEach { (id, rules) -> put(DataRecord.SmartRules(id, rules)) }
                             phoneLists().lists(source.key).forEach { list ->
                                 put(DataRecord.PhoneList(list.id, list.name, list.createdAt))
                                 list.songs.forEach { put(DataRecord.PhoneSong(list.id, it.track)) }
@@ -396,7 +410,7 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
                         var cursor: HistoryCursor? = null
                         do {
                             val page = history.page(source.key, cursor, limit = 500)
-                            page.entries.forEach { if (validHistoryEvent(it)) put(DataRecord.Play(it)) }
+                            page.entries.forEach { if (validHistoryEvent(it) && !ownServer(it.mediaId)) put(DataRecord.Play(it)) }
                             cursor = page.next
                         } while (cursor != null)
                     }
@@ -495,6 +509,8 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
         /** By owner, then by the playlist's id in the file; a song before its playlist's record has nowhere to go. */
         val phoneLists = LinkedHashMap<String, LinkedHashMap<String, PhonePlaylist>>()
         val phoneSongs = HashMap<Pair<String, String>, MutableList<PhonePlaylistSong>>()
+        val smartRules = LinkedHashMap<String, MutableList<String>>()
+        val side = LinkedHashMap<String, MutableList<DataRecord.Side>>()
         var plays = 0; var episodes = 0; var present = 0; var expired = 0; var full = 0; var left = 0
     }
 
@@ -569,6 +585,8 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
                         is DataRecord.NeverPlay -> got.neverPlay.getOrPut(to) { mutableListOf() } += record.entry
                         is DataRecord.PhoneList -> got.phoneLists.getOrPut(to) { LinkedHashMap() }
                             .getOrPut(record.id) { PhonePlaylist(record.id, record.name, record.createdAt, emptyList()) }
+                        is DataRecord.Side -> got.side.getOrPut(to) { mutableListOf() } += record
+                        is DataRecord.SmartRules -> got.smartRules.getOrPut(to) { mutableListOf() } += record.rules
                         is DataRecord.PhoneSong -> {
                             val songs = if (got.phoneLists[to]?.containsKey(record.listId) == true) got.phoneSongs.getOrPut(to to record.listId) { mutableListOf() } else null
                             if (songs != null && songs.size < IMPORT_MAX_ROWS) songs += PhonePlaylistSong(java.util.UUID.randomUUID().toString(), record.track) else got.full++
@@ -627,6 +645,15 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
             added = added.copy(phoneLists = result.added); present += result.present; full += result.full
             true
         }
+        store("smart playlists", got.smartRules.isNotEmpty()) {
+            val result = phoneLists().importSmart(got.smartRules) ?: return@store false
+            added = added.copy(phoneLists = added.phoneLists + result.added); present += result.present; full += result.full
+            true
+        }
+        side()?.let { side -> store("videos", got.side.isNotEmpty()) {
+            val taken = got.side.entries.sumOf { (to, all) -> all.count { side.put(to, it.id, it.body) } }
+            added = added.copy(videos = taken); full += got.side.values.sumOf { it.size } - taken; true
+        } }
         store("settings", got.settings.isNotEmpty()) {
             val (applied, left, complete) = applySettings(got.settings)
             added = added.copy(settings = applied); kept = left
@@ -658,6 +685,7 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
                 when (value) {
                     is Boolean -> editor.putBoolean(key, value)
                     is Int -> editor.putInt(key, value)
+                    is Long -> editor.putLong(key, value)
                     is Float -> editor.putFloat(key, value)
                     is String -> editor.putString(key, value)
                     else -> continue

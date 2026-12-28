@@ -88,7 +88,7 @@ import kotlin.math.abs
         Column(Modifier.align(Alignment.BottomCenter).widthIn(max = RiffRadio.roomWidest).fillMaxWidth().padding(horizontal = RiffRadio.edge).padding(bottom = RiffSpace.block)) {
             val sleep by remember(playback) { derivedStateOf { playback.state.sleepDeadlineMs } }
             val problem by remember(playback) { derivedStateOf { playback.state.let { Triple(it.notice, it.error, it.playback.failure) } } }
-            if (sleep > 0) SleepTimerCountdown(sleep) { timer = true }
+            Unfolding(sleep.takeIf { it > 0 }) { SleepTimerCountdown(it) { timer = true } }
             PlaybackProblem(problem.first, problem.second, problem.third, onFailureAction)
             val liveOffset by remember(playback) { derivedStateOf { playback.liveOffsetMs } }
             Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
@@ -120,7 +120,7 @@ import kotlin.math.abs
     }
 }
 @Composable internal fun RoomButton(icon: ImageVector, label: String, tag: String, ground: Color = White.copy(alpha = .17f), tint: Color = White, size: Dp = RiffRadio.round, iconSize: Dp = RiffRadio.icon, enabled: Boolean = true, onClick: () -> Unit) =
-    Box(Modifier.size(size).clip(CircleShape).background(ground).clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, label, tint = tint.copy(alpha = if (enabled) 1f else .4f), modifier = Modifier.size(iconSize)) }
+    Box(Modifier.size(size).clip(CircleShape).background(ground).clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, label, tint = tint.copy(alpha = if (enabled) 1f else .4f), modifier = Modifier.popsWith(icon).size(iconSize)) }
 
 /** From here on the words need the place of the pictures. */
 private const val LARGE_TEXT = 1.5f
@@ -223,8 +223,8 @@ internal fun listenWatchTarget(fraction: Float, dragged: Boolean, currentWatch: 
         }
         drawContent()
     }
-    val trackSurface = if (solid) Modifier.clip(CircleShape).background(Color(0xFF11131A), CircleShape).border(KyantProof.edge, White.copy(alpha = .72f), CircleShape)
-        else Modifier.clip(CircleShape).background(Color(0xFF14161D).copy(alpha = .56f), CircleShape).border(KyantProof.edge, White.copy(alpha = .18f), CircleShape)
+    val trackSurface = if (solid) Modifier.clip(CircleShape).background(Color.Black, CircleShape).border(KyantProof.edge, White.copy(alpha = .72f), CircleShape)
+        else Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .56f), CircleShape).border(KyantProof.edge, White.copy(alpha = .18f), CircleShape)
 
     Box(Modifier.testTag("listen_watch_pill").then(if (talkBack) Modifier else motion.modifier), contentAlignment = Alignment.CenterStart) {
         // Outer stadium pill stays fixed in size on press; only the inner pill expands beyond its bounds.
@@ -258,7 +258,7 @@ internal fun listenWatchTarget(fraction: Float, dragged: Boolean, currentWatch: 
         // Hidden pink magnified copy recorded into tabsLayer, identical to KyantLiquidTabBar's active-tab tinting architecture.
         if (!solid && halfWidthPx > 0 && pillHeightPx > 0) {
             Box(Modifier.clearAndSetSemantics {}.alpha(0f).layerBackdrop(tabsLayer).clip(CircleShape)
-                .background(Color(0xFF14161D).copy(alpha = .78f), CircleShape).then(glowModifier).padding(RiffLiquidTabs.pillInset)) {
+                .background(Color.Black.copy(alpha = .78f), CircleShape).then(glowModifier).padding(RiffLiquidTabs.pillInset)) {
                 EqualHalvesRow {
                     @Composable fun pinkHalf(label: Int, icon: ImageVector) {
                         Row(Modifier.widthIn(min = RiffRadio.choice).heightIn(min = RiffRadio.top)

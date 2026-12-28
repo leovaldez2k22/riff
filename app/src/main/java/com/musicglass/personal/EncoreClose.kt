@@ -59,7 +59,9 @@ internal fun Modifier.spot(holder: SpotHolder) = onGloballyPositioned { holder.a
 @Composable internal fun EncoreCloseUp(close: CloseUp, first: LocalDate?, whole: String, onPlay: (() -> Unit)?, onOpen: (() -> Unit)?, onHistory: (() -> Unit)?, onGone: () -> Unit) {
     val scope = rememberCoroutineScope(); val motion = LocalMotionPolicy.current; val density = LocalDensity.current; val item = close.item; val shown = remember { Animatable(0f) }; var going by remember { mutableStateOf(false) }
     fun leave(then: () -> Unit = {}) { if (!going) { going = true; scope.launch { shown.animateTo(0f, GlassMotion.exit(GlassMotion.ambientMs / 2, motion)); onGone(); then() } } }
+    val away = statusBarAway()
     Dialog({ leave() }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        KeepStatusBarAway(away)
         val view = LocalView.current
         SideEffect { (view.parent as? DialogWindowProvider)?.window?.run { setDimAmount(0f); setWindowAnimations(0) } }
         var sheet by remember { mutableIntStateOf(0) }; val origin = remember { mutableStateOf(Offset.Zero) }

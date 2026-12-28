@@ -159,6 +159,8 @@ class SignInScreensDeviceTest {
         compose.waitForIdle()
         keep("1b-remove-menu")
         compose.onNodeWithTag("signin_account_remove", useUnmergedTree = true).performClick()
+        // Where Listen and Watch may each have an account, Riff asks first.
+        if (BuildConfig.FLAVOR == "plus") { waitFor { has("confirm_remove") }; keep("1b-remove-asked"); compose.onNodeWithTag("confirm_remove", useUnmergedTree = true).performClick() }
         waitFor { rows() == 4 }
         assertFalse(shows("Fixture One"))
         // Q18-085: an account whose address is known is kept under its address.

@@ -36,7 +36,7 @@ private fun HomeHeading(title: String, action: (() -> Unit)? = null,
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, color = White, style = RiffText.sectionHeading,
             maxLines = 2, modifier = Modifier.weight(1f))
-        if (action != null) Text(actionLabel, color = White, fontSize = 12.sp,
+        if (action != null) Text(actionLabel, color = White, fontSize = 12.sp.larger(),
             modifier = Modifier.clip(RoundedCornerShape(20.dp))
                 .background(White.copy(alpha = .10f)).clickable(onClick = hapticClick(action))
                 .padding(horizontal = 12.dp, vertical = 7.dp))
@@ -62,9 +62,9 @@ internal fun HomeCardShelf(title: String, cards: List<ProviderHomeCard>, width: 
                         .aspectRatio(if (width > 200.dp && title.contains("videos", true)) 1.7f
                             else 1f).clip(RoundedCornerShape(15.dp)))
                     Spacer(Modifier.height(7.dp))
-                    Text(card.title, color = White, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                    Text(card.title, color = White, fontSize = 13.sp.larger(), fontWeight = FontWeight.Medium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(card.subtitle, color = Muted, fontSize = 12.sp, maxLines = 1,
+                    Text(card.subtitle, color = Muted, fontSize = 12.sp.larger(), maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
                 }
             }

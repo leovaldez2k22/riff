@@ -1,30 +1,30 @@
 {
-  "version": 40,
+  "version": 41,
   "cards": [
     {
-      "title": "Pages made of covers",
-      "body": "Home, Library, Search and artist pages are new, with a draggable field of covers in Library, animated covers, and a living player background.",
+      "title": "Now with YouTube",
+      "body": "Riff has a second side, Watch: Home, Shorts, subscriptions, search, channels, playlists and history, with your account or without one. One button on Home changes between Listen and Watch.",
       "action": ""
     },
     {
-      "title": "Encore, as a heap",
-      "body": "Everything you played lies in a heap, as large as the time you spent with it. Pick covers up, throw them, or tilt the phone.",
-      "action": "encore"
-    },
-    {
-      "title": "Radio and Podcasts",
-      "body": "Radio is a building of lit windows with Listen and Watch. Podcasts have their own player, and Riff remembers where you stopped.",
+      "title": "A player for videos",
+      "body": "Up to 4K, captions, chapters and comments. It plays on in a small window or with the screen off, and marked parts such as sponsors can be skipped.",
       "action": ""
     },
     {
-      "title": "Eight new widgets",
-      "body": "Small, Bar, Cover, Player, Up next, Ring, Speed dial and Encore, in the colour of the song. Find them in Settings under Widgets.",
+      "title": "Videos to keep",
+      "body": "Download videos and watch them without internet.",
+      "action": ""
+    },
+    {
+      "title": "Your own server",
+      "body": "Connect a Jellyfin server: its music is in Listen, its films, shows and live TV are in Watch.",
       "action": "settings"
     },
     {
-      "title": "A queue that tells the time",
-      "body": "The next songs are the largest, and each says when it starts. Hold one to move it, swipe to remove it.",
-      "action": "player"
+      "title": "Playlists from a link",
+      "body": "Paste a link to a YouTube or YouTube Music playlist and save a copy to your own account. Smart playlists fill themselves by your rules.",
+      "action": ""
     }
   ]
 }

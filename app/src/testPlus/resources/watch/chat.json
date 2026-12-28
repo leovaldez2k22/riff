@@ -1,0 +1,288 @@
+{
+ "continuationContents": {
+  "liveChatContinuation": {
+   "continuations": [
+    {
+     "invalidationContinuationData": {
+      "timeoutMs": 10000,
+      "continuation": "NEXT"
+     }
+    }
+   ],
+   "actions": [
+    {
+     "addChatItemAction": {
+      "item": {
+       "liveChatTextMessageRenderer": {
+        "message": {
+         "runs": [
+          {
+           "text": "hello from the first row"
+          }
+         ]
+        },
+        "authorName": {
+         "simpleText": "@anna"
+        },
+        "authorPhoto": {
+         "thumbnails": [
+          {
+           "url": "https://yt4.ggpht.com/one=s32",
+           "width": 32,
+           "height": 32
+          }
+         ]
+        },
+        "id": "one",
+        "timestampUsec": "1797991878097971",
+        "authorExternalChannelId": "UCone0000000000000000000"
+       }
+      },
+      "clientId": "one"
+     }
+    },
+    {
+     "addChatItemAction": {
+      "item": {
+       "liveChatTextMessageRenderer": {
+        "message": {
+         "runs": [
+          {
+           "text": "nice "
+          },
+          {
+           "emoji": {
+            "emojiId": "UCx/y",
+            "shortcuts": [
+             ":wave:"
+            ],
+            "image": {
+             "thumbnails": [
+              {
+               "url": "https://yt3.ggpht.com/wave=w24",
+               "width": 24,
+               "height": 24
+              },
+              {
+               "url": "https://yt3.ggpht.com/wave=w48",
+               "width": 48,
+               "height": 48
+              }
+             ]
+            },
+            "isCustomEmoji": true
+           }
+          },
+          {
+           "emoji": {
+            "emojiId": "🎉",
+            "shortcuts": [
+             ":tada:"
+            ],
+            "image": {
+             "thumbnails": []
+            }
+           }
+          }
+         ]
+        },
+        "authorName": {
+         "simpleText": "@bo"
+        },
+        "authorPhoto": {
+         "thumbnails": [
+          {
+           "url": "https://yt4.ggpht.com/two=s32",
+           "width": 32,
+           "height": 32
+          }
+         ]
+        },
+        "id": "two",
+        "timestampUsec": "1797991878097971",
+        "authorExternalChannelId": "UCtwo0000000000000000000",
+        "authorBadges": [
+         {
+          "liveChatAuthorBadgeRenderer": {
+           "customThumbnail": {
+            "thumbnails": []
+           },
+           "tooltip": "Member"
+          }
+         }
+        ]
+       }
+      },
+      "clientId": "two"
+     }
+    },
+    {
+     "addChatItemAction": {
+      "item": {
+       "liveChatTextMessageRenderer": {
+        "message": {
+         "runs": [
+          {
+           "text": "taken back"
+          }
+         ]
+        },
+        "authorName": {
+         "simpleText": "@cem"
+        },
+        "authorPhoto": {
+         "thumbnails": [
+          {
+           "url": "https://yt4.ggpht.com/three=s32",
+           "width": 32,
+           "height": 32
+          }
+         ]
+        },
+        "id": "three",
+        "timestampUsec": "1797991878097971",
+        "authorExternalChannelId": "UCthree00000000000000000"
+       }
+      },
+      "clientId": "three"
+     }
+    },
+    {
+     "addChatItemAction": {
+      "item": {
+       "liveChatPaidMessageRenderer": {
+        "message": {
+         "runs": [
+          {
+           "text": "for the band"
+          }
+         ]
+        },
+        "authorName": {
+         "simpleText": "@dora"
+        },
+        "authorPhoto": {
+         "thumbnails": [
+          {
+           "url": "https://yt4.ggpht.com/four=s32",
+           "width": 32,
+           "height": 32
+          }
+         ]
+        },
+        "id": "four",
+        "timestampUsec": "1797991878097971",
+        "authorExternalChannelId": "UCfour000000000000000000",
+        "authorBadges": [
+         {
+          "liveChatAuthorBadgeRenderer": {
+           "icon": {
+            "iconType": "MODERATOR"
+           }
+          }
+         }
+        ],
+        "purchaseAmountText": {
+         "simpleText": "€5.00"
+        }
+       }
+      },
+      "clientId": "four"
+     }
+    },
+    {
+     "addChatItemAction": {
+      "item": {
+       "liveChatViewerEngagementMessageRenderer": {
+        "id": "x",
+        "message": {
+         "runs": [
+          {
+           "text": "Welcome to live chat!"
+          }
+         ]
+        }
+       }
+      }
+     }
+    },
+    {
+     "addBannerToLiveChatCommand": {
+      "bannerRenderer": {
+       "liveChatBannerRenderer": {
+        "contents": {
+         "liveChatTextMessageRenderer": {
+          "message": {
+           "runs": [
+            {
+             "text": "Rules are below"
+            }
+           ]
+          },
+          "authorName": {
+           "simpleText": "Studio"
+          },
+          "authorPhoto": {
+           "thumbnails": [
+            {
+             "url": "https://yt4.ggpht.com/pin=s32",
+             "width": 32,
+             "height": 32
+            }
+           ]
+          },
+          "id": "pin",
+          "timestampUsec": "1797991878097971",
+          "authorExternalChannelId": "UCpin0000000000000000000",
+          "authorBadges": [
+           {
+            "liveChatAuthorBadgeRenderer": {
+             "icon": {
+              "iconType": "OWNER"
+             }
+            }
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "markChatItemAsDeletedAction": {
+      "targetItemId": "three"
+     }
+    }
+   ],
+   "header": {
+    "liveChatHeaderRenderer": {
+     "viewSelector": {
+      "sortFilterSubMenuRenderer": {
+       "subMenuItems": [
+        {
+         "title": "Top chat",
+         "selected": true,
+         "continuation": {
+          "reloadContinuationData": {
+           "continuation": "TOP"
+          }
+         }
+        },
+        {
+         "title": "Live chat",
+         "selected": false,
+         "continuation": {
+          "reloadContinuationData": {
+           "continuation": "ALL"
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   }
+  }
+ }
+}

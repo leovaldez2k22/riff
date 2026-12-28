@@ -78,15 +78,16 @@ internal fun markCacheHeard(cache: Cache, scope: String, trackId: String): Int =
 }
 
 /**
- * The songs no rule may remove now, by track id: what the player is playing, the next one it preloads or blends into,
- * and one Sing is copying. Each holder publishes its own set; with no service running, nothing is protected.
+ * The songs no rule may remove now, by track id: what the player is playing, the next few of the queue (the first of them it
+ * preloads or blends into), and one Sing is copying. Each holder publishes its own set; with no service running, nothing is protected.
  */
 internal object CacheProtection {
     private val held = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
     fun hold(holder: String, trackIds: Set<String>) { if (trackIds.isEmpty()) held.remove(holder) else held[holder] = trackIds }
     fun release(holder: String) { held.remove(holder) }
+    fun now(): Set<String> = held.values.flatten().toSet()
     fun protects(entry: CacheEntryInfo): Boolean {
-        val all = held.values.flatten().toSet()
+        val all = now()
         return entry.trackId in all || parseAudioCacheKey(entry.key)?.second in all
     }
     internal fun clearForTest() = held.clear()
@@ -133,8 +134,13 @@ internal class CacheHeard(private val mark: (scope: String, trackId: String) -> 
     }
 }
 
-/** The track ids of the player's song and the next one (preloaded, or blended into), for [CacheProtection]. */
+/** How many songs after the playing one are kept safe with it. */
+internal const val CACHE_NEXT_SONGS = 5
+
+/** The track ids of the player's song and the next ones, in the order they will play, for [CacheProtection]. */
 internal fun playerSongs(player: androidx.media3.common.Player, trackId: (androidx.media3.common.MediaItem) -> String?): Set<String> {
-    val next = player.nextMediaItemIndex.takeIf { it != androidx.media3.common.C.INDEX_UNSET }?.let(player::getMediaItemAt)
-    return listOfNotNull(player.currentMediaItem, next).filter { it.mediaId.startsWith("yt:") }.mapNotNull(trackId).toSet()
+    val line = player.currentTimeline
+    val next = generateSequence(player.nextMediaItemIndex) { at -> if (at in 0 until line.windowCount) line.getNextWindowIndex(at, androidx.media3.common.Player.REPEAT_MODE_OFF, player.shuffleModeEnabled) else null }
+        .takeWhile { it != androidx.media3.common.C.INDEX_UNSET && it < player.mediaItemCount }.take(CACHE_NEXT_SONGS).map(player::getMediaItemAt).toList()
+    return (listOfNotNull(player.currentMediaItem) + next).filter { it.mediaId.startsWith("yt:") }.mapNotNull(trackId).toSet()
 }

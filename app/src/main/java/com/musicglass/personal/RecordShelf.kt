@@ -186,7 +186,7 @@ private const val ON_TOP = 200f
                     Text(error, color = White, style = RiffArtist.small)
                     TextButton(hapticClick(onRetry)) { Text(string(R.string.try_again), color = White) }
                 }
-                page == null -> Box(Modifier.padding(horizontal = RiffSpace.block)) { ListSkeleton(string(R.string.loading), rows = 4) }
+                page == null -> RecordSongsSkeleton(RECORD_SONGS)
                 else -> songs.take(RECORD_SONGS).forEachIndexed { i, song -> RecordSong(i + 1, song, song.facts?.number?.let { n -> most?.let { n.toFloat() / it } }, song.videoId == playingId) { uiHaptic(); onPlay(i) } }
             }
             if (songs.size > RECORD_SONGS || page != null && songs.isEmpty()) Box(Modifier.fillMaxWidth().heightIn(min = RiffSpace.touch).clickable(onClick = hapticClick(onAll)).padding(horizontal = RiffSpace.block), contentAlignment = Alignment.CenterStart) {

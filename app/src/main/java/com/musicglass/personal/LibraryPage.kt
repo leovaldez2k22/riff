@@ -55,7 +55,7 @@ private fun libraryPrefs(context: Context) = context.applicationContext.getShare
     var retry by remember { mutableIntStateOf(0) }
     LaunchedEffect(source, provider.libraryRevision, retry) { if (provider.signedIn) source.refresh() }
     var newPlaylist by remember { mutableStateOf(false) }
-    if (newPlaylist) NewPlaylistDialog(provider, onDismiss = { newPlaylist = false }) { name -> newPlaylist = false; onNotice(string(R.string.made_playlist_x, name)) }
+    if (newPlaylist) NewPlaylistDialog(provider, onDismiss = { newPlaylist = false }, more = { Edition.PlaylistLinkEntry(model) { newPlaylist = false } }) { name -> newPlaylist = false; onNotice(string(R.string.made_playlist_x, name)) }
 
     val scanned = provider.libraryPlaylistSnapshot.takeIf { provider.signedIn && provider.libraryScanRevision > 0 }
     val local = when {
@@ -121,14 +121,17 @@ private val LIBRARY_KIND_OF = mapOf("Albums" to CatalogKind.Album, "Artists" to 
         view.cards.isNotEmpty() -> null
         !signedIn -> null
         source.problem != null -> ({ ContentProblem(source.problem, onRetry = onRetry, onSignIn = onSignIn) })
-        source.loading || source.cards == null -> ({ ListSkeleton(string(R.string.loading_your_library)) })
+        source.loading || source.cards == null -> null
         else -> ({ LibraryNothing(kind, onSearch) })
     }
     val signIn: (@Composable () -> Unit)? = if (signedIn) null else ({ PillAction(Icons.Rounded.AccountCircle, string(R.string.sign_in_to_youtube_music), "library_sign_in", light = true, onClick = hapticClick(onSignIn)) })
+    val opened = rememberOpened()
+    val coming = view.cards.isEmpty() && signedIn && source.problem == null && (source.loading || source.cards == null)
     Box(Modifier.fillMaxSize().testTag("library")) {
         val more = { if (!source.loading) scope.launch { source.more() }; Unit }
-        if (asList || instead != null) LibraryList(kind, view.cards, source, if (low) Dp.Hairline else headHeight, bottom, head.takeIf { low }, instead, signIn, ::line, ::isNow, playing, busy, ::canPlay, onRetry.takeIf { source.problem != null && view.cards.isNotEmpty() }, onOpen = onOpen, onPlay = onPlay, onMore = more)
-        else LibraryField(kind, view.cards, source, stands, headHeight, bottom, signIn, ::line, ::isNow, playing, busy, ::canPlay, onRetry.takeIf { source.problem != null }, onFront = {}, onOpen = onOpen, onPlay = onPlay, onMore = more)
+        if (coming && !asList) FieldSkeleton(string(R.string.loading_your_library), headHeight, bottom, kind == "Artists")
+        else if (asList || instead != null) Box(Modifier.arrives(opened())) { LibraryList(kind, view.cards, source, if (low) Dp.Hairline else headHeight, bottom, head.takeIf { low }, coming, instead, signIn, ::line, ::isNow, playing, busy, ::canPlay, onRetry.takeIf { source.problem != null && view.cards.isNotEmpty() }, onOpen = onOpen, onPlay = onPlay, onMore = more) }
+        else Box(Modifier.arrives(opened())) { LibraryField(kind, view.cards, source, stands, headHeight, bottom, signIn, ::line, ::isNow, playing, busy, ::canPlay, onRetry.takeIf { source.problem != null }, onFront = {}, onOpen = onOpen, onPlay = onPlay, onMore = more) }
         if (!low) Box(Modifier.onSizeChanged { headHeight = with(density) { it.height.toDp() } }) { head() }
     }
 }
@@ -152,7 +155,7 @@ private val LIBRARY_KIND_OF = mapOf("Albums" to CatalogKind.Album, "Artists" to 
 }
 @Composable private fun HeadButton(icon: ImageVector, label: String, tag: String, enabled: Boolean, onClick: () -> Unit) =
     Box(Modifier.size(RiffSpace.touch).clip(CircleShape).background(RiffLibrary.ground).clickable(enabled = enabled, role = Role.Button) { uiHaptic(); onClick() }.testTag(tag), contentAlignment = Alignment.Center) {
-        Icon(icon, label, tint = White.copy(alpha = if (enabled) 1f else .5f)) }
+        Icon(icon, label, tint = White.copy(alpha = if (enabled) 1f else .5f), modifier = Modifier.popsWith(icon)) }
 
 internal fun libraryKindName(kind: String): String = string(when (kind) {
     "Albums" -> R.string.albums; "Artists" -> R.string.artists; "Playlists" -> R.string.playlists; "Favorites" -> R.string.liked_songs; "Songs" -> R.string.songs; "Podcasts" -> R.string.podcasts; else -> R.string.all })

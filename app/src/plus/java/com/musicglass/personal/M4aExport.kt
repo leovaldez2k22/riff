@@ -92,7 +92,7 @@ private suspend fun remuxAac(source: File, output: File, progress: (Float) -> Un
 }
 
 /** Opus or Vorbis decoded and encoded again as AAC-LC with the phone's codecs. */
-private suspend fun convertToAac(source: File, output: File, durationMs: Long, progress: (Float) -> Unit) {
+internal suspend fun convertToAac(source: File, output: File, durationMs: Long, progress: (Float) -> Unit) {
     val extractor = MediaExtractor()
     var decoder: MediaCodec? = null; var encoder: MediaCodec? = null; var muxer: MediaMuxer? = null
     try {
@@ -105,6 +105,7 @@ private suspend fun convertToAac(source: File, output: File, durationMs: Long, p
         val pcm = ArrayDeque<ByteArray>(); var pcmAt = 0
         var inputDone = false; var decoded = false; var eosQueued = false; var done = false
         var frames = 0L; var target = -1
+        val whole = if (durationMs > 0) durationMs else if (input.containsKey(MediaFormat.KEY_DURATION)) input.getLong(MediaFormat.KEY_DURATION) / 1000 else 0L
         fun startEncoder() {
             val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, channels).apply {
                 setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
@@ -113,14 +114,15 @@ private suspend fun convertToAac(source: File, output: File, durationMs: Long, p
             encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).apply { configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE); start() }
         }
         while (!done) {
-            alive()
-            if (!inputDone) decoder.dequeueInputBuffer(10_000).takeIf { it >= 0 }?.let { i ->
+            // Waits only when there was nothing to do: a wait at every small packet made this take many times longer.
+            alive(); var moved = false
+            if (!inputDone) decoder.dequeueInputBuffer(0).takeIf { it >= 0 }?.let { i -> moved = true
                 val size = extractor.readSampleData(decoder.getInputBuffer(i)!!, 0)
                 if (size < 0) { decoder.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inputDone = true }
                 else { decoder.queueInputBuffer(i, 0, size, extractor.sampleTime, 0); extractor.advance() }
             }
             if (!decoded && pcm.size < 8) {
-                val o = decoder.dequeueOutputBuffer(info, 10_000)
+                val o = decoder.dequeueOutputBuffer(info, 0); if (o >= 0) moved = true
                 if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     val f = decoder.outputFormat
                     if (f.containsKey(MediaFormat.KEY_PCM_ENCODING) && f.getInteger(MediaFormat.KEY_PCM_ENCODING) != android.media.AudioFormat.ENCODING_PCM_16BIT)
@@ -135,7 +137,7 @@ private suspend fun convertToAac(source: File, output: File, durationMs: Long, p
             }
             if (encoder == null && (pcm.isNotEmpty() || decoded)) startEncoder()
             val enc = encoder ?: continue
-            if (!eosQueued) enc.dequeueInputBuffer(10_000).takeIf { it >= 0 }?.let { i ->
+            if (!eosQueued && (pcm.isNotEmpty() || decoded)) enc.dequeueInputBuffer(0).takeIf { it >= 0 }?.let { i -> moved = true
                 val b = enc.getInputBuffer(i)!!; b.clear(); var filled = 0
                 val frameBytes = 2 * channels
                 val limit = (b.remaining() / frameBytes) * frameBytes
@@ -148,9 +150,9 @@ private suspend fun convertToAac(source: File, output: File, durationMs: Long, p
                 frames += filled / frameBytes
                 if (filled == 0 && decoded && pcm.isEmpty()) { enc.queueInputBuffer(i, 0, 0, pts, MediaCodec.BUFFER_FLAG_END_OF_STREAM); eosQueued = true }
                 else enc.queueInputBuffer(i, 0, filled, pts, 0)
-                if (durationMs > 0) progress((pts / 1000f / durationMs).coerceIn(0f, 1f))
+                if (whole > 0) progress((pts / 1000f / whole).coerceIn(0f, 1f))
             }
-            val o = enc.dequeueOutputBuffer(info, 10_000)
+            val o = enc.dequeueOutputBuffer(info, if (moved) 0 else 10_000)
             if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).also { m -> target = m.addTrack(enc.outputFormat); m.start() }
             } else if (o >= 0) {

@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.draw.drawBehind
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
@@ -97,6 +98,10 @@ internal data class GlassStyle(val intensity: Float = 1f, val frosted: Boolean =
 
 internal val LocalGlassStyle = staticCompositionLocalOf { GlassStyle() }
 
+/** Watch keeps glass for its bar and the shrunk video (owner, 24 December): under this every other piece is a flat pane. */
+internal val LocalFlatGlass = staticCompositionLocalOf { false }
+private fun flatPane(role: GlassRole): Color = when (role) { GlassRole.Menu, GlassRole.Bar -> Color(0xFF1A1A1A); GlassRole.Card -> Color.White.copy(alpha = .08f); GlassRole.Button, GlassRole.Lens -> Color.White.copy(alpha = .12f); GlassRole.Slider -> Color.Transparent }
+
 /** One piece of glass, in dp (and fractions): its blur, the rim that bends, how far it bends, and its light. */
 internal data class GlassSpec(val blur: Float, val rim: Float, val bend: Float, val depth: Float, val dispersion: Float,
     val highlight: Float, val tint: Color, val lens: Boolean,
@@ -144,9 +149,9 @@ internal fun glassReach(blurPx: Float): Float = if (blurPx <= 0f) 2f else ceil(3
  * Android 11 has no RenderEffect, so it cannot blur: Kyant would draw the page beneath unblurred, so its glass is solid.
  * Heat and battery saver no longer turn the glass down (owner, 13 Nov).
  */
-internal fun glassQuality(sdk: Int, solid: Boolean): GlassQuality = when {
+internal fun glassQuality(sdk: Int, solid: Boolean, light: Boolean = false): GlassQuality = when {
     solid || sdk < 31 -> GlassQuality.Solid
-    sdk < 33 -> GlassQuality.Frost
+    sdk < 33 || light -> GlassQuality.Frost
     else -> GlassQuality.Full
 }
 
@@ -205,6 +210,7 @@ internal class GlassPiece {
     backdrop: RiffBackdrop? = LocalRiffBackdrop.current, kyant: Boolean = false,
     /** Kyant glass only: Kyant's layerBlock, for glass that scales without misplacing what it reads (the tab bar's growth). */
     kyantLayer: (androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit)? = null): Modifier {
+    if (LocalFlatGlass.current) return drawBehind { drawRoundRect(flatPane(role), cornerRadius = CornerRadius(glassRadius(size.width, size.height, cornerRadius?.toPx()))) }
     val style = LocalGlassStyle.current
     val kyantSource = backdrop?.kyant
     if (kyant && kyantSource != null && style.quality != GlassQuality.Solid) return kyantGlass(cornerRadius, backdrop, kyantSource, style, kyantLayer)
@@ -229,7 +235,7 @@ internal class GlassPiece {
     return onGloballyPositioned { piece.coordinates = it; piece.position = it.positionInRoot() }.drawWithContent {
         val radius = glassRadius(size.width, size.height, cornerRadius?.toPx())
         if (solid) {
-            drawRoundRect(Color(0xFF11131A), cornerRadius = CornerRadius(radius))
+            drawRoundRect(Color.Black, cornerRadius = CornerRadius(radius))
             drawRoundRect(Color.White.copy(alpha = .72f), cornerRadius = CornerRadius(radius), style = Stroke(density))
             drawContent(); return@drawWithContent
         }
@@ -243,7 +249,7 @@ internal class GlassPiece {
                 Color.White.copy(alpha = .16f * spec.highlight)))
         }
         val path = piece.path!!
-        if (page == null) drawPath(path, Color(0xFF171C27).copy(alpha = .9f))
+        if (page == null) drawPath(path, Color.Black.copy(alpha = .9f))
         else {
             if (piece.effectKey != key) {
                 piece.effectKey = key

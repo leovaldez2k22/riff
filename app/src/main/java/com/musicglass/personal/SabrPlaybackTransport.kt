@@ -30,6 +30,8 @@ internal object SabrPlaybackRegistry {
     @Synchronized fun take(key: String): SabrBootstrap? = pending.remove(key)
 }
 
+internal val SABR_SCHEMES = setOf("sabr", "sabrvideo")
+
 /** Routes ordinary HTTPS media to Media3 and SABR media to the segmented stream adapter. */
 @OptIn(ExperimentalSabrApi::class)
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
@@ -43,7 +45,7 @@ internal class ProviderMediaDataSource(
 
     override fun open(dataSpec: DataSpec): Long {
         check(active == null) { "Data source is already open" }
-        val source = if (dataSpec.uri.scheme in setOf("sabr","sabrvideo")) {
+        val source = if (dataSpec.uri.scheme in SABR_SCHEMES) {
             SabrAudioDataSource(sabrHttp, findBootstrap, onSabrResponse,dataSpec.uri.scheme=="sabrvideo")
         } else http
         active = source
@@ -70,7 +72,7 @@ internal class ProviderMediaDataSource(
 }
 
 /** SABR failure without the library message (it can contain signed URLs), keeping the kind for recovery. */
-internal class SabrPlaybackFailure(message: String, val kind: SabrFailureKind?) : IOException(message)
+internal open class SabrPlaybackFailure(message: String, val kind: SabrFailureKind?) : IOException(message)
 
 /**
  * Presents ordered SABR audio chunks as a progressive byte stream for Media3. Every reader of one bootstrap key shares
@@ -86,6 +88,8 @@ private class SabrAudioDataSource(
     private val video:Boolean=false,
 ) : DataSource {
     private var acquisition: SabrAcquisition? = null
+    private var stream: SabrBootstrap? = null
+    private var name = ""
     private var readOffset = 0L
     private var bytesRemaining = Long.MAX_VALUE
     @Volatile private var openedUri: Uri? = null
@@ -99,14 +103,30 @@ private class SabrAudioDataSource(
         readOffset = dataSpec.position
         bytesRemaining = if (dataSpec.length == C.LENGTH_UNSET.toLong()) Long.MAX_VALUE else dataSpec.length
         openedUri = dataSpec.uri
-        acquisition = SabrAcquisitions.attach("${dataSpec.uri.scheme}:$key") { emit ->
-            // Fault injection stays with the download, so recovery tests still meet it once per acquisition.
-            if (!video && SabrFaultInjection.consume())
-                throw SabrProtocolException("Injected attestation failure", SabrFailureKind.ATTESTATION_REQUIRED)
-            val flow=if(video) SabrVideoStream(http,bootstrap,onResponse=onResponse).chunks() else SabrAudioStream(http,bootstrap,onResponse=onResponse).chunks()
-            flow.collect { chunk -> emit(chunk.data) }
-        }
+        name = "${dataSpec.uri.scheme}:$key"; stream = bootstrap
+        val near = SabrAcquisitions.near(name, readOffset)
+        val startMs = if (near == null && readOffset > 0) SabrJumps.startMs(name, readOffset) else null
+        if (startMs != null) SabrAcquisitions.closeIdleJumps(name)
+        acquisition = near ?: download(bootstrap, readOffset.takeIf { startMs != null } ?: 0, startMs ?: 0)
         return C.LENGTH_UNSET.toLong()
+    }
+
+    /** Everything from the start, or for a jump everything from [startMs], where byte [from] is. */
+    private fun download(bootstrap: SabrBootstrap, from: Long, startMs: Long) = SabrAcquisitions.attach(name, from) { emit ->
+        // Fault injection stays with the download, so recovery tests still meet it once per acquisition.
+        if (!video && SabrFaultInjection.consume())
+            throw SabrProtocolException("Injected attestation failure", SabrFailureKind.ATTESTATION_REQUIRED)
+        val chunks = SabrServers.stream(http, bootstrap.serverAbrStreamingUrl) { own ->
+            if (video) SabrVideoStream(own, bootstrap, onResponse = onResponse, initialPlayerTimeMs = startMs).chunks()
+            else SabrAudioStream(own, bootstrap, onResponse = onResponse, initialPlayerTimeMs = startMs).chunks()
+        }
+        var begun = from == 0L
+        chunks.collect { chunk ->
+            // A jump's reader has the stream's head already.
+            if (from > 0 && chunk.isInitialization) return@collect
+            if (!begun) { begin(chunk.startRange); begun = true }
+            emit(chunk.data)
+        }
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
@@ -116,7 +136,12 @@ private class SabrAudioDataSource(
             throw IndexOutOfBoundsException()
         if (length == 0) return 0
         if (bytesRemaining == 0L) return C.RESULT_END_OF_INPUT
-        val count = source.read(readOffset, buffer, offset, minOf(length.toLong(), bytesRemaining).toInt()) { openedUri != null }
+        val wanted = minOf(length.toLong(), bytesRemaining).toInt()
+        val count = try { source.read(readOffset, buffer, offset, wanted) { openedUri != null } } catch (error: SabrPlaybackFailure) {
+            val bootstrap = stream; if (!source.isMissedJump() || bootstrap == null) throw error
+            source.detach(); source.close(); acquisition = null
+            download(bootstrap, 0, 0).also { acquisition = it }.read(readOffset, buffer, offset, wanted) { openedUri != null }
+        }
         if (count < 0) return C.RESULT_END_OF_INPUT
         readOffset += count
         bytesRemaining -= count
@@ -132,7 +157,7 @@ private class SabrAudioDataSource(
     override fun close() {
         openedUri = null
         acquisition?.detach()
-        acquisition = null
+        acquisition = null; stream = null
         readOffset = 0
         bytesRemaining = Long.MAX_VALUE
     }

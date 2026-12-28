@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import kotlinx.coroutines.delay
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -44,11 +45,18 @@ internal class RadioDirectory(private val file: File, private val channels: List
             if (!force && now() - askedAt in 0..FRESH_MS && answers.isNotEmpty()) return
             busy = true; failed = false
             val gate = Semaphore(3); var reached = 0
-            coroutineScope { channels.forEach { channel -> launch { gate.withPermit {
-                snapshotFlow { hold }.first { !it }
-                val cards = ask(channel)
-                if (cards != null) { reached++; answers[channel.handle] = radioStations(cards, channel) }
-            } } } }
+            // Told a few at a time: each telling sorts the whole building anew. Locked, as the channels need not answer on one thread.
+            val came = LinkedHashMap<String, List<RadioStation>>()
+            fun tell() { val some = synchronized(came) { LinkedHashMap(came).also { came.clear() } }; if (some.isNotEmpty()) answers.putAll(some) }
+            coroutineScope {
+                val teller = launch { while (true) { delay(TELL_MS); tell() } }
+                coroutineScope { channels.forEach { channel -> launch { gate.withPermit {
+                    snapshotFlow { hold }.first { !it }
+                    val cards = ask(channel)
+                    if (cards != null) { val stations = radioStations(cards, channel); synchronized(came) { reached++; came[channel.handle] = stations }; if (answers.isEmpty()) tell() }
+                } } } }
+                teller.cancel(); tell()
+            }
             if (reached > 0) { askedAt = now(); val text = writeRadio(answers.toMap(), askedAt)
                 withContext(Dispatchers.IO) { try { file.writeText(text) } catch (e: CancellationException) { throw e } catch (_: Exception) { } } }
             failed = reached == 0 && answers.values.all { it.isEmpty() }
@@ -57,6 +65,7 @@ internal class RadioDirectory(private val file: File, private val channels: List
     companion object {
         /** How long a listener count and a live picture are good for. */
         const val FRESH_MS = 10 * 60_000L
+        private const val TELL_MS = 400L
         private val all = java.util.WeakHashMap<YouTubeMusicProvider, RadioDirectory>()
         fun get(context: Context, provider: YouTubeMusicProvider) = synchronized(all) { all.getOrPut(provider) { RadioDirectory(File(context.applicationContext.filesDir, "radio_building.json")) { provider.radioChannel(it) } } }
     }

@@ -71,7 +71,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
                 text = {
                     Column(Modifier.testTag("update_install_progress")) {
                         if (state is InstallState.Downloading && state.total != null && state.total > 0) {
-                            LinearProgressIndicator(progress = { (state.done.toFloat() / state.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                            val got = rememberSteady(state.done.toFloat() / state.total)
+                            LinearProgressIndicator(progress = { got.value }, modifier = Modifier.fillMaxWidth())
                             Spacer(Modifier.height(RiffSpace.item))
                             Text(string(R.string.update_install_progress, size(state.done), size(state.total)))
                         } else {

@@ -62,7 +62,7 @@ private const val NAV_SOFT = .34f
 private const val NAV_SECONDARY_SOFT = .22f
 private val navInk = SolidColor(Color.Black)
 
-private fun navIcon(
+internal fun navIcon(
     name: String,
     bodies: List<String> = emptyList(),
     secondaryFills: List<String> = emptyList(),

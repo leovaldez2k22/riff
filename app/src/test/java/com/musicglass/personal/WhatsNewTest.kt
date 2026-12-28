@@ -1,6 +1,7 @@
 package com.musicglass.personal
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -45,6 +46,15 @@ class WhatsNewTest {
         assertNull(parseWhatsNew("{"))
         assertNull(parseWhatsNew("""{"cards":[]}"""))
         assertEquals(1, parseWhatsNew("""{"version":2,"cards":[{"title":"A","body":"B"},{"title":""}]}""")!!.cards.size)
+    }
+
+    @Test fun theNewNamesAreNewsOnlyToWhoHadTheOldOnes() {
+        assertTrue(renamedSince(lastSeen = LAST_BEFORE_LITE, current = 41))
+        assertTrue(renamedSince(lastSeen = 0, current = 41))
+        assertFalse(renamedSince(lastSeen = 41, current = 42))
+        assertFalse("Not before the names changed", renamedSince(lastSeen = 39, current = LAST_BEFORE_LITE))
+        // The full edition kept the name Riff and has nothing to say about it.
+        if (Edition.plus) assertTrue(Edition.updateCards(LAST_BEFORE_LITE).isEmpty())
     }
 
     @Test fun tryItOpensTheScreens() {

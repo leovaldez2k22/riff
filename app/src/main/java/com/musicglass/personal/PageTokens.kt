@@ -13,9 +13,9 @@ internal object PlayerBottom {
     val icon = 30.dp
     /** One line for the three icons and one under it for the device's name, so a name never moves an icon. */
     val iconLine = 44.dp
-    val nameLine = 20.dp
+    val nameLine = 28.dp
     val row = 72.dp
-    val name = 14.sp.scaled()
+    val name = TextStyle(fontFamily = InterFamily, fontSize = 14.sp.scaled(), lineHeight = 17.sp.scaled())
     /** The middle column's share beside 1 for each side: room for a longer name. */
     const val MIDDLE = 1.45f
 }
@@ -128,7 +128,7 @@ internal object RiffLibrary {
     val videoThumb = 96.dp
     /** The list sinks into the page under the head over this far. */
     val soft = 18.dp
-    val ground = Color.Black.copy(alpha = .27f)
+    val ground get() = if (BlackPages.on) Color.White.copy(alpha = .1f) else Color.Black.copy(alpha = .27f)
     val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 29.sp.scaled(), lineHeight = 36.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1).sp.scaled())
     val shortcutName = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp.scaled(), lineHeight = 18.sp.scaled(), fontWeight = FontWeight.SemiBold, letterSpacing = (-.2).sp.scaled())
     val shortcutLine = TextStyle(fontFamily = InterFamily, fontSize = 12.5.sp.scaled(), lineHeight = 16.sp.scaled(), fontFeatureSettings = RiffText.TABULAR)
@@ -174,8 +174,8 @@ internal object RiffSearch {
     val ink = Color(0xFF111111)
     val hint = Color(0xFF55555F)
     val paper = Color(0xFFF9F8FC)
-    val ground = Color(0xFF34343C)
-    val chip = Color(0xA8141418)
+    val ground = Color(0xFF242424)
+    val chip = Color(0xA8000000)
     val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 34.sp.scaled(), lineHeight = 41.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1.4).sp.scaled())
     val input = TextStyle(fontFamily = InterFamily, fontSize = 16.sp.scaled(), lineHeight = 21.sp.scaled(), fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp.scaled(), color = ink)
     val tagText = TextStyle(fontFamily = InterFamily, fontSize = 13.5.sp.scaled(), lineHeight = 17.sp.scaled(), fontWeight = FontWeight.SemiBold)
@@ -214,6 +214,8 @@ internal object RiffHome {
     val head = TextStyle(fontFamily = InterDisplayFamily, fontSize = 25.sp.scaled(), lineHeight = 28.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1).sp.scaled())
     val line = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp.scaled(), lineHeight = 19.sp.scaled())
     val name = TextStyle(fontFamily = InterFamily, fontSize = 20.sp.scaled(), lineHeight = 24.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp.scaled())
+    /** On a speed dial tile's cover, over its shade ([SPEED_DIAL_SCRIM_DP]). */
+    val dialName = TextStyle(fontFamily = InterFamily, fontSize = 11.sp.larger(), lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
     val moodTitle = TextStyle(fontFamily = InterFamily, fontSize = 18.sp.scaled(), lineHeight = 21.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp.scaled())
 }
 
@@ -320,13 +322,13 @@ internal object RiffRadio {
     val sun = Color(0xFFFFD9A0)
     val shopGold = Color(0xFFF2B765)
     val moonLight = Color(0xFFF4EFDC)
-    val frameInk = Color(0xFF0B0D16)
-    val unlit = Color(0xFF10131E)
-    val curtain = Color(0xFF191D2C)
-    val chip = Color(0x9E161828)
-    val night = Color(0xFF070912)
+    val frameInk = Color(0xFF0D0D0D)
+    val unlit = Color(0xFF141414)
+    val curtain = Color(0xFF1E1E1E)
+    val chip = Color(0x9E1A1A1A)
+    val night = Color.Black
     val playing = Color(0xFFFFB3D1)
-    val street = Color(0xFF101118)
+    val street = Color(0xFF121212)
     val awningRed = Color(0xFFE0487F)
     val awningWhite = Color(0xFFF6EEF2)
     val shopLight = Color(0xFFFFE3B0)
@@ -335,7 +337,7 @@ internal object RiffRadio {
 
 /** Podcasts: the film under an episode, the ruler of minutes, a show and the player for episodes. */
 object RiffPodcast {
-    val ground = Color(0xFF0C0C0F)
+    val ground = Color.Black
     val celluloid = Color(0xFF08080A)
     val frame = 78.dp
     val film = 66.dp
@@ -429,7 +431,7 @@ internal object RiffEncorePage {
     val goal = 8.dp
     val goalSide = 64.dp
     val quiet = 14.dp
-    val quietWide = 190.dp
+    val quietWide = 190.dp; val chipWide = 98.dp
     /** One cover up close. */
     val close = 282.dp
     val closeLeast = 120.dp
@@ -440,10 +442,10 @@ internal object RiffEncorePage {
     val tile = 16.dp
     val button = 52.dp
     /** A cover's edge until its own colour is known. */
-    val plain = Color(0xFF33333D)
-    val sheet = Color(0xFF1D1D22)
+    val plain = Color(0xFF2E2E2E)
+    val sheet = Color.Black
     val shade = Color.Black.copy(alpha = .62f)
-    val chip = Color.Black.copy(alpha = .25f)
+    val chip get() = if (BlackPages.on) Color.White.copy(alpha = .1f) else Color.Black.copy(alpha = .25f)
     val soft = Color(0xE0F9F8FC)
     val more = Color(0xFF8FF0B4)
     val fresh = Color(0xFFFFC3DC)
@@ -534,15 +536,32 @@ internal object RiffEncorePage {
     val button1 = TextStyle(fontFamily = InterFamily, fontSize = 17.sp.scaled(), lineHeight = 21.sp.scaled(), fontWeight = FontWeight.SemiBold)
 }
 
+/** The words under a moving picture. */
+internal object RiffWords {
+    val box = Color.Black.copy(alpha = .72f)
+    val corner = 6.dp; val side = 8.dp; val above = 3.dp; val rise = 14.dp
+    val wideFrom = 560.dp; const val PART = .86f; const val SECOND = .78f; const val HIGHEST = .74f
+    /** In a small floating window the words shrink with it, down to a readable least. */
+    val tinyUnder = 320.dp; const val LEAST = .6f
+    /** White, yellow, green and blue. */
+    val colours = listOf(Color.White, Color(0xFFFFE066), Color(0xFF8CF09A), Color(0xFF8FD0FF))
+    val shadow = androidx.compose.ui.graphics.Shadow(Color.Black, androidx.compose.ui.geometry.Offset(0f, 2f), 8f)
+    val small = TextStyle(fontFamily = InterFamily, fontSize = 14.sp.larger(), lineHeight = 19.sp.larger(), fontWeight = FontWeight.Medium)
+    val wide = TextStyle(fontFamily = InterFamily, fontSize = 20.sp.larger(), lineHeight = 27.sp.larger(), fontWeight = FontWeight.Medium)
+    /** The same over a video of Watch's. */
+    val smallKept = TextStyle(fontFamily = InterFamily, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
+    val wideKept = TextStyle(fontFamily = InterFamily, fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.Medium)
+}
+
 /** Full-screen landscape video player shared by Podcasts and Radio (review 3.1, 4.2, 4.3). */
 internal object RiffFullPlayer {
-    /** Riff pink: timeline played layer and Go live dot. Never red. */
-    val pink = Color(0xFFFF4F8B)
+    /** The timeline's played layer and the Go live dot: Riff's pink (never red), or the colour chosen for Listen. */
+    val pink: Color get() = RiffAccent.ui.takeUnless { it == RiffPink } ?: Color(0xFFFF4F8B)
     /** Deep pink for badges with white text (LIVE badge, >= 4.5:1 contrast). */
     val liveBadge = Color(0xFFD81B60)
-    val loaded = Color(0xFFFF4F8B).copy(alpha = .55f)
-    val track = Color(0xFFFF4F8B).copy(alpha = .28f)
-    val panel = Color(0xEC111218)
+    val loaded: Color get() = pink.copy(alpha = .55f)
+    val track: Color get() = pink.copy(alpha = .28f)
+    val panel = Color(0xEC000000)
     val pill = Color.Black.copy(alpha = .48f)
     val scrim = Color.Black.copy(alpha = .72f)
     val edge = 20.dp
@@ -571,6 +590,9 @@ internal object RiffFullPlayer {
     val clock = TextStyle(fontFamily = InterFamily, fontSize = 13.sp.scaled(), lineHeight = 17.sp.scaled(), fontWeight = FontWeight.Medium, fontFeatureSettings = RiffText.TABULAR)
     val skipTotal = TextStyle(fontFamily = InterDisplayFamily, fontSize = 22.sp.scaled(), lineHeight = 26.sp.scaled(), fontWeight = FontWeight.Bold, fontFeatureSettings = RiffText.TABULAR)
     val panelTitle = TextStyle(fontFamily = InterDisplayFamily, fontSize = 18.sp.scaled(), lineHeight = 22.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp.scaled())
+    /** "Go live" and what a lock says; the second is Watch's. */
+    val action = TextStyle(fontFamily = InterFamily, fontSize = 15.5.sp.scaled(), lineHeight = 20.sp.scaled(), fontWeight = FontWeight.SemiBold)
+    val actionKept = action.copy(fontSize = 15.5.sp * RIFF_TYPE_SCALE, lineHeight = 20.sp * RIFF_TYPE_SCALE)
     val panelRow = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp.scaled(), lineHeight = 19.sp.scaled(), fontWeight = FontWeight.Medium)
 }
 
@@ -588,7 +610,7 @@ internal object WifiSyncStage {
     val cellPad = 6.dp
     val pillIcon = 18.dp
     val sheetRowGap = 3.dp
-    val hint = 10.sp
+    val hint = 10.sp.larger()
 }
 
 /** The player turned sideways: the room around its controls, beside the cover. */
@@ -606,7 +628,9 @@ internal object RiffDialog {
     val textBottom = 24.dp
     val buttonGap = 8.dp
     val buttonRowGap = 12.dp
-    val bodyText = RiffMenu.text.copy(fontSize = 16.sp, lineHeight = 22.sp)
+    val bodyText = RiffMenu.text.copy(fontSize = 16.sp.larger(), lineHeight = 22.sp.larger())
+    /** The same on a page of Watch's. */
+    val bodyKept = RiffMenu.text.copy(fontSize = 16.sp, lineHeight = 22.sp)
 }
 
 /** Scroll-driven morph between stacked mini-player + bottom navigation bar and single docked compact row. */
@@ -625,4 +649,37 @@ internal object RiffChromeCollapse {
     val miniCompactTextStart = 8.dp
     val miniActionTouch = 48.dp
     val activeIconSize = 23.dp
+    /** The mini player's two lines, and smaller ones where the phone's text is large: close enough for both to stand in [miniExpandedHeight]. */
+    val miniTitle = TextStyle(fontSize = 14.sp.larger(), lineHeight = 22.sp)
+    val miniArtist = TextStyle(fontSize = 11.sp.larger(), lineHeight = 19.sp)
+    val miniTitleSmall = TextStyle(fontSize = 12.sp.larger(), lineHeight = 17.sp)
+    val miniArtistSmall = TextStyle(fontSize = 11.sp.larger(), lineHeight = 16.sp)
+}
+
+/** The songs kept on the phone itself. */
+internal object RiffOwnFiles { val row = 64.dp; val play = 48.dp }
+
+/** An album's or a playlist's own page: its name and its artist over the picture. */
+internal object RiffCollection {
+    val title = TextStyle(fontSize = 28.sp.larger(), lineHeight = 34.sp.larger(), fontWeight = FontWeight.SemiBold)
+    val artist = TextStyle(fontSize = 22.sp.larger(), lineHeight = 27.sp.larger())
+    /** The picture's share of the screen's height, and what lies in from its edges. */
+    const val HERO = .57f
+    val inner = 24.dp
+    /** The buttons under it. */
+    val edge = 28.dp; val between = 14.dp; val round = 52.dp; val play = 56.dp
+    /** A playlist's rows with their covers, and an album's with their numbers. */
+    val row = 58.dp; val cover = 42.dp; val coverCorner = 6.dp; val coverGap = 10.dp
+    val track = 48.dp; val mark = 18.dp; val number = 34.dp
+    val name = 15.sp.larger(); val line = 12.sp.larger(); val trackName = 16.sp.larger()
+}
+
+/** The placeholders of pages that are loading (ShelfSkeleton.kt, PageSkeletons.kt); what a page has a size for is taken from there. */
+internal object RiffBones {
+    val corner = 10.dp; val dialCorner = 13.dp; val dot = 7.dp; val field = 56.dp; val chip = 32.dp; val pill = 88.dp; val button = 40.dp
+    /** The cards of [HomeCardShelf] and the rows of [CatalogCardRow]. */
+    val cardCorner = 15.dp; val cardGap = 7.dp; val cardName = 13.sp.larger(); val cardLine = 12.sp.larger(); val rowName = 14.sp.larger()
+    val historyCorner = 10.dp; val dayTop = 10.dp; val day = 16.sp.larger()
+    /** How high a line's bar is beside its letters, how round, and how long the last line of several is beside the others. */
+    const val LETTER = .7f; const val ROUND = .4f; const val LAST = .62f
 }

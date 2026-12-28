@@ -161,7 +161,7 @@ internal fun insertHistoryEvent(db: SQLiteDatabase, scope: String, entry: Histor
         entry.source?.let { put("source", it) }
     }, SQLiteDatabase.CONFLICT_IGNORE) != -1L
 
-internal fun validHistoryEvent(entry: HistoryEntry) = HISTORY_MEDIA_ID.matches(entry.mediaId) && HISTORY_EVENT_ID.matches(entry.eventId)
+internal fun validHistoryEvent(entry: HistoryEntry) = (HISTORY_MEDIA_ID.matches(entry.mediaId) || ownServer(entry.mediaId) && playableId(entry.mediaId)) && HISTORY_EVENT_ID.matches(entry.eventId)
 
 /** Every qualified play, one row per logical play, kept per owner. */
 internal class HistoryRepository(private val db: LibraryStateDb, private val epochs: ScopeEpochs,

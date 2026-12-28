@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -492,7 +492,7 @@ private class RemoteQueueCoordinates { var value: LayoutCoordinates? = null }
                             } else {
                                 Column(Modifier.fillMaxWidth().padding(top = RiffSpace.chipGap), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
                                     results.forEach { track ->
-                                        Row(Modifier.fillMaxWidth().height(RiffTouchRemote.searchRow).testTag("wifi_remote_search_result_${track.videoId}"),
+                                        Row(Modifier.fillMaxWidth().heightIn(min = RiffTouchRemote.searchRow).testTag("wifi_remote_search_result_${track.videoId}"),
                                             verticalAlignment = Alignment.CenterVertically) {
                                             CatalogArtwork(track.artworkUrl, "yt:${track.videoId}", Modifier.size(RiffTouchRemote.searchArtwork).clip(RoundedCornerShape(RiffTouchRemote.trackArtworkCorner)))
                                             Column(Modifier.weight(1f).padding(horizontal = RiffSpace.rowPad)) {
@@ -541,7 +541,7 @@ private class RemoteQueueCoordinates { var value: LayoutCoordinates? = null }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(RiffSpace.compactRow)
+                                .heightIn(min = RiffSpace.compactRow)
                                 .zIndex(if (dragged) 1f else 0f)
                                 .then(if (motion.reduced || dragged) Modifier else Modifier.animateItem())
                                 .graphicsLayer {

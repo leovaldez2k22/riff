@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
     val context = LocalContext.current
     val sections = remember(data) { artistSections(data.shelves) }
     val details = remember(id, provider.authRevision) { RecordDetails { provider.completeCollection(it) } }
-    val tone = rememberPageTone(data.artworkUrl, PageColour.DEEP)
+    val tone = rememberPageGround(data.artworkUrl, PageColour.DEEP)
     val list = rememberLazyListState()
     val density = LocalDensity.current
     val window = LocalWindowInfo.current.containerSize.height

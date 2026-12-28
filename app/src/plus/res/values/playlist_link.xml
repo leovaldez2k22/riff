@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="link_entry">From a YouTube link</string>
+    <string name="link_title">Playlist from a link</string>
+    <string name="link_about">Paste a YouTube or YouTube Music playlist. Riff saves a copy to your YouTube account that is yours to change.</string>
+    <string name="link_field">Playlist link</string>
+    <string name="link_look">Show songs</string>
+    <string name="link_paste">Paste</string>
+    <string name="link_none">That isn\'t a link to a YouTube playlist. On YouTube, open the playlist, tap Share, then Copy link.</string>
+    <string name="link_mix">That\'s a mix. YouTube makes mixes up as they play, so there is no fixed list to save.</string>
+    <string name="link_list_hidden">Riff can\'t open this playlist. It may be private or deleted. If it\'s yours, sign in with the account it belongs to.</string>
+    <string name="link_list_lost">Nothing in this playlist can be played any more.</string>
+    <plurals name="link_lost"><item quantity="one">%1$d video is private or deleted and stays out.</item><item quantity="other">%1$d videos are private or deleted and stay out.</item></plurals>
+    <string name="link_cut">Only the first %1$d fit into one playlist.</string>
+    <string name="link_chosen">%1$d of %2$d songs</string>
+    <string name="link_all_chosen">Choose all</string>
+    <string name="link_none_chosen">Leave all out</string>
+    <plurals name="link_save"><item quantity="one">Save %1$d song</item><item quantity="other">Save %1$d songs</item></plurals>
+    <string name="link_go_on">Carry on</string>
+    <string name="link_where">It becomes a private playlist on your YouTube account.</string>
+    <string name="link_where_x">It becomes a private playlist on the YouTube account of %1$s.</string>
+    <string name="link_sign_in">Sign in to save it to your YouTube account.</string>
+    <string name="link_saving">Saving %1$d of %2$d</string>
+    <string name="link_saved">“%1$s” is on your YouTube account with %2$s.</string>
+    <string name="link_open">Open playlist</string>
+    <string name="link_again">Another link</string>
+</resources>

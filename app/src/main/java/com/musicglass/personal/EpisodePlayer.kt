@@ -105,12 +105,9 @@ internal fun interpolateSharedRect(from: Rect, to: Rect, travel: Float): SharedR
     val hasSharedShow = miniElementBounds["artist"] != null && !motion.reduced
     if (rooms.full && watch) {
         Box(Modifier.fillMaxSize().testTag("episode_full")) {
-            FullScreenPlayer(
-                title = episode.title, subtitle = show?.title ?: episode.show, isLive = false,
-                playback = playback, film = film, chapters = parts,
+            Edition.FilmFull(FullFilm(episode.title, show?.title ?: episode.show, false, playback, film, parts,
                 onSoundOnly = { PlaybackModes.choose(context, station = false, watching = false); rooms.full = false },
-                onNotice = onNotice, onClose = { rooms.full = false },
-            ) { zoom -> EpisodeScreen(episode, film, length, held, at, playback, zoom = zoom) }
+                onNotice = onNotice, onClose = { rooms.full = false })) { zoom -> EpisodeScreen(episode, film, length, held, at, playback, zoom = zoom) }
         }
         return
     }
@@ -179,7 +176,7 @@ internal fun interpolateSharedRect(from: Rect, to: Rect, travel: Float): SharedR
                         }
                         Column(Modifier.widthIn(max = wide).fillMaxWidth()) {
                             val sleep by remember(playback) { derivedStateOf { playback.state.sleepDeadlineMs } }; val problem by remember(playback) { derivedStateOf { playback.state.let { Triple(it.notice, it.error, it.playback.failure) } } }
-                            Column(Modifier.padding(horizontal = RiffPodcast.edge)) { if (sleep > 0) SleepTimerCountdown(sleep) { timer = true }; PlaybackProblem(problem.first, problem.second, problem.third, onFailureAction) }
+                            Column(Modifier.padding(horizontal = RiffPodcast.edge)) { Unfolding(sleep.takeIf { it > 0 }) { SleepTimerCountdown(it) { timer = true } }; PlaybackProblem(problem.first, problem.second, problem.third, onFailureAction) }
                             if (parts.isNotEmpty()) Chapters(parts, length, at) { seek(it); playback.resume() }
                             aboutWithout(about, parts).takeIf { it.isNotBlank() }?.let { SelectionContainer { Text(it, color = White.copy(alpha = .86f), style = RiffPodcast.about, modifier = Modifier.padding(RiffPodcast.edge).testTag("episode_about")) } }
                             Spacer(Modifier.height(bars.calculateBottomPadding() + RiffPodcast.between))
@@ -217,38 +214,41 @@ private val HEADINGS = listOf("chapters", "timestamps", "time stamps", "timecode
         }
         .clip(RoundedCornerShape(if (watch) RiffSpace.item else RiffPodcast.coverCorner)).background(Color.Black).testTag("episode_picture")) {
         if (watch) { EpisodeScreen(episode, film, length, held, at, playback)
-            Box(Modifier.align(Alignment.BottomEnd).padding(RiffSpace.rowGap)) { RoomButton(Icons.Rounded.Fullscreen, string(R.string.full_screen), "episode_full_open", ground = Color.Black.copy(alpha = .5f), size = RiffSpace.touch, onClick = onFull) } }
+            Edition.FilmOver(this, playback, onFull) }
         else CatalogArtwork(show?.cover ?: episode.picture, episode.id, modifier = Modifier.fillMaxSize())
     }
 }
+
+@Composable internal fun BoxScope.FullOpen(onFull: () -> Unit) = Box(Modifier.align(Alignment.BottomEnd).padding(RiffSpace.rowGap)) { RoomButton(Icons.Rounded.Fullscreen, string(R.string.full_screen), "episode_full_open", ground = Color.Black.copy(alpha = .5f), size = RiffSpace.touch, onClick = onFull) }
 
 /** Flying copies of the mini player's title and show that travel into [EpisodePlayerHost] on open/close (3.3). */
 @Composable private fun EpisodeSharedTextOverlay(title: String, showTitle: String, area: Rect, miniElements: Map<String, Rect>, fullTitle: Rect?, fullShow: Rect?, progress: () -> Float) {
     val density = LocalDensity.current
     val miniTitleRect = miniElements["title"]
     val miniShowRect = miniElements["artist"]
+    val titleLine = remember { MorphLine() }
     if (miniTitleRect != null && fullTitle != null) {
-        val miniSize = miniTitleSize(density.fontScale)
+        val miniTitle = miniTitleStyle(density.fontScale); val miniSize = miniTitle.fontSize
         val fromX = miniTitleRect.left - area.left; val fromY = miniTitleRect.top - area.top
         val toX = fullTitle.left - area.left; val toY = fullTitle.top - area.top
         val spot = Modifier.absoluteOffset {
             val t = morphTravel(progress())
             IntOffset((fromX + (toX - fromX) * t).roundToInt(), (fromY + (toY - fromY) * t).roundToInt())
         }
-        Text(title, color = White, fontSize = miniSize, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        Text(title, color = White, style = miniTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, onTextLayout = { titleLine.small = it.firstBaseline },
             modifier = spot.width(with(density) { miniTitleRect.width.toDp() }).graphicsLayer {
                 val p = progress(); val t = morphTravel(p)
                 alpha = morphCopyAlpha(p) * (1f - morphRestyle(t))
                 val s = 1f + (RiffPodcast.episode.fontSize.value / miniSize.value - 1f) * t
-                scaleX = s; scaleY = s; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                scaleX = s; scaleY = s; translationY = titleLine.shift(titleLine.small, s, t); transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
             }.testTag("episode_morph_title"))
-        Text(title, color = White, style = RiffPodcast.episode, maxLines = 3, overflow = TextOverflow.Ellipsis,
+        Text(title, color = White, style = RiffPodcast.episode, maxLines = 3, overflow = TextOverflow.Ellipsis, onTextLayout = { titleLine.large = it.firstBaseline },
             modifier = spot.width(with(density) { fullTitle.width.toDp() }).graphicsLayer {
                 val p = progress(); val t = morphTravel(p)
                 alpha = morphCopyAlpha(p) * morphRestyle(t)
                 val start = miniSize.value / RiffPodcast.episode.fontSize.value
                 val s = start + (1f - start) * t
-                scaleX = s; scaleY = s; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                scaleX = s; scaleY = s; translationY = titleLine.shift(titleLine.large, s, t); transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
             })
     }
     if (miniShowRect != null && fullShow != null) {
@@ -261,8 +261,8 @@ private val HEADINGS = listOf("chapters", "timestamps", "time stamps", "timecode
         Text(showTitle, color = PageColour.dim, style = RiffArtist.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = spot.width(with(density) { fullShow.width.toDp() }).graphicsLayer {
                 val p = progress(); val t = morphTravel(p)
-                alpha = morphCopyAlpha(p)
-                val start = MINI_ARTIST_SIZE.value / RiffArtist.title.fontSize.value
+                alpha = morphFaintCopyAlpha(p)
+                val start = RiffChromeCollapse.miniArtist.fontSize.value / RiffArtist.title.fontSize.value
                 val s = start + (1f - start) * t
                 scaleX = s; scaleY = s; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
             })

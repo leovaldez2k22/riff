@@ -42,7 +42,7 @@ internal fun PlayerBottomRow(output: OutputKind, outputName: String?, remote: Bo
             .testTag("player_output"), horizontalAlignment = Alignment.CenterHorizontally) {
             BottomIcon(output.icon, if (remote) Pink else White, "player_output_icon")
             if (outputName != null) Box(Modifier.height(PlayerBottom.nameLine), contentAlignment = Alignment.Center) {
-                Text(outputName, color = if (remote) Pink else White.copy(alpha = .86f), fontSize = PlayerBottom.name, maxLines = 1,
+                Text(outputName, color = if (remote) Pink else White.copy(alpha = .86f), style = PlayerBottom.name, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = RiffSpace.tight))
             }
         }

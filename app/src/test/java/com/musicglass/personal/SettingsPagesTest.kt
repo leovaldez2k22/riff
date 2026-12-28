@@ -193,7 +193,7 @@ class SettingsPagesTest {
 
     @Test fun lookAndLyricsHoldTheirSwitches() {
         show(section = SettingsSection.Look)
-        for (tag in listOf("settings_glass_intensity", "settings_frosted_intensity", "settings_frosted_glass", "settings_reduce_motion",
+        for (tag in listOf("settings_visual_effects_2", "settings_glass_intensity", "settings_frosted_intensity", "settings_frosted_glass", "settings_reduce_motion",
             "settings_solid_controls", "settings_haptics")) { scrollTo(tag); assertTrue(tag, has(tag)) }
     }
 

@@ -34,7 +34,7 @@ internal class ServiceCarSource(context: Context, private val online: () -> Bool
     override val signedIn get() = provider.signedIn
     override fun owner() = offline.currentScope
     override fun online() = online.invoke()
-    override suspend fun home() = provider.homeSections().getOrNull()
+    override suspend fun home() = provider.homeWithForgotten().getOrNull() ?: provider.homeSections().getOrNull()
     override suspend fun library(kind: String) = provider.libraryCatalog(kind).getOrNull()?.cards
     override suspend fun liked() = provider.likedSongsPage().getOrNull()?.tracks
     override suspend fun collection(browseId: String) = provider.browseCatalog(browseId).getOrNull()?.let { page ->
@@ -46,6 +46,7 @@ internal class ServiceCarSource(context: Context, private val online: () -> Bool
         process.history.page(scope, limit = limit * 2).entries.mapNotNull { it.track() }.distinctBy { it.videoId }.take(limit)
     }
     override suspend fun search(query: String) = provider.search(query).getOrNull()
+    override val videos = Edition.carVideos(context)
 }
 
 /** Media3's library calls answered from [library], on [scope] (the service's main-thread scope). */
@@ -80,7 +81,7 @@ internal class CarBrowse(private val scope: CoroutineScope, private val library:
     /** What the car chose, as Riff's own queue; [start] makes the player's items. */
     fun play(items: List<MediaItem>, startIndex: Int, start: (List<ProviderTrack>) -> List<MediaItem>): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = future {
         val queue = library.queueFor(items, startIndex) ?: throw UnsupportedOperationException("not in Riff's library")
-        MediaSession.MediaItemsWithStartPosition(start(queue.tracks), queue.index, C.TIME_UNSET)
+        MediaSession.MediaItemsWithStartPosition(start(queue.tracks), queue.index, queue.startMs ?: C.TIME_UNSET)
     }
 
     /** "Add to queue" in the car: the chosen songs alone. */

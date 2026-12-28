@@ -158,10 +158,11 @@
     <string name="add_to_queue">Add to queue</string>
     <string name="add_to_x_playlists">Add to %1$s playlists</string>
     <string name="added_to_queue">Added to queue</string>
+    <string name="server_silent">Your server did not answer</string>
+    <string name="queue_kept_apart">Songs from your server and from YouTube Music are kept in separate queues.</string>
     <string name="moved_to_play_next">Moved to play next</string>
     <string name="already_playing">Already playing</string>
     <string name="added_x">Added: %1$s.</string>
-    <string name="adding_youtube_music_recommendations">Adding YouTube Music recommendations…</string>
     <string name="adjust_lyrics_timing">Adjust lyrics timing</string>
     <string name="album">Album</string>
     <string name="album_is_unavailable">Album is unavailable</string>
@@ -695,6 +696,22 @@
     <string name="signin_liked_songs">liked songs</string>
     <string name="signin_playlists">playlists</string>
     <string name="signin_start_listening">Start listening</string>
+    <string name="sign_out_one_title">Sign out?</string>
+    <string name="sign_out_one_body">Only %1$s: what plays there stops and your lists go. %2$s stays signed in.\n\nBoth: this happens on both sides, and next time you sign in with Google again.\n\nThe account stays on your list, and downloads stay on this phone.</string>
+    <string name="sign_out_last_body">What plays in %1$s stops and your lists go. Next time you sign in with Google again.\n\nThe account stays on your list, and downloads stay on this phone.</string>
+    <string name="sign_out_only">Only %1$s</string>
+    <string name="sign_out_both">Both</string>
+    <string name="signin_remove_title">Remove this account?</string>
+    <string name="signin_remove_body">%1$s uses it. Riff signs %1$s out and takes the account off the list. The Google account itself stays as it is.</string>
+    <string name="signin_remove_body_both">%1$s and %2$s both use it. Riff signs both out and takes the account off the list. The Google account itself stays as it is.</string>
+    <string name="signin_remove_body_none">Nothing uses it now. Riff only takes it off the list. The Google account itself stays as it is.</string>
+    <string name="signin_use_beside">Use it in %1$s too</string>
+    <string name="signin_beside_same">%1$s uses this account too.</string>
+    <string name="signin_beside_other">%1$s uses %2$s.</string>
+    <string name="signin_beside_none">%1$s is signed out.</string>
+    <string name="signin_another_account">another account</string>
+    <string name="signin_in_one">In %1$s</string>
+    <string name="signin_in_both">In %1$s and %2$s</string>
     <string name="signin_not_you">Not you? Use another account</string>
     <string name="share_lyrics">Share lyrics</string>
     <string name="x_of_y_lines">%1$d of %2$d lines</string>
@@ -1145,6 +1162,7 @@
     <string name="car_playlists">Playlists</string>
     <string name="car_albums">Albums</string>
     <string name="car_artists">Artists</string>
+    <string name="car_no_videos">No videos here yet</string>
     <string name="car_sign_in">Sign in on your phone to see your library</string>
     <string name="car_no_downloads">No downloaded songs yet</string>
 <!-- Settings, redesigned (owner, 30 Oct): the opening page, the sections' tiles and Moods. -->
@@ -1200,8 +1218,8 @@
     <string name="mood_remove_x">Remove %1$s</string>
     <string name="phone_equalizer">Phone equalizer</string>
     <string name="phone_equalizer_open">Open your phone\'s sound settings</string>
-    <string name="switch_get_plus">Get Riff+</string>
-    <string name="switch_to_riff">Switch to Riff</string>
+    <string name="switch_get_plus">Get the full Riff</string>
+    <string name="switch_to_riff">Switch to Riff Lite</string>
     <string name="update_action">Update</string>
     <string name="update_prompt_installed">You have %1$s.</string>
     <string name="update_prompt_size">Download: %1$s</string>
@@ -1418,7 +1436,7 @@
     <string name="wifi_sync_handoff_failed">Could not continue what %1$s was playing</string>
     <string name="wifi_sync_added_from">Added %1$d from %2$s</string>
     <string name="wifi_sync_play_on">Play on %1$s</string>
-    <string name="wifi_sync_queue_on">Add to the queue on %1$s</string>
+    <string name="wifi_sync_queue_on">Add to queue on %1$s</string>
     <string name="wifi_sync_continue_on">Continue on %1$s</string>
     <string name="wifi_sync_cannot_hand_off">This song cannot be continued on another device</string>
     <string name="wifi_sync_linked">Linked now</string>
@@ -1460,7 +1478,7 @@
     <string name="wifi_sync_handoff_prompt_confirm">Continue</string>
     <string name="wifi_sync_handoff_prompt_dismiss">Keep on phone</string>
     <string name="wifi_sync_sent_play_on">Playing on %1$s</string>
-    <string name="wifi_sync_sent_queue_on">Added %1$d to the queue on %2$s</string>
+    <string name="wifi_sync_sent_queue_on">Added %1$d to queue on %2$s</string>
     <string name="wifi_sync_collection_load_failed">Could not load songs to send to %1$s</string>
     <string name="wifi_sync_remote_title">Remote: %1$s</string>
     <string name="wifi_sync_remote_open">Open remote</string>
@@ -1477,7 +1495,7 @@
     <string name="wifi_sync_remote_search_button">Search</string>
     <string name="wifi_sync_remote_search_empty">No songs found.</string>
     <string name="wifi_sync_remote_search_failed">Search failed. Try again.</string>
-    <string name="wifi_sync_remote_added_song">Added %1$s to the queue on %2$s</string>
+    <string name="wifi_sync_remote_added_song">Added %1$s to queue on %2$s</string>
     <string name="wifi_sync_remote_playing_now">Playing now</string>
     <string name="wifi_sync_project_lyrics">Project lyrics</string>
     <string name="wifi_sync_projecting_lyrics">Projecting lyrics to %1$s</string>
@@ -1569,6 +1587,12 @@
     <string name="best_match">Best match</string>
     <string name="start_radio">Start radio</string>
     <string name="search_everything">Search everything</string>
+    <string name="go_to_watch">Go to Watch</string>
+    <!-- What holding the icon between Listen and Watch does, said by a screen reader. -->
+    <string name="side_hold_choose">Choose Listen or Watch</string>
+    <string name="side_hold_straight">Switch at once</string>
+    <string name="showing_results_for_x">Showing results for “%1$s”</string>
+    <string name="search_x_instead">Search for “%1$s” instead</string>
     <string name="a_line_you_remember">A line you remember</string>
     <string name="remember_a_line">Remember a line?</string>
     <string name="songs_albums_artists">Songs, albums, artists</string>
@@ -1633,6 +1657,10 @@
     <plurals name="n_episodes_fit">
         <item quantity="one">%1$d episode fits</item>
         <item quantity="other">%1$d episodes fit</item>
+    </plurals>
+    <plurals name="n_watch_records">
+        <item quantity="one">%1$d thing from Watch</item>
+        <item quantity="other">%1$d things from Watch</item>
     </plurals>
     <plurals name="n_episode_places">
         <item quantity="one">%1$d episode place</item>
@@ -1708,6 +1736,8 @@
     <string name="fs_chapters">Chapters</string>
     <string name="fs_quality">Quality</string>
     <string name="fs_quality_auto">Auto</string>
+    <string name="fs_quality_2160p">2160p (4K)</string>
+    <string name="fs_quality_1440p">1440p</string>
     <string name="fs_quality_1080p">1080p</string>
     <string name="fs_quality_720p">720p</string>
     <string name="fs_quality_480p">480p</string>
@@ -1742,4 +1772,11 @@
     <string name="storage_animated_artwork_cleared">Animated covers cleared.</string>
     <string name="collapse_bottom_bar">Collapse bar on scroll</string>
     <string name="expand_navigation_bar">Expand navigation bar</string>
+    <string name="visual_effects">Visual effects</string>
+    <string name="visual_effects_automatic">Automatic</string>
+    <string name="visual_effects_full">Full</string>
+    <string name="visual_effects_light">Light</string>
+    <string name="visual_effects_full_help">Bending glass, moving backgrounds and blurred lyrics</string>
+    <string name="visual_effects_light_help">Frosted glass and still backgrounds, for smoother scrolling on slower phones</string>
+    <string name="background_black">Black</string>
 </resources>

@@ -8,7 +8,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -73,6 +73,8 @@ internal fun homeUsesMoodTint(mood: String): Boolean = mood.isNotBlank()
         provider.homeSections(mood).fold(onSuccess = { shelves = it; feedReady = true; hasMore = provider.homeHasMore(mood); if (mood.isNotBlank()) moodCovers.remember(mood, it) },
             onFailure = { error = it.message ?: string(R.string.youtube_music_is_unavailable) })
         loading = false; refreshing = false
+        // Forgotten favourites may come pages later; Home does not wait for it.
+        if (mood.isBlank() && error == null) provider.homeWithForgotten().onSuccess { shelves = it; hasMore = provider.homeHasMore(mood) }
     }
     LaunchedEffect(provider.authRevision, epoch, refresh) { if (provider.signedIn) provider.profile() }
     // Q14: the start is complete when Home shows its shelves, or says why it cannot.
@@ -135,7 +137,7 @@ internal fun homeUsesMoodTint(mood: String): Boolean = mood.isNotBlank()
     val lookedAt by remember(list, fronts, tinted) { derivedStateOf { if (!tinted) null else { val line = list.layoutInfo.viewportEndOffset * LOOK; list.layoutInfo.visibleItemsInfo.lastOrNull { it.offset < line && fronts[it.key] != null }?.key } } }
     LaunchedEffect(speed) { fronts["speed_dial"] = speed.firstOrNull()?.artworkUrl; if (all && feedReady) SpeedDialWidgets.shown(context, speed, pinnedKeys) }
     val cover = if (tinted) lookedAt?.let { fronts[it] } ?: fronts["speed_dial"] else null
-    val tone = if (tinted) rememberPageTone(cover) else null
+    val tone = if (tinted) rememberPageGround(cover) else null
     val moodFallback = remember(mood) { if (tinted) moodColour(mood) else Color.Transparent }
     val playingId by remember(playback) { derivedStateOf { playback.state.mediaId.removePrefix("yt:") } }
     val playing by remember(playback) { derivedStateOf { playback.state.playing } }
@@ -145,7 +147,7 @@ internal fun homeUsesMoodTint(mood: String): Boolean = mood.isNotBlank()
     val pull = rememberPullToRefreshState()
     PullToRefreshBox(isRefreshing = refreshing, state = pull,
         onRefresh = { uiHaptic(); refreshing = true; provider.invalidateHome(mood); refresh++ },
-        modifier = Modifier.fillMaxSize().then(if (tinted) Modifier.drawBehind {
+        modifier = Modifier.fillMaxSize().then(if (tinted && !BlackPages.on) Modifier.drawBehind {
             drawRect(if (cover == null) moodFallback else tone!!.value)
             drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .3f))))
         } else Modifier).testTag("home_pull_refresh"),
@@ -153,16 +155,16 @@ internal fun homeUsesMoodTint(mood: String): Boolean = mood.isNotBlank()
         LazyColumn(Modifier.fillMaxSize().testTag("home_list"), state = list, contentPadding = PaddingValues(top = status + RiffSpace.tight, bottom = bottom + RiffSpace.block)) {
             item(key = "home_heading", contentType = "home_heading") { HomeTop(mood, provider.homeMoods.isNotEmpty(), { uiHaptic(); if (all) choosing = true else model.homeMood = "" }, profile, { uiHaptic(); model.push(Route.Settings()) }) }
             // Placeholder shelves sized like the real ones (W3); Home still waits for the fresh feed (rc17).
-            if (loading && shelves.isEmpty()) item(key = "skeleton", contentType = "skeleton") { HomeFeedSkeleton(dial = all) }
+            if (loading && shelves.isEmpty()) item(key = "skeleton", contentType = "skeleton") { Lively { HomeFeedSkeleton(dial = all) } }
             error?.let { message -> item(key = "error", contentType = "state") {
-                Column(Modifier.padding(horizontal = RiffArtist.edge, vertical = RiffSpace.item)) {
+                Column(Modifier.padding(horizontal = RiffArtist.edge, vertical = RiffSpace.item).then(lively())) {
                     ContentProblem(message, onRetry = { refresh++ }, onSignIn = { model.push(Route.Account) })
                     // With no connection at all, the songs that play anyway are one tap away (owner, 13 Nov).
                     if (offlineDownloadsShortcut(error, phoneHasInternet(context))) Text(string(R.string.go_to_downloads), color = Pink, style = RiffArtist.title,
                         modifier = Modifier.heightIn(min = RiffSpace.touch).wrapContentHeight().testTag("home_go_downloads").clickable(role = Role.Button) { uiHaptic(); model.push(Route.Downloads) }.padding(horizontal = RiffSpace.rowGap))
                 }
             } }
-            if (speed.isNotEmpty()) item(key = "speed_dial", contentType = "speed_dial") { HomeSpeedDial(speed, pinnedKeys, ::open) }
+            if (speed.isNotEmpty()) item(key = "speed_dial", contentType = "speed_dial") { Lively { HomeSpeedDial(speed, pinnedKeys, ::open) } }
             // The year's story, for as long as it is new (0.46.0); it draws nothing the rest of the year.
             if (all && toyboxSeason(LocalDate.now()) != null) item(key = "toybox") { ToyboxCard(provider, Modifier.padding(horizontal = RiffArtist.edge).padding(top = RiffSpace.screenEdge), canPutAway = true) }
             // Feature 12.6: on Sundays, the week in Encore; the row stays away until the week has some listening.
@@ -170,15 +172,14 @@ internal fun homeUsesMoodTint(mood: String): Boolean = mood.isNotBlank()
             // Feature 13 (Riff+): mixes from Encore; Riff draws nothing here.
             if (Edition.plus && all && (feedReady || error != null)) item(key = "encore_mixes") { Edition.HomeMixes(provider, playback) { fronts["encore_mixes"] = it } }
             ordered.forEachIndexed { index, shelf -> val key = shelfKeys[index]
-                item(key = key, contentType = homeShelfKind(shelf)) {
+                item(key = key, contentType = homeShelfKind(shelf)) { Lively {
                     HomeShelf(shelf, index == firstOwn, playingId, playing, reached = { list.layoutInfo.let { seen -> seen.visibleItemsInfo.any { it.key == key && it.offset < seen.viewportEndOffset * LOOK } } },
                         onCover = { fronts[key] = it }, onPlayAll = { from -> from.cards.mapNotNull { it.track() }.takeIf { it.isNotEmpty() }?.let { playback.playCollection(it, 0, from.title) } }, onOpen = ::open)
-                }
+                } }
             }
             if (loadingMore) item(key = "home_loading_more", contentType = "state") {
-                Box(Modifier.fillMaxWidth().padding(vertical = RiffSpace.section).testTag("home_loading_more"), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Pink, modifier = Modifier.size(RiffSpace.icon), strokeWidth = RiffSpace.progressLine)
-                }
+                // The shelf that is coming, where it will stand.
+                Box(lively().testTag("home_loading_more")) { HomeShelfSkeleton() }
             } else if (loadMoreFailed && hasMore) item(key = "home_load_more_retry", contentType = "state") {
                 Box(Modifier.fillMaxWidth().padding(vertical = RiffSpace.block), contentAlignment = Alignment.Center) {
                     Box(Modifier.heightIn(min = RiffSpace.touch).clip(CircleShape)
@@ -203,6 +204,7 @@ private const val RECENT_SONGS = 24
         Row(Modifier.fillMaxWidth().padding(start = RiffArtist.edge, end = RiffSpace.rowPad), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
             Text(string(R.string.home), color = White, style = RiffSearch.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).semantics { heading() }.testTag("home_title"))
+            LocalOtherSide.current?.let { cross -> RoundAction(Icons.Rounded.SwapHoriz, string(R.string.go_to_watch), "home_watch", size = RiffSpace.touch, onHold = { uiHaptic(); cross.hold() }, holdWords = cross.holdWords(), onClick = hapticClick { cross.tap() }) }
             Box(Modifier.size(RiffSpace.touch).clip(CircleShape).background(PageColour.button).clickable(role = Role.Button, onClick = onSettings).testTag("home_settings"), contentAlignment = Alignment.Center) {
                 if (profile?.artworkUrl != null) AsyncImage(profile.artworkUrl, string(R.string.settings), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
                 else Icon(Icons.Rounded.AccountCircle, string(R.string.settings), tint = White)
@@ -212,9 +214,11 @@ private const val RECENT_SONGS = 24
         FlowRow(Modifier.fillMaxWidth().padding(start = RiffArtist.edge, end = RiffArtist.edge, top = RiffSpace.tight, bottom = RiffSpace.rowPad),
             horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap), verticalArrangement = Arrangement.spacedBy(RiffSpace.item),
             itemVerticalAlignment = Alignment.CenterVertically) {
-            Text(greeting, color = White, style = RiffHome.moodTitle, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("home_greeting"))
-            // Nothing to choose from (offline, or the feed has not come yet): no button.
-            if (moods || mood.isNotBlank()) MoodButton(mood, onMood)
+            // Nothing to choose from (offline, or the feed has not come yet): no button, but its room, so that what is below stays where it is when it comes.
+            val chooses = moods || mood.isNotBlank()
+            Text(greeting, color = White, style = RiffHome.moodTitle, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("home_greeting").then(if (chooses) Modifier else Modifier.heightIn(min = RiffSpace.touch).wrapContentHeight()))
+            if (chooses) MoodButton(mood, onMood)
         }
     }
 }

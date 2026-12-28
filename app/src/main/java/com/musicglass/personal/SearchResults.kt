@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -62,14 +63,15 @@ internal fun shelfOf(card: ProviderHomeCard): SearchShelf = when (card.kind) {
 /** An answer to a search for everything: the best match, the songs that share its name, then the rest by kind. */
 internal data class SearchView(val best: ProviderHomeCard?, val sameName: List<ProviderHomeCard>, val shelves: List<Pair<SearchShelf, List<ProviderHomeCard>>>)
 
-internal fun searchView(cards: List<ProviderHomeCard>): SearchView {
+/** [asSongs] are the videos shown among the songs, see [songsOnlyAsVideos]. */
+internal fun searchView(cards: List<ProviderHomeCard>, asSongs: Set<String> = emptySet()): SearchView {
     val best = cards.firstOrNull() ?: return SearchView(null, emptyList(), emptyList())
     var rest = cards.drop(1)
     val same = if (best.kind != CatalogKind.Song) emptyList() else nameKey(best.title).let { name -> rest.filter { shelfOf(it) == SearchShelf.Songs && nameKey(it.title) == name } }
     // Other versions by the same artist alone are no confusion: they stay among the songs.
     val shared = same.takeIf { s -> (s + best).map { nameKey(playerArtistLabel(it.subtitle)) }.distinct().size > 1 }.orEmpty()
     rest = rest - shared.toSet()
-    return SearchView(best, shared, SearchShelf.entries.mapNotNull { s -> rest.filter { shelfOf(it) == s }.takeIf { it.isNotEmpty() }?.let { s to it } })
+    return SearchView(best, shared, SearchShelf.entries.mapNotNull { s -> rest.filter { (if (it.key() in asSongs) SearchShelf.Songs else shelfOf(it)) == s }.takeIf { it.isNotEmpty() }?.let { s to it } })
 }
 /** A to Z, as the device's language orders names. */
 internal fun searchByName(cards: List<ProviderHomeCard>): List<ProviderHomeCard> {
@@ -80,6 +82,8 @@ internal fun searchByName(cards: List<ProviderHomeCard>): List<ProviderHomeCard>
 /** "Adele · 1.7B plays" (or album when plays are unavailable); the album is left out where it only repeats the song. */
 internal fun songLine(card: ProviderHomeCard, resolvedCount: String? = null): String =
     listOfNotNull(playerArtistLabel(card.subtitle).takeIf(String::isNotBlank), fromOf(card, resolvedCount)).joinToString(" · ")
+/** [songLine] of a row among songs, which says so when it is a video. */
+internal fun songRowLine(card: ProviderHomeCard): String = if (card.musicVideo) kindLine(card) else songLine(card)
 /** Prefer play count whenever available (inline or enriched), falling back to album name. */
 private fun fromOf(card: ProviderHomeCard, resolvedCount: String? = null): String? =
     card.facts?.count?.trim()?.takeIf(String::isNotEmpty)
@@ -138,7 +142,7 @@ internal fun splitArtistSegment(text: String, artistName: String): Triple<String
 @Composable internal fun SearchSongRow(card: ProviderHomeCard, name: String, line: String, now: Boolean, playing: Boolean, dim: Boolean, modifier: Modifier = Modifier, subtitleColor: Color = PageColour.dim, onArtist: ((String, String?) -> Unit)? = null, onOpen: () -> Unit) {
     val peek = LocalCardPeek.current; val reduced = LocalMotionPolicy.current.reduced
     val cornerPx = with(LocalDensity.current) { RiffSearch.coverCorner.toPx() }
-    val place = remember { arrayOf(Rect.Zero) }
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val artistName = remember(card.subtitle) { playerArtistLabel(card.subtitle) }
     val nameIsArtist = onArtist != null && artistName.isNotBlank() && name == artistName
     Row(modifier.fillMaxWidth().then(if (dim) Modifier.alpha(STALE) else Modifier).padding(end = RiffSpace.item), verticalAlignment = Alignment.CenterVertically) {
@@ -146,7 +150,7 @@ internal fun splitArtistSegment(text: String, artistName: String): Triple<String
         val topPad = if (onArtist != null) RiffSpace.progressLine else RiffSpace.tight
         Row(Modifier.weight(1f).cardPeek(card, RiffArtist.songCorner, onOpen).heightIn(min = RiffSearch.row).padding(start = RiffArtist.edge, top = topPad, bottom = bottomPad).testTag("catalog_${card.kind.name.lowercase()}_${card.key()}"),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffLibrary.coverGap)) {
-            Box(Modifier.size(RiffSearch.cover).onGloballyPositioned { place[0] = it.boundsInWindow() }.clip(RoundedCornerShape(RiffSearch.coverCorner)).background(PageColour.slot), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(RiffSearch.cover).onGloballyPositioned { place[0] = it }.clip(RoundedCornerShape(RiffSearch.coverCorner)).background(PageColour.slot), contentAlignment = Alignment.Center) {
                 FieldCover(card.artworkUrl, card.key())
                 if (now) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .55f)), contentAlignment = Alignment.Center) { EqualizerMark(playing) }
             }
@@ -160,7 +164,7 @@ internal fun splitArtistSegment(text: String, artistName: String): Triple<String
                 }
             }
         }
-        if (peek != null) Box(Modifier.size(RiffSpace.touch).clip(CircleShape).clickable(role = Role.Button) { peek.open(card, place[0], cornerPx, reduced, null, onOpen) }.testTag("catalog_menu_${card.key()}"), contentAlignment = Alignment.Center) {
+        if (peek != null) Box(Modifier.size(RiffSpace.touch).clip(CircleShape).clickable(role = Role.Button) { peek.open(card, place[0]?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero, cornerPx, reduced, null, onOpen) }.testTag("catalog_menu_${card.key()}"), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.MoreVert, string(R.string.options_for_x, card.title), tint = White) }
     }
 }

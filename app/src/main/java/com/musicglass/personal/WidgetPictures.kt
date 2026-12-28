@@ -62,7 +62,7 @@ internal object WidgetPictures {
             val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33000000; maskFilter = BlurMaskFilter(7f, BlurMaskFilter.Blur.NORMAL) }
             canvas.drawRoundRect(-half, -half + 5, half, half + 5, 11f, 11f, shadow)
             val cover = covers.getOrNull(i)
-            canvas.drawRoundRect(-half, -half, half, half, 11f, 11f, if (cover == null) Paint(Paint.ANTI_ALIAS_FLAG).apply { color = lighter(ground) } else filled(cover, -half, -half, body.size, body.size))
+            canvas.drawRoundRect(-half, -half, half, half, 11f, 11f, if (cover == null) Paint(Paint.ANTI_ALIAS_FLAG).apply { color = lighter(ground or (0xFF shl 24)) } else filled(cover, -half, -half, body.size, body.size))
             if (cover == null) glyph(context, canvas, 0f, 0f, body.size * .42f, false)
             canvas.restore()
         }

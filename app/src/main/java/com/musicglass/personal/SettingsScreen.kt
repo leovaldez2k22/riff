@@ -72,7 +72,7 @@ import kotlinx.coroutines.withContext
         SettingsTile(SettingsSection.Downloads,"downloads",R.string.settings_downloads_and_data,Icons.Rounded.DownloadDone,Sky,R.string.settings_keywords_downloads),
         SettingsTile(SettingsSection.Library,"library",R.string.settings_library_and_privacy,Icons.Rounded.Lock,Coral,R.string.settings_keywords_library),
         SettingsTile(SettingsSection.About,"about",R.string.about,Icons.Rounded.Info,Stone,R.string.settings_keywords_about))
-    fun matches(tile:SettingsTile)=query.isBlank() || listOf(string(tile.title),string(tile.keywords)).any {it.contains(query.trim(),ignoreCase=true)}
+    fun matches(tile:SettingsTile)=query.isBlank() || listOfNotNull(string(tile.title),string(tile.keywords),Edition.lookWords?.takeIf {tile.section==SettingsSection.Look}?.let {string(it)}).any {it.contains(query.trim(),ignoreCase=true)}
     ScreenList(model,bottom) {
         item {BackHeading(string(R.string.back),model::back);ScreenTitle(string(R.string.settings))}
         item {AccountCard(model,provider,Modifier.bentoEnter(0))}
@@ -81,9 +81,9 @@ import kotlinx.coroutines.withContext
             Row(Modifier.fillMaxWidth().bentoEnter(1),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
                 QuickTile(string(if (Edition.plus) R.string.quick_automix else R.string.quick_blend),Icons.Rounded.ShuffleOn,automix,"settings_quick_automix",Modifier.weight(1f)) {on->
                     if(on) {if (Edition.plus) crossfade.updateMode(BlendMode.Automix);crossfade.updateEnabled(true)} else crossfade.updateEnabled(false)}
-                QuickTile(string(R.string.quick_boost),Icons.AutoMirrored.Rounded.VolumeUp,audio.enabled,"settings_quick_boost",Modifier.weight(1f),audio::updateEnabled)
-                QuickTile(string(R.string.quick_saver),Icons.Rounded.DataSaverOn,dataSaver.enabled,"settings_quick_saver",Modifier.weight(1f),dataSaver::updateEnabled)
-                QuickTile(string(R.string.quick_haptics),Icons.Rounded.Vibration,preferences.hapticFeedback,"settings_quick_haptics",Modifier.weight(1f),preferences::updateHapticFeedback)
+                QuickTile(string(R.string.quick_boost),Icons.AutoMirrored.Rounded.VolumeUp,audio.enabled,"settings_quick_boost",Modifier.weight(1f),onChange=audio::updateEnabled)
+                QuickTile(string(R.string.quick_saver),Icons.Rounded.DataSaverOn,dataSaver.enabled,"settings_quick_saver",Modifier.weight(1f),onChange=dataSaver::updateEnabled)
+                QuickTile(string(R.string.quick_haptics),Icons.Rounded.Vibration,preferences.hapticFeedback,"settings_quick_haptics",Modifier.weight(1f),onChange=preferences::updateHapticFeedback)
             }
         }
         item {SettingsSearch(query,{query=it},Modifier.bentoEnter(2))}
@@ -130,17 +130,17 @@ private class SettingsTile(val section:SettingsSection,val id:String,val title:I
 }
 
 /** A quick switch: solid pink while on, its icon popping as it turns. */
-@Composable private fun QuickTile(label:String,icon:ImageVector,on:Boolean,tag:String,modifier:Modifier,onChange:(Boolean)->Unit) {
+@Composable internal fun QuickTile(label:String,icon:ImageVector,on:Boolean,tag:String,modifier:Modifier,lit:Color=Pink,litInk:Color=PinkInk,onChange:(Boolean)->Unit) {
     val motion=LocalMotionPolicy.current
-    val fill by animateColorAsState(if(on) Pink else White.copy(alpha=.06f),GlassMotion.timed(GlassMotion.selectionMs,motion),label="quick fill")
-    val ink by animateColorAsState(if(on) PinkInk else White,GlassMotion.timed(GlassMotion.selectionMs,motion),label="quick ink")
+    val fill by animateColorAsState(if(on) lit else White.copy(alpha=.06f),GlassMotion.timed(GlassMotion.selectionMs,motion),label="quick fill")
+    val ink by animateColorAsState(if(on) litInk else White,GlassMotion.timed(GlassMotion.selectionMs,motion),label="quick ink")
     val shape=RoundedCornerShape(RiffRadius.hero)
     Column(modifier.heightIn(min=RiffSettings.quick).riffGlass(GlassRole.Card,RiffRadius.hero,backdrop=LocalPageBackdrop.current, kyant = true).clip(shape)
-        .background(fill).border(RiffSettings.hairline,if(on) Pink else White.copy(alpha=.12f),shape)
+        .background(fill).border(RiffSettings.hairline,if(on) lit else White.copy(alpha=.12f),shape)
         .toggleable(on,role=Role.Switch,onValueChange=hapticToggle(onChange)).testTag(tag).padding(vertical=RiffSpace.item),
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
         QuickIcon(icon,on,ink)
-        Text(label,color=ink,fontSize=RiffType.detail,fontWeight=FontWeight.SemiBold,maxLines=1,modifier=Modifier.padding(top=RiffSpace.tight))
+        Text(label,color=ink,fontSize=RiffType.detail.here(),fontWeight=FontWeight.SemiBold,maxLines=1,modifier=Modifier.padding(top=RiffSpace.tight))
     }
 }
 
@@ -159,17 +159,17 @@ private class SettingsTile(val section:SettingsSection,val id:String,val title:I
 }
 
 /** Search over the sections: their names, what is set in them, and the words for what is inside. */
-@Composable private fun SettingsSearch(query:String,onQuery:(String)->Unit,modifier:Modifier) {
+@Composable internal fun SettingsSearch(query:String,onQuery:(String)->Unit,modifier:Modifier,cursor:Color=Pink) {
     val shape=RoundedCornerShape(RiffRadius.pill)
     Row(modifier.fillMaxWidth().height(RiffSettings.search).riffGlass(GlassRole.Card,RiffRadius.pill,backdrop=LocalPageBackdrop.current, kyant = true).clip(shape)
         .border(RiffSettings.hairline,White.copy(alpha=.12f),shape).padding(horizontal=RiffSpace.block),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
         Icon(Icons.Rounded.Search,null,tint=Muted,modifier=Modifier.size(RiffSettings.badgeIcon))
         Box(Modifier.weight(1f)) {
-            if(query.isEmpty()) Text(string(R.string.settings_search),color=Muted,fontSize=RiffType.body)
+            if(query.isEmpty()) Text(string(R.string.settings_search),color=Muted,fontSize=RiffType.body.here())
             androidx.compose.foundation.text.BasicTextField(query,onQuery,singleLine=true,
-                textStyle=androidx.compose.ui.text.TextStyle(color=White,fontSize=RiffType.body),
-                cursorBrush=androidx.compose.ui.graphics.SolidColor(Pink),
+                textStyle=androidx.compose.ui.text.TextStyle(color=White,fontSize=RiffType.body.here()),
+                cursorBrush=androidx.compose.ui.graphics.SolidColor(cursor),
                 modifier=Modifier.fillMaxWidth().testTag("settings_search").semantics {contentDescription=string(R.string.settings_search)})
         }
         if(query.isNotEmpty()) IconButton({onQuery("")},Modifier.size(RiffSpace.touch)) {Icon(Icons.Rounded.Close,string(R.string.settings_search_clear),tint=Muted)}

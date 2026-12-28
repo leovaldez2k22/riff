@@ -29,7 +29,11 @@ internal enum class SettingsSection(val wire: String) {
     /** Wi-Fi sync (0.40.0), Phase 1: pairing with a laptop. Debug builds only until the desktop app can pair. */
     WifiSync("wifi_sync"),
     /** Touch remote (0.40.0, plan item 34): laptop now playing, queue view/edit, and local search to add. */
-    WifiSyncRemote("wifi_sync_remote");
+    WifiSyncRemote("wifi_sync_remote"),
+    /** The full Riff: the user's own Jellyfin servers. */
+    Jellyfin("jellyfin"),
+    /** Full Riff only: running the server, for its administrator. */
+    JellyfinManage("jellyfin_manage");
     /** One of the opening page's sections, as opposed to a screen of its own. */
     val tile get() = this in setOf(Sound, Playback, Devices, Look, Lyrics, Downloads, Library, About, Moods)
 }
@@ -48,6 +52,8 @@ internal sealed interface Route {
     data object Encore : Route { override val wire = "encore" }
     /** Feature 12 (0.30.0): playlists kept on this phone, and importing one from a file. */
     data object PhonePlaylists : Route { override val wire = "phone_playlists" }
+    /** 1.0, the full Riff: a playlist whose link was pasted, on its way to the account. */
+    data object PlaylistLink : Route { override val wire = "playlist_link" }
     data class Settings(val section: SettingsSection = SettingsSection.Main) : Route { override val wire get() = section.wire }
     /** Feature 12, "Your history with this": a song, album or artist as Encore keys it. Made only through [encoreDetail]. */
     class EncoreDetail internal constructor(val kind: String, val key: String, val title: String) : Route {
@@ -75,11 +81,15 @@ internal sealed interface Route {
         override fun toString() = "ArtistShelf($browseId)"
     }
 
+    /** The full Riff: the user's own server, or one album, artist or playlist on it. [kind] and [id] are empty for the whole. */
+    data class OwnServer(val kind: String = "", val id: String = "", val title: String = "", val artwork: String? = null) : Route { override val wire get() = "own_server"; override fun toString() = "OwnServer($kind)" }
+
     companion object {
         const val MAX_TITLE = 180
         private val COLLECTION_ID = Regex("[A-Za-z0-9_-]{2,200}")
         /** InnerTube params are URL-safe base64, sometimes percent-encoded. */
         private val SHELF_PARAMS = Regex("[A-Za-z0-9_%=-]{1,600}")
+        private val OWN_ID = Regex("[A-Za-z0-9-]{0,64}")
         private const val FIELD = '\u001f'
         private fun shownTitle(title: String?) = title.orEmpty().filter { c -> c >= ' ' && c != FIELD }.take(MAX_TITLE)
         /** Null when [id] is not a provider browse id. The title is display text only, cut to [MAX_TITLE]. */
@@ -105,12 +115,14 @@ internal sealed interface Route {
         fun plain(wire: String): Route? = when (wire) {
             Account.wire -> Account; DeviceAudio.wire -> DeviceAudio; Downloads.wire -> Downloads; ListeningHistory.wire -> ListeningHistory; Encore.wire -> Encore
             PhonePlaylists.wire -> PhonePlaylists
+            PlaylistLink.wire -> PlaylistLink.takeIf { Edition.plus }
             else -> SettingsSection.entries.firstOrNull { it.wire == wire }?.let(::Settings)
         }
         fun encode(route: Route): String = when (route) {
             is Collection -> if (route.videos) listOf(route.wire, route.id, route.title, "videos").joinToString(FIELD.toString())
                 else listOf(route.wire, route.id, route.title).joinToString(FIELD.toString())
             is ArtistShelf -> listOf(route.wire, route.browseId, route.params.orEmpty(), route.title).joinToString(FIELD.toString())
+            is OwnServer -> listOf(route.wire, route.kind, route.id, shownTitle(route.title), route.artwork.orEmpty()).joinToString(FIELD.toString())
             is EncoreDetail -> listOf(route.wire, route.kind, route.key, route.title).joinToString(FIELD.toString())
             else -> route.wire
         }
@@ -124,6 +136,7 @@ internal sealed interface Route {
                     else -> null
                 }
                 "artist_shelf" -> fields.takeIf { it.size == 4 }?.let { artistShelf(it[1], it[2], it[3]) }
+                "own_server" -> fields.takeIf { it.size == 5 && Edition.jellyfin && it[1].length <= 20 && it[2].matches(OWN_ID) && it[4].length <= 600 }?.let { OwnServer(it[1], it[2], shownTitle(it[3]), it[4].ifEmpty { null }) }
                 "encore_detail" -> fields.takeIf { it.size == 4 }?.let { encoreDetail(it[1], it[2], it[3]) }
                 else -> fields.takeIf { it.size == 1 }?.let { plain(it[0]) }
             }

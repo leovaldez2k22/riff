@@ -40,20 +40,18 @@ import androidx.media3.session.SessionResult
     val artist: String = "",
     val album: String = "",
     val artistId: String? = null, val albumId: String? = null, val live: Boolean = false,val music:Boolean=true,
+    /** 1.0: a video of Watch's, which Listen's screens leave alone. */
+    val watch:Boolean=false,
     val embedded:Boolean=false,val video:Boolean=false,val videoAspectRatio:Float=16f/9f,
     val queueLoading: Boolean = false, val queueMessage: String = "", val queueTitle:String="",
+    /** YouTube Music's mixes for this queue, by name, and the one in use; none for an album or a playlist. */
+    val queueMixes: List<String> = emptyList(), val queueMix: String = "",
     val mediaId: String = "",
     val artworkUrl: String? = null,
     val queue: List<QueueEntry> = emptyList(),
     /** The typed state. [playing], [wantsPlayback] and [error] above are kept for the screens that read them. */
     val playback: PlaybackState = PlaybackState(),
 )
-
-@androidx.compose.runtime.Immutable internal data class QueueEntry(val mediaId: String, val title: String, val artist: String, val artworkUrl: String? = null,val queueId:String="",
-    /** Its length when known; null for a song YouTube Music listed without one (13 Nov, the queue's time left). */
-    val durationMs: Long? = null,
-    /** Autoplay added it; the user did not choose it. */
-    val automatic: Boolean = false)
 
 internal interface PlaybackGateway {
     val state: PlaybackUiState
@@ -76,6 +74,9 @@ internal interface PlaybackGateway {
     fun loadMoreQueue() {}
     /** Owner, 13 Nov: a fresh batch in place of the songs autoplay added after the current one, but not those [chooseQueueItem] made the user's own. */
     fun refreshSuggestions() {}
+    /** 1.0: asks which mixes there are, for a queue that has not been told; and goes on with the one called [title]. */
+    fun readQueueMixes() {}
+    fun chooseQueueMix(title: String) {}
     fun chooseQueueItem(entryId: String) {}
     fun reshuffleQueue() {}
     /** Feature 18 (Riff+): the entries put to play next, which keep their place in a new order; null with no player. */
@@ -111,6 +112,10 @@ internal interface PlaybackGateway {
     fun replaceProvider(track:ProviderTrack,stream:ProviderStream,position:Long)
     fun attachVideo(surface:android.view.SurfaceView?)
     fun detachVideo(surface:android.view.SurfaceView)
+    /** The same for a picture drawn into the window itself, where glass lies over it. */
+    fun attachVideo(texture:android.view.TextureView) {}
+    fun detachVideo(texture:android.view.TextureView) {}
+    fun attachVideo(/** What a view of its own draws from; null takes it away. */ surface:android.view.Surface?) {}
     fun removeQueueItem(index: Int)
     /** Feature 26: puts a removed song back at [index]; songs from YouTube Music only (a file on the phone is not re-added). */
     fun restoreQueueEntry(entry: QueueEntry, index: Int) {}
@@ -123,6 +128,13 @@ internal interface PlaybackGateway {
     fun hasProviderItems():Boolean=false
     /** Loads the active owner's saved queue, paused, replacing the current one. [done] reports whether a queue was loaded. */
     fun restoreSavedQueue(done:(Boolean)->Unit={}) {done(false)}
+    /**
+     * Only the side that is open may have something in the player: Watch when [watch], else Listen, whose queue comes back
+     * paused. With [leaving] this gateway belongs to the side that is left, and nothing asked of it plays any more.
+     */
+    fun stopForSide(watch: Boolean, leaving: Boolean = false) {pause();clearProviderPlayback()}
+    /** The side that was being left is open after all. */
+    fun staysOnSide(watch: Boolean) {}
     fun close()
 }
 
@@ -138,7 +150,7 @@ internal class MusicPlaybackGateway(context: Context,
     fun bindEmbedded(control:((Boolean)->Unit)?) {embeddedControl=control;if(control==null) embeddedPlaying=false;refresh(false)}
     fun reportEmbedded(playing:Boolean) {embeddedPlaying=playing;refresh(false)}
     private var controller: MediaController? = null
-    private var videoSurface:android.view.SurfaceView?=null
+    private var videoSurface:android.view.View?=null
     private var commandError: PlaybackFailure? = null
         set(value) { if (field != value) stale = true; field = value }
     /**
@@ -166,7 +178,7 @@ internal class MusicPlaybackGateway(context: Context,
             // Queue rows are rebuilt only when the queue or a song's details changed (3.1.2); a crossfade's volume
             // steps, a pause or a seek leave them as they are.
             refresh(readQueue = events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_METADATA_CHANGED))
-            retick()
+            retick(); if (events.contains(Player.EVENT_RENDERED_FIRST_FRAME)) PictureStill.renewed()
         }
     }
     private val ticker = object : Runnable {
@@ -252,7 +264,7 @@ internal class MusicPlaybackGateway(context: Context,
                 controller = connected
                 commandError = null
                 connected.addListener(listener)
-                videoSurface?.let(connected::setVideoSurfaceView)
+                when(val shown=videoSurface) {is android.view.SurfaceView->connected.setVideoSurfaceView(shown);is android.view.TextureView->connected.setVideoTextureView(shown)}
                 refresh()
                 while (pending.isNotEmpty() && connected.isConnected) pending.removeFirst().invoke(connected)
                 handler.removeCallbacks(ticker)
@@ -267,8 +279,16 @@ internal class MusicPlaybackGateway(context: Context,
             }
         }, appContext.mainExecutor)
     }
-
-    private fun withPlayer(command: (MediaController) -> Unit) {
+    private var left = false
+    override fun stopForSide(watch: Boolean, leaving: Boolean) {
+        if (left) return
+        if (leaving) { transport(false); replaceSequence++; cancelTapPreResolve(); embeddedControl?.invoke(false); left = true }
+        withPlayer(always = true) { it.sendCustomCommand(SessionCommand(LEAVE_SIDE, Bundle.EMPTY), Bundle().apply { putBoolean("watch", watch); putBoolean("leaving", leaving) }) }
+    }
+    override fun staysOnSide(watch: Boolean) { if (left) { left = false; stopForSide(watch) } }
+    /** Once the side is left only letting go of the picture and stopping still reach the player. */
+    private fun withPlayer(always: Boolean = false, command: (MediaController) -> Unit) {
+        if (left && !always) return
         if (closed) return
         val current = controller
         if (current?.isConnected == true) command(current)
@@ -337,6 +357,7 @@ internal class MusicPlaybackGateway(context: Context,
             source = when {
                 player.currentMediaItem?.mediaId?.startsWith("yt:") == true -> "YouTube Music"
                 player.currentMediaItem?.mediaId?.startsWith("local:") == true -> "On device"
+                player.currentMediaItem?.mediaId?.let(::ownServer) == true -> "Jellyfin"
                 else -> ""
             },
             title = player.currentMediaItem?.mediaMetadata?.title?.toString() ?: "",
@@ -345,13 +366,14 @@ internal class MusicPlaybackGateway(context: Context,
             artistId = player.currentMediaItem?.mediaMetadata?.extras?.getString("artistId"),
             albumId = player.currentMediaItem?.mediaMetadata?.extras?.getString("albumId"),
             live = player.isCurrentMediaItemLive || player.currentMediaItem?.mediaMetadata?.extras?.getBoolean("live") == true,
-            music=player.currentMediaItem?.mediaMetadata?.extras?.getBoolean("music",true)!=false,
+            music=player.currentMediaItem?.mediaMetadata?.extras?.getBoolean("music",true)!=false,watch=isWatch(player.currentMediaItem),
             embedded=(embeddedId!=null && embeddedId==player.currentMediaItem?.mediaId),
             video=(embeddedId!=null && embeddedId==player.currentMediaItem?.mediaId) || player.currentMediaItem?.mediaMetadata?.extras?.getBoolean("video")==true,
             videoAspectRatio=player.videoSize.let {if(it.height>0) it.width*it.pixelWidthHeightRatio/it.height else 16f/9f},
             queueLoading = player.playlistMetadata.extras?.getBoolean("queueLoading") == true,
             queueMessage = player.playlistMetadata.subtitle?.toString().orEmpty(),
             queueTitle = player.playlistMetadata.title?.toString().orEmpty(),
+            queueMixes = player.playlistMetadata.extras?.getStringArrayList("mixes").orEmpty(), queueMix = player.playlistMetadata.extras?.getString("mix").orEmpty(),
             mediaId = player.currentMediaItem?.mediaId ?: "",
             artworkUrl = player.currentMediaItem?.mediaMetadata?.artworkUri?.toString(),
             queue = if (!readQueue) state.queue else (0 until player.mediaItemCount).map { index ->
@@ -412,11 +434,13 @@ internal class MusicPlaybackGateway(context: Context,
     }
     override fun loadMoreQueue() = withPlayer {it.sendCustomCommand(SessionCommand(LOAD_MORE_QUEUE,Bundle.EMPTY),Bundle.EMPTY)}
     override fun refreshSuggestions() = withPlayer {it.sendCustomCommand(SessionCommand(REFRESH_SUGGESTIONS,Bundle.EMPTY),Bundle.EMPTY)}
+    override fun readQueueMixes() = withPlayer {it.sendCustomCommand(SessionCommand(REFRESH_SUGGESTIONS,Bundle.EMPTY),Bundle().apply {putBoolean("mixes",true)})}
+    override fun chooseQueueMix(title: String) = withPlayer {it.sendCustomCommand(SessionCommand(REFRESH_SUGGESTIONS,Bundle.EMPTY),Bundle().apply {putString("mix",title)})}
     override fun chooseQueueItem(entryId: String) = withPlayer {it.sendCustomCommand(SessionCommand(REFRESH_SUGGESTIONS,Bundle.EMPTY),Bundle().apply {putString("chosen",entryId)})}
     override fun reshuffleQueue() = withPlayer {it.sendCustomCommand(SessionCommand(RESHUFFLE_QUEUE,Bundle.EMPTY),Bundle.EMPTY)}
     override fun setSleepTimer(minutes:Int) = withPlayer {it.sendCustomCommand(SessionCommand(SET_SLEEP_TIMER,Bundle.EMPTY),Bundle().apply {putInt("minutes",minutes)})}
     override fun setSleepTimerSongs(songs:Int) = withPlayer {it.sendCustomCommand(SessionCommand(SET_SLEEP_TIMER,Bundle.EMPTY),Bundle().apply {putInt("songs",songs)})}
-    override fun setPlaybackSpeed(speed:Float) = withPlayer {it.setPlaybackSpeed(playbackSpeedStep(speed))}
+    override fun setPlaybackSpeed(speed:Float) = withPlayer {it.setPlaybackSpeed(if (PlaybackModes.wishes != null) playbackSpeedStep(speed, WATCH_SPEED_MIN, WATCH_SPEED_MAX) else playbackSpeedStep(speed))}
     override fun setPitchSteps(steps:Int) = withPlayer {
         if(it.deviceInfo.playbackType!=androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_REMOTE) it.playbackParameters=androidx.media3.common.PlaybackParameters(it.playbackParameters.speed,pitchRatio(steps))}
     override fun pause() { transport(false); withPlayer { it.pause();if(state.embedded) embeddedControl?.invoke(false) } }
@@ -453,7 +477,7 @@ internal class MusicPlaybackGateway(context: Context,
         removePlaybackQueueItem(player,at)
     }
     override fun dropTrack(videoId: String) = withPlayer { player ->
-        val matches = (0 until player.mediaItemCount).filter { player.getMediaItemAt(it).mediaId == "yt:$videoId" }
+        val matches = (0 until player.mediaItemCount).filter { player.getMediaItemAt(it).mediaId == mediaIdOf(videoId) }
         if (matches.isEmpty()) return@withPlayer
         val current = player.currentMediaItemIndex in matches
         val remaining = player.mediaItemCount - matches.size
@@ -476,10 +500,16 @@ internal class MusicPlaybackGateway(context: Context,
             if(surface==null) it.clearVideoSurface() else it.setVideoSurfaceView(surface)
         }
     }
-    override fun detachVideo(surface:android.view.SurfaceView)=withPlayer {
+    override fun detachVideo(surface:android.view.SurfaceView)=withPlayer(always=true) {
         // During a video crossfade the retiring view must not detach the new view.
         if(videoSurface===surface) {videoSurface=null;it.clearVideoSurface()}
     }
+    override fun attachVideo(texture:android.view.TextureView) {
+        if(videoSurface===texture && controller?.isConnected==true) return
+        withPlayer {if(videoSurface!==texture) {videoSurface=texture;it.setVideoTextureView(texture)}}
+    }
+    override fun detachVideo(texture:android.view.TextureView)=withPlayer(always=true) {if(videoSurface===texture) {videoSurface=null;it.clearVideoSurface()}}
+    override fun attachVideo(surface:android.view.Surface?)=withPlayer {videoSurface=null;if(surface==null) it.clearVideoSurface() else it.setVideoSurface(surface)}
     override fun stageLive(track:ProviderTrack) {embeddedId="yt:${track.videoId}";embeddedPlaying=false;refresh();sendCatalogQueue(listOf(track),0,false);onLivePlay?.invoke(track)}
     override fun playAlbum(tracks: List<ProviderTrack>, index: Int) {
         if (wifiSyncLink?.playSelectionOnLaptop(tracks, index) == true) return
@@ -504,11 +534,13 @@ internal class MusicPlaybackGateway(context: Context,
     override fun playSong(track:ProviderTrack) {
         if (wifiSyncLink?.playSelectionOnLaptop(listOf(track), 0) == true) return
         embeddedControl?.invoke(false);embeddedId=null;embeddedPlaying=false;sendCatalogQueue(listOf(track),0,true,automatic=true)}
-    fun enqueueSong(track:ProviderTrack) {sendCatalogQueue(listOf(track),0,true,enqueueNext=true)}
+    /** False when the song may not join this queue, because the user keeps their server's songs apart. */
+    fun enqueueSong(track:ProviderTrack):Boolean {if(!mayJoin(listOf(track))) return false;sendCatalogQueue(listOf(track),0,true,enqueueNext=true);return true}
+    private fun mayJoin(tracks:List<ProviderTrack>)=tracks.isEmpty() || Edition.sharesQueue(appContext) || queueKinds(state.queue.map {it.mediaId}+tracks.map {it.videoId}).size<2
     /** Feature 22: several songs to play next, in this order, in one request. */
-    fun enqueueSongs(tracks:List<ProviderTrack>) {if(tracks.isNotEmpty()) sendCatalogQueue(tracks,0,true,enqueueNext=true)}
+    fun enqueueSongs(tracks:List<ProviderTrack>):Boolean {if(!mayJoin(tracks)) return false;if(tracks.isNotEmpty()) sendCatalogQueue(tracks,0,true,enqueueNext=true);return true}
     override fun restoreQueueEntry(entry: QueueEntry, index: Int) {
-        val id = entry.mediaId.removePrefix("yt:").takeIf { entry.mediaId.startsWith("yt:") } ?: return
+        val id = entry.mediaId.removePrefix("yt:").takeIf { fromCatalog(entry.mediaId) } ?: return
         sendCatalogQueue(listOf(ProviderTrack(id, entry.title, entry.artist, entry.artworkUrl)),0,false,enqueueNext=false,insertAt=index)
     }
     override fun restoreAudio(track:ProviderTrack,position:Long) {sendCatalogQueue(listOf(track),0,state.wantsPlayback,replacePosition=position)}
@@ -586,19 +618,21 @@ internal class MusicPlaybackGateway(context: Context,
             putString("artist", track.artist)
             putString("artworkUrl", track.artworkUrl)
             putString("artistId",track.artistId);putString("albumId",track.albumId);putString("album",track.album)
-            putBoolean("live",track.isLive);putBoolean("music",track.isMusic);putBoolean("enqueue",enqueue)
+            putBoolean("live",track.isLive);putBoolean("music",track.isMusic);putBoolean("enqueue",enqueue);if(track.watch) putBoolean(WATCH_ITEM,true)
             putLong("position", startPositionMs.coerceAtLeast(0L))
             putBundle("headers", headers)
             YouTubeMusicProvider.shared(appContext).session.value.let {
                 putLong("sessionGeneration", it.generation); putString("sessionNonce", it.nonce)
             }
         }
-        val command = player.sendCustomCommand(SessionCommand(PLAY_PROVIDER_STREAM, Bundle.EMPTY), args)
+        val pressed = transportSequence; val command = player.sendCustomCommand(SessionCommand(PLAY_PROVIDER_STREAM, Bundle.EMPTY), args)
         command.addListener({
                 // The service never logs signed URLs or request headers.
                 try {
                     val result = command.get()
                     // Skipped: the account changed after this stream was requested. Nothing to report.
+                    // Watch pauses what played before; that pause could arrive after this request, and the new video began paused.
+                    if (track.watch && result.resultCode == SessionResult.RESULT_SUCCESS && transportSequence == pressed) player.play()
                     if (result.resultCode == SessionResult.RESULT_SUCCESS || result.resultCode == SessionError.INFO_CANCELLED) refresh()
                     else fail(PlaybackFailure(PlaybackFailureKind.StreamRejected))
                 } catch (error: Exception) {
@@ -640,7 +674,7 @@ internal class MusicPlaybackGateway(context: Context,
     override fun clearProviderPlayback() = withPlayer { player ->
         if ((0 until player.mediaItemCount).any {
                 player.getMediaItemAt(it).mediaId.startsWith("yt:")
-            }) {
+            } || isWatch(player.currentMediaItem)) {
             player.pause()
             player.clearMediaItems()
             commandError = null
@@ -656,27 +690,6 @@ internal class MusicPlaybackGateway(context: Context,
         videoSurface = null
         disconnect()
     }
-}
-
-/** Play/pause decides on what the user sees. Idle and ended always mean play (Q18-063). */
-internal fun toggleShouldPause(isPlaying: Boolean, playWhenReady: Boolean, idle: Boolean, ended: Boolean = false): Boolean =
-    !idle && !ended && (isPlaying || playWhenReady)
-/** Q18-076: a song waiting for a connection (not one the user paused) shows Pause; the song starts by itself on reconnect. */
-internal fun waitingForConnection(recovery: RecoveryReason?, held: Boolean): Boolean = recovery == RecoveryReason.Network && !held
-/** F3: once a song has played past this, Previous starts it again instead of going to the song before. */
-internal const val PREVIOUS_RESTARTS_AFTER_MS = 10_000L
-internal fun previousRestartsSong(positionMs: Long, hasPrevious: Boolean): Boolean = !hasPrevious || positionMs > PREVIOUS_RESTARTS_AFTER_MS
-internal fun Player.previousOrRestart() { if (previousRestartsSong(currentPosition, hasPreviousMediaItem())) seekTo(0) else seekToPreviousMediaItem() }
-internal fun Player.playFromUser() { if (playbackState == Player.STATE_ENDED) seekToDefaultPosition(); if (playbackState == Player.STATE_IDLE) prepare(); play() }
-internal fun Player.previousSong() { if (hasPreviousMediaItem()) seekToPreviousMediaItem() else seekTo(0) }
-internal fun removePlaybackQueueItem(player: Player, index: Int) {
-    val count = player.mediaItemCount; if (index !in 0 until count) return
-    if (count == 1) player.pause()
-    else if (index == player.currentMediaItemIndex) {
-        val plan = removalPlan(count, index, index, player.nextMediaItemIndex, player.previousMediaItemIndex)
-        if (plan is RemovalPlan.SelectBefore) { player.pause(); player.seekTo(plan.index, 0) }
-    }
-    player.removeMediaItem(index)
 }
 internal const val FULL_REFRESH_TICKS = 4
 internal const val INLINE_QUEUE_CHARS = 32 * 1024

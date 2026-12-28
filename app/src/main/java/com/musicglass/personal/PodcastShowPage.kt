@@ -45,7 +45,7 @@ import kotlinx.coroutines.launch
     val shown = page; val known = shows.show(id); val title = shown?.title?.ifBlank { null } ?: known?.title?.ifBlank { null } ?: routeTitle; val cover = shown?.artworkUrl ?: known?.cover
     val episodes = remember(shown) { shown?.cards.orEmpty().mapNotNull { it.of(id, title).episode() }.distinctBy { it.id } }
     val longest = remember(episodes) { episodes.maxOfOrNull { it.seconds } ?: 0 }
-    val tone = rememberPageTone(cover); val list = rememberLazyListState(); val plays = EpisodePlays(playback, scope, model)
+    val tone = rememberPageGround(cover); val list = rememberLazyListState(); val plays = EpisodePlays(playback, scope, model)
     fun start(episode: Episode) { uiHaptic(); plays.start(context, episode, null, null) }
     fun older() { val from = page ?: return; val token = from.next ?: return; more = true; moreError = null
         scope.launch { provider.browseCatalog(id, token).fold(onSuccess = { next -> page = from.copy(cards = (from.cards + next.cards).distinctBy { it.key() }, next = next.next?.takeUnless { it == token || next.cards.isEmpty() }) }, onFailure = { moreError = it.message ?: string(R.string.could_not_load_more) }); more = false } }
@@ -53,12 +53,12 @@ import kotlinx.coroutines.launch
     Box(Modifier.fillMaxSize().background(RiffPodcast.ground).drawBehind { drawRect(Brush.verticalGradient(0f to tone.value, .36f to lerp(RiffPodcast.ground, tone.value, .55f), .7f to RiffPodcast.ground)) }) {
         LazyColumn(Modifier.fillMaxSize().testTag("podcast_show_list"), list, PaddingValues(bottom = bottom + RiffSpace.screenEdge)) {
             item("head") { ShowHead(title, shown?.artistName ?: known?.author.orEmpty(), cover, id, shown?.description.orEmpty(), status) }
-            if (loading) item("state:loading") { Box(Modifier.padding(horizontal = RiffPodcast.edge)) { ListSkeleton(string(R.string.loading)) } }
+            if (loading) item("state:loading") { Lively { ShowSkeleton() } }
             error?.let { item("state:problem") { Box(Modifier.padding(horizontal = RiffPodcast.edge)) { ContentProblem(it, onRetry = { retry++ }, onSignIn = { model.push(Route.Account) }) } } }
             if (!loading && error == null && episodes.isEmpty()) item("state:empty") { Box(Modifier.padding(horizontal = RiffPodcast.edge)) { ContentEmpty(string(R.string.nothing_here_yet)) } }
-            episodes.firstOrNull()?.let { newest -> item("newest") { NewestEpisode(newest, places[newest.id], provider, { model.sheet.isEmpty() && !list.isScrollInProgress }) { start(newest) } } }
+            episodes.firstOrNull()?.let { newest -> item("newest") { Lively { NewestEpisode(newest, places[newest.id], provider, { model.sheet.isEmpty() && !list.isScrollInProgress }) { start(newest) } } } }
             itemsIndexed(episodes.drop(1), key = { _, e -> e.id }) { _, e -> val place = places[e.id]
-                EpisodeRow(e, "", listOfNotNull(episodeSpan(e.seconds).takeIf { e.seconds > 0 }, e.age).joinToString(" · "), place, "show_episode", { if (e.seconds > 0 && longest > 0) LengthBar(e.seconds.toFloat() / longest, place?.part ?: 0f) }) { start(e) } }
+                Lively { EpisodeRow(e, "", listOfNotNull(episodeSpan(e.seconds).takeIf { e.seconds > 0 }, e.age).joinToString(" · "), place, "show_episode", { if (e.seconds > 0 && longest > 0) LengthBar(e.seconds.toFloat() / longest, place?.part ?: 0f) }) { start(e) } } }
             if (shown?.next != null || moreError != null) item("older") { Column { moreError?.let { Text(it, color = White, style = RiffPodcast.line, modifier = Modifier.padding(horizontal = RiffPodcast.edge).padding(top = RiffSpace.block).testTag("load_more_problem")) }
                 PodcastMore(null, string(if (more) R.string.loading else R.string.older_episodes), "load_more", Icons.Rounded.KeyboardArrowDown, enabled = !more) { older() } } }
         }

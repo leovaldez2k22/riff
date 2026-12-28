@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The video page and the player since test build 13. -->
+<resources>
+    <string name="watch_show_original">Original</string>
+    <string name="watch_translating">Translating…</string>
+    <string name="watch_course">Course</string>
+    <string name="watch_put_forward">From the maker</string>
+</resources>

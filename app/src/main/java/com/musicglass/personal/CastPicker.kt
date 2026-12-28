@@ -125,7 +125,7 @@ internal fun CastPicker(expanded: Boolean, anchor: androidx.compose.ui.unit.IntR
             val now = link.handler.laptopPlaying
             val phoneIsPlaying = localPlaying()
             val onLaptop = link.controllingLaptop || (now?.playing == true && !phoneIsPlaying)
-            Text(string(R.string.wifi_sync_output_hint), color = White.copy(alpha = .55f), style = RiffText.subtitle,
+            Text(string(R.string.wifi_sync_output_hint), color = White.copy(alpha = .55f), style = RiffText.subtitle.here(),
                 modifier = Modifier.padding(horizontal = RiffMenu.edge, vertical = RiffSpace.tight))
             OutputRow(PlayerIcons.Phone, string(R.string.this_phone),
                 when {
@@ -174,7 +174,7 @@ internal fun CastPicker(expanded: Boolean, anchor: androidx.compose.ui.unit.IntR
         }
         if (!canCast) return@PlayerActionMenu
         val routes = castRoutes()
-        Text(string(R.string.speakers_and_tvs), color = White.copy(alpha = .55f), style = RiffMenu.text,
+        Text(string(R.string.speakers_and_tvs), color = White.copy(alpha = .55f), style = RiffMenu.text.here(),
             modifier = Modifier.padding(horizontal = RiffMenu.edge, vertical = RiffSpace.item))
         routes.forEach { route ->
             val playing = route.isSelected && casting != null
@@ -185,7 +185,7 @@ internal fun CastPicker(expanded: Boolean, anchor: androidx.compose.ui.unit.IntR
                 onDismiss()
             }
         }
-        if (routes.isEmpty()) Text(string(R.string.looking_for_speakers), color = White.copy(alpha = .55f), style = RiffMenu.text,
+        if (routes.isEmpty()) Text(string(R.string.looking_for_speakers), color = White.copy(alpha = .55f), style = RiffMenu.text.here(),
             modifier = Modifier.padding(horizontal = RiffMenu.edge, vertical = RiffSpace.rowGap).testTag("cast_looking"))
         if (casting != null) OutputRow(PlayerIcons.Cast, string(R.string.stop_casting), casting, "cast_stop") {
             Cast.getSingletonInstance(context).endCurrentSession(true); onDismiss()
@@ -202,9 +202,9 @@ private fun OutputRow(icon: ImageVector, title: String, detail: String, tag: Str
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffMenu.iconGap)) {
         Icon(icon, contentDescription = null, tint = if (selected) Pink else White, modifier = Modifier.size(RiffMenu.icon))
         Column(Modifier.weight(1f)) {
-            Text(title, color = if (selected) Pink else White, style = RiffMenu.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (detail.isNotEmpty()) Text(detail, color = White.copy(alpha = .55f), style = RiffText.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = if (selected) Pink else White, style = RiffMenu.text.here(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (detail.isNotEmpty()) Text(detail, color = White.copy(alpha = .55f), style = RiffText.subtitle.here(), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (trailing != null) Text(trailing, color = if (selected) Pink else White.copy(alpha = .7f), style = RiffText.subtitle)
+        if (trailing != null) Text(trailing, color = if (selected) Pink else White.copy(alpha = .7f), style = RiffText.subtitle.here())
     }
 }

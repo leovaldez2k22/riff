@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.runtime.derivedStateOf
 import android.graphics.RenderEffect
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -66,6 +67,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
@@ -192,9 +194,12 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
         }
     }
     val active = names.indexOf(model.tab).coerceAtLeast(0)
-    val p = collapseProgress().coerceIn(0f, 1f)
-    val expandedAlpha = chromeCollapseExpandedTabsAlpha(p)
-    val collapsedAlpha = chromeCollapseIconAlpha(p)
+    fun p() = latestCollapse().coerceIn(0f, 1f)
+    fun expandedAlpha() = chromeCollapseExpandedTabsAlpha(p())
+    fun collapsedAlpha() = chromeCollapseIconAlpha(p())
+    val tabsShown by remember { derivedStateOf { expandedAlpha() > .01f } }
+    val iconShown by remember { derivedStateOf { collapsedAlpha() > .01f } }
+    val mostlyOpen by remember { derivedStateOf { expandedAlpha() > .5f } }
     BoxWithConstraints(Modifier.fillMaxWidth().height(height).pointerInput(compact, rightToLeft, density, height) {
         awaitEachGesture {
             val width = size.width.toFloat()
@@ -254,7 +259,6 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
         }
     }) {
         val mainWidth = maxWidth - height - RiffLiquidTabs.barGap
-        val leftNavWidth = lerp(mainWidth, height, p)
         val slot = mainWidth / 4
         val barWidth = maxWidth.value * density
         val barHeight = height.value * density
@@ -271,11 +275,11 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
         val tabsBackdrop = rememberRiffBackdrop()
         Row(Modifier.fillMaxSize().riffBackdropSource(tabsBackdrop), horizontalArrangement = Arrangement.SpaceBetween) {
             Surface(shape = RoundedCornerShape(height / 2), color = Color.Transparent,
-                modifier = Modifier.width(leftNavWidth).height(height).testTag("navigation").riffGlass(GlassRole.Bar, kyant = true)) {
+                modifier = Modifier.movingWidth { lerp(mainWidth, height, p()) }.height(height).testTag("navigation").riffGlass(GlassRole.Bar, kyant = true)) {
                 Box(Modifier.fillMaxSize()) {
-                    if (expandedAlpha > .01f) {
+                    if (tabsShown) {
                         Row(Modifier.align(Alignment.CenterStart).requiredWidth(mainWidth).fillMaxHeight()
-                            .graphicsLayer { alpha = expandedAlpha }, verticalAlignment = Alignment.CenterVertically) {
+                            .graphicsLayer { alpha = expandedAlpha() }, verticalAlignment = Alignment.CenterVertically) {
                             names.take(4).forEach { name ->
                                 // The selected tab stays lit under a moving lens: the choice is made when the finger lets go.
                                 NavItem(name, names[active] == name, !largeText, Modifier.weight(1f)) {
@@ -284,7 +288,7 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
                             }
                         }
                     }
-                    if (collapsedAlpha > .01f) {
+                    if (iconShown) {
                         val shownTab = collapsedNavTabName(model.tab, lastMainTab)
                         Box(Modifier.fillMaxSize().testTag("nav_collapsed_expand")
                             .semantics {
@@ -292,8 +296,8 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
                                 role = Role.Button
                                 onClick { onExpandNav(); true }
                             }.graphicsLayer {
-                                alpha = collapsedAlpha
-                                val s = lerpFloat(.82f, 1f, collapsedAlpha); scaleX = s; scaleY = s
+                                alpha = collapsedAlpha()
+                                val s = lerpFloat(.82f, 1f, collapsedAlpha()); scaleX = s; scaleY = s
                             }, contentAlignment = Alignment.Center) {
                             Icon(NavIcons.forTab(shownTab), contentDescription = null,
                                 tint = if (active < 4) Pink else White,
@@ -311,12 +315,12 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
                 }
             }
         }
-        if (expandedAlpha > .01f) {
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = expandedAlpha }) {
+        if (tabsShown) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = expandedAlpha() }) {
                 RestingPill(::frame, density, accessibility.solidControls)
             }
         }
-        if (lensShown && !still && expandedAlpha > .5f) TabLens(::frame, tabsBackdrop, LocalRiffBackdrop.current, barWidth, barHeight, density)
+        if (lensShown && !still && mostlyOpen) TabLens(::frame, tabsBackdrop, LocalRiffBackdrop.current, barWidth, barHeight, density)
     }
 }
 
@@ -396,28 +400,33 @@ internal fun NavItem(name: String, selected: Boolean, showLabel: Boolean,
 /** [tinted] off: every tab in the plain colours, for Kyant's bar, where the pill's pink copy shows which is chosen. */
 @Composable
 internal fun NavItem(name: String, selected: Boolean, showLabel: Boolean,
-    modifier: Modifier, tinted: Boolean, onClick: () -> Unit) {
+    modifier: Modifier, tinted: Boolean, onClick: () -> Unit) =
+    NavItem(remember(name) { LiquidTab(name, NavIcons.forTab(name), "tab_${name.lowercase()}") { keyLabel(name) } }, selected, showLabel, modifier, tinted, onClick = onClick)
+
+@Composable
+internal fun NavItem(tab: LiquidTab, selected: Boolean, showLabel: Boolean,
+    modifier: Modifier, tinted: Boolean, accent: Color = Pink, onClick: () -> Unit) {
     Column(modifier.fillMaxSize().onKeyEvent {event ->
         // The key-down is used too (5.6.5), so Space on a focused tab does not also reach the shell's play/pause.
         if(event.key in listOf(Key.Enter,Key.NumPadEnter,Key.Spacebar)) {if(event.type==KeyEventType.KeyUp) onClick();true} else false
-    }.focusable().testTag("tab_${name.lowercase()}")
+    }.focusable().testTag(tab.tag)
         .semantics {
-            contentDescription = string(if (selected) R.string.x_tab_selected else R.string.x_tab, keyLabel(name))
+            contentDescription = string(if (selected) R.string.x_tab_selected else R.string.x_tab, tab.label())
             this.selected = selected
             role = Role.Tab
             onClick { onClick(); true }
         },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        NavFace(name, if (selected && tinted) Pink else null, showLabel)
+        NavFace(tab, if (selected && tinted) accent else null, showLabel)
     }
 }
 
+@Composable internal fun NavFace(name: String, tint: Color?, showLabel: Boolean) = NavFace(remember(name) { LiquidTab(name, NavIcons.forTab(name), "") { keyLabel(name) } }, tint, showLabel)
 /** A tab's icon and label; [tint] colours both (the pill's copy, or the selected tab), null the plain colours. */
-@Composable internal fun NavFace(name: String, tint: Color?, showLabel: Boolean) {
-    val icon = NavIcons.forTab(name)
+@Composable internal fun NavFace(tab: LiquidTab, tint: Color?, showLabel: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(icon, contentDescription = null, tint = tint ?: White, modifier = Modifier.size(23.dp))
-        if (showLabel) Text(keyLabel(name), color = tint ?: if(LocalAccessibilitySettings.current.solidControls) White else Muted, fontSize = 10.sp, maxLines = 1)
+        Icon(if (tint == null) tab.icon else tab.chosen, contentDescription = null, tint = tint ?: White, modifier = Modifier.size(23.dp))
+        if (showLabel) Text(tab.label(), color = tint ?: if(LocalAccessibilitySettings.current.solidControls) White else Muted, fontSize = if (LocalPageFont.current == null) RiffShell.tabName else RiffShell.tabNameKept, lineHeight = if (LocalPageFont.current == null) RiffShell.tabLine else TextUnit.Unspecified, fontFamily = LocalPageFont.current, maxLines = 1)
     }
 }
 

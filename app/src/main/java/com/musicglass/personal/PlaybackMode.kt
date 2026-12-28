@@ -40,9 +40,30 @@ internal object PlaybackModes {
     var quality by mutableStateOf(DEFAULT_VIDEO_QUALITY)
     /** Whether closed captions/subtitles are enabled on video playback. */
     var captions by mutableStateOf(false)
+    /** The phone is silent and captions are wanted then. */
+    var quiet by mutableStateOf(false)
+    val words get() = captions || quiet
+    /** The speed the next video of Watch starts at; songs and episodes keep their own ([PlaybackSpeeds]). */
+    @Volatile var watchSpeed = 1f
+    /** Whether Watch passes over silence, whatever the setting for songs says. */
+    @Volatile var watchSkipsSilence = false
+    /** Whether Watch plays loud and quiet videos equally loud. */
+    @Volatile var watchEvens = false
+    /** More is loaded before a video begins and ahead of it, for slow internet. */
+    @Volatile var watchAhead = false
+    /** How much later than its sound a picture is shown, for headphones that are late themselves. */
+    @Volatile var pictureLateUs = 0L
+    /** What Watch's settings ask of a video's stream; null in Listen, which takes what comes. */
+    @Volatile var wishes: StreamWishes? = null
+    /** The media id of what is about to be replaced: neither its picture nor another quality of it is fetched any more. */
+    @Volatile var leaving: String? = null
+    fun watches(item: MediaItem?) = item?.mediaMetadata?.extras?.getBoolean(WATCH_ITEM) == true
     val picture get() = watch && seen
 
-    fun loadDefaultQuality(context: Context) { quality = defaultVideoQuality(context) }
+    /** True while Watch is shown: its own quality holds, also when the service starts after it. */
+    @Volatile var watchDecides = false
+    fun loadDefaultQuality(context: Context) { if (!watchDecides) quality = defaultVideoQuality(context); captions = prefs(context).getBoolean("captions", captions) }
+    fun keepCaptions(context: Context) = prefs(context).edit().putBoolean("captions", captions).apply()
 
     private fun prefs(context: Context) = context.getSharedPreferences("playback_mode", Context.MODE_PRIVATE)
     fun chosen(context: Context, station: Boolean) = prefs(context).getBoolean(if (station) "station" else "episode", false)
@@ -50,6 +71,12 @@ internal object PlaybackModes {
     /** Something else starts: the last choice for its kind, and on mobile data sound until the picture is asked for. */
     fun start(context: Context, station: Boolean) { watch = startsWatching(chosen(context, station), MeteredNetwork.metered(context) || dataSaverOn(context)) }
 }
+/**
+ * [codec] is the only kind of picture wanted ("vp9", "av01", "avc1"), [softly] the kinds this phone's chip cannot play, [hdr]
+ * whether HDR pictures may come, [small] the smallest version of each size, [language] an automatic dub, and [client] what
+ * Riff connects as first. A wish that would leave a size without a picture is dropped for that size.
+ */
+internal data class StreamWishes(val codec: String? = null, val softly: Set<String> = emptySet(), val hdr: Boolean = true, val small: Boolean = false, val language: String? = null, val client: String? = null)
 internal fun startsWatching(chosen: Boolean, metered: Boolean) = chosen && !metered
 
 /** Only live streams and what is not music can have a picture. */
@@ -80,21 +107,31 @@ internal fun qualitySwitchAction(wanted: Boolean, able: Boolean, has: Boolean, q
 internal class PictureSwitch(scope: CoroutineScope, private val player: ExoPlayer, private val context: Context, private val reload: suspend (String, Boolean, Boolean) -> Boolean) {
     private var moved by mutableIntStateOf(0)
     private var appliedQuality: VideoQuality = PlaybackModes.quality
+    /** The player's own level is touched only when this changes: otherwise it belongs to the crossfade. */
+    private var silent = false
+    private fun hush() { val now = screenMute.value && PlaybackModes.watches(player.currentMediaItem); if (now != silent) { silent = now; player.volume = if (now) 0f else 1f } }
     init {
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                PlaybackModes.leaving = null
+                hush()
                 if (PlaybackModes.picture && mediaItem != null && takesPicture(mediaItem) && mediaItem.mediaMetadata.extras?.getBoolean("video") == true) {
                     player.showPicture(true, context)
                 }
-                moved++
+                VideoWords.over(); moved++
             }
+            override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) = VideoWords.say(cueGroup)
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) = player.chooseWords(tracks)
         })
-        scope.launch { snapshotFlow { listOf(PlaybackModes.picture, PlaybackModes.seen, moved, PlaybackModes.quality, PlaybackModes.captions) }.collectLatest {
+        scope.launch { snapshotFlow { listOf(PlaybackModes.picture, PlaybackModes.seen, moved, PlaybackModes.quality, PlaybackModes.words, SoundTracks.turn) }.collectLatest {
             val wanted = PlaybackModes.picture; val seen = PlaybackModes.seen
             // A glance at another app should not cost a station two gaps.
             if (!wanted && !seen && PlaybackModes.watch) delay(LEAVE_MS)
-            follow(wanted)
+            follow(wanted); player.chooseWords()
         } }
+        scope.launch { snapshotFlow { PlaybackModes.captions }.collectLatest { PlaybackModes.keepCaptions(context) } }
+        scope.launch { snapshotFlow { VideoWords.picked to VideoWords.language }.collectLatest { player.chooseWords() } }
+        scope.launch { screenMute.collect { hush() } }
     }
     private suspend fun follow(wanted: Boolean) {
         val item = player.currentMediaItem ?: return; val extras = item.mediaMetadata.extras
@@ -103,6 +140,14 @@ internal class PictureSwitch(scope: CoroutineScope, private val player: ExoPlaye
         val quality = PlaybackModes.quality
         val qualityChanged = quality != appliedQuality
         appliedQuality = quality
+        // Another language of the same video is another stream, taken up where this one is.
+        SoundTracks.changed?.takeIf { it == item.mediaId.removePrefix("yt:") }?.let { id ->
+            if (wanted && able) player.showPicture(true, context)
+            if (!reload(item.entryId(), wanted && able, true) && SoundTracks.picked(id) != null) SoundTracks.giveUp(id)
+            SoundTracks.taken(id); return
+        }
+        // Another video was tapped: what is asked of it now must not bring this one, paused, in between.
+        if (PlaybackModes.leaving == item.mediaId) return
         val isHls = item.localConfiguration?.mimeType == androidx.media3.common.MimeTypes.APPLICATION_M3U8
         when (qualitySwitchAction(wanted, able, has, qualityChanged, isHls)) {
             QualitySwitchAction.FlushSeek -> {
@@ -133,8 +178,10 @@ private fun Player.showPicture(on: Boolean, context: Context) {
     val (maxW, maxH) = effectiveVideoSize(PlaybackModes.quality, MeteredNetwork.metered(context))
     trackSelectionParameters = trackSelectionParameters.buildUpon()
         .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !on)
-        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !on || !PlaybackModes.captions)
-        .setMaxVideoSize(maxW, maxH).build()
+        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !on || !PlaybackModes.words)
+        // Watch: as large either way, for tall videos too, and what was chosen rather than what the connection seems to bear.
+        .setMaxVideoSize(maxW, if (PlaybackModes.wishes == null) maxH else maxW)
+        .setForceHighestSupportedBitrate(on && PlaybackModes.wishes != null && PlaybackModes.quality != VideoQuality.Auto && currentMediaItem?.mediaMetadata?.extras?.getBoolean("live") != true).build()
 }
 /** The player as songs need it: decoded sound only (amplification needs it), and no picture until one is asked for. */
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])

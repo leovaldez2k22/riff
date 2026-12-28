@@ -155,7 +155,8 @@ not written, because a test in the app's own package runs with the app's user id
 
 - backup is off (`allowBackup=false`, no legacy rules) and the data extraction rules exclude everything from
   both cloud backup and device transfer;
-- cleartext is off and there is no network security override;
+- cleartext is off and there is no network security override; the full Riff has one reviewed override, since 23 December 2026
+  (owner): plain HTTP to a user's own Jellyfin server, while every service Riff itself uses is HTTPS-only by name;
 - the app is not debuggable, not test-only, not profileable from the shell, has no shared user id and no
   instrumentation entry;
 - the exported components are exactly five: `MainActivity` (launcher), `MusicPlaybackService` (above),
@@ -167,6 +168,8 @@ not written, because a test in the app's own package runs with the app's user id
 - no class, file or manifest entry from the test, stress, fixture or benchmark builds is inside;
 - no key or credential file is inside;
 - and, for a signed APK, the certificate is the one pinned in `docs/release-signing.md`.
+
+Riff 1.0 adds, not in Riff Lite (27 December 2026): `LauncherWatch`, Watch's own icon, off until it is asked for in Watch's settings, which opens `MainActivity` as every icon does; `watch.WatchTile`, which only the system can bind; `SYSTEM_ALERT_WINDOW` for the chat of a live video over other apps, which works only once the user allows it in Android's settings; and `USE_BIOMETRIC` for Watch's lock.
 
 The lists in the script are the review: a new exported component or permission fails the check until someone
 adds it on purpose. For an unsigned APK the certificate line reads "not checked", which is not a pass.

@@ -154,9 +154,17 @@ class PlayerFixesDeviceTest {
                 }
             }
         }
-        compose.waitUntil(10_000) { miniBounds != null && "title" in elements && "artist" in elements }
+        // A phone that has just started can end the player's service for being slow. The mini player then rightly says
+        // "Stopped unexpectedly" where the artist stands; that line is not what this test is about.
+        CrashNotice.load(compose.activity)
+        compose.waitUntil(20_000) { CrashNotice.clear(compose.activity); miniBounds != null && "title" in elements && "artist" in elements && "art" in elements }
+        // On a busy phone the cover comes later than the words: until it is there, its darker stand-in is.
+        fun coverShown() = compose.onNodeWithTag("stage").captureToImage().asAndroidBitmap().let { stage ->
+            val art = elements.getValue("art"); android.graphics.Color.red(stage.getPixel(art.center.x.toInt(), art.center.y.toInt())) > 180 }
+        val coverBy = android.os.SystemClock.uptimeMillis() + 20_000
+        while (!coverShown()) { assertTrue("the cover never came", android.os.SystemClock.uptimeMillis() < coverBy); Thread.sleep(200) }
         fun mini(name: String): Bitmap {
-            compose.waitForIdle(); Thread.sleep(400); compose.waitForIdle()
+            CrashNotice.clear(compose.activity); compose.waitForIdle(); Thread.sleep(400); compose.waitForIdle()
             val stage = compose.onNodeWithTag("stage").captureToImage().asAndroidBitmap()
             val r = miniBounds!!
             compose.activity.getExternalFilesDir(null)?.resolve("q18-055-$name.png")?.outputStream()?.use {

@@ -1,5 +1,8 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.performTextInput
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
@@ -140,6 +143,20 @@ class SearchPageTest {
         val list = compose.onNodeWithTag("search_list").fetchSemanticsNode().boundsInRoot
         assertTrue("Two tiles fit across 393 dp, so one tile takes under half the list: $tile in $list", tile.width < list.width / 2f && tile.left > list.left)
     }
+    @Test fun aTypingMistakeIsSaidAndTheTypedWordsCanStillBeSearched() {
+        val note = """{"showingResultsForRenderer":{"correctedQueryEndpoint":{"searchEndpoint":{"query":"fixture"}}}}"""
+        val model = ShellModel().apply { searchQuery = "fixtrue" }
+        val w = page(model) { call -> when (call.field("params")) {
+            null -> ProviderWorld.Reply("""{"note":$note,"answer":${providerFixture("search-mixed.json")}}""")
+            "QgIIAQ==" -> reply("search-mixed.json")
+            else -> reply("search-songs.json")
+        } }
+        compose.awaitTag("search_corrected"); compose.onNodeWithText("Showing results for “fixture”").assertExists()
+        assertEquals("The songs are asked for beside everything", 2, w.calls.count { it.endpoint == "search" })
+        compose.onNodeWithTag("search_exact").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.count("search_corrected") == 0 && compose.count("search_top_result") == 1 }
+        assertTrue("The words went out as they were typed", w.calls.any { it.field("params") == "QgIIAQ==" && it.field("query") == "fixtrue" })
+    }
     @Test fun nothingFoundUnderOneKindOffersEveryKind() {
         val model = ShellModel().apply { searchQuery = "fixture"; searchFilter = "Songs" }
         page(model) { reply("search-empty.json") }
@@ -156,6 +173,13 @@ class SearchPageTest {
         assertTrue("Reading results is no search of its own", SearchHistory.get(context).entries.none { it == "fixture" })
         compose.onNodeWithTag("search_input").performClick(); compose.onNodeWithTag("search_input").performImeAction()
         compose.waitUntil(5_000) { SearchHistory.get(context).entries == listOf("fixture") }
+    }
+    /** A real keyboard: the field got the focus in the same frame as its words changed, and the older kind of field crashed. */
+    @Test fun theFieldTakesWordsAndTheFocusAtOnceAndLosesNoLetter() {
+        val model = ShellModel().apply { searchFilter = "Songs"; searchQuery = "fixture" }; page(model) { reply("search-songs.json") }; compose.awaitTag("search_clear")
+        val field = compose.onNodeWithTag("search_input"); compose.onNodeWithTag("search_clear").performClick(); compose.waitForIdle(); field.assertIsFocused(); assertEquals("", model.searchQuery)
+        "knots and boats".forEach { field.performTextInput(it.toString()) }; compose.waitForIdle(); assertEquals("knots and boats", model.searchQuery); field.assertTextContains("knots and boats")
+        compose.runOnIdle { model.searchQuery = "sails" }; compose.waitForIdle(); field.assertTextContains("sails"); field.performTextInput("x".repeat(600)); compose.waitForIdle(); assertEquals(ShellSavedState.MAX_QUERY, model.searchQuery.length)
     }
     @Test fun openingAResultKeepsItForNextTime() {
         val model = ShellModel().apply { searchQuery = "fixture"; searchFilter = "Songs" }

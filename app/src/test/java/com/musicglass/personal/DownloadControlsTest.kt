@@ -27,6 +27,7 @@ class DownloadControlsTest {
         when(method.name) {
             "equals"->proxy===args?.firstOrNull();"hashCode"->System.identityHashCode(proxy);"toString"->"Controls fixture"
             "getState"->state;"getPositionMs"->0L
+            "readQueueMixes"->null
             else->error("Unexpected playback call: ${method.name}")
         }
     } as PlaybackGateway
@@ -56,7 +57,7 @@ class DownloadControlsTest {
         compose.onNodeWithTag("settings_storage").performClick()
         assertEquals(Route.Settings(SettingsSection.Storage),model.current)
         onStorage=true
-        compose.onNodeWithTag("settings_clear_cache").performClick()
+        compose.onNodeWithTag("settings_clear_cache").performScrollTo().performClick()
         compose.onNodeWithText("Clear playback cache?").assertIsDisplayed()
         // Q12: the button names what it does, and the prompt says what is kept.
         compose.onNodeWithTag("confirm_clear_cache").assertTextEquals("Clear cache")
@@ -64,7 +65,7 @@ class DownloadControlsTest {
         assertTrue(cache.isCached(key,0,4));assertEquals("",notice)
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithText("Clear playback cache?").assertDoesNotExist();assertTrue(cache.isCached(key,0,4))
-        compose.onNodeWithTag("settings_clear_cache").performClick()
+        compose.onNodeWithTag("settings_clear_cache").performScrollTo().performClick()
         compose.onNodeWithTag("confirm_clear_cache").performClick()
         compose.waitUntil(10_000) {notice.isNotEmpty()}
         assertFalse(cache.isCached(key,0,4));assertEquals("Playback cache cleared; downloads kept",notice)

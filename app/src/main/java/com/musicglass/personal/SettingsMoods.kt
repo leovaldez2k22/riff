@@ -1,10 +1,6 @@
 package com.musicglass.personal
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -90,7 +86,7 @@ internal fun moodSummary(values: MoodValues): String = listOfNotNull(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SettingIcon(icon, on || true, tint = colour)
             Spacer(Modifier.weight(1f))
-            AnimatedVisibility(on, enter = scaleIn(GlassMotion.pop(motion)) + fadeIn(), exit = scaleOut() + fadeOut()) {
+            AnimatedVisibility(on, enter = popsIn(), exit = popsOut()) {
                 Icon(Icons.Rounded.CheckCircle, string(R.string.mood_is_on), tint = White)
             }
             if (mood.builtIn == null) IconButton(onRemove, Modifier.size(RiffSettings.badge)) {

@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.input.pointer.PointerEventPass
 import android.content.pm.ActivityInfo
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityManager
@@ -71,6 +72,21 @@ import kotlin.math.abs
  * Shared landscape full-screen video player for Podcasts and Radio (review 3.1, 4.2, 4.3).
  * Forces sensor landscape edge-to-edge with transient system bars and restores orientation on dispose.
  */
+/** What the controls of full screen can read and do, for a player that lays them out its own way. */
+internal class FullScreenControls(
+    val isLive: Boolean, val playing: Boolean, val durationMs: Long, val at: () -> Long, val speed: Float, val behindMs: Long,
+    /** Something was touched: the controls stay a while longer. */
+    val touched: () -> Unit, val toggle: () -> Unit, val settings: () -> Unit, val chapters: () -> Unit, val lock: () -> Unit, val leave: () -> Unit, val goLive: () -> Unit,
+    /** Something is open over the controls: they stay for as long as it is. */
+    val busy: (Boolean) -> Unit, val timeline: @Composable () -> Unit,
+    /** A finger is moving through the video: only the line and what it points at should show. */
+    val scrubbing: Boolean = false,
+    /** Moves by that many seconds, back when negative. */
+    val skip: (Int) -> Unit = {},
+    /** Puts the controls away. */
+    val hide: () -> Unit = {},
+)
+
 @Composable internal fun FullScreenPlayer(
     title: String,
     subtitle: String,
@@ -82,6 +98,22 @@ import kotlin.math.abs
     onSoundOnly: () -> Unit,
     onNotice: (String) -> Unit,
     onClose: () -> Unit,
+    backSeconds: Int = FS_BACK_SECONDS,
+    forwardSeconds: Int = FS_FORWARD_SECONDS,
+    slides: FullScreenSlides? = null,
+    marks: List<BarMark> = emptyList(),
+    /** Stands upright, for a picture taller than wide. */
+    upright: Boolean = false,
+    /** Turns with the phone, as the rest of Riff does, whichever way it stands now. */
+    free: Boolean = false,
+    /** False while something else still lies over it: its controls come in once it is seen. */
+    seen: Boolean = true,
+    controls: (@Composable BoxScope.(FullScreenControls) -> Unit)? = null,
+    /** Shows what double taps skipped, in seconds and 0 for nothing, instead of the small words at the side. */
+    skipMark: (@Composable BoxScope.(Int) -> Unit)? = null,
+    /** Kept by whoever locks the screen from elsewhere too; [unlock] is then the way out, in place of holding the pill. */
+    lock: FullScreenLock? = null,
+    unlock: (@Composable BoxScope.(onUnlock: () -> Unit) -> Unit)? = null,
     videoContent: @Composable BoxScope.(zoom: VideoZoom) -> Unit,
 ) {
     val context = LocalContext.current
@@ -92,13 +124,14 @@ import kotlin.math.abs
     val talkBack = remember(context) { context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true }
 
     var controlsVisible by remember { mutableStateOf(true) }
-    var locked by remember { mutableStateOf(false) }
-    var unlockPrompt by remember { mutableStateOf(false) }
+    val latch = lock ?: remember { FullScreenLock() }
+    var locked by latch::on
+    var unlockPrompt by latch::asks
     var settingsOpen by remember { mutableStateOf(false) }
     var chaptersOpen by remember { mutableStateOf(false) }
     var outputOpen by remember { mutableStateOf(false) }
     // Pinch zoom (owner, 12 December 2026): fit to 3x, a strong vibration at full screen, one finger moves a zoomed picture.
-    val zoom = remember { VideoZoom() }
+    val zoom = remember(slides) { VideoZoom(slides?.zoomMost ?: VIDEO_ZOOM_MAX) }
     var pinching by remember { mutableStateOf(false) }
     var zoomPill by remember { mutableStateOf(false) }
     var zoomPillTick by remember { mutableIntStateOf(0) }
@@ -106,19 +139,24 @@ import kotlin.math.abs
 
     var scrubbing by remember { mutableStateOf(false) }
     var scrubMs by remember { mutableLongStateOf(0L) }
+    // Watch: back near where the finger set out, it is held at that very place.
+    var snap by remember { mutableStateOf<SeekSnap?>(null) }
+    fun snapped(to: Long) = snap?.place(to) { uiHaptic(HapticCue.Threshold) } ?: to
     val at = remember(playback) { { if (scrubbing) scrubMs else playback.positionMs } }
     val buffered = remember(playback) { { playback.bufferedMs } }
     val durationMs by remember(playback, isLive) { derivedStateOf { if (isLive) playback.seekableWindowMs.coerceAtLeast(playback.state.durationMs) else playback.state.durationMs } }
-    val playing by remember(playback) { derivedStateOf { playback.state.wantsPlayback } }
+    // Once it is over nothing plays any more, even though the player still wants to.
+    val ended by remember(playback) { derivedStateOf { playback.state.playback.status == PlaybackStatus.Ended } }
+    val playing by remember(playback) { derivedStateOf { playback.state.wantsPlayback && playback.state.playback.status != PlaybackStatus.Ended } }
     val speed by remember(playback) { derivedStateOf { playback.state.speed } }
     val liveOffsetMs by remember(playback, isLive) { derivedStateOf { if (isLive) playback.liveOffsetMs else 0L } }
 
-    val doubleTap = remember { DoubleTapAccumulator() }
+    val doubleTap = remember(backSeconds, forwardSeconds) { DoubleTapAccumulator(backSeconds, forwardSeconds) }
     var skipFeedback by remember { mutableIntStateOf(0) }
     var skipJob by remember { mutableStateOf<Job?>(null) }
-    var pendingTapJob by remember { mutableStateOf<Job?>(null) }
-    var lastTapMs by remember { mutableLongStateOf(0L) }
-    var lastTapSide by remember { mutableIntStateOf(0) }
+    // A tap at a side shows or hides the controls at once; a second one takes that back and skips.
+    val taps = remember { TapCount(FS_DOUBLE_TAP_MS) }; var before by remember { mutableStateOf(true) }
+    fun sideOf(x: Float, wide: Int) = when { x < wide / 3f -> -1; x > wide * 2 / 3f -> 1; else -> 0 }
 
     // Commit overlay state inside a mutable snapshot so multi-field transitions apply atomically and wake Compose immediately.
     fun commitOverlay(update: () -> Unit) {
@@ -133,20 +171,23 @@ import kotlin.math.abs
             else -> onClose()
         }
     }
+    val turnedBefore = remember(activity) { activity?.requestedOrientation }
+    LaunchedEffect(activity, upright, free) { activity?.requestedOrientation = if (free) ActivityInfo.SCREEN_ORIENTATION_USER else if (upright) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE }
     DisposableEffect(activity) {
         if (activity == null) return@DisposableEffect onDispose {}
-        val before = activity.requestedOrientation
         val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         bars.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose { activity.requestedOrientation = before; bars.show(WindowInsetsCompat.Type.systemBars()) }
+        onDispose { turnedBefore?.let { activity.requestedOrientation = it }; bars.show(if (Edition.statusBar) WindowInsetsCompat.Type.systemBars() else WindowInsetsCompat.Type.navigationBars()) }
     }
 
     // Auto-hide controls after 3 s of playing unless paused, scrubbing, locked, TalkBack, or panel/output picker open.
-    LaunchedEffect(controlsVisible, playing, scrubbing, settingsOpen, chaptersOpen, outputOpen, locked, talkBack, interactionTick) {
-        if (controlsVisible && playing && !scrubbing && !settingsOpen && !chaptersOpen && !outputOpen && !locked && !talkBack) {
-            delay(FS_HIDE_DELAY_MS)
+    val stays = LocalControlsStay.current; val asked = LocalControlsAsked.current; val begun = remember { asked }
+    LaunchedEffect(ended) { if (ended && !locked) commitOverlay { controlsVisible = true } }
+    LaunchedEffect(asked) { if (asked != begun && !locked) commitOverlay { controlsVisible = true; interactionTick++ } }
+    LaunchedEffect(controlsVisible, playing, scrubbing, settingsOpen, chaptersOpen, outputOpen, locked, talkBack, interactionTick, stays) {
+        if (stays != null && controlsVisible && playing && !scrubbing && !settingsOpen && !chaptersOpen && !outputOpen && !locked && !talkBack) {
+            delay(stays)
             commitOverlay { controlsVisible = false }
         }
     }
@@ -177,43 +218,64 @@ import kotlin.math.abs
     fun triggerDoubleTap(forward: Boolean) {
         val total = doubleTap.tap(forward, SystemClock.uptimeMillis())
         skipFeedback = total
-        skipBy(if (forward) FS_FORWARD_SECONDS else -FS_BACK_SECONDS)
+        skipBy(if (forward) forwardSeconds else -backSeconds)
         skipJob?.cancel()
         skipJob = scope.launch { delay(FS_DOUBLE_TAP_CHAIN_MS); skipFeedback = 0; doubleTap.clear() }
     }
 
+    val fills = slides?.fills == true; val fillAt = zoom.fill
+    // The screen turns a moment after this opens: until it lies as the video does, filling it would cut most of the picture
+    // away (owner, 24 December). What was filled by itself is filled anew when the screen's size changes.
+    val turned = upright || zoom.screen.width > zoom.screen.height; var filled by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(fills, fillAt, turned) { if (fills && turned && fillsWell(fillAt) && (!zoom.zoomed || zoom.scale == filled)) { zoom.fillNow(); filled = zoom.scale } }
     val dragClosePx = with(density) { RiffFullPlayer.dragClose.toPx() }
     // Never let popups over full-screen video record the root SurfaceView into an offscreen frosted GraphicsLayer.
     CompositionLocalProvider(LocalFrostedBackdrop provides null) {
-    Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { zoom.screen = it.toSize() }.testTag("fs_player")) {
+    Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { zoom.screen = it.toSize() }.testTag("fs_player")
+        // The second tap is taken here, before a button that came up with the first could have it.
+        .pointerInput(locked, talkBack) { awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial); val side = sideOf(down.position.x, size.width)
+            // While a skip stands on the picture each single tap on that half of it goes further (owner, 25 December 2026).
+            val chained = skipFeedback != 0 && (down.position.x > size.width / 2f) == (skipFeedback > 0)
+            if (locked || talkBack || side == 0 && !chained) return@awaitEachGesture
+            val goesOn = !chained && taps.goesOn(down.position, down.uptimeMillis, size.width / 3f); if (!goesOn && !chained) return@awaitEachGesture
+            down.consume(); takenTap(down.id, down.position) ?: return@awaitEachGesture
+            taps.forget(); if (goesOn) commitOverlay { controlsVisible = before }; triggerDoubleTap(forward = if (chained) skipFeedback > 0 else side > 0)
+        } }) {
         videoContent(zoom)
 
-        // Gesture capture layer: single tap (0.25 s), double tap left/right thirds, drag down to leave (at fit size), pinch to
+        // Gesture capture layer: single tap, double tap left/right thirds, drag down to leave (at fit size), pinch to
         // zoom, one finger to move a zoomed picture.
         Box(Modifier.fillMaxSize().testTag("fs_gesture_surface")
-            .pointerInput(locked, talkBack, isLive, durationMs) {
+            .pointerInput(locked, talkBack, isLive, durationMs, slides) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    val downPos = down.position
-                    val downTime = SystemClock.uptimeMillis()
+                    if (down.isConsumed) return@awaitEachGesture
+                    val downPos = down.position; var upMs = down.uptimeMillis
                     var draggedDown = 0f
                     var pinched = false
                     var moved = false
+                    var slid = false
+                    var held = false
                     // A drag that starts on a zoomed picture moves it; only a picture at its fit size can be dragged away.
-                    val panning = zoom.zoomed
+                    // Where slides do something, a picture that just fills the screen leaves the finger to them.
+                    val panning = zoom.zoomed && !(slides != null && zoom.atFill)
                     val centre = Offset(size.width / 2f, size.height / 2f)
                     zoom.holdPx = VIDEO_FILL_HOLD_DP.dp.toPx(); zoom.letGoPx = VIDEO_FILL_LET_GO_DP.dp.toPx()
                     while (true) {
-                        val event = awaitPointerEvent()
+                        // A finger that stays where it came down holds the picture, for a player that does something with that.
+                        val waits = slides != null && !held && !moved && !pinched && !panning && !locked && !talkBack
+                        val event = if (waits) withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { awaitPointerEvent() } else awaitPointerEvent()
+                        if (event == null) { held = true; slides?.hold(true); commitOverlay { controlsVisible = false }; continue }
                         val pressed = event.changes.count { it.pressed }
-                        if (!locked && !talkBack && pressed >= 2) {
+                        if (!locked && !talkBack && pressed >= 2 && slides?.pinches != false) {
                             val factor = event.calculateZoom()
                             val pan = if (zoom.locked) Offset.Zero else event.calculatePan()
                             // Centroid size is the fingers' mean distance from their middle: twice it is roughly their spread.
                             val spread = 2f * (event.calculateCentroidSize(useCurrent = true) - event.calculateCentroidSize(useCurrent = false))
                             if (factor != 1f || pan != Offset.Zero) {
                                 if (!pinched) { pinched = true; pinching = true; zoomPill = true }
-                                if (zoom.zoomBy(factor, event.calculateCentroid(useCurrent = true) - centre, pan, spread)) uiHaptic(HapticCue.VideoFullScreen)
+                                if (zoom.zoomBy(factor, event.calculateCentroid(useCurrent = true) - centre, pan, spread) && slides?.felt != false) uiHaptic(HapticCue.VideoFullScreen)
                                 event.changes.forEach { it.consume() }
                             }
                         } else if (!locked && !talkBack && pressed == 1 && !pinched) {
@@ -221,47 +283,40 @@ import kotlin.math.abs
                             val delta = c.position - downPos
                             if (delta.getDistance() > viewConfiguration.touchSlop) moved = true
                             if (panning) { if (moved) { zoom.panBy(c.positionChange()); c.consume() } }
-                            else if (delta.y > 0f && abs(delta.y) > abs(delta.x) * 1.3f) draggedDown = delta.y
+                            else if (held) slides?.held(delta)
+                            else if (moved && slides?.move(downPos, delta, size.toSize()) == true) { slid = true; c.consume() }
+                            else if (!slid && delta.y > 0f && abs(delta.y) > abs(delta.x) * 1.3f) draggedDown = delta.y
                         }
-                        if (pressed == 0) break
+                        if (pressed == 0) { upMs = event.changes.first().uptimeMillis; break }
                     }
+                    if (held) slides?.hold(false)
+                    if (moved) slides?.end(cancelled = pinched || !slid)
                     if (pinched) {
                         pinching = false
-                        if (zoom.settle()) uiHaptic(HapticCue.VideoFullScreen)
+                        if (zoom.settle() && slides?.felt != false) uiHaptic(HapticCue.VideoFullScreen)
                         zoomPillTick++
                         return@awaitEachGesture
                     }
                     if (!locked && !talkBack && !panning && draggedDown >= dragClosePx) { uiHaptic(); onClose(); return@awaitEachGesture }
-                    if (moved) return@awaitEachGesture
+                    if (moved || held) return@awaitEachGesture
                     if (locked) { commitOverlay { unlockPrompt = true }; return@awaitEachGesture }
                     if (talkBack) { commitOverlay { controlsVisible = !controlsVisible; interactionTick++ }; return@awaitEachGesture }
 
-                    val third = size.width / 3f
-                    val side = when { downPos.x < third -> -1; downPos.x > third * 2f -> 1; else -> 0 }
-                    if (side == 0) {
-                        commitOverlay { controlsVisible = !controlsVisible; interactionTick++ }
-                    } else if (downTime - lastTapMs <= FS_SINGLE_TAP_DELAY_MS && lastTapSide == side) {
-                        pendingTapJob?.cancel()
-                        lastTapMs = 0L
-                        triggerDoubleTap(forward = side > 0)
-                    } else {
-                        lastTapMs = downTime; lastTapSide = side
-                        pendingTapJob?.cancel()
-                        pendingTapJob = scope.launch {
-                            delay(FS_SINGLE_TAP_DELAY_MS)
-                            commitOverlay { controlsVisible = !controlsVisible; interactionTick++ }
-                        }
-                    }
+                    if (sideOf(downPos.x, size.width) == 0) taps.forget() else { before = controlsVisible; taps.tap(downPos, upMs, false) }
+                    commitOverlay { controlsVisible = !controlsVisible; interactionTick++ }
                 }
             })
 
+        slides?.run { Marks(!controlsVisible) }
+
         // Growing double-tap total feedback on the left or right third
-        if (skipFeedback != 0) {
+        if (skipMark != null) skipMark(skipFeedback)
+        else if (skipFeedback != 0) {
             val align = if (skipFeedback < 0) Alignment.CenterStart else Alignment.CenterEnd
             val label = if (skipFeedback < 0) string(R.string.fs_skip_back_total, -skipFeedback) else string(R.string.fs_skip_fwd_total, skipFeedback)
             Box(Modifier.align(align).padding(horizontal = RiffFullPlayer.edge).clip(CircleShape).background(RiffFullPlayer.pill)
                 .padding(horizontal = RiffSpace.block, vertical = RiffSpace.rowGap).testTag("fs_double_tap_total")) {
-                Text(label, color = White, style = RiffFullPlayer.skipTotal)
+                Text(label, color = White, style = RiffFullPlayer.skipTotal.here())
             }
         }
         if (zoomPill && !locked) ZoomPill(zoom, Modifier.align(Alignment.TopCenter).padding(top = RiffSpace.block)) {
@@ -273,16 +328,19 @@ import kotlin.math.abs
             val ch = chapters.getOrNull(chapterAt(chapters, at()))?.title.orEmpty()
             if (ch.isNotBlank()) Box(Modifier.align(Alignment.TopCenter).padding(top = RiffSpace.block).clip(CircleShape).background(RiffFullPlayer.pill)
                 .padding(horizontal = RiffSpace.block, vertical = RiffSpace.item).testTag("fs_scrub_chapter")) {
-                Text(ch, color = White, style = RiffFullPlayer.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(ch, color = White, style = RiffFullPlayer.title.here(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
 
         // Locked state: 3 px progress line at bottom + Hold-to-unlock pill when tapped
-        if (locked) {
+        if (locked && unlock != null) {
+            if (unlockPrompt || talkBack) unlock { commitOverlay { locked = false; unlockPrompt = false; controlsVisible = true; interactionTick++ } }
+        } else if (locked) {
+            val tint = fullScreenTint()
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(RiffSpace.tight).drawBehind {
                 val frac = if (durationMs > 0L) (at().toFloat() / durationMs).coerceIn(0f, 1f) else if (isLive) 1f else 0f
                 drawRect(RiffFullPlayer.track, Offset(0f, size.height - LOCKED_LINE_PX), Size(size.width, LOCKED_LINE_PX))
-                drawRect(RiffFullPlayer.pink, Offset(0f, size.height - LOCKED_LINE_PX), Size(size.width * frac, LOCKED_LINE_PX))
+                drawRect(tint, Offset(0f, size.height - LOCKED_LINE_PX), Size(size.width * frac, LOCKED_LINE_PX))
             }.testTag("fs_locked_line"))
             if (unlockPrompt) {
                 HoldToUnlockButton(talkBack, Modifier.align(Alignment.BottomCenter).padding(bottom = RiffSpace.section)) {
@@ -294,15 +352,34 @@ import kotlin.math.abs
         // Main controls overlay
         val controlsContent: @Composable () -> Unit = {
             Box(Modifier.fillMaxSize().drawBehind {
+                if (controls != null) drawRect(Color.Black.copy(alpha = .3f))
                 drawRect(Brush.verticalGradient(0f to RiffFullPlayer.scrim, .35f to Color.Transparent, .62f to Color.Transparent, 1f to RiffFullPlayer.scrim))
             }.windowInsetsPadding(WindowInsets.safeDrawing)) {
+                val timeline: @Composable () -> Unit = {
+                    FullScreenTimeline(
+                        durationMs = durationMs, isLive = isLive, chapters = chapters, film = film,
+                        at = at, buffered = buffered, scrubbing = scrubbing,
+                        onScrubStart = { if (slides != null && !isLive) snap = SeekSnap(playback.positionMs, (durationMs * SNAP_PART).toLong(), chapters.map { it.startMs }); scrubMs = snapped(it); scrubbing = true; interactionTick++ },
+                        onScrubMove = { scrubMs = snapped(it); interactionTick++ },
+                        onScrubEnd = { if (snap?.held != true) seekClamped(it); snap = null; scrubbing = false; interactionTick++ },
+                        marks = snap?.takeIf { scrubbing }?.let { marks + BarMark(it.homeMs, it.homeMs, Color.White) } ?: marks,
+                    )
+                }
+                if (controls != null) {
+                    controls(FullScreenControls(isLive, playing, durationMs, at, speed, liveOffsetMs, { interactionTick++ }, { uiHaptic(); interactionTick++; playback.toggle() },
+                        settings = { uiHaptic(); commitOverlay { interactionTick++; settingsOpen = true; chaptersOpen = false } }, chapters = { uiHaptic(); commitOverlay { interactionTick++; chaptersOpen = true; settingsOpen = false } },
+                        lock = { uiHaptic(HapticCue.Selection); commitOverlay { locked = true; controlsVisible = false; unlockPrompt = false } }, leave = { uiHaptic(); onClose() }, goLive = { uiHaptic(); interactionTick++; playback.seekToLive() },
+                        busy = { open -> commitOverlay { outputOpen = open; if (open) { settingsOpen = false; chaptersOpen = false }; interactionTick++ } }, timeline = timeline, scrubbing = scrubbing, skip = ::skipBy,
+                        hide = { uiHaptic(); commitOverlay { controlsVisible = false } }))
+                    return@Box
+                }
                 // Top bar: back, title & show, output pill + volume slider, settings
                 Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = RiffFullPlayer.edge, vertical = RiffSpace.item),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                     RoomButton(Icons.AutoMirrored.Rounded.ArrowBack, string(R.string.leave_full_screen), "fs_back", ground = RiffFullPlayer.pill, size = RiffSpace.touch) { uiHaptic(); onClose() }
                     Column(Modifier.weight(1f)) {
-                        Text(title, color = White, style = RiffFullPlayer.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (subtitle.isNotBlank()) Text(subtitle, color = Muted, style = RiffFullPlayer.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(title, color = White, style = RiffFullPlayer.title.here(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (subtitle.isNotBlank()) Text(subtitle, color = Muted, style = RiffFullPlayer.subtitle.here(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     FullScreenAudioControls(onNotice, { playback.state.playing }, onInteraction = { interactionTick++ },
                         onPickerOpenChange = { open -> commitOverlay { outputOpen = open; if (open) { settingsOpen = false; chaptersOpen = false }; interactionTick++ } })
@@ -313,23 +390,17 @@ import kotlin.math.abs
 
                 // Middle controls: -15 / play-pause (white circle) / +30
                 Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.section)) {
-                    if (!isLive || durationMs > 0L) FsSkipButton(-FS_BACK_SECONDS) { skipBy(-FS_BACK_SECONDS) }
+                    if (!isLive || durationMs > 0L) FsSkipButton(-backSeconds) { skipBy(-backSeconds) }
                     RoomButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (playing) R.string.pause else R.string.play), "fs_play",
                         ground = White, tint = Color.Black, size = RiffFullPlayer.play, iconSize = RiffFullPlayer.playIcon) {
                         uiHaptic(); interactionTick++; playback.toggle()
                     }
-                    if (!isLive || durationMs > 0L) FsSkipButton(FS_FORWARD_SECONDS) { skipBy(FS_FORWARD_SECONDS) }
+                    if (!isLive || durationMs > 0L) FsSkipButton(forwardSeconds) { skipBy(forwardSeconds) }
                 }
 
                 // Bottom: timeline + bottom actions row
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = RiffFullPlayer.edge, vertical = RiffSpace.item)) {
-                    FullScreenTimeline(
-                        durationMs = durationMs, isLive = isLive, chapters = chapters, film = film,
-                        at = at, buffered = buffered, scrubbing = scrubbing,
-                        onScrubStart = { scrubMs = it; scrubbing = true; interactionTick++ },
-                        onScrubMove = { scrubMs = it; interactionTick++ },
-                        onScrubEnd = { seekClamped(it); scrubbing = false; interactionTick++ },
-                    )
+                    timeline()
                     BottomControlRow(isLive, durationMs, liveOffsetMs, chapters, speed, at,
                         onGoLive = { uiHaptic(); interactionTick++; playback.seekToLive() },
                         onChapters = { uiHaptic(); commitOverlay { interactionTick++; chaptersOpen = true; settingsOpen = false } },
@@ -340,10 +411,10 @@ import kotlin.math.abs
             }
         }
         if (motion.reduced) {
-            if (controlsVisible && !locked) controlsContent()
+            if (controlsVisible && !locked && seen) controlsContent()
         } else {
             AnimatedVisibility(
-                visible = controlsVisible && !locked,
+                visible = controlsVisible && !locked && seen,
                 enter = fadeIn(GlassMotion.timed(GlassMotion.pressMs, motion)),
                 exit = fadeOut(GlassMotion.exit(GlassMotion.pressMs, motion)),
             ) { controlsContent() }
@@ -366,6 +437,15 @@ import kotlin.math.abs
 
 private const val LOCKED_LINE_PX = 3f
 
+/** A locked screen takes no touch but the one that unlocks it; [asks] while the way to that shows. */
+@Stable internal class FullScreenLock {
+    var on by mutableStateOf(false)
+    var asks by mutableStateOf(false)
+    /** Locked from outside the player, which says at once how it is unlocked again. */
+    fun close() { on = true; asks = true }
+    fun open() { on = false; asks = false }
+}
+
 @Composable private fun BottomControlRow(
     isLive: Boolean, durationMs: Long, liveOffsetMs: Long, chapters: List<Chapter>, speed: Float, at: () -> Long,
     onGoLive: () -> Unit, onChapters: () -> Unit, onSettings: () -> Unit, onLock: () -> Unit, onLeave: () -> Unit,
@@ -376,17 +456,17 @@ private const val LOCKED_LINE_PX = 3f
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
             if (isLive) {
                 Box(Modifier.clip(CircleShape).background(RiffFullPlayer.liveBadge).padding(horizontal = RiffFullPlayer.badgePadH, vertical = RiffFullPlayer.badgePadV).testTag("fs_live_badge")) {
-                    Text(string(R.string.fs_live_badge), color = White, style = RiffFullPlayer.badge)
+                    Text(string(R.string.fs_live_badge), color = White, style = RiffFullPlayer.badge.here())
                 }
                 if (shouldShowGoLive(liveOffsetMs)) {
-                    Text(formatBehindLive(liveOffsetMs), color = White, style = RiffFullPlayer.clock, modifier = Modifier.testTag("fs_behind_text"))
+                    Text(formatBehindLive(liveOffsetMs), color = White, style = RiffFullPlayer.clock.here(), modifier = Modifier.testTag("fs_behind_text"))
                     GoLiveButton(onGoLive)
                 }
             } else {
-                Text(episodeClock(second * 1000L) + " / " + episodeClock(durationMs), color = White, style = RiffFullPlayer.clock, modifier = Modifier.testTag("fs_clock"))
+                Text(episodeClock(second * 1000L) + " / " + episodeClock(durationMs), color = White, style = RiffFullPlayer.clock.here(), modifier = Modifier.testTag("fs_clock"))
                 val currentChapter = chapters.getOrNull(chapterAt(chapters, second * 1000L))?.title.orEmpty()
                 if (currentChapter.isNotBlank()) {
-                    Text(currentChapter, color = White, style = RiffFullPlayer.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text(currentChapter, color = White, style = RiffFullPlayer.subtitle.here(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false).heightIn(min = RiffSpace.touch).wrapContentHeight().clickable(role = Role.Button, onClick = onChapters).testTag("fs_chapter_pill"))
                 }
             }
@@ -394,7 +474,7 @@ private const val LOCKED_LINE_PX = 3f
         if (!isLive) {
             Box(Modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).background(RiffFullPlayer.pill).clickable(role = Role.Button, onClick = onSettings)
                 .padding(horizontal = RiffSpace.rowGap).testTag("fs_speed"), contentAlignment = Alignment.Center) {
-                Text(playbackSpeedLabel(speed), color = White, style = RiffFullPlayer.clock)
+                Text(playbackSpeedLabel(speed), color = White, style = RiffFullPlayer.clock.here())
             }
             if (chapters.isNotEmpty()) RoomButton(Icons.AutoMirrored.Rounded.List, string(R.string.fs_chapters), "fs_chapters", ground = RiffFullPlayer.pill, size = RiffSpace.touch, onClick = onChapters)
         }
@@ -409,7 +489,7 @@ private const val LOCKED_LINE_PX = 3f
         .padding(horizontal = RiffSpace.rowGap).testTag("fs_go_live"),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.chipGap)) {
         Box(Modifier.size(RiffFullPlayer.liveDot).clip(CircleShape).background(RiffFullPlayer.pink))
-        Text(string(R.string.fs_go_live), color = Color.Black, style = RiffArtist.title, maxLines = 1)
+        Text(string(R.string.fs_go_live), color = Color.Black, style = RiffFullPlayer.action.here(RiffFullPlayer.actionKept), maxLines = 1)
     }
 }
 
@@ -421,7 +501,7 @@ private const val LOCKED_LINE_PX = 3f
         .testTag(if (back) "fs_back15" else "fs_fwd30"), contentAlignment = Alignment.Center) {
         Icon(Icons.Rounded.Replay, null, tint = White, modifier = Modifier.size(RiffFullPlayer.skipIcon).graphicsLayer { if (!back) scaleX = -1f })
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1f)) {
-            Text(n.toString(), color = White, style = RiffPodcast.skip, modifier = Modifier.padding(top = RiffSpace.progressLine))
+            Text(n.toString(), color = White, style = RiffPodcast.skip.here(), modifier = Modifier.padding(top = RiffSpace.progressLine))
         }
     }
 }
@@ -442,7 +522,7 @@ private const val LOCKED_LINE_PX = 3f
         .padding(horizontal = RiffSpace.block).semantics { contentDescription = unlockText }.testTag("fs_unlock"),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
         Icon(Icons.Rounded.LockOpen, null, tint = White, modifier = Modifier.size(RiffSpace.icon))
-        Text(unlockText, color = White, style = RiffArtist.title)
+        Text(unlockText, color = White, style = RiffFullPlayer.action.here(RiffFullPlayer.actionKept))
     }
 }
 
@@ -459,6 +539,6 @@ private const val LOCKED_LINE_PX = 3f
         .clickable(role = Role.Button, enabled = zoom.zoomed, onClick = onFit)
         .semantics { contentDescription = spoken }
         .padding(horizontal = RiffSpace.block, vertical = RiffSpace.item).testTag("fs_zoom_pill"), contentAlignment = Alignment.Center) {
-        Text(label, color = White, style = RiffFullPlayer.subtitle)
+        Text(label, color = White, style = RiffFullPlayer.subtitle.here())
     }
 }

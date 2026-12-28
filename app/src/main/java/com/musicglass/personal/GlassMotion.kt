@@ -102,11 +102,21 @@ internal object GlassMotion {
             dampingRatio = .9f,
             stiffness = Spring.StiffnessMediumLow / (policy.scale * policy.scale).coerceAtLeast(.01f))
 
+    /** A card that was thrown comes to rest: a touch past its place, with the finger's speed (owner, 25 December). */
+    fun <T> tossed(policy: MotionPolicy): FiniteAnimationSpec<T> =
+        if (policy.reduced) snap() else spring(dampingRatio = .78f, stiffness = 380f / (policy.scale * policy.scale).coerceAtLeast(.01f))
+
     /** A settings icon as its switch turns on or off: a quick springy pop, a little past and back (owner, 30 Oct). */
     fun <T> pop(policy: MotionPolicy): FiniteAnimationSpec<T> =
         if (policy.reduced) snap() else spring(
             dampingRatio = .42f,
             stiffness = Spring.StiffnessMedium / (policy.scale * policy.scale).coerceAtLeast(.01f))
+    /** A button giving way under a finger and coming back; it can be turned round at any moment. */
+    fun <T> press(policy: MotionPolicy): FiniteAnimationSpec<T> =
+        if (policy.reduced) snap() else spring(dampingRatio = .6f, stiffness = Spring.StiffnessMedium / (policy.scale * policy.scale).coerceAtLeast(.01f))
+    /** Placeholders breathe once each way in this time, slowing at both ends. */
+    const val breatheMs = 900
+    val breathEasing = CubicBezierEasing(.45f, 0f, .55f, 1f)
     /** Player cover art and video zooming out gradually while paused and restoring calmly when playback resumes. */
     fun artworkPause(policy: MotionPolicy): FiniteAnimationSpec<Float> =
         if (policy.reduced) snap() else spring(
@@ -141,6 +151,10 @@ internal object GlassMotion {
     const val bestSwapMs = 340
     /** One turn of a record. */
     const val discMs = 3_600
+    /** Watch's sign-in: a light crosses the page, one runs round the edge of the screen in its middle, that screen turns over to a face, and it goes out like an old television. */
+    const val trailsMs = 11_000; const val edgeRunMs = 2_800; const val screenTurnMs = 900; const val screenOffMs = 950
+    /** A reaction on its way up beside a live chat. */
+    const val reactionRiseMs = 3_200
     const val staggerMs = 35
     /** And no tile waits longer than this, however far down the page. */
     const val staggerMaxMs = 280

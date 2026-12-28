@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Watch's places: Explore, hashtags, sounds, the user's own feeds, films and games. -->
+<resources>
+    <string name="watch_explore">Explore</string>
+    <string name="watch_place_music">Music</string>
+    <string name="watch_place_learning">Learning</string>
+    <string name="watch_place_podcasts">Podcasts</string>
+    <string name="watch_place_fashion">Fashion and beauty</string>
+    <string name="watch_place_films">Films and series</string>
+    <string name="watch_place_games">Games</string>
+    <string name="watch_place_instead">YouTube has no page of its own for this here, so these videos come from a search.</string>
+
+    <string name="watch_sound">Sound</string>
+    <string name="watch_sound_open">Shorts with this sound</string>
+
+    <string name="watch_places_on_youtube">Open on YouTube</string>
+    <string name="watch_places_on_youtube_none">No browser or YouTube app to open this with</string>
+    <string name="watch_films_help">These are YouTube’s own films. Riff can’t play them and takes no payment. Tap one for its trailer or its page on YouTube.</string>
+    <string name="watch_film_help">Riff can’t play this film: YouTube protects it. You can rent, buy or watch it on YouTube’s own page.</string>
+    <string name="watch_film_trailer">Watch the trailer</string>
+    <string name="watch_film_looks">Looking for the trailer</string>
+    <string name="watch_film_no_trailer">No trailer found</string>
+
+    <string name="watch_game_again">Load the game again</string>
+    <string name="watch_game_failed">The game didn’t load</string>
+    <string name="watch_game_failed_help">Some games only run in YouTube’s own app or in a browser, and not every game is there in every country.</string>
+
+    <string name="watch_feeds">Your feeds</string>
+    <string name="watch_feed_new">New feed</string>
+    <string name="watch_feed_new_short">+ New feed</string>
+    <string name="watch_feed_edit">Edit feed</string>
+    <string name="watch_feed_earlier">Move earlier</string>
+    <string name="watch_feed_later">Move later</string>
+    <string name="watch_feed_delete">Delete feed</string>
+    <string name="watch_feed_delete_ask">Delete “%1$s”?</string>
+    <string name="watch_feed_gone">This feed was deleted</string>
+    <string name="watch_feed_most">You can have %1$d feeds. Delete one to make room.</string>
+    <string name="watch_feed_ask">What do you want to see?</string>
+    <string name="watch_feed_example">Calm woodworking without talking, under 20 minutes</string>
+    <string name="watch_feed_help">Riff turns your words into up to four YouTube searches and mixes what they find. Separate subjects with commas. It understands simple limits in English: “under 20 minutes”, “this week”, “no live”, “without music”, “only shorts”, “only from channels I follow”. Videos you have already watched are left out. The feed stays on this phone.</string>
+    <string name="watch_feed_name">Name</string>
+    <string name="watch_feed_unclear">Riff found nothing here to search for. Name a subject.</string>
+    <string name="watch_feed_looks_for">Searches for: %1$s</string>
+    <string name="watch_feed_at_most">At most %1$s long</string>
+    <string name="watch_feed_at_least">At least %1$s long</string>
+    <string name="watch_feed_between">Between %1$s and %2$s long</string>
+    <string name="watch_feed_only_shorts">Only Shorts</string>
+    <string name="watch_feed_no_live">Nothing live</string>
+    <string name="watch_feed_followed">Only channels you follow</string>
+    <string name="watch_feed_without">Leaves out: %1$s</string>
+    <string name="watch_feed_empty">Nothing fits this description. Try fewer limits.</string>
+    <string name="watch_feed_empty_followed">Nothing from the channels you follow fits this description.</string>
+    <plurals name="watch_feed_seconds"><item quantity="one">%1$d second</item><item quantity="other">%1$d seconds</item></plurals>
+    <plurals name="watch_feed_minutes"><item quantity="one">%1$d minute</item><item quantity="other">%1$d minutes</item></plurals>
+    <plurals name="watch_feed_hours"><item quantity="one">%1$d hour</item><item quantity="other">%1$d hours</item></plurals>
+    <plurals name="watch_feed_days"><item quantity="one">From the last day</item><item quantity="other">From the last %1$d days</item></plurals>
+    <string name="watch_place_viewers_x">%1$s watching live</string>
+</resources>

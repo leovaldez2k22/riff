@@ -132,7 +132,7 @@ class SeekTimingDeviceTest {
             assertNull(BundleValidator.problem(dir))
             assertFalse(DownloadRepack.coarse(again))
             assertEquals(-9.5, BundleLoudness.read(dir)!!, 0.0)
-            assertEquals(WebmSeekIndex.read(source)!!.durationUs / 100_000, WebmSeekIndex.read(again)!!.durationUs / 100_000)
+            assertEquals("as long as before", WebmSeekIndex.read(source)!!.durationUs.toDouble(), WebmSeekIndex.read(again)!!.durationUs.toDouble(), 100_000.0)
             assertFalse("nothing left behind", dir.listFiles()!!.any { it.name.endsWith(".part") })
             val after = seeks(again, "repacked")
             assertQuick(after)

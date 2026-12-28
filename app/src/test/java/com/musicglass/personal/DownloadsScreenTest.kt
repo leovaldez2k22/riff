@@ -1,5 +1,7 @@
 package com.musicglass.personal
 
+import org.junit.Before
+import org.junit.After
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
@@ -29,6 +31,9 @@ import java.util.Collections
 class DownloadsScreenTest {
     @get:Rule val compose = createComposeRule()
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
+    // The store of another class in the same JVM still has that one's songs, or a file that is gone.
+    @Before fun fresh() = resetOfflineStoreForTest()
+    @After fun gone() = resetOfflineStoreForTest()
 
     @Test fun whatTheListLoadedIsWrittenOnTheMainThread() {
         shadowOf(context as Application).declareComponentUnbindable(ComponentName(context, SolverService::class.java))
@@ -42,7 +47,7 @@ class DownloadsScreenTest {
         try {
             compose.setContent { DownloadsScreen(ShellModel(), 0.dp, RecordingGateway().gateway) {} }
             val empty = string(R.string.download_a_song_from_its_menu_or)
-            compose.waitUntil(10_000) { compose.onAllNodesWithText(empty).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
+            compose.waitUntil(WAIT_MS) { compose.onAllNodesWithText(empty).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
             compose.waitForIdle()
         } finally { writes.dispose() }
         assertEquals(emptyList<String>(), elsewhere.distinct())

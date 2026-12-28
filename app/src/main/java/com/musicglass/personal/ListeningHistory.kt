@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import kotlinx.serialization.json.*
 
-/** One play. [mediaId] is "yt:<videoId>" for YouTube Music or "local:<id>" for audio on this phone. */
+/** One play. [mediaId] is "yt:<videoId>" for YouTube Music, a server's own id ([OWN_SERVER]) or "local:<id>" for audio on this phone. */
 internal data class HistoryEntry(val mediaId: String, val title: String, val artist: String,
     val artworkUrl: String?, val playedAt: Long, val music: Boolean = true,
     /** Made once per logical play, so a retried write cannot count the play twice. */
@@ -12,7 +12,7 @@ internal data class HistoryEntry(val mediaId: String, val title: String, val art
     /** Feature 12: Encore's album and artist keys, and where the audio came from (EncoreSource). */
     val album: String = "", val albumId: String? = null, val artistId: String? = null, val source: String? = null) {
     val videoId: String? get() = mediaId.removePrefix("yt:").takeIf { mediaId.startsWith("yt:") }
-    fun track(): ProviderTrack? = videoId?.let { ProviderTrack(it, title, artist, artworkUrl ?: providerArtworkUrl(it), isMusic = music) }
+    fun track(): ProviderTrack? = (videoId ?: mediaId.takeIf(::ownServer))?.let { ProviderTrack(it, title, artist, artworkUrl ?: providerArtworkUrl(it), isMusic = music) }
 }
 
 internal fun encodeHistoryEntry(e: HistoryEntry): String = buildJsonObject {
@@ -54,7 +54,7 @@ internal class LogicalPlays {
     /** True once per play. Live broadcasts are not song history. */
     fun qualifies(mediaId: String, playing: Boolean, live: Boolean): Boolean {
         if (!playing || mediaId == counted) return false
-        if (live || !(mediaId.startsWith("yt:") || mediaId.startsWith("local:"))) return false
+        if (live || !(fromCatalog(mediaId) || mediaId.startsWith("local:"))) return false
         counted = mediaId
         return true
     }

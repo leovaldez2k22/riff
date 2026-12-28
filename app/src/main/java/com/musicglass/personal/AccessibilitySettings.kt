@@ -25,6 +25,14 @@ internal class AccessibilitySettings(context: Context) {
         runCatching { prefs.getBoolean("reduce_motion", false) }.getOrDefault(false))
         private set
 
+    /** 1.0: full or light effects; Automatic is light on a modest phone. */
+    var visualEffects by mutableStateOf(visualEffectsFrom(prefs.getString("visual_effects", null)))
+        private set
+    fun updateVisualEffects(value: VisualEffects) { visualEffects = value; prefs.edit().putString("visual_effects", value.key).apply() }
+    private val modest = DeviceClass.modest(context.applicationContext)
+    /** Frosted glass in place of bending glass, still backgrounds and no blurred lyrics; colours, shapes and layout stay. */
+    val lightEffects: Boolean get() = visualEffects == VisualEffects.Light || (visualEffects == VisualEffects.Automatic && modest)
+
     /** Feature 5: blur the lyric lines not being sung. */
     var lyricsBlur by mutableStateOf(prefs.getBoolean("lyrics_blur", true))
         private set
@@ -80,12 +88,12 @@ internal class AccessibilitySettings(context: Context) {
     fun updateFrostedGlass(enabled:Boolean) {frostedGlass=enabled;prefs.edit().putBoolean("frosted_glass",enabled).apply()}
     fun updateGlassIntensity(value:Float) {glassIntensity=value.coerceIn(0f,1.5f);prefs.edit().putFloat("glass_intensity",glassIntensity).apply()}
     /** M2: the page background; the gradient chosen last comes back when Gradient is picked again. */
-    var background by mutableStateOf(ShellBackground.of(prefs.getString("shell_background",null)))
+    var background by mutableStateOf(ShellBackground.of(prefs.getString("shell_background",null)).also { BlackPages.on = it == ShellBackground.Black })
         private set
     var lastGradient by mutableStateOf(ShellBackground.of(prefs.getString("last_gradient",null)).takeIf{it.gradient}?:ShellBackground.Nightshade)
         private set
     fun updateBackground(value:ShellBackground) {
-        background=value
+        background=value; BlackPages.on = value == ShellBackground.Black
         if(value.gradient) lastGradient=value
         prefs.edit().putString("shell_background",value.key).apply { if(value.gradient) putString("last_gradient",value.key) }.apply()
     }
@@ -97,6 +105,7 @@ internal class AccessibilitySettings(context: Context) {
         solidControls = runCatching { prefs.getBoolean("solid_controls", false) }.getOrDefault(false)
         reduceMotion = runCatching { prefs.getBoolean("reduce_motion", false) }.getOrDefault(false)
         motionPace = motionPaceFrom(prefs.getString("motion_pace", null))
+        visualEffects = visualEffectsFrom(prefs.getString("visual_effects", null))
         lyricsBlur = prefs.getBoolean("lyrics_blur", true)
         playerLyricLine = prefs.getBoolean("player_lyric_line", true)
         playerStats = prefs.getBoolean("player_stats", false)
@@ -109,7 +118,7 @@ internal class AccessibilitySettings(context: Context) {
         animatedCovers = prefs.getBoolean("animated_covers", true)
         animatedCoversWifiOnly = prefs.getBoolean("animated_covers_wifi_only", false)
         collapseBottomBar = prefs.getBoolean("collapse_bottom_bar", COLLAPSE_BOTTOM_BAR_DEFAULT)
-        background = ShellBackground.of(prefs.getString("shell_background", null))
+        background = ShellBackground.of(prefs.getString("shell_background", null)); BlackPages.on = background == ShellBackground.Black
         lastGradient = ShellBackground.of(prefs.getString("last_gradient", null)).takeIf { it.gradient } ?: ShellBackground.Nightshade
     }
 

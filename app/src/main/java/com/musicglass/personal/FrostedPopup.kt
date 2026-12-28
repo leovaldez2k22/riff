@@ -20,12 +20,18 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import kotlin.math.ceil
 
 /** Popup windows sample the app layer underneath them; their own text stays sharp. */
@@ -84,7 +90,7 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
     }
     return onGloballyPositioned {origin=it.positionOnScreen()}.drawWithContent {
         appFrame // read so that the app's next frame draws this again
-        if(intensity<0f) drawRect(Color(0xFF2A2B32)) else {
+        if(intensity<0f) { drawRect(Color.Black); menuRim(cornerRadius) } else {
             // Android 11 cannot blur (RenderEffect is API 31): it draws the opaque tint, never the page unblurred.
             if(activeBackdrop!=null && android.os.Build.VERSION.SDK_INT>=31) {
                 // The owner's frosted-glass blur, bent at the rim by the Menu lens.
@@ -98,17 +104,32 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
                 blurred.record(at,androidx.compose.ui.unit.LayoutDirection.Ltr,area) {translate(offset.x+reach,offset.y+reach) {drawLayer(activeBackdrop.layer)}}
                 translate(-reach,-reach) {drawLayer(blurred)}
             } else drawRect(RiffMenu.tint.copy(alpha=.94f)) // Q18-046: nothing to blur, so the words beneath would show through.
-            // A translucent tint keeps controls readable over bright covers, including at zero blur. Neutral grey, after
-            // the owner's reference for every pop-out (31 Oct).
+            // A translucent tint keeps controls readable over bright covers, including at zero blur. Black, with a
+            // rim that parts it from a black page (owner, 24 December).
             drawRect(RiffMenu.tint.copy(alpha=RiffMenu.tintAlpha))
             drawRect(Brush.linearGradient(listOf(White.copy(alpha=.04f+.08f*intensity.coerceIn(0f,1.5f)),Color.Transparent)))
-            val rim=RiffMenu.rimWidth.toPx()
-            val corner=(cornerRadius.toPx()-rim/2).coerceAtLeast(0f)
-            drawRoundRect(RiffMenu.rim,Offset(rim/2,rim/2),androidx.compose.ui.geometry.Size(size.width-rim,size.height-rim),CornerRadius(corner),style=Stroke(rim))
+            menuRim(cornerRadius)
         }
         drawContent()
     }
 }
+
+/** The thin edge of light around a pop-out, without which a black one would be lost on a black page. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.menuRim(cornerRadius: Dp) {
+    val rim=RiffMenu.rimWidth.toPx()
+    val corner=(cornerRadius.toPx()-rim/2).coerceAtLeast(0f)
+    drawRoundRect(RiffMenu.rim,Offset(rim/2,rim/2),androidx.compose.ui.geometry.Size(size.width-rim,size.height-rim),CornerRadius(corner),style=Stroke(rim))
+}
+
+/**
+ * A sheet or dialog is a window of its own and would bring back a status bar that the page has put away, and push the
+ * page down with it. Asked outside the new window; [KeepStatusBarAway] goes inside it.
+ * In Android's light mode that window would also lay a bright bar behind the navigation buttons, under a black sheet.
+ */
+@Composable internal fun statusBarAway():Boolean { val view=LocalView.current; return remember(view) {ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.statusBars())==false} }
+@Composable internal fun KeepStatusBarAway(away:Boolean) { val view=LocalView.current
+    SideEffect {(view.parent as? DialogWindowProvider)?.window?.let {it.isNavigationBarContrastEnforced=false
+        WindowCompat.getInsetsController(it,it.decorView).run {isAppearanceLightNavigationBars=false; if(away) {systemBarsBehavior=WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; hide(WindowInsetsCompat.Type.statusBars())}}}} }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable internal fun FrostedAlertDialog(onDismissRequest:()->Unit,title:@Composable ()->Unit,
@@ -118,22 +139,23 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
     // Record the frosted dialog surface into a local backdrop so glass controls inside (BentoTile, GlassSegmented)
     // refract the dialog's immediate background instead of leaking the main window's Home backdrop.
     val dialogBackdrop=rememberRiffBackdrop()
-    val shape=RoundedCornerShape(RiffMenu.corner)
+    val shape=RoundedCornerShape(RiffMenu.corner); val away=statusBarAway()
     BasicAlertDialog(onDismissRequest=onDismissRequest,
         // A dialog is a window of its own, outside RiffApp's semantics, so its tags are named here for UI Automator
         // (the benchmarks' clean start could not find the restore offer's Not now, 31 Oct).
         modifier=modifier.semantics {testTagsAsResourceId=true}) {
+        KeepStatusBarAway(away)
         Box(Modifier.widthIn(min=RiffDialog.minWidth,max=RiffDialog.maxWidth).clip(shape)) {
             Box(Modifier.matchParentSize().riffBackdropSource(dialogBackdrop).frostedPopupBackground(RiffMenu.corner))
             CompositionLocalProvider(LocalRiffBackdrop provides dialogBackdrop,LocalPageBackdrop provides dialogBackdrop) {
                 Column(Modifier.padding(RiffDialog.padding)) {
                     CompositionLocalProvider(LocalContentColor provides White) {
-                        ProvideTextStyle(RiffMenu.title) {
+                        ProvideTextStyle(RiffMenu.title.here()) {
                             Box(Modifier.padding(bottom=RiffDialog.titleBottom)) {title()}
                         }
                     }
                     CompositionLocalProvider(LocalContentColor provides White.copy(alpha=.85f)) {
-                        ProvideTextStyle(RiffDialog.bodyText) {
+                        ProvideTextStyle(RiffDialog.bodyText.here(RiffDialog.bodyKept)) {
                             Box(Modifier.weight(1f,fill=false).padding(bottom=RiffDialog.textBottom)) {text()}
                         }
                     }
@@ -155,15 +177,15 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
  * it, and a dark tint in the same shape so it stays readable over a bright cover (phone checks 29 Oct, bug 10).
  * [backdrop] is the immediate layer underneath the notice (the active player, lyrics, or shell scene).
  */
-@Composable internal fun GlassNotice(data:SnackbarData,backdrop:RiffBackdrop?=LocalRiffBackdrop.current) {
+@Composable internal fun GlassNotice(data:SnackbarData,backdrop:RiffBackdrop?=LocalRiffBackdrop.current,accent:Color=Pink) {
     val shape=RoundedCornerShape(RiffRadius.card)
     // Drawn after the overlay backdrop closes, so it bends whatever screen or player sits directly beneath it.
     Row(Modifier.padding(horizontal=RiffSpace.block).fillMaxWidth().riffGlass(GlassRole.Menu,RiffRadius.card,backdrop=backdrop,kyant=true)
-        .clip(shape).background(Color(0xFF171C27).copy(alpha=.35f)).heightIn(min=RiffSpace.touch).padding(start=RiffSpace.block,end=RiffSpace.tight),
+        .clip(shape).background(Color.Black.copy(alpha=.35f)).heightIn(min=RiffSpace.touch).padding(start=RiffSpace.block,end=RiffSpace.tight),
         verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-        Text(data.visuals.message,color=White,style=RiffText.body,modifier=Modifier.weight(1f).padding(vertical=RiffSpace.rowGap))
+        Text(data.visuals.message,color=White,style=RiffText.body.here(),modifier=Modifier.weight(1f).padding(vertical=RiffSpace.rowGap))
         data.visuals.actionLabel?.let {label->
-            TextButton({data.performAction()}) {Text(label,color=Pink,style=RiffText.body)}
+            TextButton({data.performAction()}) {Text(label,color=accent,style=RiffText.body.here())}
         } ?: Spacer(Modifier.width(RiffSpace.rowGap))
     }
 }
@@ -174,15 +196,17 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
  * under the navigation bar.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable internal fun GlassSheet(onDismissRequest:()->Unit, content:@Composable androidx.compose.foundation.layout.ColumnScope.()->Unit) {
+/** [full]: open at its whole height at once, for a sheet whose buttons stand at its end. */
+@Composable internal fun GlassSheet(onDismissRequest:()->Unit, full:Boolean=false, tint:Color=Color.Transparent, content:@Composable androidx.compose.foundation.layout.ColumnScope.()->Unit) {
     val corner=RiffGlassPopup.corner
     val shape=androidx.compose.foundation.shape.RoundedCornerShape(topStart=corner,topEnd=corner)
-    val sheetBackdrop=rememberRiffBackdrop()
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest=onDismissRequest,containerColor=Color.Transparent,
+    val sheetBackdrop=rememberRiffBackdrop(); val away=statusBarAway()
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest=onDismissRequest,sheetState=androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded=full),containerColor=Color.Transparent,
         scrimColor=Color.Black.copy(alpha=.55f),shape=shape,dragHandle=null,
         contentWindowInsets={androidx.compose.foundation.layout.WindowInsets(0)}) {
+        KeepStatusBarAway(away)
         Box(Modifier.fillMaxWidth().clip(shape)) {
-            Box(Modifier.matchParentSize().riffBackdropSource(sheetBackdrop).frostedPopupBackground(corner))
+            Box(Modifier.matchParentSize().riffBackdropSource(sheetBackdrop).frostedPopupBackground(corner).background(tint))
             CompositionLocalProvider(LocalRiffBackdrop provides sheetBackdrop,LocalPageBackdrop provides sheetBackdrop) {
                 androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
                     androidx.compose.foundation.layout.Box(Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally).padding(vertical=RiffSpace.rowGap)

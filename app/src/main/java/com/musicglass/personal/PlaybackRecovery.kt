@@ -16,8 +16,8 @@ internal enum class RecoveryClass(val wire: String) {
     SolverUnavailable("solver"), UnsupportedMedia("unsupported"), LocalFileMissing("local_missing"),
 }
 
-/** Where the failed entry plays from. A download is a provider song played from its file on this device. */
-internal enum class FaultSource { Provider, Live, Download, Device }
+/** Where the failed entry plays from. A download is a provider song played from its file on this device; Server is the user's own. */
+internal enum class FaultSource { Provider, Live, Download, Device, Server }
 
 /** One classified failure. It carries no exception text, address or account data. */
 internal data class PlaybackFault(val kind: RecoveryClass, val source: FaultSource, val httpStatus: Int? = null,
@@ -45,11 +45,15 @@ internal fun classifyFault(errorCodeName: String, causes: List<Throwable>, sourc
     val unplayable = unplayableCodes.any { errorCodeName.startsWith(it) }
     if (source == FaultSource.Download) return fault(RecoveryClass.LocalFileMissing)
     if (source == FaultSource.Device) return fault(if (unplayable) RecoveryClass.UnsupportedMedia else RecoveryClass.LocalFileMissing)
+    // The user's own server may be reachable without the internet, and nobody else can be asked for its song.
+    if (source == FaultSource.Server) return fault(if (unplayable) RecoveryClass.UnsupportedMedia else RecoveryClass.Timeout)
     val messages = causes.map { it.message.orEmpty() }
     if (status == 401 || SESSION_EXPIRED_MESSAGE in messages) return fault(RecoveryClass.SessionExpired)
     if (unplayable || messages.any { it in unplayableReasons }) return fault(RecoveryClass.UnsupportedMedia)
     if (!online) return fault(RecoveryClass.Offline)
     if (status == 429) return fault(RecoveryClass.RateLimited)
+    // Nothing was refused: a server is silent. The same client gets a fresh address, and none is ruled out.
+    if (causes.any { it is NoServerAnswers }) return fault(RecoveryClass.ProviderUnavailable)
     val sabr = causes.firstNotNullOfOrNull { it as? SabrPlaybackFailure }
     if (sabr?.kind == SabrFailureKind.ATTESTATION_REQUIRED) return fault(RecoveryClass.AttestationExpired)
     if (causes.any { it is SolverUnavailableException }) return fault(RecoveryClass.SolverUnavailable)
@@ -134,7 +138,7 @@ internal class RecoveryEpisode(val entry: String) {
     /** The first step after the user asked to try again: one fresh look, whatever went wrong before. */
     fun manual(source: FaultSource): RecoveryStep.Attempt {
         attempts++
-        val fresh = source != FaultSource.Device
+        val fresh = source != FaultSource.Device && source != FaultSource.Server
         return RecoveryStep.Attempt(if (fresh) RecoveryAction.Refresh else RecoveryAction.Prepare, attempts, 0, 0, excluded.toSet())
     }
 
@@ -147,7 +151,7 @@ internal class RecoveryEpisode(val entry: String) {
             else -> Unit
         }
         val exhausted = RecoveryStep.Stop(if (fault.kind == RecoveryClass.SolverUnavailable) PlaybackFailureKind.SolverUnavailable
-            else PlaybackFailureKind.CouldNotPlay)
+            else if (fault.source == FaultSource.Server) PlaybackFailureKind.ServerSilent else PlaybackFailureKind.CouldNotPlay)
         val asked = fault.retryAfterMs?.takeIf { fault.kind == RecoveryClass.RateLimited }
         if (asked != null && asked > RecoveryPolicy.MAX_RETRY_AFTER_MS) return exhausted
         if (attempts >= RecoveryPolicy.MAX_ATTEMPTS) return exhausted

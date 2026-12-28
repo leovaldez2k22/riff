@@ -213,12 +213,14 @@ internal val LocalCardPeek = staticCompositionLocalOf<CardPeekController?> { nul
             // One Share that asks which link, as in the player (owner, 9 November 2026).
             if (songShareText(held.title, held.subtitle, track.videoId) != null) SongActionItem("Share song") { peek.dismiss(); shareSong = held }
             EncoreHistoryAction(EncoreKind.SONG, encoreSongKey(track.videoId), held.title) { peek.dismiss() }
+            Edition.WatchActions(track, held.artistId, { 0L }) { peek.dismiss() }
         } else {
             SongActionItem("Open") { peek.openCard() }
             SendBrowseCollectionToLaptopActions(held.browseId, held.kind, provider, scope, onNotice) { peek.dismiss() }
             held.browseId?.takeIf { it != LIKED_MUSIC }?.let { id -> SongActionItem("Share") { peek.dismiss(); share("${held.title}\n${collectionLink(id)}") } }
             // Encore keys an album by its browse id and an artist by their channel; a playlist has no history of its own.
             held.browseId?.let { id ->
+                if (id.startsWith("UC")) Edition.WatchActions(null, id, { 0L }) { peek.dismiss() }
                 if (id.startsWith("UC")) EncoreHistoryAction(EncoreKind.ARTIST, encoreArtistKey(id), held.title) { peek.dismiss() }
                 else if (id.startsWith("MPRE")) EncoreHistoryAction(EncoreKind.ALBUM, id, held.title) { peek.dismiss() }
             }

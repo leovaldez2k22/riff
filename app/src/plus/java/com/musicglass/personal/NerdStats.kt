@@ -75,6 +75,7 @@ internal fun nerdStatsBundle(player: ExoPlayer, collector: NerdStatsCollector, b
     putLong("bufferAhead", (player.bufferedPosition - position).coerceAtLeast(0))
     putFloat("speed", player.playbackParameters.speed)
     putFloat("volume", player.volume)
+    player.videoFormat?.let { putInt("width", it.width.coerceAtLeast(0)); putInt("height", it.height.coerceAtLeast(0)); putFloat("frames", it.frameRate.takeIf { rate -> rate > 0 } ?: 0f); putString("videoMime", it.sampleMimeType) }
     putInt("audioSession", player.audioSessionId.takeIf { it != C.AUDIO_SESSION_ID_UNSET } ?: 0)
     // Automix: the last smart blend planned, the "Automix · …" line of the plan (Feature 34.3).
     blend?.let { putString("blendMode", it.mode.wire); putLong("blendMs", it.blendMs); putBoolean("blendOnBeat", it.onBeat) }

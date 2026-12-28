@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import kotlin.concurrent.withLock
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -21,6 +22,8 @@ import kotlin.math.roundToInt
  */
 internal const val YAMNET_MODEL_ASSET = "audio/yamnet-int8.onnx"
 internal const val YAMNET_SAMPLE_RATE = 16_000
+/** Songs are measured one after another; two minutes after the last the model goes. */
+internal const val YAMNET_IDLE_MS = 2 * 60_000L
 
 internal data class YamnetResult(val embedding: FloatArray, val scores: FloatArray)
 
@@ -199,6 +202,23 @@ internal object YamnetAudioModel {
         runCatching { Class.forName("ai.onnxruntime.OrtEnvironment") }.isSuccess &&
             runCatching { context.assets.open(YAMNET_MODEL_ASSET).close() }.isSuccess
 
+    /** One at a time, and never while it is let go. */
+    private val using = java.util.concurrent.locks.ReentrantLock()
+    private var letGo: Thread? = null
+    @Volatile private var usedAtMs = 0L
+    /** Lets the model go, unless a song is being measured; the next one loads it again. */
+    fun trim() { if (using.tryLock()) try { runner?.close(); runner = null } finally { using.unlock() } }
+    private fun trimLater() {
+        if (letGo?.isAlive == true) return
+        letGo = Thread({
+            while (true) {
+                val left = usedAtMs + YAMNET_IDLE_MS - android.os.SystemClock.elapsedRealtime()
+                if (left <= 0) { trim(); break }
+                try { Thread.sleep(left) } catch (_: InterruptedException) { break }
+            }
+        }, "riff-yamnet-idle").apply { isDaemon = true; start() }
+    }
+
     fun get(context: Context): OrtYamnetRunner? {
         runner?.let { return it }
         if (failed) return null
@@ -226,9 +246,11 @@ internal object YamnetAudioModel {
         structure: SongStructure?,
     ): AudioProfile {
         val acoustic = AcousticFeatureEmbedding.embed(mediaId, bpm, keyNumber, major, loudnessDb, structure)
-        val model = get(context) ?: return acoustic
+        if (failed || !present(context)) return acoustic
         val wav = decodeAudioTo16kMono(audio) ?: return acoustic
-        val res = runCatching { model.run(wav) }.getOrNull() ?: return acoustic
+        val res = using.withLock {
+            runCatching { get(context)?.run(wav) }.getOrNull().also { usedAtMs = android.os.SystemClock.elapsedRealtime(); trimLater() }
+        } ?: return acoustic
         val (yEnergy, tags) = yamnetMoodTags(res.scores, acoustic.moodTags)
         val combinedEnergy = ((yEnergy * 0.6f + acoustic.energy * 0.4f)).coerceIn(0f, 1f)
         return AudioProfile(mediaId, res.embedding, combinedEnergy, tags)

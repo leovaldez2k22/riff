@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-Updated 26 November 2026 for Riff 0.40.0 (version code 37) as built from this repository. External providers have their own terms and privacy policies. Detailed designs: [account scope](quality/account-scope.md), [privacy and data controls](quality/privacy-controls.md), [state and migration](quality/state-and-migration.md), [export and import](quality/local-export-import.md), [exit diagnostics](quality/exit-diagnostics.md), [update notice](quality/update-notice.md), [security review](quality/security-review.md).
+Updated 27 December 2026 for Riff 1.0.0 (version code 41) as built from this repository. From 1.0, what was called Riff+ is named Riff, and what was called Riff is named Riff Lite; older entries below keep the old names. External providers have their own terms and privacy policies. Detailed designs: [account scope](quality/account-scope.md), [privacy and data controls](quality/privacy-controls.md), [state and migration](quality/state-and-migration.md), [export and import](quality/local-export-import.md), [exit diagnostics](quality/exit-diagnostics.md), [update notice](quality/update-notice.md), [security review](quality/security-review.md).
 
 Riff has no server of its own, no analytics and no crash-reporting service. Nothing on the phone is sent to the developer. The network requests it makes are listed below.
 
@@ -102,7 +102,9 @@ Internet access is needed for online content; downloaded songs play offline.
 
 **DJ order (Riff+, 0.30.0).** The queue's **DJ order** reads tempo and key only from audio already on the phone (a finished download or a file from the phone's music) and only when you press **Analyse**: 30 seconds of each song, one song at a time, stopping under battery saver or when the phone is warm. A streamed song is never fetched for it; it can use the tempo Automix already measured from its cached audio. The results (tempo, key and when they were made, for at most 3,000 songs) stay in Riff's own files on the phone; they are not exported, backed up or sent.
 
-**Sing (Riff+, 0.30.0).** Sing separates a song's vocals on the phone, with a model bundled in Riff+ (Spleeter 2 stems, MIT): nothing is downloaded and no audio leaves the phone. It works on audio already on the phone (a finished download, a file from the phone's music, or, since owner's change of 9 November 2026, a streamed song once the player has loaded all of it into the playback cache: nothing extra is fetched for Sing) and only when you press **Prepare this song**. The instrumental it makes is kept in Riff's own files (about 10 MB a minute of music; no size limit, the least recently used removed only when the phone would have less than 2 GB free; **Settings → Downloads and data → Storage → Clear Sing instrumentals** removes them all), with the song's id hashed in its file name; it is not exported, backed up or sent. Whether Sing is on is a setting kept on the phone.
+**Smart playlists (Riff, 1.0).** They are filled on the phone from what was played on it, and their rules stay there (they are part of the file **Export** writes). Only a rule about the year asks for something: YouTube Music is asked, once for each song, for the year it came out, with the song's id; the answers are kept on the phone.
+
+**Sing (Riff+, 0.30.0).** Sing separates a song's vocals on the phone, with a model (Spleeter 2 stems, MIT) that since 1.0 is downloaded once from Riff's own GitHub releases, when you press **Download** in Sing (78.6 MB; GitHub sees your IP address, as with any download; the file is checked before it is used, and **Delete Sing's model** in Settings removes it). No audio leaves the phone. It works on audio already on the phone (a finished download, a file from the phone's music, or, since owner's change of 9 November 2026, a streamed song once the player has loaded all of it into the playback cache: nothing extra is fetched for Sing) and only when you press **Prepare this song**. The instrumental it makes is kept in Riff's own files (about 10 MB a minute of music; no size limit, the least recently used removed only when the phone would have less than 2 GB free; **Settings → Downloads and data → Storage → Clear Sing instrumentals** removes them all), with the song's id hashed in its file name; it is not exported, backed up or sent. Whether Sing is on is a setting kept on the phone.
 
 **Blend with a friend (Riff+, 0.30.0).** On Phone playlists, **Blend with a friend** shows a QR code of your top 100 songs played from YouTube Music in the past year (by listening time; Never play left out; files from the phone cannot be shared), after a preview of exactly those songs. The code holds only the songs' YouTube ids in order: no name, account, play counts, times or files, and anyone who sees it can read those songs. Scanning a friend's code uses the camera (asked for only then, used only while the scanner is open; no frame is kept) and makes the same playlist on both phones without any server: it is kept in Phone playlists like an imported one, and is never saved to your YouTube Music account. Afterwards Riff looks up the titles of the friend's songs on YouTube Music, as it would to play them. A scanned code is only read, never opened as a link.
 
@@ -114,6 +116,18 @@ Internet access is needed for online content; downloaded songs play offline.
 
 **Running mode (Riff+, 0.40.0).** Uses Android's step detector (`TYPE_STEP_DETECTOR`) locally to match songs already analysed on the phone to your cadence, nudging playback speed without changing pitch. Requests the Physical activity permission (`ACTIVITY_RECOGNITION`, Riff+ only) only when you first turn Running mode on; step events stay in memory and are never stored or sent.
 
+**Watch (Riff, 1.0).** Watch shows YouTube. Its pages, pictures and videos come from YouTube's and Google's own addresses, with your YouTube account when you are signed in and without one when you are not. Signed in, YouTube is told what is watched, as with its own app, unless **Private mode** or **Pause history** is on. A like, a subscription, a comment, a message in a live chat, a report or a change to a playlist is sent only when you do it. Earlier searches are asked from YouTube while you type, not in Private mode. Besides YouTube, Watch asks three public services, without cookies, an account or anything about you; as with any request, they see the phone's IP address:
+
+- **SponsorBlock** (`sponsor.ajay.app`), for the parts of a video that can be skipped (**Skip parts of videos**, on). It is asked with the first four characters of a digest of the video's id, which many videos share, so it does not learn which one is watched. When a part was skipped, it is told the id of that part, for its own count (**Settings → Watch → Skipping**, can be switched off alone). The titles viewers wrote (DeArrow, off until you switch them on) are asked the same way.
+- **Return YouTube Dislike** (`returnyoutubedislikeapi.com`), for the number of dislikes (on; can be switched off). It is asked with the video's id.
+- **AiSList** (a file on `raw.githubusercontent.com`), a list of channels made by AI, fetched at most once a week and only while **hiding them** is on (off at first). The phone looks channels up in it itself.
+
+On the phone only: Watch's own history, places in videos, searches, bookmarks, groups, feeds, reminders, statistics, limits and settings, apart for each account and the guest. Watch's history can delete itself after 1, 3 or 12 months; the history at YouTube is not touched by that. **Private mode** keeps nothing. Channels whose bell is on in Riff are looked up at YouTube in the background, without an account. Downloaded videos stay in Riff's own files.
+
+**Your own server (Jellyfin; Riff, 1.0).** Riff talks to a server only after you connect it. Its address, your user name there and the sign-in it gave (sealed with Android's Keystore; the password is not kept) stay on the phone and are in no backup. The server is told what is played and where you stopped, so that it goes on elsewhere. A server at home often has no HTTPS: Riff then uses plain HTTP to that server, which others in the same network could read. Riff's own services are always asked over HTTPS.
+
+**Saving a playlist from a link (Riff, 1.0).** The link is opened at YouTube Music. When you save a copy, a new playlist is made in your own account there, set to private.
+
 ## Permissions
 
 | Permission | Use |
@@ -121,6 +135,8 @@ Internet access is needed for online content; downloaded songs play offline.
 | Internet, network state | Online content and network-aware work (Data saver, downloads on Wi-Fi only) |
 | Read media audio (Android 13+), read external storage (Android 11–12 only) | On-device audio, requested on that screen; files stay on the phone |
 | Record audio | Voice search, requested when you first tap it |
+| Display over other apps (Riff only, 1.0) | Watch's floating chat window of a live stream, only if you allow it |
+| Biometrics (Riff only, 1.0) | Unlocking Watch, if you lock it. Riff learns only whether Android let you in |
 | Camera (Riff+ only, from 0.30.0) | Scanning a friend's QR code for Blend, requested only when you tap Scan |
 | Physical activity (`ACTIVITY_RECOGNITION`, Riff+ only, 0.40.0) | Step cadence for Running mode, requested only when you first turn Running mode on |
 | Post notifications | Playback, download and post-update notifications, if allowed |
@@ -130,7 +146,7 @@ Internet access is needed for online content; downloaded songs play offline.
 | Vibrate (normal permission, from 0.30.0) | Composed touch haptics on supported phones |
 | Modify system settings (from 0.30.0) | Only to set a song as the ringtone; Android asks you to allow it then, and it stays off otherwise |
 
-The only install permission is Android's per-app "Install unknown apps" access, used for the in-app install above and off until you allow it. There is no location, contacts or account-list access, and cleartext HTTP is disabled. Camera access exists only in Riff+ for QR Blend, and Physical activity exists only in Riff+ for Running mode.
+The only install permission is Android's per-app "Install unknown apps" access, used for the in-app install above and off until you allow it. There is no location, contacts or account-list access, and cleartext HTTP is disabled, except in Riff (not Riff Lite) for a server of your own that you connect. Camera access exists only in Riff+ for QR Blend, and Physical activity exists only in Riff+ for Running mode.
 
 ## Contact
 

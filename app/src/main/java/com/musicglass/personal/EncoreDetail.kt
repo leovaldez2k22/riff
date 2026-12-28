@@ -52,10 +52,10 @@ import kotlinx.coroutines.withContext
         item(key = "back") { BackHeading(string(R.string.back), model::back) }
         item(key = "title") { ScreenTitle(shown?.title ?: route.title, string(R.string.encore_your_history)) }
         when {
-            !loaded -> item(key = "loading") { ListSkeleton(string(R.string.encore_loading), rows = 3) }
+            !loaded -> item(key = "loading") { Lively { EncoreDetailSkeleton() } }
             shown == null -> item(key = "none") { ContentEmpty(string(R.string.encore_history_none)) }
             else -> {
-                item(key = "numbers") {
+                item(key = "numbers") { Lively {
                     EncoreCard {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CatalogArtwork(shown.artwork, route.key, modifier = Modifier.size(RiffEncore.rankArt)
@@ -68,10 +68,10 @@ import kotlinx.coroutines.withContext
                         HabitLine(string(R.string.encore_history_time), encoreDuration(shown.listenedMs))
                         shown.rankThisYear?.let { HabitLine(string(R.string.encore_history_rank), string(R.string.encore_history_rank_value, it)) }
                     }
-                }
+                } }
                 if (shown.bars.any { it.listenedMs > 0 }) item(key = "chart") {
                     // Each bar is a month (a year, past two years); there is no period page for one song to open.
-                    EncoreCard { SectionTitle(string(R.string.encore_over_time)); EncoreBarChart(shown.bars, EncoreRange.All) { } }
+                    Lively { EncoreCard { SectionTitle(string(R.string.encore_over_time)); EncoreBarChart(shown.bars, EncoreRange.All) { } } }
                 }
                 val track = EncoreItem(route.kind, route.key, shown.title, shown.subtitle, shown.artwork, shown.plays, shown.listenedMs).track()
                 if (track != null) item(key = "play") {

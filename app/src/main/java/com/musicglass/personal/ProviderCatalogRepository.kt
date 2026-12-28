@@ -19,12 +19,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.*
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+
+/** YouTube's own mark for "search for these words as they are". */
+private const val EXACT_WORDS = "QgIIAQ=="
 
 /**
  * Everything that is only read from the provider and is the same for whoever asks: search, collections, the
@@ -66,8 +71,13 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
             size > 24
     }
     private val cacheLock = Any()
-    private val searchPacer = Mutex()
-    private var lastSearchMs = 0L
+    /** What is typed into Search waits behind what was typed before it, and what Riff asks by itself behind its own. What was tapped waits for neither. */
+    private val typed = RequestLine(dependencies); private val byItself = RequestLine(dependencies)
+    suspend fun inLine() = byItself.wait()
+    private val atOnce = Semaphore(4)
+    private val homeMore = Mutex()
+    private var homeSought = 0 // How often Home was asked on for its Forgotten favourites since it was loaded.
+    private val EXACT_WORDS = "QgIIAQ=="
     private val songsFilter = "EgWKAQIIAWoMEA4QChADEAQQCRAF"
     private var cachedHome: List<ProviderHomeSection> = emptyList()
     private var podcastEndpoint: Pair<String,String?>? = null
@@ -79,14 +89,17 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
         }
     }
 
-    internal suspend fun requestCatalog(browseId: String, token: String? = null, params: String? = null, paced: Boolean = true): CatalogPage {
+    internal suspend fun requestCatalog(browseId: String, token: String? = null, params: String? = null, paced: Boolean = false): CatalogPage {
         val revision = authRevision
-        if (paced) paceSearch()
-        val response = innerTube.browse(YouTubeClient.WEB_REMIX,browseId = browseId,params = params,
-            continuation = token,setLogin = signedIn)
-        if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
-        check(revision == authRevision) { string(R.string.account_changed_while_loading) }
-        val root = json.parseToJsonElement(response.bodyAsText())
+        if (paced) inLine()
+        // Nothing tapped waits its turn any more, so this is what keeps Riff from asking for too much at once.
+        val root = atOnce.withPermit {
+            val response = innerTube.browse(YouTubeClient.WEB_REMIX,browseId = browseId,params = params,
+                continuation = token,setLogin = signedIn)
+            if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
+            check(revision == authRevision) { string(R.string.account_changed_while_loading) }
+            json.parseToJsonElement(response.bodyAsText())
+        }
         // HTTP 200 can carry an error. It is a failure, not a page with nothing on it.
         providerEnvelopeError(root)?.let { throw it }
         return catalogPage(root).let {if(browseId.startsWith("MPRE")) it.albumAudioTracks() else it}
@@ -97,7 +110,7 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
         var attempt = 0
         while (true) {
             try {
-                return withTimeout(15_000) { requestCatalog(id, token, params, paced = false) }
+                return withTimeout(15_000) { requestCatalog(id, token, params) }
             } catch (e: Exception) {
                 val retryable = when (e) {
                     is TimeoutCancellationException, is java.io.IOException -> true
@@ -126,7 +139,8 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
     }
     suspend fun discover(query: String)=discover(query,null,"All")
     suspend fun discover(query: String, filter: String)=discover(query,null,filter)
-    suspend fun discover(query: String, token: String?, filter: String): Result<CatalogPage> = providerResult {
+    /** [exact] keeps YouTube from correcting the words. [paced] is off for the second of two questions asked at once. */
+    suspend fun discover(query: String, token: String?, filter: String, exact: Boolean = false, paced: Boolean = true): Result<CatalogPage> = providerResult {
         val revision = authRevision
         val params = when(filter) {
             "Songs" -> songsFilter
@@ -135,9 +149,9 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
             "Artists" -> "EgWKAQIgAWoMEA4QChADEAQQCRAF"
             "Playlists" -> "Eg-KAQwIABAAGAAgACgBMABqChAEEAMQCRAFEAo%3D"
             "Podcasts" -> "EgWKAQJQAWoMEA4QChADEAQQCRAF"
-            else -> null
+            else -> if (exact) EXACT_WORDS else null
         }
-        paceSearch()
+        if (paced && token == null) typed.wait()
         val response = innerTube.search(YouTubeClient.WEB_REMIX,query = query.trim().take(100),params = params,
             continuation = token,setLogin = signedIn)
         if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
@@ -154,15 +168,15 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
         val searchRoot = json.parseToJsonElement(response.bodyAsText())
         providerEnvelopeError(searchRoot)?.let { throw it }
         var page = catalogPage(searchRoot)
-        if(token==null && params!=null && page.cards.none(::matches)) {
-            paceSearch()
+        if(token==null && params!=null && filter!="All" && page.cards.none(::matches)) {
+            if (paced) typed.wait()
             val mixed=innerTube.search(YouTubeClient.WEB_REMIX,query=query.trim().take(100),setLogin=signedIn)
             if(mixed.status.value<400) {
                 val root=json.parseToJsonElement(mixed.bodyAsText())
                 val dynamic=catalogSearchFilter(root,filter)
                 val mixedPage=catalogPage(root)
                 if(dynamic!=null && dynamic!=params) {
-                    paceSearch()
+                    if (paced) typed.wait()
                     val filtered=innerTube.search(YouTubeClient.WEB_REMIX,query=query.trim().take(100),params=dynamic,setLogin=signedIn)
                     if(filtered.status.value<400) page=catalogPage(json.parseToJsonElement(filtered.bodyAsText()))
                 }
@@ -174,7 +188,7 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
     }
 
     /** Signed out on purpose: Encore finding a photo by itself must not reach the account's search history. */
-    suspend fun artistPhotoByName(name: String): Result<String?> = providerResult { paceSearch()
+    suspend fun artistPhotoByName(name: String): Result<String?> = providerResult { inLine()
         catalogPage(json.parseToJsonElement(innerTube.search(YouTubeClient.WEB_REMIX,query=name.trim().take(100),params="EgWKAQIgAWoMEA4QChADEAQQCRAF",setLogin=false).bodyAsText()))
             .cards.firstOrNull {it.kind==CatalogKind.Artist && lyricsNormalize(it.title)==lyricsNormalize(name)}?.artworkUrl }
     suspend fun browseCatalog(id: String)=browseCatalog(id,null)
@@ -223,7 +237,7 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
     internal fun libraryArtwork(page:CatalogPage)=page.copy(cards=page.cards.map {if(it.browseId=="VLLM") it.copy(artworkUrl=likedArtwork()) else it})
     suspend fun podcastSections(genre:String="For you"):Result<List<ProviderHomeSection>> = providerResult {
         feedCache.get(feedKey("podcasts:$genre")) {
-            if(genre=="For you") podcastSectionsFresh().getOrThrow() else discover("$genre podcasts",filter="Podcasts").getOrThrow().let {listOf(ProviderHomeSection(genre,it.cards))}
+            if(genre=="For you") podcastSectionsFresh().getOrThrow() else discover("$genre podcasts",null,"Podcasts",paced=false).getOrThrow().let {listOf(ProviderHomeSection(genre,it.cards))}
         }
     }
     private suspend fun podcastSectionsFresh(): Result<List<ProviderHomeSection>> = providerResult {
@@ -232,55 +246,60 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
         val endpoint=podcastEndpoint
         val page=if(endpoint!=null) try {requestCatalog(endpoint.first,params=endpoint.second)}
             catch(e:CancellationException) {throw e} catch(_:Exception) {null} else null
-        val shelves=(page?.shelves.orEmpty()+existing).distinctBy(ProviderHomeSection::title)
+        // Only when there is no page of podcasts is it worth waiting for what Home may hold further down.
+        val shelves=(page?.shelves.orEmpty()+existing).ifEmpty {homeWithForgotten();cachedHome.filter(::podcastShelf)}.distinctBy(ProviderHomeSection::title)
         if(shelves.isNotEmpty()) shelves else {
-            val shows=discover("podcasts",filter="Podcasts").getOrThrow().cards
+            val shows=discover("podcasts",null,"Podcasts",paced=false).getOrThrow().cards
             if(shows.isEmpty()) emptyList() else listOf(ProviderHomeSection(string(R.string.discover_shows),shows))
         }
     }
     suspend fun artistFor(track: ProviderTrack): Result<String?> = providerResult {
-        track.artistId ?: run {
+        if (ownServer(track.videoId)) null else track.artistId ?: run {
             val response = innerTube.next(YouTubeClient.WEB_REMIX,videoId = track.videoId)
             check(response.status.value < 400) { string(R.string.artist_is_unavailable) }
             val root = json.parseToJsonElement(response.bodyAsText())
             val panel = parseQueueTracks(root).firstOrNull { it.videoId == track.videoId }
-            panel?.artistId ?: discover(playerArtistLabel(track.artist),filter = "Artists").getOrThrow().cards
+            panel?.artistId ?: discover(playerArtistLabel(track.artist),null,"Artists",paced = false).getOrThrow().cards
                 .firstOrNull { lyricsNormalize(it.title) == lyricsNormalize(playerArtistLabel(track.artist)) }?.browseId
         }
     }
     suspend fun albumFor(videoId: String, known: String?): Result<String?> = providerResult {
-        known ?: run {
+        if (ownServer(videoId)) null else known ?: run {
             val response=innerTube.next(YouTubeClient.WEB_REMIX,videoId=videoId)
             check(response.status.value<400) {string(R.string.album_is_unavailable)}
             parseQueueTracks(json.parseToJsonElement(response.bodyAsText())).firstOrNull {it.videoId==videoId}?.albumId
         }
     }
-    suspend fun recommendations(videoId: String, token: String? = null, playlistId: String = "RDAMVM$videoId", params: String = "wAEB"): Result<Pair<List<ProviderTrack>,String?>> = providerResult {
+    suspend fun recommendations(videoId: String, token: String? = null, playlistId: String = "RDAMVM$videoId", params: String = "wAEB"): Result<Pair<List<ProviderTrack>,String?>> =
+        upNext(videoId,token,playlistId,params).map {it.tracks to it.next}
+    /** A page of a [mix] is given as it is: nothing else is put in its place when it is empty. */
+    suspend fun upNext(videoId: String, token: String? = null, playlistId: String = "RDAMVM$videoId", params: String? = "wAEB", mix: Boolean = false): Result<UpNext> = providerResult {
+        check(!ownServer(videoId)) {string(R.string.up_next_is_unavailable)}
         val revision=authRevision
         val response=innerTube.next(YouTubeClient.WEB_REMIX,videoId=videoId.ifBlank {null},playlistId=playlistId,params=params,continuation=token)
         check(response.status.value<400) {string(R.string.up_next_is_unavailable)}
         val root=json.parseToJsonElement(response.bodyAsText())
         var tracks=parseQueueTracks(root)
         var next=catalogContinuation(root)
-        if(tracks.none {it.videoId!=videoId} && next!=null && next!=token) {
+        if(!mix && tracks.none {it.videoId!=videoId} && next!=null && next!=token) {
             val more=innerTube.next(YouTubeClient.WEB_REMIX,videoId=videoId.ifBlank {null},playlistId=playlistId,params=params,continuation=next)
             if(more.status.value<400) {
                 val data=json.parseToJsonElement(more.bodyAsText());tracks=(tracks+parseQueueTracks(data)).distinctBy(ProviderTrack::videoId);next=catalogContinuation(data)
             }
         }
-        if(tracks.none {it.videoId!=videoId}) {
+        if(!mix && tracks.none {it.videoId!=videoId}) {
             val related=relatedBrowseId(root)?.let {id->try {requestCatalog(id)}
                 catch(e:CancellationException){throw e} catch(_:Exception){null}}
             tracks=(tracks+related?.cards.orEmpty().mapNotNull {it.track()}).distinctBy(ProviderTrack::videoId)
         }
-        if(tracks.none {it.videoId!=videoId}) {
+        if(!mix && tracks.none {it.videoId!=videoId}) {
             // Some sessions expose a single-item radio; artist catalogue rows still come from YouTube Music.
             val artist=tracks.firstOrNull {it.videoId==videoId}?.artist
             if(!artist.isNullOrBlank()) tracks=(tracks+searchPage(playerArtistLabel(artist)).getOrThrow().tracks).distinctBy(ProviderTrack::videoId)
         }
         check(revision==authRevision) {string(R.string.account_changed_while_loading_up_next)}
         // The token just used is never handed back as the next one: the caller would ask for the same page for ever.
-        tracks to next?.takeUnless {it==token}
+        UpNext(tracks,next?.takeUnless {it==token},if(token==null && !mix && Edition.queueMixes) queueMixes(root) else emptyList())
     }
     /** What [channel] has on air now; empty when nothing, null when it could not be asked. */
     suspend fun radioChannel(channel:RadioChannel):List<ProviderHomeCard>? = withContext(dependencies.dispatchers.io) {
@@ -350,7 +369,16 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
             }
         }
     }
-    suspend fun loadMoreHomeSections(mood: String = ""): Result<List<ProviderHomeSection>> = providerResult {
+    /**
+     * YouTube often sends Forgotten favourites pages later. Home shows its first page at once; this asks on behind it, at most three pages.
+     */
+    suspend fun homeWithForgotten(): Result<List<ProviderHomeSection>> = providerResult {
+        var all = homeSections("").getOrThrow()
+        while (all.none { it.title.contains("forgotten fav", true) } && homeSought < 3 && homeHasMore()) { homeSought++; all = loadMoreHomeSections().getOrThrow() }
+        all
+    }
+    suspend fun loadMoreHomeSections(mood: String = ""): Result<List<ProviderHomeSection>> = homeMore.withLock { nextHomeSections(mood) }
+    private suspend fun nextHomeSections(mood: String): Result<List<ProviderHomeSection>> = providerResult {
         val revision = authRevision; val key = feedKey("home:$mood")
         val next = synchronized(cacheLock) { homeNext[key] } ?: return@providerResult cachedFeed("home:$mood").orEmpty()
         val more = withContext(dependencies.dispatchers.io) { innerTube.browse(YouTubeClient.WEB_REMIX, browseId = next.browseId, continuation = next.token, setLogin = signedIn) }
@@ -377,25 +405,15 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
             if (response.status.value >= 400) return@withContext Result.failure(
                 IllegalStateException(string(R.string.youtube_music_home_is_unavailable_http_x, response.status.value)))
             val root = json.parseToJsonElement(response.bodyAsText())
-            val sections = parseHomeSections(root).toMutableList()
-            var continuation=catalogContinuation(root)
-            val seenTokens = mutableSetOf<String>().apply { continuation?.let(::add) }
-            var homePages=0
-            while(sections.none {it.title.contains("forgotten fav",true)} && continuation!=null && homePages<3) {
-                val token=continuation;homePages++
-                val more=innerTube.browse(YouTubeClient.WEB_REMIX,browseId="FEmusic_home",continuation=token,setLogin=signedIn)
-                if(more.status.value>=400) break
-                val moreRoot=json.parseToJsonElement(more.bodyAsText())
-                sections.addAll(parseHomeSections(moreRoot).filter {s->sections.none {it.title==s.title}})
-                continuation=catalogContinuation(moreRoot)?.takeUnless {it in seenTokens}
-                continuation?.let(seenTokens::add)
-            }
+            val sections = parseHomeSections(root)
+            val continuation=catalogContinuation(root)
             if (revision == authRevision) {
                 synchronized(cacheLock) {
                     val key = feedKey("home:")
                     if (continuation != null && sections.size < MAX_HOME_SHELVES)
-                        homeNext[key] = HomeNextPage("FEmusic_home", continuation, seenTokens.toSet())
+                        homeNext[key] = HomeNextPage("FEmusic_home", continuation, setOf(continuation))
                     else homeNext.remove(key)
+                    homeSought = 0
                 }
                 cachedHome = sections;podcastEndpoint=catalogBrowseFilter(root,"Podcasts");homeMoods=parseHomeMoods(root)
                 runtimeScope.launch {suspendCatching {
@@ -489,7 +507,6 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
                 IllegalStateException(string(R.string.sign_in_to_view_your_youtube_music)))
             val revision = authRevision
             try {
-                paceSearch()
                 val response = innerTube.browse(YouTubeClient.WEB_REMIX,
                     browseId = "VLLM", continuation = nextToken, setLogin = true)
                 if (response.status.value >= 400) return@withContext Result.failure(
@@ -517,7 +534,7 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
                 dependencies.clocks.monotonicMillis() - cached.first < 5 * 60_000L) {
                 return@withContext Result.success(cached.second)
             }
-            paceSearch()
+            typed.wait()
             val response = innerTube.search(YouTubeClient.WEB_REMIX,
                 query = cleanQuery,
                 params = songsFilter,
@@ -533,7 +550,7 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
             var liveChipFound = false
             var liveFilterTried = false
             if (nextToken == null && parseTracks(root).isEmpty()) {
-                paceSearch()
+                typed.wait()
                 val mixed = innerTube.search(YouTubeClient.WEB_REMIX,
                     query = cleanQuery, setLogin = useLogin)
                 if (mixed.status.value == 429) return@withContext Result.failure(
@@ -547,7 +564,7 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
                     liveChipFound = !liveFilter.isNullOrBlank()
                     if (!liveFilter.isNullOrBlank() && liveFilter != songsFilter) {
                         liveFilterTried = true
-                        paceSearch()
+                        typed.wait()
                         val refreshed = innerTube.search(YouTubeClient.WEB_REMIX,
                             query = cleanQuery, params = liveFilter, setLogin = useLogin)
                         if (refreshed.status.value == 429) return@withContext Result.failure(
@@ -591,13 +608,6 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
         }.id
     }
 
-    private suspend fun paceSearch() {
-        searchPacer.withLock {
-            val waitMs = (lastSearchMs + 800L - dependencies.clocks.monotonicMillis()).coerceAtLeast(0L)
-            if (waitMs > 0L) dependencies.wait(waitMs)
-            lastSearchMs = dependencies.clocks.monotonicMillis()
-        }
-    }
 
     private fun findSongsFilter(node: JsonElement): String? = when (node) {
         is JsonObject -> {

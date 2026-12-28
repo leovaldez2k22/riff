@@ -315,7 +315,7 @@ internal class Crossfader(private val context: Context, private val scope: Corou
         monitor = scope.launch {
             var preloadingUs:Long?=null
             while (isActive) {
-                wait(if (main.isPlaying) 200 else 2_000)
+                wait(if (!main.isPlaying || !prefs.getBoolean("enabled",false)) 2_000 else if (main.duration.let {it>0 && it-main.currentPosition>FAR_FROM_END_MS}) 500 else 200)
                 val enabled=prefs.getBoolean("enabled",false)
                 val wantedUs=nextSongPreloadUs(enabled,dataSaver.getBoolean("enabled",false),MeteredNetwork.metered(context),lowRam,
                     effectiveBlendMode(prefs)!=BlendMode.Crossfade)
@@ -330,13 +330,11 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                 }
                 val item = main.currentMediaItem ?: continue
                 val key = itemKey(main)
-                if (key == handledKey) {
-                    continue
-                }
+                if (key == handledKey) continue
                 val nextIndex=main.nextMediaItemIndex
                 val nextItem=if(nextIndex>=0) main.getMediaItemAt(nextIndex) else null
                 val skipNext=nextItem==null || crossfadeSkipsItem(nextItem) || skipBlend(item,nextItem)
-                if (main.duration.let { it > 0 && it - main.currentPosition > 90_000L }) continue // No blend planning every 200 ms early in long tracks.
+                if (main.duration.let { it > 0 && it - main.currentPosition > FAR_FROM_END_MS }) continue // No blend planning every 200 ms early in long tracks.
                 // Automix stage 1: the analysed end and outro move the blend; without them it is the plain one, with the bass swap.
                 val blend=if(nextIndex>=0 && !skipNext && effectiveBlendMode(prefs)!=BlendMode.Crossfade) smart(item,main.getMediaItemAt(nextIndex)) else null
                 val plan=blend?.plan?.takeIf {main.duration>0 && it.endMs<=main.duration}
@@ -697,3 +695,4 @@ internal class Crossfader(private val context: Context, private val scope: Corou
     fun release() { cancel(); monitor?.cancel();mainPlayer?.removeListener(listener);mainPlayer=null
         prefs.unregisterOnSharedPreferenceChangeListener(preferenceListener) }
 }
+private const val FAR_FROM_END_MS = 90_000L // Before that much is left of a song no blend is planned.

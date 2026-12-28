@@ -67,7 +67,7 @@ internal fun readFinds(stored: String?): List<SearchFind> {
             val isArtist = card.kind == CatalogKind.Artist
             val cardSize = recentFindCardSize(size, isArtist)
             val artistName = remember(card.subtitle) { playerArtistLabel(card.subtitle) }
-            Column(Modifier.width(cardSize).animateItem()) {
+            Column(Modifier.width(cardSize).then(lively())) {
                 val corner = if (isArtist) cardSize / 2 else RiffSearch.foundCorner
                 LargeCover(card, Modifier.size(cardSize).cardPeek(card, corner) { onOpen(card) }.testTag("search_find"), searchSpoken(card))
                 Row(Modifier.padding(start = RiffSpace.progressLine), verticalAlignment = Alignment.CenterVertically) {

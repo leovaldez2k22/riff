@@ -18,6 +18,8 @@ internal enum class AppShortcut(val action: String) {
     Resume("com.musicglass.personal.shortcut.RESUME"),
     /** Not published: the weekly recap notification opens Encore with it (Feature 12). */
     Encore("com.musicglass.personal.shortcut.ENCORE"),
+    /** Not published: Watch's settings open Listen's with it. */
+    Settings("com.musicglass.personal.shortcut.SETTINGS"),
 }
 
 internal fun appShortcutOf(intent: Intent?): AppShortcut? = AppShortcut.entries.firstOrNull { it.action == intent?.action }
@@ -37,5 +39,5 @@ internal fun publishAppShortcuts(context: Context, resumeTitle: String?) {
         add(shortcut(context, AppShortcut.ShuffleLiked, string(R.string.shortcut_shuffle_liked), R.drawable.shortcut_shuffle, 2))
         add(shortcut(context, AppShortcut.Downloads, string(R.string.shortcut_downloads), R.drawable.shortcut_downloads, 3))
     }.take(manager.maxShortcutCountPerActivity.coerceAtLeast(1))
-    runCatching { manager.dynamicShortcuts = list }
+    runCatching { manager.dynamicShortcuts = Edition.shortcuts(context, list) }
 }

@@ -12,12 +12,14 @@ plugins {
 android {
     // Not ".benchmark": that is the package id of the app variants this module measures.
     namespace = "com.musicglass.personal.macrobenchmark"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         val edition = providers.gradleProperty("riffBenchmarkEdition").orNull ?: "riff"
         require(edition in setOf("riff", "plus")) { "riffBenchmarkEdition must be riff or plus" }
         missingDimensionStrategy("edition", edition)
+        // Only Riff has Watch; the walks leave it out for Riff Lite.
+        buildConfigField("String", "EDITION", "\"$edition\"")
         minSdk = 30
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -27,6 +29,8 @@ android {
             testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] = "EMULATOR"
         providers.gradleProperty("riffBenchmarkIterations").orNull?.let { testInstrumentationRunnerArguments["riff.iterations"] = it }
     }
+
+    buildFeatures { buildConfig = true }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

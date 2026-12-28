@@ -40,11 +40,12 @@ import kotlin.math.roundToInt
 
 /*
  * Feature 20 (Riff+): Sing. A song on the phone (saved, or a file of the user's) is separated once with Deezer's
- * Spleeter 2-stems model (MIT, bundled: Riff+ has no size limit), and its instrumental kept as 16-bit PCM at the song's
+ * Spleeter 2-stems model (MIT, fetched on first use since 1.0, see [SingModelFile]), and its instrumental kept as 16-bit PCM at the song's
  * own rate and channels. While Sing is on, SingProcessor puts the instrumental in place of the song's samples, frame for
  * frame, so lyrics, seeking, speed and pitch all stay as they are; turning it off or on glides over 30 ms.
  */
 
+/** Only debug builds carry it. */
 internal const val SING_MODEL_ASSET = "sing/spleeter-2stems.onnx"
 /**
  * The instrumentals kept: no size cap (owner, 9 November 2026); the least recently used go first only when the phone
@@ -59,19 +60,17 @@ private const val SING_VERSION = 1
 /** Why a preparation stopped short. */
 internal enum class SingFailure { NotOnPhone, Unsupported, Hot, Failed }
 
-/** The Spleeter model on ONNX Runtime, open for one preparation; memory-mapped from the uncompressed asset. */
+/** The Spleeter model on ONNX Runtime, open for one preparation; memory-mapped from its file. */
 internal class SingModel private constructor(context: Context) : SpectrogramMask, AutoCloseable {
     private val env = OrtEnvironment.getEnvironment().also { it.setTelemetry(false) }
-    private val session: OrtSession = context.assets.openFd(SING_MODEL_ASSET).use { fd ->
-        // Mapped from the uncompressed asset: ONNX Runtime reads the model from a direct buffer, without a 79 MB copy on the heap.
-        fd.createInputStream().use { stream ->
-            OrtSession.SessionOptions().use { opts ->
-                opts.setCPUArenaAllocator(false)
-                opts.setIntraOpNumThreads(2)
-                opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                env.createSession(stream.channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength), opts)
-            }
-        }
+    // Mapped: ONNX Runtime reads the model from a direct buffer, without a 79 MB copy on the heap.
+    private val session: OrtSession = SingModelFile.get(context).kept()?.let { file -> file.inputStream().use { session(it, 0, file.length()) } }
+        ?: context.assets.openFd(SING_MODEL_ASSET).use { fd -> fd.createInputStream().use { session(it, fd.startOffset, fd.declaredLength) } }
+    private fun session(stream: java.io.FileInputStream, from: Long, size: Long) = OrtSession.SessionOptions().use { opts ->
+        opts.setCPUArenaAllocator(false)
+        opts.setIntraOpNumThreads(2)
+        opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        env.createSession(stream.channel.map(FileChannel.MapMode.READ_ONLY, from, size), opts)
     }
     private val shape = longArrayOf(1, SING_MODEL_FRAMES.toLong(), SING_MODEL_BINS.toLong(), 2)
     var check: () -> Unit = {}
@@ -92,10 +91,10 @@ internal class SingModel private constructor(context: Context) : SpectrogramMask
     override fun close() = session.close()
 
     companion object {
-        /** Whether this build carries the model and its runtime, without loading either. */
+        /** Whether the model is here and its runtime too, without loading either. */
         fun present(context: Context): Boolean =
             runCatching { Class.forName("ai.onnxruntime.OrtEnvironment") }.isSuccess &&
-                runCatching { context.assets.openFd(SING_MODEL_ASSET).close() }.isSuccess
+                (SingModelFile.get(context).kept() != null || runCatching { context.assets.openFd(SING_MODEL_ASSET).close() }.isSuccess)
 
         fun open(context: Context) = SingModel(context)
     }

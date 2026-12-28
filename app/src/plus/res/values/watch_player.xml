@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Watch's player: sharing from a moment, the locked screen, languages, end screens and cards. -->
+<resources>
+    <string name="watch_share_from_x">Start at %1$s</string>
+    <string name="watch_lock">Lock screen</string>
+    <string name="watch_unlock">Tap to unlock</string>
+    <string name="watch_sound_track">Audio track</string>
+    <string name="watch_sound_original">Original</string>
+    <string name="watch_sound_one">This video has only one audio track</string>
+    <string name="watch_sound_unknown">The audio tracks could not be loaded</string>
+    <string name="watch_sound_lost">That audio track could not be played</string>
+    <string name="watch_end_hide">Hide</string>
+    <string name="watch_end_show">Show end screen again</string>
+    <string name="watch_suggested_video">Suggested video</string>
+    <string name="watch_cards">In this video</string>
+    <string name="watch_set_ends">End screens and cards</string>
+    <string name="watch_set_ends_help">Videos and links the maker adds near the end</string>
+</resources>

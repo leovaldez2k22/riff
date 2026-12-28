@@ -46,7 +46,7 @@ internal fun glassKeepsOldPage(sdk: Int): Boolean = sdk == 31 || sdk == 32
     val view = LocalView.current
     DisposableEffect(fresh, view) {
         // Only when the window draws a frame anyway: a still screen draws none, so this costs nothing at rest.
-        val listener = ViewTreeObserver.OnPreDrawListener { fresh.read(); true }
+        val listener = ViewTreeObserver.OnPreDrawListener { fresh.turn(); fresh.read(); true }
         view.viewTreeObserver.addOnPreDrawListener(listener)
         onDispose { if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnPreDrawListener(listener) }
     }
@@ -75,12 +75,17 @@ private class FreshGlass(private val source: Backdrop, private val layer: Graphi
         translate(-reach.toFloat(), -reach.toFloat()) { drawLayer(layer) }
     }
 
-    /** The page as it is now, under an effect that is not the one of the frame before. */
+    /**
+     * The next frame's effect, not the one of the frame before. Once a frame, before it draws: a piece that is itself drawn
+     * in that frame reads the page a second time, and turning then as well came back to the old effect and the old page.
+     */
+    fun turn() { turn = 1 - turn }
+
+    /** The page as it is now. */
     fun read() {
         val scale = density ?: return
         if (area == IntSize.Zero || effects.isEmpty()) return
         if (at?.isAttached == false) return
-        turn = 1 - turn
         layer.renderEffect = effects[turn]
         layer.record(scale, LayoutDirection.Ltr, area) {
             translate(reach.toFloat(), reach.toFloat()) { with(source) { drawBackdrop(scale, at, block) } }

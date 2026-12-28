@@ -165,7 +165,7 @@ internal fun playlistSelectionTracks(tracks: List<ProviderTrack>) = tracks.filte
         Row(Modifier.fillMaxWidth()) {
             SelectionAction(Icons.AutoMirrored.Rounded.QueueMusic, string(R.string.selection_play_next), playback is MusicPlaybackGateway, "selection_play_next") {
                 val plan = playNextPlan(selection.tracks, playback.state.queue.map { it.mediaId })
-                if (plan.tracks.isNotEmpty()) (playback as? MusicPlaybackGateway)?.enqueueSongs(plan.tracks)
+                if (plan.tracks.isNotEmpty() && (playback as? MusicPlaybackGateway)?.enqueueSongs(plan.tracks) == false) { uiHaptic(HapticCue.Reject); onNotice(string(R.string.queue_kept_apart)); return@SelectionAction }
                 uiHaptic(if (plan.tracks.isEmpty()) HapticCue.Reject else HapticCue.Queue)
                 onNotice(listOfNotNull(quantity(R.plurals.n_playing_next, plan.tracks.size),
                     if (plan.skipped > 0) quantity(R.plurals.n_already_in_queue, plan.skipped) else null).joinToString(" "))

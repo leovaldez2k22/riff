@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.test.performScrollTo
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +21,9 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class StorageScreenTest {
     @get:Rule val compose = createComposeRule()
+    // Another test class may have left downloads of its own behind.
+    @org.junit.Before fun fresh() = resetOfflineStoreForTest()
+    @org.junit.After fun gone() = resetOfflineStoreForTest()
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
 
     @Test fun `every store has its row, and the age choice is saved`() {
@@ -27,9 +31,11 @@ class StorageScreenTest {
         for (tag in listOf("storage_downloads", "settings_clear_cache", "storage_clear_unplayed", "storage_clear_lyrics", "storage_clear_artwork", "storage_clear_animated_artwork", "storage_other"))
             compose.onNodeWithTag(tag, useUnmergedTree = true).assertExists()
         for (days in CACHE_AGE_CHOICES) compose.onNodeWithTag("storage_age_$days").assertExists()
-        compose.onNodeWithTag("storage_age_90").performClick()
+        // The page scrolls first: a chip only scrolls its own row.
+        compose.onNodeWithTag("storage_clear_lyrics").performScrollTo()
+        compose.onNodeWithTag("storage_age_90").performScrollTo().performClick()
         assertEquals(90, cacheMaxAgeDays(context))
-        compose.onNodeWithTag("storage_age_0").performClick()
+        compose.onNodeWithTag("storage_age_0").performScrollTo().performClick()
         assertEquals(0, cacheMaxAgeDays(context))
     }
 
@@ -47,12 +53,12 @@ class StorageScreenTest {
         val saved = File(lyrics, "song.json").apply { writeText("lyrics") }
         var notice = ""
         compose.setContent { MaterialTheme { Column { StorageScreen(ShellModel(), 0.dp) { notice = it } } } }
-        compose.onNodeWithTag("storage_clear_lyrics").performClick()
+        compose.onNodeWithTag("storage_clear_lyrics").performScrollTo().performClick()
         compose.onNodeWithText("Clear saved lyrics?").assertIsDisplayed()
         compose.onNodeWithTag("storage_clear_prompt").assertExists()
         compose.onNodeWithText("Cancel").performClick()
         assertTrue(saved.exists()); assertEquals("", notice)
-        compose.onNodeWithTag("storage_clear_lyrics").performClick()
+        compose.onNodeWithTag("storage_clear_lyrics").performScrollTo().performClick()
         compose.onNodeWithTag("storage_confirm_clear").performClick()
         compose.waitUntil(10_000) { notice.isNotEmpty() }
         assertEquals("Saved lyrics cleared", notice); assertFalse(saved.exists()); assertTrue(lyrics.exists())

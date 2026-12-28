@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -21,18 +22,18 @@ import androidx.compose.ui.unit.dp
 @Composable internal fun CapsuleSlider(value: Float, onValueChange: (Float)->Unit,
     valueRange: ClosedFloatingPointRange<Float>, modifier: Modifier = Modifier,
     onValueChangeFinished: (()->Unit)? = null, enabled: Boolean = true, haptics: SliderHaptics = SliderHaptics.Seek, steps: Int = 0,
-    label: String? = null, spokenValue: String? = null) {
+    label: String? = null, spokenValue: String? = null, tint: Color = Pink) {
     val feedback=androidx.compose.runtime.remember(haptics) {SliderHapticTracker(haptics)}
     val interaction=androidx.compose.runtime.remember {androidx.compose.foundation.interaction.MutableInteractionSource()}
     val dragged by interaction.collectIsDraggedAsState()
     val pressed by interaction.collectIsPressedAsState()
     // 7.2.2: Kyant's slider drawing on Material's slider. The thumb is glass while held, bending the track recorded here.
     val track=com.kyant.backdrop.backdrops.rememberLayerBackdrop()
-    Slider(value=value.coerceIn(valueRange.start,valueRange.endInclusive),onValueChange={feedback.change(it,valueRange)?.let(::uiHaptic);onValueChange(it)},
-        valueRange=valueRange,steps=steps,interactionSource=interaction,onValueChangeFinished={onValueChangeFinished?.invoke();feedback.finish()?.let(::uiHaptic)},enabled=enabled,
+    Slider(state=heldSliderState(value,valueRange,steps),onValueChange={feedback.change(it,valueRange)?.let(::uiHaptic);onValueChange(it)},
+        interactionSource=interaction,onValueChangeFinished={onValueChangeFinished?.invoke();feedback.finish()?.let(::uiHaptic)},enabled=enabled,
         thumb={ LiquidSliderThumb(dragged || pressed, track) },track={ state ->
-            val span=(state.valueRange.endInclusive-state.valueRange.start).coerceAtLeast(.001f)
-            LiquidSliderTrack((state.value-state.valueRange.start)/span, enabled, track)
+            val span=(state.trackRange.endInclusive-state.trackRange.start).coerceAtLeast(.001f)
+            LiquidSliderTrack((state.value-state.trackRange.start)/span, enabled, track, tint)
         },modifier=modifier.heightIn(min=48.dp).then(if(label==null && spokenValue==null) Modifier else Modifier.semantics {
             label?.let {contentDescription=it};spokenValue?.let {stateDescription=it}
         }))

@@ -95,7 +95,7 @@ internal fun kyantGlassLook(intensity: Float, frosted: Boolean, frost: Float): K
     val shape = remember { RoundedCornerShape(KyantProof.corner) }
     val label = string(R.string.kyant_proof_button, clicks)
     // Solid matches Riff's own solid glass (RiffGlass.kt): the same dark fill and light edge.
-    val surface = if (solid) Modifier.background(Color(0xFF11131A), shape).border(KyantProof.edge, White.copy(alpha = .72f), shape) else Modifier.drawBackdrop(backdrop, shape = { shape },
+    val surface = if (solid) Modifier.background(Color.Black, shape).border(KyantProof.edge, White.copy(alpha = .72f), shape) else Modifier.drawBackdrop(backdrop, shape = { shape },
         effects = {
             val lens = kyantProofLens(look.heightDp.dp.toPx(), look.amountDp.dp.toPx(), size.width, size.height)
             // Owner, 13 Nov: the colour fringe stays on, whatever the battery or heat (6.2.2 amended).

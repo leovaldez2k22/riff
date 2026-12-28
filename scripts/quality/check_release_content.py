@@ -5,7 +5,7 @@
                            [--package com.musicglass.personal]
 
 Checks, each printed as "ok" or "FAIL": backup and device transfer excluded, cleartext off with no network
-security override, not debuggable and not test-only, the exported components and the permissions are exactly
+security override (the full Riff has one, reviewed: see HTTPS_ONLY), not debuggable and not test-only, the exported components and the permissions are exactly
 the reviewed lists below, no provider is exported and only the reviewed share provider grants URI access (Q18-043),
 nothing from the stress, fixture or benchmark builds is inside, no key or credential file is inside, and, for a
 signed APK, the certificate is the one pinned in docs/release-signing.md. With --apksigner, apksigner decides
@@ -36,6 +36,12 @@ EXPORTED = {
     # Feature 27: only the system, holding this permission, can bind a Quick Settings tile.
     "com.musicglass.personal.PlaybackTile": "android.permission.BIND_QUICK_SETTINGS_TILE",
 }
+# Riff 1.0, not in Riff Lite: Watch's own icon, off until it is asked for in its settings, opens MainActivity as the
+# other icons do; and Watch's Quick Settings tile, which only the system can bind.
+PLUS_EXPORTED = {
+    "com.musicglass.personal.LauncherWatch": None,
+    "com.musicglass.personal.watch.WatchTile": "android.permission.BIND_QUICK_SETTINGS_TILE",
+}
 # Feature 21 & Phase 3 (Riff+): one launcher entry per icon design (16) and colour (16) = 256 aliases, all opening
 # MainActivity without a permission, exactly as MainActivity's own launcher entry did. Riff+ ships all 256, with only
 # A/Rose enabled by default; Riff ships none.
@@ -50,7 +56,8 @@ LAUNCHER_DEFAULT = "com.musicglass.personal.LauncherARose"
 # both editions. Asked only on Scan and never required to install. Checked per edition with the feature entry.
 CAMERA = "android.permission.CAMERA"
 # Phase 6.2 (owner approved 25 Nov): Physical activity for Running mode, Riff+ only.
-PLUS_PERMISSIONS = {"android.permission.ACTIVITY_RECOGNITION"}
+# Riff 1.0: the chat of a live video over other apps, special access the user grants in Android's settings; and Watch's lock.
+PLUS_PERMISSIONS = {"android.permission.ACTIVITY_RECOGNITION", "android.permission.SYSTEM_ALERT_WINDOW", "android.permission.USE_BIOMETRIC"}
 PERMISSIONS = {
     "android.permission.RECORD_AUDIO", "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK", "android.permission.INTERNET",
@@ -85,9 +92,21 @@ class ContentError(Exception):
     pass
 
 
+# The full Riff speaks plain HTTP to a user's own Jellyfin server only (owner, 23 December 2026). What Riff itself uses
+# is HTTPS-only by name; a new service belongs here and in own_server_network_security_config.xml.
+HTTPS_ONLY = {
+    "163.com", "ajay.app", "apple.com", "audioscrobbler.com", "betterlyrics.org",
+    "ggpht.com", "github.com", "githubusercontent.com", "google.com", "googleapis.com",
+    "googleusercontent.com", "googlevideo.com", "last.fm", "listenbrainz.org", "lrc.red",
+    "lrclib.net", "lyrics.ovh", "musicbrainz.org", "mzstatic.com", "returnyoutubedislikeapi.com",
+    "song.link", "tidal.com", "wikidata.org", "wikimedia.org", "wikipedia.org",
+    "youtu.be", "youtube.com", "ytimg.com",
+}
+
+
 class Element:
     def __init__(self, name):
-        self.name, self.attributes, self.children = name, {}, []
+        self.name, self.attributes, self.children, self.text = name, {}, [], None
 
     def get(self, attribute):
         return self.attributes.get(ANDROID + attribute, self.attributes.get(attribute))
@@ -116,6 +135,8 @@ def parse_tree(text):
             else:
                 raise ContentError("More than one root element")
             stack.append((indent, element))
+        elif line.startswith("T: ") and stack:
+            stack[-1][1].text = line[3:].strip().strip("'")
         elif line.startswith("A: ") and stack:
             match = re.match(r"A: (\S+?)(?:\(0x[0-9a-f]+\))?=(.*)$", line)
             if not match:
@@ -150,6 +171,18 @@ def excludes_everything(rules):
     return True
 
 
+def is_reviewed_network(config):
+    """True for the full Riff's override only: plain HTTP allowed, but never to a name in HTTPS_ONLY, and nothing else changed."""
+    if config is None or config.name != "network-security-config" or [child.name for child in config.children] != ["base-config", "domain-config"]:
+        return False
+    base, named = config.children
+    if base.attributes != {"cleartextTrafficPermitted": "true"} or base.children or named.attributes != {"cleartextTrafficPermitted": "false"}:
+        return False
+    if any(child.name != "domain" or child.attributes != {"includeSubdomains": "true"} for child in named.children):
+        return False
+    return len(named.children) == len(HTTPS_ONLY) and {child.text for child in named.children} == HTTPS_ONLY
+
+
 def share_paths_reference(provider):
     """The FILE_PROVIDER_PATHS resource a provider names, or None."""
     for item in provider.all("meta-data"):
@@ -167,9 +200,10 @@ def is_reviewed_share(provider, package, paths):
     return [(child.name, child.get("name"), child.get("path")) for child in paths.children] == SHARE_PATHS
 
 
-def check_manifest(manifest, package, rules, share_paths=None):
+def check_manifest(manifest, package, rules, share_paths=None, edition=None, network=None):
     """(ok, text) for every manifest check. `rules` is the parsed data extraction rules, or None when absent;
     `share_paths` the parsed paths file of the share provider, or None."""
+    # `network`: the parsed network security file the manifest names, or None.
     results = []
 
     def add(ok, text):
@@ -183,7 +217,11 @@ def check_manifest(manifest, package, rules, share_paths=None):
     add(application.get("fullBackupContent") is None, "no legacy backup rules: fullBackupContent=" + str(application.get("fullBackupContent")))
     add(rules is not None and excludes_everything(rules), "cloud backup and device transfer exclude all app data")
     add(application.get("usesCleartextTraffic") == "false", "cleartext traffic off: usesCleartextTraffic=" + str(application.get("usesCleartextTraffic")))
-    add(application.get("networkSecurityConfig") is None, "no network security override")
+    if edition == "plus":
+        add(application.get("networkSecurityConfig") is not None and is_reviewed_network(network),
+            f"network security override is the reviewed one: plain HTTP for a user's own server, never for Riff's {len(HTTPS_ONLY)} services")
+    else:
+        add(application.get("networkSecurityConfig") is None, "no network security override")
     add(application.get("debuggable") in (None, "false"), "not debuggable: debuggable=" + str(application.get("debuggable")))
     add(application.get("testOnly") in (None, "false"), "not test-only: testOnly=" + str(application.get("testOnly")))
     add(manifest.get("sharedUserId") is None, "no shared user id")
@@ -208,8 +246,9 @@ def check_manifest(manifest, package, rules, share_paths=None):
             exported[item.get("name")] = item.get("permission")
     add(aliases in (set(), LAUNCHER_ALIASES), f"launcher entries are none or the reviewed {len(LAUNCHER_ALIASES)}: " +
         ("yes" if aliases in (set(), LAUNCHER_ALIASES) else f"found {len(aliases)}"))
-    add(exported == EXPORTED, "exported components are the reviewed six: " +
-        ("yes" if exported == EXPORTED else "found " + ", ".join(sorted(f"{k} [{v}]" for k, v in exported.items()))))
+    reviewed = EXPORTED | (PLUS_EXPORTED if edition == "plus" else {})
+    add(exported == reviewed, f"exported components are the reviewed {len(reviewed)}: " +
+        ("yes" if exported == reviewed else "found " + ", ".join(sorted(f"{k} [{v}]" for k, v in exported.items()))))
     providers = manifest.all("provider")
     granting = [item for item in providers if item.get("grantUriPermissions") not in (None, "false")]
     add(all(item.get("exported") == "false" for item in providers), f"no provider is exported ({len(providers)} providers)")
@@ -295,10 +334,9 @@ def run(tool, *arguments):
 
 
 AUTOEQ_PROFILES = "assets/autoeq/profiles.tsv"
-# Riff+'s models: Automix's beat model and Sing's separation model (feature 20); Riff has none.
+# The full edition's models. Sing's (78.6 MB) is fetched on first use since 1.0, so a release must not carry it.
 PLUS_MODELS = {
     "assets/automix/beat-this-small0-int8.onnx",
-    "assets/sing/spleeter-2stems.onnx",
     "assets/audio/yamnet-int8.onnx",
 }
 
@@ -355,7 +393,7 @@ def check_edition_components(manifest, edition):
 
 
 def check_edition_label(badging, edition, build_type="release"):
-    expected = ("Riff+" if edition == "plus" else "Riff") + (" Preview" if build_type == "preview" else "")
+    expected = ("Riff" if edition == "plus" else "Riff Lite") + (" Preview" if build_type == "preview" else "")
     labels = re.findall(r"^application-label(?:-[^:]*)?:'([^']*)'", badging, re.M)
     return [(bool(labels) and all(label == expected for label in labels),
              f"{edition} compiled launcher label is {expected}: " + (", ".join(sorted(set(labels))) or "missing"))]
@@ -379,7 +417,12 @@ def audit(args):
     if reference:
         share_paths = parse_tree(run(args.aapt2, "dump", "xmltree", str(apk), "--file",
                                      resource_file(run(args.aapt2, "dump", "resources", str(apk)), reference)))
-    results = check_manifest(manifest, args.package, rules, share_paths) + check_files(names, dex)
+    network = None
+    reference = application.get("networkSecurityConfig") if application is not None else None
+    if reference:
+        network = parse_tree(run(args.aapt2, "dump", "xmltree", str(apk), "--file",
+                                 resource_file(run(args.aapt2, "dump", "resources", str(apk)), reference)))
+    results = check_manifest(manifest, args.package, rules, share_paths, getattr(args, "edition", None), network) + check_files(names, dex)
     if getattr(args, "edition", None):
         results += check_edition_payload(names, dex, args.edition, apk.stat().st_size)
         results += check_edition_components(manifest, args.edition)

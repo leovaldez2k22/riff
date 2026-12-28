@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="watch_bell_some">Personalised</string>
+    <string name="watch_subscribed_some">Subscribed, personalised notifications</string>
+    <string name="watch_bell_youtube">From YouTube</string>
+    <string name="watch_bell_youtube_help">What YouTube tells you of this channel, on every device you are signed in on.</string>
+    <string name="watch_bell_unknown">YouTube did not say how its bell is set.</string>
+    <string name="watch_bell_again">Try again</string>
+    <string name="watch_bell_phone">From Riff, on this phone</string>
+    <string name="watch_bell_phone_too">Riff looks for new videos itself and tells you of every one, whatever is chosen above.</string>
+    <string name="watch_tickets_buy">Get tickets</string>
+    <string name="watch_tickets_from">Where to buy</string>
+    <string name="watch_shared_post">Shared a post</string>
+    <string name="watch_shared_gone">The shared post can\'t be shown</string>
+    <string name="watch_list_people">Who adds to this playlist</string>
+    <string name="watch_list_people_more">%1$s and others</string>
+    <string name="watch_list_keep">Keep playlist</string>
+    <string name="watch_list_kept">Playlist kept. Tap to remove it</string>
+    <string name="watch_list_kept_now">Kept in your playlists</string>
+    <string name="watch_list_kept_gone">Removed from your playlists</string>
+    <string name="watch_added_by">Added by %1$s</string>
+    <string name="watch_own_videos">Your videos</string>
+    <string name="watch_own_videos_none">You have no videos on YouTube</string>
+    <string name="watch_own_videos_no_channel">This account has no channel</string>
+    <string name="watch_link_no_channel">This channel could not be found</string>
+    <string name="watch_proposed">Suggested videos</string>
+</resources>

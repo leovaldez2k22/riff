@@ -63,6 +63,9 @@ internal object StartQuestions {
     val answered get() = whatsNewAsked && restoreAsked && !whatsNewOpen && !restoreOpen
 }
 
+/** Whether something of the edition's stands over the whole app (the full Riff's intro and its choice of side): the questions a start asks wait for it. */
+internal val LocalStartCovered = androidx.compose.runtime.compositionLocalOf { false }
+
 /** How long Home must be in front and uncovered first, so the pop-up never races another dialog at start. */
 internal const val UPDATE_PROMPT_SETTLE_MS = 900L
 

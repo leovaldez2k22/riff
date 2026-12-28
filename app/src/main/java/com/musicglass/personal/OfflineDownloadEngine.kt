@@ -117,8 +117,9 @@ internal object OfflineDownloadEngine {
         if(generation==null) {store.discardUnlisted(scope,id);return SongOutcome.Next}
         val dir=store.directory(scope,id).apply {mkdirs()}
         val raw=File(dir,BundleValidator.SOURCE_PART);val assembled=File(dir,BundleValidator.ASSEMBLED_PART)
-        var nextConditionsCheck=0L
+        var nextConditionsCheck=0L;var checkedMs=0L
         fun checkState() {
+            checkedMs=dependencies.clocks.monotonicMillis()
             if(!process.sessions.owns(owner) || scope!=store.currentScope) throw RunStopped("owner")
             if(!store.holds(scope,id,generation)) throw Superseded()
             if(automatic && (!store.smartEnabled || store.playbackBusy)) throw RunStopped("automatic_paused")
@@ -128,6 +129,8 @@ internal object OfflineDownloadEngine {
                 if(!automaticConditionsAllowed(context,store,dependencies)) throw RunStopped("conditions")
             }
         }
+        // Between the small pieces of a file: each look asks the database, and a song has thousands of pieces.
+        fun checkSoon() {if(dependencies.clocks.monotonicMillis()-checkedMs>=CHECK_EVERY_MS) checkState()}
         fun advance(vararg fields:Pair<String,Any>) {if(!store.updateDownload(scope,id,generation,*fields)) throw Superseded()}
         var phase="resolve"
         try {
@@ -167,7 +170,7 @@ internal object OfflineDownloadEngine {
                             if(stream.sabrBootstrap!=null) {
                                 var nextRange=0L
                                 SabrAudioStream(http,stream.sabrBootstrap!!).chunks().collect {chunk->
-                                    checkState();ensureActive();check(chunk.startRange==nextRange) {"Non-contiguous audio transfer"}
+                                    checkSoon();ensureActive();check(chunk.startRange==nextRange) {"Non-contiguous audio transfer"}
                                     received(chunk.data,0,chunk.data.size);nextRange=chunk.endRangeExclusive
                                     check(bytes==nextRange) {"Audio range does not match its data"}
                                 }
@@ -183,7 +186,7 @@ internal object OfflineDownloadEngine {
                                         if(!response.isSuccessful) throw Rejected(response.code)
                                         val wanted=end-bytes+1;var got=0L
                                         response.body.byteStream().use {input->val buffer=ByteArray(64*1024);while(true) {
-                                            ensureActive();checkState();val n=input.read(buffer);if(n<0) break
+                                            ensureActive();checkSoon();val n=input.read(buffer);if(n<0) break
                                             got+=n;if(got>wanted) throw IOException("Unexpected audio range")
                                             received(buffer,0,n)
                                         }}
@@ -197,7 +200,7 @@ internal object OfflineDownloadEngine {
                         phase="validate"
                         advance("state" to DownloadState.Validating.db,"bytes" to raw.length())
                         if(!space().let {NetworkStoragePolicy.rebuildMayStart(raw.length(),it.availableBytes,it.totalBytes)}) throw Stop(DownloadFailure.Storage)
-                        try {dependencies.assembler.assemble(raw,assembled,duration,::checkState)}
+                        try {dependencies.assembler.assemble(raw,assembled,duration,::checkSoon)}
                         catch(e:CancellationException) {throw e} catch(e:Control) {throw e}
                         catch(e:Exception) {
                             // A rebuild that stops because the device filled up is a storage failure, not bad audio.
@@ -237,7 +240,7 @@ internal object OfflineDownloadEngine {
                     val temp=File(dir,"artwork.part")
                     dependencies.httpCalls.newCall(Request.Builder().url(url).build()).execute().use {r->
                         if(!r.isSuccessful) throw IOException("Artwork unavailable")
-                        val bytes=java.io.ByteArrayOutputStream();r.body.byteStream().use {input->val buffer=ByteArray(8192);while(true) {ensureActive();checkState();val count=input.read(buffer);if(count<0) break;if(bytes.size()+count>8_000_000) throw IOException("Artwork too large");bytes.write(buffer,0,count)}}
+                        val bytes=java.io.ByteArrayOutputStream();r.body.byteStream().use {input->val buffer=ByteArray(8192);while(true) {ensureActive();checkSoon();val count=input.read(buffer);if(count<0) break;if(bytes.size()+count>8_000_000) throw IOException("Artwork too large");bytes.write(buffer,0,count)}}
                         val data=bytes.toByteArray();if(android.graphics.BitmapFactory.decodeByteArray(data,0,data.size)==null) throw IOException("Invalid artwork");temp.writeBytes(data)
                     }
                     checkState();check(temp.renameTo(File(dir,"artwork")));store.markArtwork(scope,id,true);advance("artwork" to "available")
@@ -351,3 +354,6 @@ internal object AndroidAudioAssembler:AudioAssembler {
         } finally {extractor.release();muxer?.release()}
     }
 }
+
+/** A pause or a removal is noticed at most this much later. */
+private const val CHECK_EVERY_MS = 250L

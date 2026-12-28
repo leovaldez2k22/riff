@@ -10,7 +10,7 @@ plugins {
 
 android {
     namespace = "com.musicglass.personal"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     // Device UI tests (W7.4) run against the stress build: -PriffTestBuildType=stress.
     testBuildType = if (providers.gradleProperty("releaseSmoke").orNull == "true") "release"
         else providers.gradleProperty("riffTestBuildType").orNull ?: "debug"
@@ -19,8 +19,10 @@ android {
         applicationId = "com.musicglass.personal"
         minSdk = 30
         targetSdk = 36
-        versionCode = 40
-        versionName = "0.50.1"
+        versionCode = 41
+        versionName = "1.0.0-rc1"
+        // Likes, subscribing, comments and the like in Watch: on in releases (owner, 27 December 2026); -PriffWatchActs=false leaves them out.
+        buildConfigField("boolean", "WATCH_ACTS", (providers.gradleProperty("riffWatchActs").orNull != "false").toString())
         buildConfigField("boolean", "STARTUP_TRACE_FILE", (providers.gradleProperty("riffStartupTraceFile").orNull == "true").toString())
         // Q12A: the public release feed the update check asks, and the hosts a release page may be on. No feed
         // (the default until releases are published) means the check does not exist in the build and sends
@@ -107,6 +109,10 @@ android {
                 versionNameSuffix = "-debug"
             }
             manifestPlaceholders["riffDebugLabel"] = if (sideBySide) "@string/debug_app_name" else "@string/app_name"
+            // 1.0: a debug build speaks plain HTTP only to this device. With -PriffOwnServer=true (full Riff only) it follows the
+            // release's rules instead, so that a Jellyfin server at home can be tried from a phone.
+            manifestPlaceholders["riffDebugNetwork"] = if (providers.gradleProperty("riffOwnServer").orNull == "true")
+                "@xml/own_server_network_security_config" else "@xml/fixture_network_security_config"
         }
         release {
             // R8 and resource shrinking (plan W4): the APK was 128.5 MiB, 61 MB of it unshrunk DEX.
@@ -261,6 +267,9 @@ dependencies {
     // Automix stage 4: ONNX Runtime as published. Debug only at first; on 30 Oct the owner asked for it and the model
     // in the release too (0.20.0), without waiting for a reduced build of the runtime: about +34 MB on arm64.
     "plusImplementation"(libs.onnxruntime.android)
+    // Saves a downloaded video as one file.
+    "plusImplementation"(libs.media3.muxer)
+    "plusImplementation"(libs.lottie.compose)
     // The QR scanner (feature 24's blend codes, Wi-Fi sync pairing): in both editions since 10 December 2026, when the
     // owner asked for Riff to pair with a PC by its QR code too.
     implementation(libs.zxing.core)
@@ -273,7 +282,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Automix plan 0.3 (owner, 13 Nov): the PC build of ONNX Runtime for AutomixModelEvaluation; never in an APK.
     "testPlusImplementation"(libs.onnxruntime.jvm)
-    testImplementation("org.robolectric:robolectric:4.17")
+    testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation(platform(libs.compose.bom))
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

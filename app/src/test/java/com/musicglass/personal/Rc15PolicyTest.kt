@@ -19,14 +19,6 @@ class Rc15PolicyTest {
     @Test fun songVideoCounterpartIsNotInsertedIntoAudioQueue() {
         assertEquals(listOf("video000001","video000003"),parseQueueTracks(wrapped()).map {it.videoId})
     }
-    @Test fun pairingRequestPreservesAccountContextAndDoesNotAlterContinuation() {
-        val raw="""{"videoId":"video000001","playlistId":"RDAMVMvideo000001","continuation":null,"context":{"client":{"hl":"en"},"user":{"lockedSafetyMode":false}}}"""
-        val source=Json.parseToJsonElement(raw).jsonObject;val output=Json.parseToJsonElement(musicPairingRequest(raw)).jsonObject
-        assertEquals(source["context"],output["context"]);assertEquals(source["playlistId"],output["playlistId"])
-        assertEquals("MUSIC_VIDEO_TYPE_ATV",catalogValue(output["watchEndpointMusicSupportedConfigs"],"musicVideoType"))
-        val continuation="""{"videoId":"video000001","continuation":"next"}""";assertEquals(continuation,musicPairingRequest(continuation))
-        assertEquals("invalid",musicPairingRequest("invalid"))
-    }
     @Test fun selectedOutputTypeAndProductNameChooseDistinctIcons() {
         assertEquals(OutputKind.Phone,outputKind(2,"Phone"));assertEquals(OutputKind.WirelessEarphones,outputKind(8,"Galaxy Buds Pro"))
         assertEquals(OutputKind.Headphones,outputKind(8,"WH-1000XM5"));assertEquals(OutputKind.Speaker,outputKind(8,"JBL Flip 6"))

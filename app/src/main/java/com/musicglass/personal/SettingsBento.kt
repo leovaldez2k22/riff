@@ -203,17 +203,17 @@ internal fun LazyListScope.bentoRows(vararg rows: @Composable () -> Unit) =
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
             SettingIcon(icon, true)
             BentoTitle(title, Modifier.weight(1f))
-            Text(value, color = Pink, fontSize = RiffType.body, fontWeight = FontWeight.SemiBold)
+            Text(value, color = Pink, fontSize = RiffType.body.here(), fontWeight = FontWeight.SemiBold)
         }
         Box(Modifier.padding(top = RiffSpace.item)) { slider() }
     }
 }
 
 @Composable internal fun BentoTitle(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier, color = White, fontSize = RiffSettings.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(text, modifier, color = White, fontSize = RiffSettings.title.here(), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
 
 @Composable internal fun BentoHelp(text: String, colour: Color = Muted) =
-    Text(text, color = colour, fontSize = RiffType.detail, modifier = Modifier.padding(top = RiffSpace.tight / 2))
+    Text(text, color = colour, fontSize = RiffType.detail.here(), modifier = Modifier.padding(top = RiffSpace.tight / 2))
 
 /** A small heading over a group of tiles. */
 @Composable internal fun BentoHeading(text: String) =

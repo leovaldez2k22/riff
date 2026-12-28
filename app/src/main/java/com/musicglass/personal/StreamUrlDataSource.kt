@@ -71,7 +71,7 @@ internal fun streamUrlFactory(upstream: DataSource.Factory, initial: ProviderStr
 internal class StreamLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
     override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
         if (generateSequence(info.exception as Throwable?) { it.cause }.any {
-                it is StreamRepresentationChanged || it is HttpDataSource.InvalidResponseCodeException &&
+                it is StreamRepresentationChanged || it is NoServerAnswers || it is HttpDataSource.InvalidResponseCodeException &&
                     it.responseCode in setOf(403, 404, 410, 416)
             }) C.TIME_UNSET else super.getRetryDelayMsFor(info)
 }

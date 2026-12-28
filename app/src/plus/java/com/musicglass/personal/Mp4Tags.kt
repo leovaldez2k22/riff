@@ -10,7 +10,7 @@ import java.io.RandomAccessFile
  * the movie box comes before the audio, each chunk offset in it is moved by the bytes the tags added.
  */
 internal data class Mp4Tag(val title: String, val artist: String, val album: String = "", val lyrics: String = "",
-    val cover: ByteArray? = null, val tool: String = "Riff+")
+    val cover: ByteArray? = null, val tool: String = "Riff")
 
 internal object Mp4Tags {
     /** Containers walked through to find the chunk offsets. */

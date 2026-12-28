@@ -43,7 +43,7 @@ private val encorePhotosTried = ConcurrentHashMap.newKeySet<String>()
 
 private suspend fun encoreLookUpPhoto(artist: EncoreItem, provider: YouTubeMusicProvider): String? {
     val channel = artist.key.takeIf { it.startsWith("id:") }?.removePrefix("id:")
-    return channel?.let { provider.browseCatalog(it).getOrNull()?.artworkUrl } ?: provider.artistPhotoByName(artist.title).getOrNull()
+    return channel?.let { provider.inLine(); provider.browseCatalog(it).getOrNull()?.artworkUrl } ?: provider.artistPhotoByName(artist.title).getOrNull()
 }
 
 /** The saved photo, or the one just found, or until then the cover of the artist's top song. */

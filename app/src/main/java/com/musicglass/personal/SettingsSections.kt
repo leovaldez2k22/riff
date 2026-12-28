@@ -178,7 +178,7 @@ internal val PinkInk = Color(0xFF4B1528)
                 Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Muted, modifier = Modifier.size(RiffSpace.icon))
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                VideoQuality.entries.forEach { quality ->
+                allowedQualities(false).forEach { quality ->
                     val selected = dataSaver.videoQuality == quality
                     DropdownMenuItem(
                         text = { Text(string(quality.labelRes), color = if (selected) Pink else White) },
@@ -217,6 +217,7 @@ internal val PinkInk = Color(0xFF4B1528)
             },
             { BentoLink(string(R.string.scrobbling), Icons.Rounded.Podcasts, "settings_scrobbling", Modifier.fillMaxWidth(),
                 value = string(R.string.scrobbling_tile), tint = Coral) { model.push(Route.Settings(SettingsSection.Scrobbling)) } },
+            { if (Edition.jellyfin) Edition.JellyfinEntry(model) },
             { BentoHeading(string(R.string.widgets)) },
             { BentoTile(Modifier.fillMaxWidth()) { WidgetSettings(onNotice) } })
     }

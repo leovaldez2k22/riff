@@ -58,7 +58,9 @@ import kotlin.math.roundToInt
     onScrubMove: (Long) -> Unit,
     onScrubEnd: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    marks: List<BarMark> = emptyList(),
 ) {
+    val heat = LocalWatchedMost.current; val tint = fullScreenTint(); val own = LocalFullScreenTint.current == null
     val motion = LocalMotionPolicy.current
     val density = LocalDensity.current
     val now by rememberUpdatedState(at)
@@ -78,7 +80,7 @@ import kotlin.math.roundToInt
         if (chapters.isEmpty()) return
         val idx = chapterAt(chapters, ms)
         if (idx != scrubChapter) {
-            if (scrubChapter >= 0) uiHaptic(HapticCue.Selection)
+            if (scrubChapter >= 0) uiHaptic(HapticCue.Mark)
             scrubChapter = idx
         }
     }
@@ -99,7 +101,7 @@ import kotlin.math.roundToInt
                         FilmPicture(film, maxMs, "fs_scrub_frame", at)
                     }
                 }
-                Text(episodeClock(now()), color = White, style = RiffFullPlayer.clock, modifier = Modifier.padding(top = RiffSpace.tight))
+                Text(episodeClock(now()), color = White, style = RiffFullPlayer.clock.here(), modifier = Modifier.padding(top = RiffSpace.tight))
             }
         }
         Box(Modifier.fillMaxWidth().height(RiffFullPlayer.barTouch).onSizeChanged { widthPx = it.width.coerceAtLeast(1) }
@@ -138,12 +140,17 @@ import kotlin.math.roundToInt
             .drawBehind {
                 val h = barHeight.toPx()
                 val top = (size.height - h) / 2f
+                if (scrubbing) watchedMost(heat, top, RiffFullPlayer.barTouch.toPx() * 1.1f)
                 val r = CornerRadius(h / 2f)
                 val playedFrac = if (maxMs > 0L) (now().toFloat() / maxMs).coerceIn(0f, 1f) else if (isLive) 1f else 0f
                 val loadedFrac = if (maxMs > 0L) (loaded().toFloat() / maxMs).coerceIn(playedFrac, 1f) else playedFrac
-                drawRoundRect(RiffFullPlayer.track, Offset(0f, top), Size(size.width, h), r)
-                if (loadedFrac > 0f) drawRoundRect(RiffFullPlayer.loaded, Offset(0f, top), Size(size.width * loadedFrac, h), r)
-                if (playedFrac > 0f) drawRoundRect(RiffFullPlayer.pink, Offset(0f, top), Size(size.width * playedFrac, h), r)
+                drawRoundRect(if (own) RiffFullPlayer.track else White.copy(alpha = .3f), Offset(0f, top), Size(size.width, h), r)
+                if (loadedFrac > 0f) drawRoundRect(if (own) RiffFullPlayer.loaded else White.copy(alpha = .35f), Offset(0f, top), Size(size.width * loadedFrac, h), r)
+                if (playedFrac > 0f) drawRoundRect(tint, Offset(0f, top), Size(size.width * playedFrac, h), r)
+                if (maxMs > 0L) marks.forEach { m ->
+                    val from = (m.startMs.toFloat() / maxMs).coerceIn(0f, 1f) * size.width; val to = (m.endMs.toFloat() / maxMs).coerceIn(0f, 1f) * size.width
+                    drawRoundRect(m.color, Offset(from, top), Size((to - from).coerceAtLeast(h), h), r)
+                }
                 if (maxMs > 0L && chapters.size > 1) {
                     val gap = RiffFullPlayer.chapterGap.toPx()
                     chapters.drop(1).forEach { c ->
@@ -152,11 +159,16 @@ import kotlin.math.roundToInt
                     }
                 }
                 val thumbR = thumbSize.toPx() / 2f
-                drawCircle(RiffFullPlayer.pink, thumbR, Offset((playedFrac * size.width).coerceIn(thumbR, (size.width - thumbR).coerceAtLeast(thumbR)), size.height / 2f))
+                drawCircle(tint, thumbR, Offset((playedFrac * size.width).coerceIn(thumbR, (size.width - thumbR).coerceAtLeast(thumbR)), size.height / 2f))
             }
             .testTag("fs_timeline"))
     }
 }
+
+/** A film or a station of Listen's over the whole screen: what it is and what its player may do. */
+internal class FullFilm(val title: String, val subtitle: String, val isLive: Boolean, val playback: PlaybackGateway, val film: EpisodeFilm?, val chapters: List<Chapter>, val onSoundOnly: () -> Unit, val onNotice: (String) -> Unit, val onClose: () -> Unit)
+/** Riff Lite's player for it. */
+@Composable internal fun FullFilm.Plain(picture: @Composable BoxScope.(VideoZoom) -> Unit) = FullScreenPlayer(title, subtitle, isLive, playback, film, chapters, onSoundOnly = onSoundOnly, onNotice = onNotice, onClose = onClose, videoContent = picture)
 
 /** Right-side settings panel: quality (capped at 480p on mobile data), speed, captions, sleep timer, sound only. */
 @Composable internal fun FullScreenSettingsPanel(
@@ -168,7 +180,7 @@ import kotlin.math.roundToInt
     modifier: Modifier = Modifier,
 ) {
     val speed by remember(playback) { derivedStateOf { playback.state.speed } }
-    val qualities = remember(metered) { allowedQualities(metered) }
+    val watching = playback.state.watch; val qualities = remember(metered, watching) { allowedQualities(metered, watching) }
     Column(modifier.width(RiffFullPlayer.panelWidth).fillMaxHeight().background(RiffFullPlayer.panel)
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical))
         .padding(RiffSpace.block).verticalScroll(rememberScrollState()).testTag("fs_settings_panel")) {
@@ -177,8 +189,9 @@ import kotlin.math.roundToInt
             RoomButton(Icons.Rounded.Close, string(R.string.close), "fs_settings_close", size = RiffSpace.touch, onClick = onClose)
         }
         Spacer(Modifier.height(RiffSpace.item))
-        Text(string(R.string.fs_quality), color = Muted, style = RiffFullPlayer.subtitle)
-        qualities.forEach { q ->
+        val own = ownServer(playback.state.mediaId)
+        if (!own) Text(string(R.string.fs_quality), color = Muted, style = RiffFullPlayer.subtitle)
+        if (!own) qualities.forEach { q ->
             val selected = PlaybackModes.quality == q
             SettingsRow(string(q.labelRes), selected, "fs_quality_${if (q == VideoQuality.Auto) "auto" else q.maxHeight}") {
                 uiHaptic(HapticCue.Selection); PlaybackModes.quality = q
@@ -216,11 +229,12 @@ import kotlin.math.roundToInt
 }
 
 @Composable private fun SettingsRow(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
+    val tint = fullScreenTint()
     Row(Modifier.fillMaxWidth().heightIn(min = RiffSpace.touch).clip(RoundedCornerShape(RiffFullPlayer.previewCorner))
         .clickable(role = Role.Button, onClick = onClick).padding(horizontal = RiffSpace.item).testTag(tag),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = if (selected) RiffFullPlayer.pink else White, style = RiffFullPlayer.panelRow, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (selected) Icon(Icons.Rounded.Check, null, tint = RiffFullPlayer.pink, modifier = Modifier.size(RiffSpace.icon))
+        Text(label, color = if (selected) tint else White, style = RiffFullPlayer.panelRow, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (selected) Icon(Icons.Rounded.Check, null, tint = tint, modifier = Modifier.size(RiffSpace.icon))
     }
 }
 
@@ -237,13 +251,13 @@ import kotlin.math.roundToInt
         }
         Spacer(Modifier.height(RiffSpace.item))
         chapters.forEachIndexed { idx, ch ->
-            val here = idx == current
+            val here = idx == current; val tint = fullScreenTint()
             Row(Modifier.fillMaxWidth().heightIn(min = RiffSpace.touch).clip(RoundedCornerShape(RiffFullPlayer.previewCorner))
                 .clickable(role = Role.Button) { uiHaptic(HapticCue.Selection); onSeek(ch.startMs); onClose() }
                 .padding(horizontal = RiffSpace.item).testTag("fs_chapter_item_$idx"),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
-                Text(episodeClock(ch.startMs), color = if (here) RiffFullPlayer.pink else Muted, style = RiffFullPlayer.clock)
-                Text(ch.title, color = if (here) RiffFullPlayer.pink else White, style = RiffFullPlayer.panelRow, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(episodeClock(ch.startMs), color = if (here) tint else Muted, style = RiffFullPlayer.clock)
+                Text(ch.title, color = if (here) tint else White, style = RiffFullPlayer.panelRow, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
         }
     }

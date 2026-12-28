@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -41,9 +42,9 @@ internal fun ThinSlider(value: Float, onValueChange: (Float) -> Unit, valueRange
     val motion = LocalMotionPolicy.current
     val track = rememberRiffBackdrop()
     val height by animateDpAsState(if (dragging || pressed) dragged else idle, GlassMotion.timed(GlassMotion.pressMs, motion), label = "thin slider")
-    Slider(value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+    Slider(state = heldSliderState(value, valueRange),
         onValueChange = { feedback.change(it, valueRange, mark)?.let(::uiHaptic); onValueChange(it) },
-        valueRange = valueRange, enabled = enabled, interactionSource = interaction,
+        enabled = enabled, interactionSource = interaction,
         onValueChangeFinished = { onValueChangeFinished?.invoke(); feedback.finish()?.let(::uiHaptic) },
         // Feature 2: no thumb at rest (Feature 34); a glass one while held, bending the bar.
         thumb = { GlassThumb(dragging || pressed, track, DpSize(RiffPlayer.seekThumbSpace * 2, RiffPlayer.seekThumbSpace), rest = false) },
@@ -57,14 +58,22 @@ internal fun ThinSlider(value: Float, onValueChange: (Float) -> Unit, valueRange
                     val w = size.width * ahead
                     drawRoundRect(White.copy(alpha = .45f), topLeft = Offset(if (rtl) size.width - w else 0f, 0f), size = Size(w, size.height), cornerRadius = radius)
                 }
-                val span = (state.valueRange.endInclusive - state.valueRange.start).coerceAtLeast(.001f)
-                val fraction = ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f)
+                val span = (state.trackRange.endInclusive - state.trackRange.start).coerceAtLeast(.001f)
+                val fraction = ((state.value - state.trackRange.start) / span).coerceIn(0f, 1f)
                 if (fraction > 0) {
                     val w = size.width * fraction
                     drawRoundRect(White.copy(alpha = if (enabled) .92f else .35f), topLeft = Offset(if (rtl) size.width - w else 0f, 0f), size = Size(w, size.height), cornerRadius = radius)
                 }
             }
         }, modifier = modifier.heightIn(min = RiffSpace.touch))
+}
+
+/** A slider whose value is held by its caller: Material 1.5 gives its own thumb and track only to a [SliderState]. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun heldSliderState(value: Float, range: ClosedFloatingPointRange<Float>, steps: Int = 0): SliderState {
+    val held = value.coerceIn(range.start, range.endInclusive)
+    return remember(range, steps) { SliderState(held, steps, range) }.also { it.value = held }
 }
 
 /** Where on the bar a drag should tick (Most replayed), in the slider's own units. */

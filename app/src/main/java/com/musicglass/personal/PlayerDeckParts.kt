@@ -1,5 +1,7 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
 import android.content.Context
 import android.os.Bundle
 import androidx.compose.foundation.background
@@ -24,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -62,7 +63,8 @@ internal fun PlayerQualityLabel(mediaId: String, modifier: Modifier = Modifier) 
 /** Shuffle and repeat when on: full white with a small dot under, rather than the old pink. */
 @Composable
 internal fun ActiveDot(active: Boolean, modifier: Modifier = Modifier) {
+    val size = animateFloatAsState(if (active) 1f else 0f, GlassMotion.pop(LocalMotionPolicy.current), label = "active dot")
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(RiffPlayer.activeDot).clip(CircleShape).background(if (active) White else Color.Transparent))
+        Box(Modifier.size(RiffPlayer.activeDot).graphicsLayer { scaleX = size.value.coerceAtLeast(0f); scaleY = scaleX }.clip(CircleShape).background(White))
     }
 }

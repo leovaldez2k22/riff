@@ -45,7 +45,9 @@ import kotlinx.coroutines.launch
     val page = details.page(card); val songs = page?.albumTracks.orEmpty()
     val here = playingId != null && songs.any { it.videoId == playingId }
     val tone = rememberPageTone(card.artworkUrl)
+    val away = statusBarAway()
     Dialog({ close() }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        KeepStatusBarAway(away)
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = up.value }, contentAlignment = Alignment.Center) {
             Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .62f)).clearAndSetSemantics {}.clickable(remember { MutableInteractionSource() }, null) { close() })
             Box(Modifier.systemBarsPadding().verticalScroll(rememberScrollState()).padding(RiffArtist.edge)) {
@@ -70,7 +72,7 @@ import kotlinx.coroutines.launch
                         if (page == null && error != null) Column(Modifier.fillMaxWidth().padding(horizontal = RiffArtist.edge)) {
                             Text(error, color = White, style = RiffArtist.small)
                             TextButton(hapticClick { scope.launch { details.want(card) } }) { Text(string(R.string.try_again), color = White) }
-                        } else if (page == null) Box(Modifier.padding(horizontal = RiffArtist.edge)) { ListSkeleton(string(R.string.loading), rows = 3) }
+                        } else if (page == null) RecordSongsSkeleton(BEST)
                         val best = remember(songs) { mostPlayed(songs) }
                         best.forEachIndexed { place, (i, share) -> RecordSong(place + 1, songs[i], share, songs[i].videoId == playingId) { uiHaptic(); onPlay(i) } }
                         Box(Modifier.fillMaxWidth().heightIn(min = RiffSpace.touch).clickable(onClick = hapticClick { close(onOpen) }).padding(horizontal = RiffSpace.block).testTag("record_card_all"), contentAlignment = Alignment.CenterStart) {

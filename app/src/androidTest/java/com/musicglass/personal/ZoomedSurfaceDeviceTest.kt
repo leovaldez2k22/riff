@@ -33,6 +33,7 @@ import java.util.concurrent.TimeUnit
 class ZoomedSurfaceDeviceTest {
     @get:Rule val compose = createComposeRule()
 
+    @android.annotation.SuppressLint("UnusedBoxWithConstraintsScope") // As the player lays it out.
     @Test fun aZoomedVideoSurfaceShowsPastItsFitBox() {
         val drawn = CountDownLatch(1)
         lateinit var surface: SurfaceView

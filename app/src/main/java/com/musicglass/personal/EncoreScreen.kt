@@ -131,7 +131,7 @@ import kotlinx.coroutines.withContext
                     EncoreTime(encorePeriodLabel(period, today), current, back != null, next != null, ::step)
                 }
                 Spacer(Modifier.height(RiffSpace.item)); EncoreKindChips(current, kind) { if (it != kind) { chosenKind = it; all = false } }
-                Spacer(Modifier.height(RiffSpace.item)); if (current != null) EncoreLine(current, goalHours)
+                Spacer(Modifier.height(RiffSpace.item)); if (current != null) EncoreLine(current, goalHours) else EncoreLineQuiet()
                 when {
                     current?.empty == true -> EncoreNothing(heapHigh, nearest.map { EncorePeriod.containing(range, it, firstDay, historyStart) }, today) { uiHaptic(); anchor = it.start.toString() }
                     current != null -> EncoreHeap(keeper, id, photos(current.top(kind)), kind, heapHigh, fallen == id, close?.takeIf { it.heap }?.item?.key, { if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset else 0 }, { fallen = id }) { item, from -> up(item, from, photos(current.top(kind)).indexOfFirst { it.key == item.key } + 1, heap = true) }
@@ -184,6 +184,7 @@ private fun Modifier.encoreFloor() = drawBehind { drawRect(Brush.horizontalGradi
 
 /** The page's ground: the strongest colour among the covers of the top songs. */
 @Composable private fun rememberEncoreTone(covers: List<String?>): State<Color> {
+    if (BlackPages.on) return BlackPages.ground
     val found = List(3) { rememberArtworkTargetColorState(covers.getOrNull(it)).value }.take(covers.size.coerceAtLeast(1))
     val strongest = found.maxBy { maxOf(it.red, it.green, it.blue) - minOf(it.red, it.green, it.blue) }
     return animateColorAsState(pageTone(strongest, PageColour.ENCORE), GlassMotion.timed(PageColour.EASE_MS, LocalMotionPolicy.current), label = "encore colour")

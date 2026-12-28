@@ -22,16 +22,16 @@ class MainActivity : ComponentActivity() {
         // (StatusBarTone.kt). The deprecated systemUiVisibility forced white everywhere.
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT))
-        deliverIntent(intent)
+        deliverIntent(intent, this)
         val panel=display
         val uiRate=panel?.let {p->preferredUiRefreshRate(p.supportedModes.filter {it.physicalWidth==p.mode.physicalWidth && it.physicalHeight==p.mode.physicalHeight}.map {it.refreshRate})}?:60f
-        setContent { androidx.compose.runtime.CompositionLocalProvider(LocalUiRefreshRate provides uiRate) {StartupLogo(savedInstanceState==null, Edition.startupLook(this)) { RiffApp() }} }
+        setContent { androidx.compose.runtime.CompositionLocalProvider(LocalUiRefreshRate provides uiRate) {StartupLogo(savedInstanceState==null, Edition.startupLook(this)) { Edition.Sides { RiffApp() } }} }
     }
 
     /** Features 13 and 27: Riff runs singleTask, so a link or a shortcut used while it is open arrives here. */
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        deliverIntent(intent)
+        deliverIntent(intent, this)
     }
 
     override fun onResume() {
@@ -43,6 +43,8 @@ class MainActivity : ComponentActivity() {
         AppContainer.get(this).resumeWaitingDownloads()
         lifecycleScope.launch { retireMoodPhotos(applicationContext) }
     }
+
+    override fun onUserInteraction() { super.onUserInteraction(); ScreenRest.touched() }
 
     override fun onStop() {
         super.onStop()

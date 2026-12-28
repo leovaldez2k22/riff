@@ -28,7 +28,7 @@ internal class WifiSyncStores(context: Context, private val db: LibraryStateDb, 
     private val owners: suspend () -> List<String>, private val searches: () -> SearchHistory = { SearchHistory.get(context) },
     private val hidden: () -> NotInterestedStore = { NotInterestedStore.get(context) }, private val neverPlay: () -> NeverPlayStore = { NeverPlayStore.get(context) },
     private val phoneLists: () -> PhonePlaylistStore = { PhonePlaylistStore.get(context) }, private val pins: () -> SpeedDialPins = { SpeedDialPins.get(context) },
-    private val wallTime: () -> Long = System::currentTimeMillis) {
+    private val wallTime: () -> Long = System::currentTimeMillis, private val side: () -> SideData? = { Edition.sideData(context) }) {
     private val app = context.applicationContext
 
     /** The account every device files [scope]'s records under. */
@@ -39,8 +39,9 @@ internal class WifiSyncStores(context: Context, private val db: LibraryStateDb, 
     }
 
     /** The scopes this phone holds, by account; an account the phone does not hold is not here. */
-    suspend fun scopes(): Map<String, String> = (listOf(DEVICE_LOCAL_SCOPE_KEY, GUEST_SCOPE_KEY) + owners())
-        .filter { it != UNVERIFIED_SCOPE_KEY }.distinct().associateBy(::account)
+    suspend fun scopes(): Map<String, String> { val own = (listOf(DEVICE_LOCAL_SCOPE_KEY, GUEST_SCOPE_KEY) + owners()).filter { it != UNVERIFIED_SCOPE_KEY }.distinct()
+        val beside = side()?.let { (own + it.owners()).filter { key -> key != UNVERIFIED_SCOPE_KEY && key != DEVICE_LOCAL_SCOPE_KEY }.distinct() }.orEmpty()
+        return own.associateBy(::account) + beside.associateBy { sideAccount(account(it)) } }
 
     /** Every synced record as the stores hold it now. */
     suspend fun snapshot(scopes: Map<String, String>): Map<Triple<String, String, String>, ByteArray> {
@@ -48,6 +49,7 @@ internal class WifiSyncStores(context: Context, private val db: LibraryStateDb, 
         fun put(kind: SyncKind, account: String, id: String, body: ByteArray) { out[Triple(kind.key, account, id)] = body }
         fun line(record: DataRecord) = encodeRecord(record).toByteArray()
         for ((account, scope) in scopes) {
+            if (account.startsWith(sideAccount(""))) { side()?.all(scope)?.forEach { (id, body) -> out[Triple(SIDE_RECORD, account, id)] = body.toByteArray() }; continue }
             if (scope == DEVICE_LOCAL_SCOPE_KEY) {
                 hidden().entries.forEach { put(SyncKind.Hidden, account, it.key, line(DataRecord.Hidden(it))) }
                 pins().cards.forEach { put(SyncKind.Pin, account, it.key(), pinRecord(it).toString().toByteArray()) }
@@ -61,7 +63,7 @@ internal class WifiSyncStores(context: Context, private val db: LibraryStateDb, 
             var cursor: HistoryCursor? = null
             do {
                 val page = history.page(scope, cursor, limit = 500)
-                page.entries.forEach { if (validHistoryEvent(it)) put(SyncKind.History, account, it.eventId, line(DataRecord.Play(it))) }
+                page.entries.forEach { if (validHistoryEvent(it) && !ownServer(it.mediaId)) put(SyncKind.History, account, it.eventId, line(DataRecord.Play(it))) }
                 cursor = page.next
             } while (cursor != null)
         }
@@ -114,7 +116,7 @@ internal class WifiSyncStores(context: Context, private val db: LibraryStateDb, 
      * Stores one record and says how this phone encodes it, or null when the store dropped it: a list at its cap, a
      * failed commit, a record that does not parse. The read-back is what tells the difference (AND-WIFI-01).
      */
-    private suspend fun add(r: SyncRecord, scope: String, now: Long): ByteArray? = when (SyncKind.of(r.kind)) {
+    private suspend fun add(r: SyncRecord, scope: String, now: Long): ByteArray? = if (r.kind == SIDE_RECORD) side()?.let { if (it.put(scope, r.id, String(r.body))) it.one(scope, r.id)?.toByteArray() else null } else when (SyncKind.of(r.kind)) {
         SyncKind.Saved -> (parsed(r, now) as? DataRecord.Saved)?.let { s ->
             addToCollections(app, mapOf(scope to mapOf(s.list to listOf(s.track))))
             if (storedCollection(app, scope, s.list).none { it.videoId == s.track.videoId }) null else encodeRecord(s).toByteArray()
@@ -158,6 +160,7 @@ internal class WifiSyncStores(context: Context, private val db: LibraryStateDb, 
     }
 
     private suspend fun remove(r: SyncRecord, scope: String) {
+        if (r.kind == SIDE_RECORD) { side()?.drop(scope, r.id); return }
         when (SyncKind.of(r.kind)) {
             SyncKind.Saved -> SYNC_SAVED_LISTS[r.id.substringBefore(':')]?.let { removeFromCollection(app, scope, it, r.id.substringAfter(':')) }
             SyncKind.Search -> searches().removeStored(scope, r.id)
@@ -232,7 +235,7 @@ internal fun syncChangeSummary(sent: Int, taken: Int, kinds: Collection<String> 
             SyncKind.Pin -> "pins"
             SyncKind.Search -> "searches"
             SyncKind.Setting -> "history setting"
-            null -> null
+            null -> if (kind == SIDE_RECORD) "videos" else null
         }
     }
     return if (labels.isEmpty()) base else "$base (${labels.joinToString(", ")})"

@@ -34,8 +34,8 @@ class FullScreenPlayerTest {
     }
 
     @Test fun allVideoQualitiesAvailableOnMobileDataWithNo480pCap() {
-        assertEquals(VideoQuality.entries, allowedQualities(metered = true))
-        assertEquals(VideoQuality.entries, allowedQualities(metered = false))
+        assertEquals(VideoQuality.entries, allowedQualities(metered = true, sharper = true))
+        assertEquals(VideoQuality.entries - setOf(VideoQuality.P2160, VideoQuality.P1440), allowedQualities(metered = false))
         assertEquals(1920 to 1080, effectiveVideoSize(VideoQuality.P1080, metered = true))
         assertEquals(1280 to 720, effectiveVideoSize(VideoQuality.P720, metered = true))
         assertEquals(640 to 360, effectiveVideoSize(VideoQuality.P360, metered = true))
@@ -55,6 +55,7 @@ class FullScreenPlayerTest {
     }
 
     @Test fun doubleTapTotalsAccumulateLeftAndRight() {
+        val tens = DoubleTapAccumulator(10, 10); assertEquals(10, tens.tap(forward = true, nowMs = 0)); assertEquals(20, tens.tap(forward = true, nowMs = 100)); assertEquals(-10, tens.tap(forward = false, nowMs = 200))
         val acc = DoubleTapAccumulator()
         assertEquals(-15, acc.tap(forward = false, nowMs = 1_000L))
         assertEquals(-30, acc.tap(forward = false, nowMs = 1_250L))

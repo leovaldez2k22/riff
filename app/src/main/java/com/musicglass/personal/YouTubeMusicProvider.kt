@@ -19,7 +19,9 @@ internal data class ProviderTrack(val videoId: String, val title: String, val ar
     val artistId: String? = null, val albumId: String? = null, val album: String = "",
     val isLive: Boolean = false, val isMusic: Boolean = true,
     /** The row's stated length, when YouTube Music shows one (the queue's time left, 13 Nov). */
-    val durationMs: Long? = null)
+    val durationMs: Long? = null,
+    /** 1.0: played in Watch. It stays out of Listen's saved queue, history, Encore and episode places. */
+    val watch: Boolean = false)
 @androidx.compose.runtime.Immutable
 internal data class ProviderSearchPage(val tracks: List<ProviderTrack>, val nextToken: String?)
 @androidx.compose.runtime.Immutable
@@ -67,13 +69,16 @@ internal data class ProviderStream(
  * Owned by AppContainer for the life of the process; closed only by tests.
  */
 internal class YouTubeMusicProvider(context: Context,
-    private val dependencies: RuntimeDependencies = AppContainer.get(context).runtime) : StreamResolver, ProviderSession, ProviderCatalogReader, ProviderMutations, AutoCloseable {
+    private val dependencies: RuntimeDependencies = AppContainer.get(context).runtime,
+    /** Where this one keeps who is signed in; another name makes it the provider of the app's other side. */
+    store: String = "provider_session", beside: () -> ProviderSessionManager? = { Edition.providerBeside()?.sessionManager }) : StreamResolver, ProviderSession, ProviderCatalogReader, ProviderMutations, AutoCloseable {
     companion object {
         fun checkExistingFeedWindow() {AppContainer.existing()?.existingProvider()?.checkFeedWindow()}
         fun checkExistingSession() {AppContainer.existing()?.existingProvider()?.checkSessionIfDue()}
         fun shared(context:Context):YouTubeMusicProvider=AppContainer.get(context).provider
     }
-    private val sessionManager = ProviderSessionManager(context, dependencies)
+    /** Also what Watch reads YouTube through, so both sides have one sign-in and one guard over it. */
+    internal val sessionManager = ProviderSessionManager(context, dependencies, store, beside)
     /** For what is kept on the phone beside the account. */
     internal val appContext get() = sessionManager.appContext
     private val catalog = ProviderCatalogRepository(sessionManager)
@@ -89,7 +94,6 @@ internal class YouTubeMusicProvider(context: Context,
     val accountProfile get() = sessionManager.accountProfile
     val authRevision get() = sessionManager.authRevision
     val storageRevision get() = sessionManager.storageRevision
-    internal val musicPairingRequests get() = sessionManager.musicPairingRequests
     /** What can be offered for the session as it is now. Read in composition, it follows the session. */
     val capabilities:ProviderCapabilities get()=providerCapabilities(sessionState,accountScope(),streams.cipherIsolated || dependencies.resolver!=null)
     fun checkSessionIfDue()=sessionManager.checkSessionIfDue(false)
@@ -100,7 +104,7 @@ internal class YouTubeMusicProvider(context: Context,
     fun signInCandidate(visitor:String?,syncId:String?,accountIndex:String?)=sessionManager.signInCandidate(visitor,syncId,accountIndex)
     suspend fun verifySignIn(candidate:WebSignInCandidate)=sessionManager.verifySignIn(candidate)
     fun commitSignIn(verified:VerifiedSignIn)=sessionManager.commitSignIn(verified)
-    fun signOut()=sessionManager.signOut()
+    fun signOut(keepsCookies:Boolean=false)=sessionManager.signOut(keepsCookies)
     suspend fun sessionAccounts()=sessionManager.sessionAccounts()
     override fun accountScope()=sessionManager.accountScope()
     fun signInScope(verified:VerifiedSignIn)=sessionManager.signInScope(verified)
@@ -121,9 +125,12 @@ internal class YouTubeMusicProvider(context: Context,
     fun checkFeedWindow()=catalog.checkFeedWindow()
     fun discardPageMemory() {catalog.discardPageMemory();library.discardPageMemory()}
     /** Android asked for memory back; see [ProviderCatalogRepository.trimPageMemory]. */
-    fun trimPageMemory()=catalog.trimPageMemory()
+    fun trimPageMemory():Int {streams.trimMemory();return catalog.trimPageMemory()}
     suspend fun discover(query:String)=catalog.discover(query,null,"All")
     suspend fun discover(query:String,filter:String)=catalog.discover(query,null,filter)
+    suspend fun discoverExact(query:String)=catalog.discover(query,null,"All",exact=true)
+    /** The songs beside an answer for everything, asked at the same moment. */
+    suspend fun discoverSongsBeside(query:String)=catalog.discover(query,null,"Songs",paced=false)
     override suspend fun discover(query:String,token:String?,filter:String)=catalog.discover(query,token,filter)
     suspend fun browseCatalog(id:String)=catalog.browseCatalog(id,null)
     suspend fun artistPhotoByName(name:String)=catalog.artistPhotoByName(name)
@@ -137,6 +144,9 @@ internal class YouTubeMusicProvider(context: Context,
     fun givesLiveSound()=streams.givesLiveSound()
     suspend fun radioChannel(channel:RadioChannel)=catalog.radioChannel(channel)
     suspend fun homeSections()=catalog.homeSections("")
+    suspend fun homeWithForgotten()=catalog.homeWithForgotten()
+    /** For what Riff asks by itself: one after the other, apart from what was tapped. */
+    suspend fun inLine()=catalog.inLine()
     override suspend fun homeSections(mood:String)=catalog.homeSections(mood)
     fun homeHasMore(mood: String = "") = catalog.homeHasMore(mood)
     fun invalidateHome(mood: String = "") = catalog.invalidateHome(mood)
@@ -151,6 +161,7 @@ internal class YouTubeMusicProvider(context: Context,
     suspend fun recommendations(videoId:String)=catalog.recommendations(videoId,null)
     suspend fun artistRadio(radio:ProviderRadio)=catalog.recommendations(radio.videoId.orEmpty(),null,radio.playlistId,radio.params?:"wAEB").map {it.first}
     override suspend fun recommendations(videoId:String,token:String?)=catalog.recommendations(videoId,token)
+    override suspend fun upNext(videoId:String,token:String?,mix:QueueMix?)=if(mix==null) catalog.upNext(videoId,token) else catalog.upNext("",token,mix.playlistId,mix.params,mix=true)
     override suspend fun videoFor(track:ProviderTrack)=catalog.videoFor(track)
     override suspend fun lyricsFor(videoId:String,durationMs:Long)=catalog.lyricsFor(videoId,durationMs)
     override suspend fun profile()=catalog.profile()
@@ -193,6 +204,8 @@ internal class YouTubeMusicProvider(context: Context,
     var appOnScreen=false
         private set
     fun warmStreams() {streams.warmUp();appOnScreen=true;onAppReturn?.invoke()}
+    /** Watch is on the screen: its pictures need more made ready than a song does. */
+    fun warmPictures() = streams.warmUpPictures()
     fun appLeft() {appOnScreen=false}
 
     override fun close() {

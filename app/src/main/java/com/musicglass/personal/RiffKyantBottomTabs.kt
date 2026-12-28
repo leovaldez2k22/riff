@@ -10,6 +10,7 @@
  */
 package com.musicglass.personal
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,10 +30,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -48,6 +50,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -89,17 +92,30 @@ import kotlin.math.abs
  * [KyantTabMotion] moves it.
  */
 @Composable internal fun KyantLiquidTabBar(model: ShellModel, height: Dp, page: RiffBackdrop, pageLayer: LayerBackdrop,
-    collapseProgress: () -> Float = { 0f }, onExpandNav: () -> Unit = {}) {
-    val names = listOf("Home", "Podcasts", "Radio", "Library", "Search")
+    collapseProgress: () -> Float = { 0f }, onExpandNav: () -> Unit = {}) =
+    KyantLiquidTabBar(LISTEN_TABS, LISTEN_TABS.indexOfFirst { it.name == model.tab }.coerceAtLeast(0), height, page, pageLayer, { index ->
+        val reset = model.selectFromTap(LISTEN_TABS[index].name, android.os.SystemClock.uptimeMillis())
+        uiHaptic(if (reset) HapticCue.Confirm else HapticCue.Selection)
+    }, collapseProgress = collapseProgress, onExpandNav = onExpandNav)
+
+/** One tab of the liquid bar. [label] is asked for while it is drawn, so it follows the language. */
+@Immutable internal class LiquidTab(val name: String, val icon: ImageVector, val tag: String, val chosen: ImageVector = icon, val label: () -> String)
+private val LISTEN_TABS = listOf("Home", "Podcasts", "Radio", "Library", "Search").map { LiquidTab(it, NavIcons.forTab(it), "tab_${it.lowercase()}") { keyLabel(it) } }
+
+/** The bar for any [tabs], of which the last is the round button of its own, Search. [onChoose] is given the tab's place. */
+@Composable internal fun KyantLiquidTabBar(tabs: List<LiquidTab>, active: Int, height: Dp, page: RiffBackdrop, pageLayer: LayerBackdrop, onChoose: (Int) -> Unit,
+    accent: Color = Pink, barTag: String = "navigation", searchTag: String = "nav_search", collapseProgress: () -> Float = { 0f }, onExpandNav: () -> Unit = {}) {
+    val main = tabs.size - 1
+    val choose by rememberUpdatedState(onChoose)
     val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
     val density = LocalDensity.current
     val largeText = density.fontScale >= 1.6f
     val style = LocalGlassStyle.current
     val bends = style.quality != GlassQuality.Frost
-    val motion = remember { KyantTabMotion() }
+    val motion = remember(main) { KyantTabMotion(main) }
     var tick by remember { mutableLongStateOf(0L) }
-    var lastMainTab by remember { mutableStateOf("Home") }
-    if (model.tab != "Search") lastMainTab = model.tab
+    var lastMain by remember(main) { mutableIntStateOf(0) }
+    if (active < main) lastMain = active
     val latestCollapse by rememberUpdatedState(collapseProgress)
     val latestExpand by rememberUpdatedState(onExpandNav)
     val scope = rememberCoroutineScope()
@@ -114,13 +130,16 @@ import kotlin.math.abs
             }
         }
     }
-    val active = names.indexOf(model.tab).coerceAtLeast(0)
-    val p = collapseProgress().coerceIn(0f, 1f)
-    val expandedAlpha = chromeCollapseExpandedTabsAlpha(p)
-    val collapsedAlpha = chromeCollapseIconAlpha(p)
+    // Read while laying out and drawing: a bar that shrinks is not made anew for each frame of it.
+    fun p() = latestCollapse().coerceIn(0f, 1f)
+    fun expandedAlpha() = chromeCollapseExpandedTabsAlpha(p())
+    fun collapsedAlpha() = chromeCollapseIconAlpha(p())
+    val tabsShown by remember { derivedStateOf { expandedAlpha() > .01f } }
+    val iconShown by remember { derivedStateOf { collapsedAlpha() > .01f } }
+    val mostlyShut by remember { derivedStateOf { expandedAlpha() < .5f } }
     val tabsLayer = rememberLayerBackdrop()
     DisposableEffect(page) { page.kyantReaders++; onDispose { page.kyantReaders-- } }
-    BoxWithConstraints(Modifier.fillMaxWidth().height(height).pointerInput(rightToLeft, density, height) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(height).pointerInput(rightToLeft, density, height, main) {
         awaitEachGesture {
             val width = size.width.toFloat()
             fun logical(x: Float) = if (rightToLeft) width - x else x
@@ -144,8 +163,7 @@ import kotlin.math.abs
                         uiHaptic(HapticCue.Selection)
                         latestExpand()
                     } else {
-                        val reset = model.selectFromTap("Search", android.os.SystemClock.uptimeMillis())
-                        uiHaptic(if (reset) HapticCue.Confirm else HapticCue.Selection)
+                        choose(main)
                         latestExpand()
                     }
                 }
@@ -168,19 +186,15 @@ import kotlin.math.abs
             } while (true)
             val index = when {
                 onPill -> motion.up()
-                !moved -> TabHitTest.indexAt(x, width, height.toPx(), RiffLiquidTabs.barGap.toPx(), rightToLeft)
+                !moved -> TabHitTest.indexAt(x, width, height.toPx(), RiffLiquidTabs.barGap.toPx(), rightToLeft, main)
                 else -> null
             }
             animate()
-            if (index != null) {
-                val reset = model.selectFromTap(names[index], android.os.SystemClock.uptimeMillis())
-                uiHaptic(if (reset) HapticCue.Confirm else HapticCue.Selection)
-            }
+            if (index != null) choose(index)
         }
     }) {
         val mainWidth = maxWidth - height - RiffLiquidTabs.barGap
-        val leftNavWidth = lerpDp(mainWidth, height, p)
-        val slot = mainWidth / 4
+        val slot = mainWidth / main
         val barWidth = with(density) { maxWidth.toPx() }
         val barHeight = with(density) { height.toPx() }
         val grow = with(density) { RiffLiquidTabs.barGrow.toPx() }
@@ -201,45 +215,41 @@ import kotlin.math.abs
         val barLeft = if (rightToLeft) with(density) { (height + RiffLiquidTabs.barGap).toPx() } else 0f
         val searchLeft = if (rightToLeft) 0f else with(density) { (mainWidth + RiffLiquidTabs.barGap).toPx() }
         // The bar people see and touch: plain tabs on Kyant glass that grows while the pill is pressed, with Kyant's glow.
-        Row(Modifier.fillMaxSize().graphicsLayer { translationX = frame().panelShift * expandedAlpha }, horizontalArrangement = Arrangement.SpaceBetween) {
-            Surface(shape = capsule, color = Color.Transparent, modifier = Modifier.width(leftNavWidth).height(height).testTag("navigation")
+        Row(Modifier.fillMaxSize().graphicsLayer { translationX = frame().panelShift * expandedAlpha() }, horizontalArrangement = Arrangement.SpaceBetween) {
+            Surface(shape = capsule, color = Color.Transparent, modifier = Modifier.movingWidth { lerpDp(mainWidth, height, p()) }.height(height).testTag(barTag)
                 .riffGlass(GlassRole.Bar, kyant = true, kyantLayer = {
-                    val s = lerp(1f, 1f + grow / size.width.coerceAtLeast(1f), frame().press * expandedAlpha); scaleX = s; scaleY = s
+                    val s = lerp(1f, 1f + grow / size.width.coerceAtLeast(1f), frame().press * expandedAlpha()); scaleX = s; scaleY = s
                 }).kyantGlow(barLeft) { frame() }) {
                 Box(Modifier.fillMaxSize()) {
-                    if (expandedAlpha > .01f) {
+                    if (tabsShown) {
                         Row(Modifier.align(Alignment.CenterStart).requiredWidth(mainWidth).fillMaxHeight()
-                            .graphicsLayer { alpha = expandedAlpha }, verticalAlignment = Alignment.CenterVertically) {
-                            names.take(4).forEach { name ->
-                                NavItem(name, names[active] == name, !largeText, Modifier.weight(1f), tinted = false) {
-                                    uiHaptic(HapticCue.Selection); model.selectFromTap(name, android.os.SystemClock.uptimeMillis())
-                                }
+                            .graphicsLayer { alpha = expandedAlpha() }, verticalAlignment = Alignment.CenterVertically) {
+                            tabs.take(main).forEachIndexed { index, tab ->
+                                NavItem(tab, active == index, !largeText, Modifier.weight(1f), tinted = false, accent = accent) { choose(index) }
                             }
                         }
                     }
-                    if (collapsedAlpha > .01f) {
-                        val shownTab = collapsedNavTabName(model.tab, lastMainTab)
+                    if (iconShown) {
                         Box(Modifier.fillMaxSize().testTag("nav_collapsed_expand")
                             .semantics {
                                 contentDescription = string(R.string.expand_navigation_bar)
                                 role = Role.Button
                                 onClick { onExpandNav(); true }
                             }.graphicsLayer {
-                                alpha = collapsedAlpha
-                                val s = lerp(.82f, 1f, collapsedAlpha); scaleX = s; scaleY = s
+                                alpha = collapsedAlpha()
+                                val s = lerp(.82f, 1f, collapsedAlpha()); scaleX = s; scaleY = s
                             }, contentAlignment = Alignment.Center) {
-                            Icon(NavIcons.forTab(shownTab), contentDescription = null,
-                                tint = if (active < 4) Pink else White,
+                            Icon(tabs[lastMain].icon, contentDescription = null,
+                                tint = if (active < main) accent else White,
                                 modifier = Modifier.size(RiffChromeCollapse.activeIconSize))
                         }
                     }
                 }
             }
-            Surface(shape = CircleShape, color = Color.Transparent, modifier = Modifier.size(height).testTag("nav_search").riffGlass(GlassRole.Button, kyant = true)
+            Surface(shape = CircleShape, color = Color.Transparent, modifier = Modifier.size(height).testTag(searchTag).riffGlass(GlassRole.Button, kyant = true)
                 .kyantGlow(searchLeft) { frame() }) {
-                NavItem("Search", active == 4, false, Modifier.fillMaxSize(), tinted = expandedAlpha < .5f) {
-                    uiHaptic(HapticCue.Selection)
-                    model.selectFromTap("Search", android.os.SystemClock.uptimeMillis())
+                NavItem(tabs[main], active == main, false, Modifier.fillMaxSize(), tinted = mostlyShut, accent = accent) {
+                    choose(main)
                     onExpandNav()
                 }
             }
@@ -247,22 +257,25 @@ import kotlin.math.abs
         // Kyant's hidden copy: never seen on its own, recorded for the pill to read. As in the demo its glass is the
         // resting pill's height (56 of 64 dp there), so the popped pill, taller than the bar, bends that glass's lit top
         // and bottom edges into bands inside it; and it carries the bar's glow, so the light goes on inside the pill.
-        if (expandedAlpha > .01f) {
+        // Of its two parts only the one the pill is on, or near, is drawn: glass that nobody reads costs as much as glass that is seen.
+        fun near(left: Float, wide: Float): Boolean { val f = frame(); val reach = f.width / 2 * maxOf(f.scaleX, 1f) + barHeight / 2; val at = f.centerX - f.panelShift; return at + reach > left && at - reach < left + wide }
+        val barWide = with(density) { mainWidth.toPx() }
+        if (tabsShown) {
             Row(Modifier.fillMaxSize().clearAndSetSemantics {}.alpha(0f).layerBackdrop(tabsLayer).graphicsLayer { translationX = frame().panelShift },
                 horizontalArrangement = Arrangement.spacedBy(RiffLiquidTabs.barGap), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(mainWidth).height(copyHeight).tabsCopyGlass(pageLayer, capsule, style, bends) { frame().press }.kyantGlow(barLeft) { frame() }) {
+                Box(Modifier.width(mainWidth).height(copyHeight).drawWithContent { if (near(barLeft, barWide)) drawContent() }.tabsCopyGlass(pageLayer, capsule, style, bends) { frame().press }.kyantGlow(barLeft) { frame() }) {
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                        names.take(4).forEach { name -> MagnifiedFace(name, !largeText, Modifier.weight(1f)) { frame().press } }
+                        tabs.take(main).forEach { tab -> MagnifiedFace(tab, !largeText, accent, Modifier.weight(1f)) { frame().press } }
                     }
                 }
-                Box(Modifier.width(height).height(copyHeight), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(height).height(copyHeight).drawWithContent { if (near(searchLeft, barHeight)) drawContent() }, contentAlignment = Alignment.Center) {
                     Box(Modifier.size(copyHeight).tabsCopyGlass(pageLayer, CircleShape, style, bends) { frame().press }
                         .kyantGlow(searchLeft + inset) { frame() }) {
-                        MagnifiedFace("Search", false, Modifier.fillMaxSize()) { frame().press }
+                        MagnifiedFace(tabs[main], false, accent, Modifier.fillMaxSize()) { frame().press }
                     }
                 }
             }
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = expandedAlpha }) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = expandedAlpha() }) {
                 KyantBottomPill({ frame() }, pageLayer, tabsLayer, barHeight, bends)
             }
         }
@@ -270,9 +283,9 @@ import kotlin.math.abs
 }
 
 /** One tab of the hidden copy: Riff's pink, magnified about its own centre as the pill presses (Kyant's tab scale). */
-@Composable private fun MagnifiedFace(name: String, showLabel: Boolean, modifier: Modifier, press: () -> Float) {
+@Composable private fun MagnifiedFace(tab: LiquidTab, showLabel: Boolean, accent: Color, modifier: Modifier, press: () -> Float) {
     Box(modifier.fillMaxHeight().graphicsLayer { val s = lerp(1f, RiffLiquidTabs.MAGNIFY, press()); scaleX = s; scaleY = s },
-        contentAlignment = Alignment.Center) { NavFace(name, Pink, showLabel) }
+        contentAlignment = Alignment.Center) { NavFace(tab, accent, showLabel) }
 }
 
 /** Minimum frost blur radius (dp) for the bottom bar's active pill so underlying text never shows through sharp. */
@@ -291,10 +304,12 @@ internal fun bottomPillSurfaceAlphas(press: Float): Pair<Float, Float> {
 @Composable private fun Modifier.tabsCopyGlass(page: LayerBackdrop, shape: Shape, style: GlassStyle, bends: Boolean, press: () -> Float): Modifier {
     val look = kyantGlassLook(style.intensity, style.frosted, style.frostedIntensity)
     val canvas = remember { CanvasProbe() }
-    return probeCanvas(canvas).drawBackdrop(page, shape = { shape }, highlight = { canvas.highlight(Highlight.Default.copy(alpha = press())) },
+    // Without it Android 12 left the colours of an earlier page in the resting pill until the bar was touched.
+    val fresh = rememberFreshGlass(page, bottomPillBlurDp(look).dp)
+    return probeCanvas(canvas).drawBackdrop(fresh ?: page, shape = { shape }, highlight = { canvas.highlight(Highlight.Default.copy(alpha = press())) },
         effects = {
             val p = press()
-            vibrancy(); blur(bottomPillBlurDp(look).dp.toPx())
+            if (fresh == null) { vibrancy(); blur(bottomPillBlurDp(look).dp.toPx()) }
             if (p > 0.001f && bends) {
                 val lens = kyantProofLens(RiffLiquidTabs.copyLens.toPx() * p, RiffLiquidTabs.copyLens.toPx() * p, size.width, size.height)
                 lens(lens.first, lens.second)
@@ -302,7 +317,7 @@ internal fun bottomPillSurfaceAlphas(press: Float): Pair<Float, Float> {
         },
         onDrawSurface = {
             val (frost, _) = bottomPillSurfaceAlphas(press())
-            drawRect(Color(0xFF14161D).copy(alpha = frost))
+            drawRect(Color.Black.copy(alpha = frost))
         })
 }
 

@@ -77,13 +77,15 @@ internal class EpisodePlaces(private val db: LibraryStateDb, private val epochs:
     }
 }
 
-internal fun isEpisode(item: MediaItem?) = item != null && item.mediaId.startsWith("yt:") && item.mediaMetadata.extras.let { it != null && !it.getBoolean("music", true) && !it.getBoolean("live") }
+internal fun isEpisode(item: MediaItem?) = item != null && item.mediaId.startsWith("yt:") && item.mediaMetadata.extras.let { it != null && !it.getBoolean("music", true) && !it.getBoolean("live") && !it.getBoolean(WATCH_ITEM) }
 
 /**
  * Follows the player: writes the place of an episode every ten seconds while it plays and whenever it stops, is moved in or is
  * left, and starts one that was left part way where it was. [enabled] is the history switch: with it off nothing is remembered.
  */
-internal class EpisodeKeeper(private val scope: CoroutineScope, private val player: Player, private val places: EpisodePlaces, private val owner: () -> String, private val enabled: () -> Boolean, private val now: () -> Long, private val write: (() -> Unit) -> Unit) {
+internal class EpisodeKeeper(private val scope: CoroutineScope, private val player: Player, private val places: EpisodePlaces, private val owner: () -> String, private val enabled: () -> Boolean, private val now: () -> Long, 
+    /** Where the other side of the app left an episode after the given time; null where it did not play it since. */
+    private val beside: suspend (String, Long) -> Long? = { _, _ -> null }, private val write: (() -> Unit) -> Unit) {
     private var ticking: Job? = null
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) { ticking?.cancel(); if (isPlaying && isEpisode(player.currentMediaItem)) ticking = scope.launch { while (isActive) { delay(EVERY_MS); keep() } } else keep() }
@@ -94,9 +96,13 @@ internal class EpisodeKeeper(private val scope: CoroutineScope, private val play
             if (!isEpisode(item)) return
             if (player.isPlaying) onIsPlayingChanged(true)
             // Where the one who starts it names a place, the player is there already.
-            if (player.currentPosition == 0L && reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) places.shown[item!!.mediaId.removePrefix("yt:")]?.resumeMs?.takeIf { it > 0 }?.let(player::seekTo) }
+            if (player.currentPosition == 0L && reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) places.shown[item!!.mediaId.removePrefix("yt:")]?.resumeMs?.takeIf { it > 0 }?.let(player::seekTo).also { goesOnBeside(item!!) } }
     }
     init { player.addListener(listener) }
+    private fun goesOnBeside(item: MediaItem) { val id = item.mediaId.removePrefix("yt:"); val known = places.shown[id]
+        scope.launch { val at = beside(id, known?.heardAt ?: 0L) ?: return@launch
+            // Not once it was moved in, or plays for a while.
+            if (player.currentMediaItem?.mediaId == item.mediaId && kotlin.math.abs(player.currentPosition - (known?.resumeMs ?: 0L)) < BESIDE_MS) player.seekTo(at) } }
     fun keep() = keep(player.currentMediaItem, player.currentPosition, player.duration)
     private fun keep(item: MediaItem?, at: Long, length: Long?) {
         if (item == null || !isEpisode(item) || !enabled()) return
@@ -110,7 +116,7 @@ internal class EpisodeKeeper(private val scope: CoroutineScope, private val play
         places.took(owner, place); write { places.put(ticket, place) }
     }
     fun close() { keep(); ticking?.cancel(); player.removeListener(listener) }
-    private companion object { const val EVERY_MS = 10_000L; const val BEGUN_MS = 10_000L }
+    private companion object { const val EVERY_MS = 10_000L; const val BEGUN_MS = 10_000L; const val BESIDE_MS = 3_000L }
 }
 
 /** Export and import. */

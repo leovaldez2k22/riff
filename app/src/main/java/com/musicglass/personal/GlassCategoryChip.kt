@@ -48,7 +48,7 @@ internal fun LayoutCoordinates.transformedBoundsInRoot():Rect {
     return Rect(minOf(a.x,b.x),minOf(a.y,b.y),maxOf(a.x,b.x),maxOf(a.y,b.y))
 }
 private val chipShape=RoundedCornerShape(50)
-private fun chipFill(selected:Boolean,solid:Boolean)=if(selected) Pink.copy(alpha=.22f) else if(solid) Color(0xFF1D2633) else White.copy(alpha=.04f)
+private fun chipFill(selected:Boolean,solid:Boolean)=if(selected) Pink.copy(alpha=.22f) else if(solid) Color(0xFF242424) else White.copy(alpha=.04f)
 private fun Modifier.chipFace(selected:Boolean,solid:Boolean)=clip(chipShape).background(chipFill(selected,solid))
     .border(.7.dp,White.copy(alpha=.35f),chipShape)
 
@@ -73,7 +73,7 @@ private fun Modifier.chipFace(selected:Boolean,solid:Boolean)=clip(chipShape).ba
             }
             .then(if(glass) Modifier else Modifier.chipFace(selected,solid)).padding(horizontal=16.dp),contentAlignment=Alignment.Center) {
             // Kept for measurement either way; only visible when this chip draws its own face.
-            Text(keyLabel(label),color=if(glass) Color.Transparent else White,fontSize=13.sp,maxLines=1)
+            Text(keyLabel(label),color=if(glass) Color.Transparent else White,fontSize=13.sp.larger(),maxLines=1)
         }
     }
 }
@@ -100,7 +100,7 @@ private fun Modifier.chipFace(selected:Boolean,solid:Boolean)=clip(chipShape).ba
                             .riffGlass(GlassRole.Button, kyant = true).chipFace(style.selected, false), contentAlignment = Alignment.Center) {
                             // Stretch the label with its chip while the page overscrolls.
                             val n = style.natural
-                            Text(style.label, color = White, fontSize = 13.sp, maxLines = 1, softWrap = false, modifier = Modifier.graphicsLayer {
+                            Text(style.label, color = White, fontSize = 13.sp.larger(), maxLines = 1, softWrap = false, modifier = Modifier.graphicsLayer {
                                 if (n.width > 0 && n.height > 0) { scaleX = r.width / n.width; scaleY = r.height / n.height }
                             })
                         }

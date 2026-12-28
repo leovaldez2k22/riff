@@ -1,5 +1,18 @@
 package com.musicglass.personal
 
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.launch
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -70,27 +82,34 @@ import androidx.compose.ui.text.style.TextOverflow
             .padding(start = RiffSpace.rowPad, end = RiffSpace.tight), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Search, null, tint = RiffSearch.ink)
             Box(Modifier.weight(1f).padding(horizontal = RiffSpace.item), contentAlignment = Alignment.CenterStart) {
-                BasicTextField(model.searchQuery, { model.searchQuery = it.take(ShellSavedState.MAX_QUERY) }, singleLine = true, textStyle = RiffSearch.input, cursorBrush = SolidColor(Pink),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                // The field that keeps its own text: the older kind crashed when, with a real keyboard, it got the focus in the same frame as other words.
+                val field = remember(model) { TextFieldState(model.searchQuery) }; val typed by remember(field) { derivedStateOf { field.text.toString() } }; val given = remember(field) { arrayOf(model.searchQuery) }
+                fun give() { given[0] = field.text.toString(); model.searchQuery = given[0] }
+                LaunchedEffect(field, model) { launch { snapshotFlow { field.text.toString() }.collect { if (it != given[0]) give() } }
+                    // Only words that did not come from the field go into it, so nothing that is typed quickly is lost.
+                    snapshotFlow { model.searchQuery }.collect { if (it != given[0]) { given[0] = it; field.setTextAndPlaceCursorAtEnd(it) } } }
+                BasicTextField(field, inputTransformation = { if (length > ShellSavedState.MAX_QUERY) replace(ShellSavedState.MAX_QUERY, length, "") }, lineLimits = TextFieldLineLimits.SingleLine, textStyle = RiffSearch.input, cursorBrush = SolidColor(Pink),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), onKeyboardAction = { give(); onSearch() },
                     modifier = Modifier.fillMaxWidth().heightIn(min = RiffSpace.touch).focusRequester(focus).onFocusChanged { onTyping(it.isFocused) }.semantics { contentDescription = name }.testTag("search_input"),
-                    decorationBox = { inner ->
+                    decorator = { inner ->
                         Box(Modifier.fillMaxWidth().heightIn(min = RiffSpace.touch), contentAlignment = Alignment.CenterStart) {
-                            if (model.searchQuery.isEmpty()) Text(hint, color = if (voice.listening) RiffSearch.ink else RiffSearch.hint, style = RiffSearch.input, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (typed.isEmpty()) Text(hint, color = if (voice.listening) RiffSearch.ink else RiffSearch.hint, style = RiffSearch.input, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             inner()
                         }
                     })
             }
-            if (model.searchQuery.isNotEmpty()) DockButton(Icons.Rounded.Close, string(R.string.clear_search), "search_clear", onClear)
+            AnimatedVisibility(model.searchQuery.isNotEmpty(), enter = popsIn(), exit = popsOut()) { DockButton(Icons.Rounded.Close, string(R.string.clear_search), "search_clear", onClear) }
             DockButton(Icons.Rounded.Mic, string(R.string.voice_search), "search_voice", onVoice)
         }
     }
 }
 /** Compact search category pill inside a 48 dp minimum touch target (review 5.2). */
 @Composable private fun SearchTagChip(label: String, chosen: Boolean, tag: String, onClick: () -> Unit) {
+    val on = rememberChosen(chosen)
     Box(Modifier.heightIn(min = RiffSpace.touch).selectable(chosen, role = Role.Tab, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) {
-        Box(Modifier.heightIn(min = RiffSearch.tagVisual).clip(CircleShape).background(if (chosen) White else RiffSearch.chip).then(if (chosen) Modifier else searchEdge)
+        Box(Modifier.heightIn(min = RiffSearch.tagVisual).clip(CircleShape).drawBehind { drawRect(lerp(RiffSearch.chip, White, on.value)) }.then(searchEdge)
             .padding(horizontal = RiffSearch.tagPadH), contentAlignment = Alignment.Center) {
-            Text(label, color = if (chosen) Color.Black else White, style = RiffSearch.tagText, maxLines = 1)
+            BasicText(label, style = RiffSearch.tagText, maxLines = 1, color = { lerp(White, Color.Black, on.value) })
         }
     }
 }

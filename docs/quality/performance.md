@@ -2,6 +2,28 @@
 
 What is measured, with what, on which build, and what has and has not been measured so far.
 
+**Riff 1.0 beside 0.50.1, 27 December 2026.** The full Riff (`plus`), `benchmarkRelease`, on the owner's phone (vivo I2217, Android 16, 7.2 GiB) at 120 Hz, charging, battery 31 to 36 °C, thermal status 0, made-up content only. 1.0 is commit `1d2a9fcb`, with a Baseline Profile recorded that night (Listen, and for the first time Watch) and merged with the rules from before (94,777). 0.50.1 is the tag, built and measured the same night with its own test app. Evidence for 1.0: `artifacts/quality/lanes/benchmark-20261226T224111Z` (local).
+
+| Measured (P50 · P95) | 0.50.1 | 1.0 |
+| --- | --- | --- |
+| Cold start to a usable shell | 2,151 · 2,258 ms | **2,032 · 2,170 ms** |
+| First frame | 548 · 620 ms | **475 · 610 ms** |
+| Without the profile: usable, first frame | 2,274 · 2,344, 570 · 642 ms | 2,124 · 2,222, 476 · 557 ms |
+| First sound of a downloaded song | 288 · 781 ms | 280 · 1,318 ms; again 285 · 375 and 309 · 1,702 ms |
+| First sound, loopback without a limit | 260 · 1,373 ms | 278 · 1,140 ms |
+| Home, frame CPU | 8.9 · 15.2 ms | 7.2 · 15.5; again 7.9 · 15.0 ms |
+| A collection, frame CPU | 8.4 · 13.8 ms | 10.4 · 15.6; again 8.9 · 14.9 ms |
+| Player and queue, frame CPU | 7.8 · 13.8 ms | 7.7 · 13.5; again 7.9 · 14.4 ms |
+| Missed frames: Home, a collection, player and queue (P50 of 5) | 6.6, 12.9, 9.4 % | 10.3, 18.9, 9.1 %; again 7.7, 9.4, 9.7 % |
+| Watch's Home, missed frames (P50 of 5) | none | **1.7 %; again 2.8 %** |
+| Memory, growth over ten journeys | 353 to 418 MB | 364 to 432 MB |
+
+- **Nothing got slower than 0.50.1; starting got about 0.1 s faster.** Two runs of 1.0 differ from one another as much as from 0.50.1, so the frames say "the same", not more.
+- Three budgets are missed, and 0.50.1 misses the same ones: cold start (2,000 ms, set with the small Riff; about 1.5 s of it is the logo's animation, which `ReportDrawnWhen` waits for), missed frames at 120 Hz (accepted with Kyant, 23 November), and memory growth.
+- Memory levels off: over forty journeys 409, 467, 465, 465, 472 MB. A cache fills up once, most of it pictures (graphics +36 MB). Not a leak.
+- **Open:** about one first sound in ten comes a second late, in both versions and in every kind of playback. The cause was not looked for.
+- The six actions stay under 104 ms (150 allowed), the 2,000-entry queue takes 125 ms (2,000 allowed), a controlled online start 425 ms (3,000 allowed). `MainThreadAudit` and `JourneyCheck` pass.
+
 **Kyant 9.1 & Tier R budgets with regenerated Baseline Profile, 23 November 2026.** Riff `benchmarkRelease` on the owner's phone (vivo I2217, Android 16 / API 36, 7.2 GiB RAM) at the panel's **120 Hz** (directly comparable to E2 below). Baseline Profile regenerated on the same phone (`73,185` rules including `356` Kyant rules and `7,073` `com.musicglass` rules, up from `31,106` / `0` Kyant; `BenchmarkFeed` and `ToneServer` excluded). Evidence: `artifacts/device/night-2026-11-22/kyant-bench-{on,off}/`, `artifacts/device/night-2026-11-22/tier-r-bench/`, `artifacts/device/night-2026-11-22/api-matrix/`.
 
 **9.1 Kyant glass ON vs OFF vs E2 pre-Kyant baseline (120 Hz, Riff):**

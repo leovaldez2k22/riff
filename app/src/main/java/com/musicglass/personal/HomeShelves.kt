@@ -140,7 +140,7 @@ internal val HOME_SUBTITLE_COLOR = Muted
         HomeHead(shelf.title, shelf.line, if (songs || kind == HomeShelfKind.Forgotten) ({ onPlayAll(shelf) }) else null)
         if (songs) HomeSongs(cards, keys, row, playingId, playing, onOpen)
         else HomeRow(row) { itemsIndexed(cards, key = { i, _ -> keys[i] }, contentType = { _, _ -> kind }) { i, card ->
-            if (kind == HomeShelfKind.Forgotten) ForgottenTile(card, { i == front && reached() }) { onOpen(card) }
+            if (kind == HomeShelfKind.Forgotten) ForgottenTile(card, remember(i, reached) { { front == i && reached() } }) { onOpen(card) }
             else SearchTile(card, false, Modifier.width(when {
                 card.kind == CatalogKind.Artist -> RiffSearch.tileRound; shelfOf(card) == SearchShelf.Videos -> RiffSearch.tileWide; large -> RiffHome.large; else -> RiffSearch.tile }), subtitleColor = HOME_SUBTITLE_COLOR) { onOpen(card) }
         } }
@@ -163,15 +163,15 @@ internal const val HOME_ROWS = 4
     LazyRow(Modifier.fillMaxWidth(), row, flingBehavior = rememberSnapFlingBehavior(row, SnapPosition.Start)) {
         itemsIndexed(pages, key = { _, page -> keys[page.first()] }, contentType = { _, _ -> "songs" }) { _, page ->
             Column(Modifier.width(width)) { page.forEach { i -> val card = cards[i]
-                val resolvedCount = card.videoId?.let { playCounts.counts[it] }
-                key(keys[i]) { SearchSongRow(card, card.title, songLine(card, resolvedCount), card.videoId != null && card.videoId == playingId, playing, false, subtitleColor = HOME_SUBTITLE_COLOR) { onOpen(card) } } } }
+                key(keys[i]) { SearchSongRow(card, card.title, songLine(card, playCounts.shown(card.videoId)), card.videoId != null && card.videoId == playingId, playing, false, subtitleColor = HOME_SUBTITLE_COLOR) { onOpen(card) } } } }
         }
     }
 }
 
 /** A song not heard for long: grey until it is the one looked at. */
 @Composable private fun ForgottenTile(card: ProviderHomeCard, reached: () -> Boolean, onOpen: () -> Unit) {
-    val colour = animateFloatAsState(if (reached()) 1f else 0f, GlassMotion.timed(GlassMotion.rememberedMs, LocalMotionPolicy.current), label = "forgotten")
+    val now by rememberUpdatedState(reached); val here by remember { derivedStateOf { now() } }
+    val colour = animateFloatAsState(if (here) 1f else 0f, GlassMotion.timed(GlassMotion.rememberedMs, LocalMotionPolicy.current), label = "forgotten")
     Column(Modifier.width(RiffHome.mix).cardPeek(card, RiffSearch.foundCorner, onOpen).padding(bottom = RiffSpace.rowGap).testTag("catalog_${card.kind.name.lowercase()}_${card.key()}")) {
         LargeCover(card, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(RiffSearch.foundCorner)).greyed { 1f - colour.value }, null)
         Text(card.title, color = White, style = RiffHome.name, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = RiffSpace.rowGap))

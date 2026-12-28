@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.layout.layout
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -178,9 +179,9 @@ private fun outward(of: Offset, by: Float): Offset { val r = of.getDistance(); r
         } }
         shown.forEach { i -> val card = cards.getOrNull(i) ?: return@forEach; key(card.key()) {
             val place = state.places[i]
-            val away = ((place - (state.places.getOrNull(middle) ?: Offset.Zero)).getDistance() / 10f).roundToInt()
+            fun away() = ((place - (state.places.getOrNull(state.middle) ?: Offset.Zero)).getDistance() / 10f).roundToInt()
             val corner = if (round(card)) DriftLayout.SIDE.dp / 2 else RiffPosters.fieldCorner
-            Box(Modifier.zIndex(200f - away).align(Alignment.TopCenter).requiredSize(DriftLayout.SIDE.dp).graphicsLayer {
+            Box(Modifier.layout { m, c -> val p = m.measure(c); layout(p.width, p.height) { p.place(0, 0, 200f - away()) } }.align(Alignment.TopCenter).requiredSize(DriftLayout.SIDE.dp).graphicsLayer {
                 var to = place - state.at; var fresh = 1f
                 if (passed.value < GATHER_S && change != null) {
                     val from = change.from[card.key()]; if (from == null) fresh = come(passed.value, i, 8f)
@@ -191,7 +192,7 @@ private fun outward(of: Offset, by: Float): Offset { val r = of.getDistance(); r
                 if (spot == null) { alpha = 0f; return@graphicsLayer }
                 translationX = spot.x.dp.toPx(); translationY = centre - this.size.height / 2f + spot.y.dp.toPx()
                 scaleX = spot.scale; scaleY = spot.scale; alpha = spot.alpha * fresh
-            }.then(if (away < 13) Modifier.shadow(RiffRecord.lift, RoundedCornerShape(corner)) else Modifier)
+            }.graphicsLayer { if (away() < 13) { shadowElevation = RiffRecord.lift.toPx(); shape = RoundedCornerShape(corner); clip = true } }
                 .clearAndSetSemantics {}.cardPeek(card, corner) { if (anyOpens || i == state.middle) onTap(i) else state.go(i) }
                 .then(if (ring(card)) Modifier.border(RiffPosters.ring, Pink, RoundedCornerShape(corner)) else Modifier)) {
                 FieldCover(card.artworkUrl, card.key())
@@ -215,15 +216,15 @@ private val FAINT = Color.Black.copy(alpha = .1f)
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().drawBehind { drawRect(Brush.verticalGradient(0f to Color.Transparent, .5f to Color.Black.copy(alpha = .5f), 1f to Color.Black.copy(alpha = .62f))) }
         .padding(start = RiffArtist.edge, end = RiffArtist.edge, top = RiffPosters.captionTop, bottom = bottom + RiffSpace.rowPad), horizontalAlignment = Alignment.CenterHorizontally) {
         if (problem != null) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(problem, color = White, style = RiffArtist.small, modifier = Modifier.weight(1f, false))
+            Text(problem, color = White, style = RiffArtist.small.here(), modifier = Modifier.weight(1f, false))
             TextButton(hapticClick(onMore), Modifier.testTag("artist_shelf_retry")) { Text(string(R.string.try_again), color = White) }
         }
         Row(Modifier.widthIn(max = RiffArtist.widest), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = RiffSpace.rowGap)) {
-                Text(card.title, color = White, style = RiffArtist.heads, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("drift_title"))
+                Text(card.title, color = White, style = RiffArtist.heads.here(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("drift_title"))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.chipGap)) {
                     if (card.facts?.explicit == true) ExplicitMark()
-                    Text(line, color = PageColour.dim, style = RiffArtist.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("drift_line"))
+                    Text(line, color = PageColour.dim, style = RiffArtist.small.here(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("drift_line"))
                 }
             }
             if (onPlay != null) RoundAction(if (on) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (on) R.string.pause else R.string.play), "drift_play", light = true, enabled = !busy, onClick = onPlay)
@@ -233,8 +234,8 @@ private val FAINT = Color.Black.copy(alpha = .1f)
 
 /** A cover asked for at the size it has in the field: a tenth of the bytes of the large one. */
 @Composable internal fun FieldCover(url: String?, key: String, modifier: Modifier = Modifier.fillMaxSize(), px: Int = FIELD_PX) {
-    val context = LocalContext.current; val fallback = artworkPlaceholder(key)
-    val request = remember(url, key, px) { ImageRequest.Builder(context).data(smallCover(url, px)).size(px).fallback(fallback).error(fallback).crossfade(false).build() }
+    val context = LocalContext.current; val fallback = artworkPlaceholder(key); val fade = coverFadeMs()
+    val request = remember(url, key, px, fade) { ImageRequest.Builder(context).data(smallCover(url, px)).size(px).fallback(fallback).error(fallback).crossfade(fade).build() }
     AsyncImage(request, null, modifier, contentScale = ContentScale.Crop)
 }
 internal const val FIELD_PX = 226

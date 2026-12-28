@@ -48,7 +48,7 @@ internal class MoodCovers private constructor(context: Context) {
         if (covers[mood] != url) { covers[mood] = url; prefs.edit().putString(mood, url).apply() }
     }
     /** Asks for a mood whose cover is not known yet. Its shelves stay in the feed cache, so opening it is then immediate. */
-    suspend fun findCover(provider: YouTubeMusicProvider, mood: String) { if (mood !in covers) gate.withPermit { provider.homeSections(mood).onSuccess { remember(mood, it) } } }
+    suspend fun findCover(provider: YouTubeMusicProvider, mood: String) { if (mood !in covers) gate.withPermit { if (provider.cachedFeed("home:$mood") == null) provider.inLine(); provider.homeSections(mood).onSuccess { remember(mood, it) } } }
     companion object {
         @Volatile private var instance: MoodCovers? = null
         fun get(context: Context) = instance ?: synchronized(this) { instance ?: MoodCovers(context).also { instance = it } }

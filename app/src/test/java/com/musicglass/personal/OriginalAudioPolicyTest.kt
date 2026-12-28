@@ -58,6 +58,13 @@ class OriginalAudioPolicyTest {
         for(event in seen) assertEquals("kept whole by the diagnostic log",event,DiagnosticEvent.parse(event).text)
     }
 
+    /** What a video can be shown in is learned from the answer it plays from. */
+    @Test fun theSizesOfAVideoAreLearnedFromItsOwnAnswer() {
+        val raw = """{"videoDetails":{"videoId":"sizesAAAAAA"},"streamingData":{"adaptiveFormats":[{"qualityLabel":"2160p60 HDR"},{"qualityLabel":"1080p"},{"mimeType":"audio/mp4"}]}}"""
+        originalAudioPlayerResponse(raw, StreamWishes(), PictureSizes::learn); assertEquals(mapOf(2160 to "2160p60", 1080 to "1080p"), PictureSizes.of("sizesAAAAAA"))
+        PictureSizes.learn("sizesAAAAAA", mapOf(720 to "720p")); PictureSizes.learn("sizesAAAAAA", emptyMap()); assertEquals(setOf(2160, 1080, 720), PictureSizes.of("sizesAAAAAA")!!.keys); assertNull(PictureSizes.of("other"))
+    }
+
     /** Phase 1.4: combined DRC + dubbed tracks filtered in one JSON parse/serialize pass. */
     @Test fun combinedDrcAndDubbedTracksAreFilteredInOnePass() {
         val drcOrig = """{"itag":251,"mimeType":"audio/webm","url":"drc-orig","bitrate":150000,"isDrc":true,"audioTrack":{"id":"en.0","displayName":"English (original)","audioIsDefault":false}}"""
@@ -69,5 +76,14 @@ class OriginalAudioPolicyTest {
         assertEquals(listOf("clean-orig"), data["adaptiveFormats"]!!.jsonArray.map { it.jsonObject["url"]!!.jsonPrimitive.content })
         assertEquals(listOf(1 to 1), counts)
         assertFalse(data.containsKey("hlsManifestUrl"))
+    }
+    @Test fun aFileForOtherAppsTakesTheKindsTheyPlay() {
+        fun picture(high: Int, kind: String) = """{"itag":$high,"mimeType":"video/${if (kind == "vp9") "webm" else "mp4"}; codecs=\"$kind\"","width":${high * 16 / 9},"height":$high,"url":"$high $kind"}"""
+        fun sound(kind: String) = """{"itag":1,"mimeType":"audio/${if (kind == "opus") "webm" else "mp4"}; codecs=\"$kind\"","bitrate":128000,"url":"$kind"}"""
+        fun kinds(raw: String) = Json.parseToJsonElement(originalAudioPlayerResponse(raw)).jsonObject["streamingData"]!!.jsonObject["adaptiveFormats"]!!.jsonArray.map { it.jsonObject["url"]!!.jsonPrimitive.content }
+        val raw = """{"videoDetails":{"videoId":"plainAAAAAA"},"streamingData":{"adaptiveFormats":[${listOf(picture(2160, "vp9"), picture(2160, "av01.0"), picture(1080, "avc1.64"), picture(1080, "vp9"), picture(1080, "av01.0"), sound("opus"), sound("mp4a.40.2")).joinToString(",")}]}}"""
+        assertEquals("Nobody asked", 7, kinds(raw).size)
+        try { PlainFiles.begin("plainAAAAAA"); assertEquals(listOf("2160 vp9", "1080 avc1.64", "mp4a.40.2"), kinds(raw)); assertEquals("Another video is left alone", 7, kinds(raw.replace("plainAAAAAA", "otherAAAAAA")).size) } finally { PlainFiles.end("plainAAAAAA") }
+        assertTrue(PlainFiles.none)
     }
 }

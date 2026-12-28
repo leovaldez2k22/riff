@@ -7,7 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
@@ -126,15 +126,15 @@ internal fun OnDeviceScreen(model: ShellModel, bottom: androidx.compose.ui.unit.
             item { OutlinedTextField(query, onValueChange = { query = it },
                 singleLine = true, label = { Text(string(R.string.search_on_device_audio)) },
                 modifier = Modifier.fillMaxWidth().testTag("device_search")) }
-            if (loading && tracks.isEmpty()) item(key = "state:loading") { ListSkeleton(string(R.string.reading_audio_files)) }
+            if (loading && tracks.isEmpty()) item(key = "state:loading") { Lively { OwnFilesSkeleton() } }
             loadError?.let { error -> item(key = "state:problem") { ContentProblem(error, onRetry = { refreshKey++ }) } }
             if (!loading && loadError == null && results.isEmpty()) item(key = "state:empty") {
                 ContentEmpty(if (tracks.isEmpty()) string(R.string.no_music_files_were_found_on_this)
                     else string(R.string.no_audio_files_match_this_search))
             }
             items(results, key = { it.id }) { track ->
-                Row(Modifier.fillMaxWidth().height(64.dp)
-                    .then(if (motion.reduced) Modifier else Modifier.animateItem())
+                Row(Modifier.fillMaxWidth().heightIn(min = RiffOwnFiles.row)
+                    .then(lively())
                     .motionClickable { SongTaps.tapped("local:${track.id}"); playback.playLocal(track) }
                     .testTag("local_track_${track.id}"),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -144,7 +144,7 @@ internal fun OnDeviceScreen(model: ShellModel, bottom: androidx.compose.ui.unit.
                         Text(track.title, color = White, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                         Text("${track.artist} \u00B7 ${track.album}", color = Muted,
-                            fontSize = 12.sp, maxLines = 1,
+                            fontSize = 12.sp.larger(), maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                     }
                 }

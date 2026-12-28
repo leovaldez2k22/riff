@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="watch_signin_bring">Bring your YouTube</string>
+    <string name="watch_signin_account">Your YouTube account</string>
+    <string name="watch_signin_connected">Connected to YouTube</string>
+    <string name="watch_signin_expired">Your session has expired. Sign in to YouTube again.</string>
+    <string name="watch_signin_found">Found your YouTube</string>
+    <string name="watch_signin_loading">Loading your subscriptions…</string>
+    <string name="watch_signin_channels">channels</string>
+    <string name="watch_signin_lists">playlists</string>
+    <string name="watch_signin_start">Start watching</string>
+    <string name="watch_account_add">Add or choose an account</string>
+    <string name="watch_account_manage">Manage this account</string>
+</resources>

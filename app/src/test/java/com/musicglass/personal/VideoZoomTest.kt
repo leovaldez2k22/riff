@@ -93,6 +93,10 @@ class VideoZoomTest {
         assertEquals("400 of 420 px", 1.25f, dense.scale, 1e-4f)
     }
 
+    @Test fun onlyAPictureThatNearlyFillsFillsByItself() {
+        assertTrue(fillsWell(1.25f)); assertFalse("It fills already", fillsWell(1f)); assertFalse("A square one", fillsWell(2.2f)); assertFalse("Held upright", fillsWell(3.9f))
+    }
+
     @Test fun thePointUnderTheFingersStaysPutWhileZooming() {
         val (scale, offset) = zoomVideoAbout(1f, Offset.Zero, 2f, Offset(400f, 100f), VIDEO_ZOOM_MAX)
         assertEquals(2f, scale, 0f)

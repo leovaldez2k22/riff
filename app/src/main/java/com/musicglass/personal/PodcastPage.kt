@@ -56,7 +56,7 @@ internal val PODCAST_GENRES = listOf("For you", "Tech", "True crime", "Politics"
     val tiles = parts.showIds.mapNotNull(shows::show)
     val carryOn = remember(places) { places.values.filter { it.resumeMs > 0 }.take(CARRY_ON) }
 
-    val list = rememberLazyListState(); var front by remember { mutableStateOf<Episode?>(null) }; val tone = rememberPageTone(front?.picture)
+    val list = rememberLazyListState(); var front by remember { mutableStateOf<Episode?>(null) }; val tone = rememberPageGround(front?.picture)
     val stageSeen by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.any { it.key == "stage" && it.offset * 4 > -it.size } } }
     val playing = EpisodePlays(playback, scope, model)
     fun start(episode: Episode, watch: Boolean?, at: Long?) { uiHaptic(); playing.start(context, episode, watch, at) }
@@ -72,29 +72,20 @@ internal val PODCAST_GENRES = listOf("For you", "Tech", "True crime", "Politics"
                     PODCAST_GENRES.forEach { g -> ChoiceChip(keyLabel(g), g == genre, "podcast_genre_${g.lowercase().replace(' ', '_')}") { uiHaptic(HapticCue.Selection); model.podcastGenre = g } } }
                 Spacer(Modifier.height(RiffPodcast.stageTop))
             } }
-            if (parts.front.isNotEmpty()) item("stage") { key(genre) { PodcastStage(parts.front, shows, places, provider, { stageSeen && model.sheet.isEmpty() }, { front = it }, ::openShow, ::start) } }
-            else if (loading || (error == null && shelves.isNotEmpty() && parts.showIds.any { it !in shows.latest })) item("state:loading") { StageSkeleton() }
+            if (parts.front.isNotEmpty()) item("stage") { Lively { key(genre) { PodcastStage(parts.front, shows, places, provider, { stageSeen && model.sheet.isEmpty() }, { front = it }, ::openShow, ::start) } } }
+            else if (loading || (error == null && shelves.isNotEmpty() && parts.showIds.any { it !in shows.latest })) item("state:loading") { Lively { StageSkeleton() } }
             if (error != null && !loading) item("state:problem") { Box(Modifier.padding(horizontal = RiffPodcast.edge, vertical = RiffSpace.block)) { ContentProblem(error.orEmpty(), onRetry = { retry++ }, onSignIn = { model.push(Route.Account) }) } }
             if (!loading && error == null && shelves.isEmpty()) item("state:empty") { Box(Modifier.padding(horizontal = RiffPodcast.edge, vertical = RiffSpace.block)) { ContentEmpty(string(R.string.no_recommended_shows_available_yet)) } }
             if (carryOn.isNotEmpty() && genre == PODCAST_GENRES.first()) { item("carry:head") { PodcastHead(string(R.string.carry_on)) }
-                items(carryOn, key = { "carry:" + it.id }) { place -> EpisodeRow(place.episode, string(R.string.x_left, episodeSpan((place.leftMs / 1000).toInt())), place.show, place, "carry_on") { start(place.episode, null, null) } } }
+                items(carryOn, key = { "carry:" + it.id }) { place -> Lively { EpisodeRow(place.episode, string(R.string.x_left, episodeSpan((place.leftMs / 1000).toInt())), place.show, place, "carry_on") { start(place.episode, null, null) } } } }
             if (parts.all.size >= RULER_PICKS) item("ruler") { PodcastRuler(parts.all, places) { start(it, null, null) } }
-            if (tiles.isNotEmpty()) item("shows") { ShowShelf(tiles) { openShow(it.id, it.title) } }
-            parts.topics.forEach { (title, episodes) -> item("topic:$title") { TopicShelf(title, episodes, places) { start(it, null, null) } } }
+            if (tiles.isNotEmpty()) item("shows") { Lively { ShowShelf(tiles) { openShow(it.id, it.title) } } }
+            parts.topics.forEach { (title, episodes) -> item("topic:$title") { Lively { TopicShelf(title, episodes, places) { start(it, null, null) } } } }
             item("find") { FindPodcast { model.searchQuery = "podcasts"; model.searchFilter = "Podcasts"; model.select("Search") } }
         }
     }
 }
 private const val CARRY_ON = 3
-
-/** The stage's place while it loads. */
-@Composable private fun StageSkeleton() { val words = string(R.string.loading_x, string(R.string.podcasts))
-    BoxWithConstraints(Modifier.fillMaxWidth().semantics { contentDescription = words }.testTag("podcast_loading")) { val wide = min(RiffPodcast.card, maxWidth * .8f)
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
-            Box(Modifier.align(Alignment.CenterHorizontally).size(wide, wide / EPISODE_WIDE).clip(RoundedCornerShape(RiffPodcast.cardCorner)).background(PageColour.slot))
-            Box(Modifier.fillMaxWidth().height(RiffPodcast.film).background(RiffPodcast.celluloid))
-            Column(Modifier.padding(horizontal = RiffPodcast.edge), verticalArrangement = Arrangement.spacedBy(RiffPodcast.gap)) { listOf(.9f, .6f).forEach { Box(Modifier.fillMaxWidth(it).height(RiffPodcast.gap * 2).clip(RoundedCornerShape(RiffPodcast.smallCorner)).background(PageColour.slot)) } }
-        } } }
 
 private const val OPEN_MS = 1_500L
 /** Starts an episode: with or without its picture, and from a place or from where it was left. */

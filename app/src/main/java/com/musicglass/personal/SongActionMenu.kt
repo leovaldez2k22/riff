@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 }
 @Composable internal fun SongActionItem(label:String,onClick:()->Unit) {
     val icon=when(label) {
+        "Edit"->Icons.Rounded.Edit;"Delete"->Icons.Rounded.DeleteOutline;"Keep as a playlist"->Icons.Rounded.PlaylistAdd;"Sing"->Icons.Rounded.Mic;"Sound effects"->Icons.Rounded.SurroundSound
         "View artist"->Icons.Rounded.Person;"View album"->Icons.Rounded.Album
         "Add to queue"->Icons.Rounded.QueueMusic
         "Add to playlist"->Icons.Rounded.PlaylistAdd;"Share song","Share song.link","Share YouTube Music link","Share"->Icons.Rounded.Share;"Playback tools"->Icons.Rounded.Tune

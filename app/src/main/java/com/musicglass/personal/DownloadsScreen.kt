@@ -131,8 +131,8 @@ internal suspend fun requestCollectionDownload(context:Context,tracks:List<Provi
     SettingsDivider()
     Column(Modifier.padding(vertical=12.dp)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text(string(R.string.storage_budget),color=White,fontSize=15.sp,modifier=Modifier.weight(1f))
-            Text(downloadBudgetLabel(downloadBudgets[budgetIndex.roundToInt()]),color=White,fontSize=14.sp,fontWeight=FontWeight.Medium,
+            Text(string(R.string.storage_budget),color=White,fontSize=15.sp.larger(),modifier=Modifier.weight(1f))
+            Text(downloadBudgetLabel(downloadBudgets[budgetIndex.roundToInt()]),color=White,fontSize=14.sp.larger(),fontWeight=FontWeight.Medium,
                 modifier=Modifier.testTag("settings_download_budget_value"))
         }
         CapsuleSlider(budgetIndex,{dragging=true;budgetIndex=it},valueRange=0f..downloadBudgets.lastIndex.toFloat(),steps=downloadBudgets.size-2,
@@ -140,7 +140,7 @@ internal suspend fun requestCollectionDownload(context:Context,tracks:List<Provi
                 scope.launch {withContext(Dispatchers.IO) {store.setBudget(bytes)};dragging=false}},
             modifier=Modifier.fillMaxWidth().testTag("settings_download_budget").semantics {contentDescription=string(R.string.download_storage_budget);stateDescription=downloadBudgetLabel(downloadBudgets[budgetIndex.roundToInt()])})
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-            Text(string(R.string.n_1_gb),color=Muted,fontSize=11.sp);Text(string(R.string.unlimited),color=Muted,fontSize=11.sp)
+            Text(string(R.string.n_1_gb),color=Muted,fontSize=11.sp.larger());Text(string(R.string.unlimited),color=Muted,fontSize=11.sp.larger())
         }
     }
     SettingsDivider()
@@ -231,8 +231,8 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
                 Box(Modifier.statusBarsPadding().padding(horizontal=16.dp)) {BackHeading(string(R.string.library),model::back,overPicture=true)}
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                     Text(string(R.string.downloads),color=White,style=RiffText.largeTitle)
-                    Text(if(!loaded) string(R.string.loading_2) else quantity(R.plurals.n_songs_n, ready.size, storageLabel(used)),
-                        color=White.copy(alpha=.78f),fontSize=15.sp,modifier=Modifier.padding(top=6.dp))
+                    Text(if(!loaded) "" else quantity(R.plurals.n_songs_n, ready.size, storageLabel(used)),
+                        color=White.copy(alpha=.78f),fontSize=15.sp.larger(),modifier=Modifier.padding(top=6.dp))
                 }
             }
         }
@@ -243,7 +243,7 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
                     colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=White.copy(alpha=.12f))) {Icon(Icons.Rounded.Shuffle,string(R.string.shuffle_downloads),tint=White)}
                 Button({play()},enabled=tracks.isNotEmpty(),modifier=Modifier.weight(1f).height(56.dp).testTag("downloads_play"),shape=RoundedCornerShape(50),
                     colors=ButtonDefaults.buttonColors(containerColor=White,contentColor=tone)) {
-                    Icon(Icons.Rounded.PlayArrow,null);Spacer(Modifier.width(8.dp));Text(string(R.string.play),fontSize=22.sp,fontWeight=FontWeight.SemiBold)
+                    Icon(Icons.Rounded.PlayArrow,null);Spacer(Modifier.width(8.dp));Text(string(R.string.play),fontSize=22.sp.larger(),fontWeight=FontWeight.SemiBold)
                 }
                 FilledTonalIconButton({uiHaptic();deleteScope=store.currentScope},enabled=entries.isNotEmpty() && !deleting,modifier=Modifier.size(52.dp).testTag("downloads_delete_all"),
                     colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=White.copy(alpha=.12f))) {Icon(Icons.Rounded.DeleteOutline,string(R.string.delete_all_downloads_2),tint=White)}
@@ -253,33 +253,35 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
         if(entries.isNotEmpty()) item {
             Row(Modifier.padding(horizontal=20.dp,vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 listOf("All","Downloaded","Pending").forEach {name->FilterChip(filter==name,{uiHaptic(HapticCue.Selection);filter=name},
-                    label={Text(name,fontSize=12.sp)},modifier=Modifier.testTag("downloads_filter_${name.lowercase()}"))}
+                    label={Text(name,fontSize=12.sp.larger())},modifier=Modifier.testTag("downloads_filter_${name.lowercase()}"))}
             }
         }
+        if(!loaded) item(key="loading") {Lively {DownloadsSkeleton()}}
         // Feature 28: the shared empty look, with the reason in its title.
         if(loaded && visible.isEmpty()) item {
             EmptyState(Icons.Rounded.DownloadDone,if(query.isNotBlank()) string(R.string.no_songs_match_this_search) else if(entries.isEmpty()) string(R.string.download_a_song_from_its_menu_or)
                 else if(filter=="Pending") string(R.string.all_downloads_are_ready) else string(R.string.no_downloaded_songs_yet))
         }
         itemsIndexed(visible,key={_,entry->entry.song.track.videoId}) {index,entry->
+            val motion=LocalMotionPolicy.current
             val song=entry.song.withProgress(store);var menu by remember(song.track.videoId) {mutableStateOf(false)}
             val active=song.status?.pending==true
             // Feature 9 and 15: a finished download of the account in use, as a ringtone or (Riff+) an M4A file.
             val own=entry.ready && !active && song.scope==store.currentScope
             var ringtone by remember(song.track.videoId) {mutableStateOf(false)}
             if(ringtone) Edition.RingtoneEditor(song.track,song.scope,song.durationMs,{ringtone=false},onNotice)
-            Column(Modifier.padding(horizontal=20.dp).testTag("download_${song.track.videoId}")) {
+            Column(lively().padding(horizontal=20.dp).testTag("download_${song.track.videoId}")) {
                 HorizontalDivider(color=White.copy(alpha=.1f))
                 Row(Modifier.fillMaxWidth().heightIn(min=60.dp).clickable {if(entry.ready) play(song.track.videoId) else {uiHaptic();detailsId=song.track.videoId}}
                     .testTag("download_track_${song.track.videoId}"),verticalAlignment=Alignment.CenterVertically) {
                     CatalogArtwork(entry.artwork,song.track.videoId,Modifier.size(42.dp).clip(RoundedCornerShape(6.dp)).testTag("download_art_${song.track.videoId}"))
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f).padding(vertical=8.dp)) {
-                        Text(song.track.title,color=White,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        Text(playerArtistLabel(song.track.artist),color=White.copy(alpha=.6f),fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(song.track.title,color=White,fontSize=16.sp.larger(),maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(playerArtistLabel(song.track.artist),color=White.copy(alpha=.6f),fontSize=12.sp.larger(),maxLines=1,overflow=TextOverflow.Ellipsis)
                         if(active || !entry.ready) DownloadPhaseLine(song,entry.ready)
                     }
-                    if(entry.ready && !active && song.durationMs>0) Text("${song.durationMs/60000}:${((song.durationMs/1000)%60).toString().padStart(2,'0')}",color=White.copy(alpha=.6f),fontSize=12.sp)
+                    if(entry.ready && !active && song.durationMs>0) Text("${song.durationMs/60000}:${((song.durationMs/1000)%60).toString().padStart(2,'0')}",color=White.copy(alpha=.6f),fontSize=12.sp.larger())
                     Box {
                         IconButton({uiHaptic();menu=true},modifier=Modifier.testTag("download_menu_${song.track.videoId}")) {Icon(Icons.Rounded.MoreVert,string(R.string.download_options),tint=White.copy(alpha=.65f))}
                         SongActionMenu(menu,{menu=false}) {
@@ -296,7 +298,7 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
                     }
                 }
                 if(song.status==DownloadState.Transferring) {
-                    if(song.total>0) LinearProgressIndicator(progress={(song.bytes.toFloat()/song.total).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(2.dp))
+                    if(song.total>0) {val got=rememberSteady(song.bytes.toFloat()/song.total);LinearProgressIndicator(progress={got.value},modifier=Modifier.fillMaxWidth().height(2.dp))}
                     else LinearProgressIndicator(modifier=Modifier.fillMaxWidth().height(2.dp))
                 }
             }
@@ -308,11 +310,11 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
         Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Text(playerArtistLabel(song.track.artist),color=Muted)
             Text(if(details.ready) string(R.string.ready_offline_x, storageLabel(song.bytes)) else downloadStatus(song,false),color=White)
-            if(song.quality.isNotBlank()) Text(song.quality.replace("audio/webm","WebM").replace("audio/mp4","AAC"),color=Muted,fontSize=13.sp)
-            Text(if(song.pinned) string(R.string.kept_on_this_phone) else string(R.string.managed_by_smart_downloads),color=Muted,fontSize=13.sp)
-            Text(string(R.string.artwork_x, assetStatus(song.artworkState)),color=Muted,fontSize=13.sp)
-            Text(string(R.string.lyrics_x, assetStatus(song.lyricsState)),color=Muted,fontSize=13.sp)
-            if(song.error.isNotBlank()) Text(song.error,color=Pink,fontSize=13.sp)
+            if(song.quality.isNotBlank()) Text(song.quality.replace("audio/webm","WebM").replace("audio/mp4","AAC"),color=Muted,fontSize=13.sp.larger())
+            Text(if(song.pinned) string(R.string.kept_on_this_phone) else string(R.string.managed_by_smart_downloads),color=Muted,fontSize=13.sp.larger())
+            Text(string(R.string.artwork_x, assetStatus(song.artworkState)),color=Muted,fontSize=13.sp.larger())
+            Text(string(R.string.lyrics_x, assetStatus(song.lyricsState)),color=Muted,fontSize=13.sp.larger())
+            if(song.error.isNotBlank()) Text(song.error,color=Pink,fontSize=13.sp.larger())
         }
     },confirmButton={TextButton({uiHaptic();detailsId=null}) {Text(string(R.string.done),color=Pink)}})
 }
@@ -323,7 +325,7 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
 @Composable
 internal fun DownloadPhaseLine(song:OfflineSong,ready:Boolean) {
     val spoken=downloadPhaseSpoken(song,ready)
-    Text(downloadStatus(song,ready),color=if(song.status==DownloadState.Failed) Pink else White.copy(alpha=.6f),fontSize=11.sp,maxLines=1,
+    Text(downloadStatus(song,ready),color=if(song.status==DownloadState.Failed) Pink else White.copy(alpha=.6f),fontSize=11.sp.larger(),maxLines=1,
         modifier=Modifier.testTag("download_phase_${song.track.videoId}").clearAndSetSemantics {contentDescription=spoken;liveRegion=LiveRegionMode.Polite})
 }
 /** What is spoken for a phase: [downloadStatus] without the percentage, which would otherwise be read at every step. */

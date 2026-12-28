@@ -106,15 +106,34 @@ class ManifestChecks(unittest.TestCase):
         shell = "          E: profileable (line=40)\n            A: " + A + "shell(0x01010594)=true"
         self.assertTrue(any("profileable" in text for text in failures(manifest(body=shell))))
 
+    def test_only_the_full_edition_may_speak_plain_http_and_never_to_riffs_own_services(self):
+        def config(hosts, base="true", subdomains="true", extra=""):
+            names = "\n".join(f"        E: domain (line=5)\n          A: includeSubdomains={subdomains}\n          T: '{host}'" for host in sorted(hosts))
+            return content.parse_tree("E: network-security-config (line=2)\n    E: base-config (line=3)\n      A: cleartextTrafficPermitted=" + base +
+                                      "\n    E: domain-config (line=4)\n      A: cleartextTrafficPermitted=false\n" + names + extra)
+        override = manifest(f"        A: {A}networkSecurityConfig(0x01010527)=@0x7f130002")
+
+        def bad(tree, edition, network):
+            return [text for ok, text in content.check_manifest(tree, "com.musicglass.personal", RULES, None, edition, network) if not ok and "network security" in text]
+        self.assertEqual([], bad(override, "plus", config(content.HTTPS_ONLY)))
+        self.assertEqual([], bad(manifest(), "riff", None))
+        self.assertTrue(bad(override, "riff", config(content.HTTPS_ONLY)))
+        self.assertTrue(bad(manifest(), "plus", None))
+        self.assertTrue(bad(override, "plus", None))
+        self.assertTrue(bad(override, "plus", config(content.HTTPS_ONLY - {"youtube.com"})))
+        self.assertTrue(bad(override, "plus", config(content.HTTPS_ONLY | {"example.com"})))
+        self.assertTrue(bad(override, "plus", config(content.HTTPS_ONLY, subdomains="false")))
+        self.assertTrue(bad(override, "plus", config(content.HTTPS_ONLY, extra="\n    E: debug-overrides (line=9)")))
+
     def test_a_new_exported_component_or_a_lost_permission_guard_fails(self):
-        self.assertTrue(any("reviewed six" in text for text in failures(manifest(body=component("activity", "com.musicglass.personal.ShareActivity", "true")))))
+        self.assertTrue(any("reviewed 6" in text for text in failures(manifest(body=component("activity", "com.musicglass.personal.ShareActivity", "true")))))
         unguarded = manifest()
         receiver = [item for item in unguarded.all("receiver") if item.get("name").endswith("ProfileInstallReceiver")][0]
         del receiver.attributes[A + "permission"]
-        self.assertTrue(any("reviewed six" in text for text in failures(unguarded)))
+        self.assertTrue(any("reviewed 6" in text for text in failures(unguarded)))
         unexported = manifest()
         [item for item in unexported.all("service") if item.get("name").endswith("MusicPlaybackService")][0].attributes[A + "exported"] = "false"
-        self.assertTrue(any("reviewed six" in text for text in failures(unexported)))
+        self.assertTrue(any("reviewed 6" in text for text in failures(unexported)))
         self.assertFalse(any("launcher" in text for text in failures(manifest(body=plus_launchers()))))
         self.assertTrue(any("launcher entries" in text for text in failures(manifest(body=plus_launchers(drop=content.LAUNCHER_DEFAULT)))))
         guarded = plus_launchers(drop="com.musicglass.personal.LauncherDTeal") + "\n" + launcher_alias("com.musicglass.personal.LauncherDTeal", permission="x.Y")
@@ -122,7 +141,7 @@ class ManifestChecks(unittest.TestCase):
         elsewhere = plus_launchers(drop="com.musicglass.personal.LauncherCBlue") + "\n" + launcher_alias("com.musicglass.personal.LauncherCBlue", target="x.Other")
         self.assertTrue(any("opens MainActivity unguarded" in text for text in failures(manifest(body=elsewhere))))
         stranger = component("activity-alias", "com.musicglass.personal.Shortcut", "true")
-        self.assertTrue(any("reviewed six" in text for text in failures(manifest(body=stranger))))
+        self.assertTrue(any("reviewed 6" in text for text in failures(manifest(body=stranger))))
         implicit = component("receiver", "com.musicglass.personal.Boot", None, extra="              E: intent-filter (line=41)")
         self.assertTrue(any("exported is stated" in text for text in failures(manifest(body=implicit))))
 

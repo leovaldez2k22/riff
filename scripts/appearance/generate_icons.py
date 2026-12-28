@@ -15,7 +15,6 @@ PLUS = ROOT / "app/src/plus"
 RIBBON_TOP = "M27,49 C37,57 43,41 51,34 C61,25 71,30 78,41 C66,34 61,43 53,51 C43,61 34,60 27,49 Z"
 RIBBON_BOT = "M29,64 C41,73 47,59 55,52 C66,41 76,46 81,56 C68,49 64,63 56,70 C46,80 36,76 29,64 Z"
 RIBBONS = f"{RIBBON_TOP} {RIBBON_BOT}"
-BADGE = "M72.7,25 L75.3,25 L75.3,27.7 L78,27.7 L78,30.3 L75.3,30.3 L75.3,33 L72.7,33 L72.7,30.3 L70,30.3 L70,27.7 L72.7,27.7 Z"
 DARK = "#09090B"
 LIGHT = "#F5F4F8"
 
@@ -111,34 +110,33 @@ def mono_key(style):
 def foreground(style, colour):
     _, front, partner = COLOURS[colour]
     if style == "a":
-        return vector([path(RIBBONS, front), path(BADGE, front)])
+        return vector([path(RIBBONS, front)])
     if style in ("c", "split", "pastel", "duotone"):
-        return vector([path(RIBBONS, DARK), path(BADGE, DARK)])
+        return vector([path(RIBBONS, DARK)])
     if style == "d":
         return vector([path(RIBBONS, partner, rotate=True), path(RIBBONS, front)])
     if style == "e":
         return vector([
             path(RIBBON_TOP, None, stroke=front, stroke_width="3.2"),
             path(RIBBON_BOT, None, stroke=front, stroke_width="3.2"),
-            path(BADGE, front),
         ])
     if style == "f":
-        return vector([path(RIBBONS, front), path(BADGE, front)])
+        return vector([path(RIBBONS, front)])
     if style == "h":
-        return vector([path(RIBBON_TOP, front), path(RIBBON_BOT, partner), path(BADGE, front)])
+        return vector([path(RIBBON_TOP, front), path(RIBBON_BOT, partner)])
     if style == "i":
         soft = blend(front, "#FFFFFF", 0.42)
-        return vector([path(RIBBONS, soft), path(BADGE, soft)])
+        return vector([path(RIBBONS, soft)])
     if style == "horizon":
-        return vector([path(RIBBONS, LIGHT), path(BADGE, LIGHT)])
+        return vector([path(RIBBONS, LIGHT)])
     if style == "deep":
         bright = blend(front, "#FFFFFF", 0.28)
-        return vector([path(RIBBONS, bright), path(BADGE, bright)])
+        return vector([path(RIBBONS, bright)])
     if style in ("stripes", "dots", "ring"):
-        return vector([path(RIBBONS, front), path(BADGE, front)])
+        return vector([path(RIBBONS, front)])
     if style == "corner":
-        return vector([path(RIBBONS, LIGHT), path(BADGE, DARK)])
-    return vector([path(RIBBONS, front), path(BADGE, front)])
+        return vector([path(RIBBONS, LIGHT)])
+    return vector([path(RIBBONS, front)])
 
 
 def background_vector(style, colour):
@@ -198,9 +196,8 @@ def monochrome(key):
         return vector([
             path(RIBBON_TOP, "#FFFFFF"),
             path(RIBBON_BOT, "#FFFFFF", fill_alpha="0.7"),
-            path(BADGE, "#FFFFFF"),
         ])
-    return vector([path(RIBBONS, "#FFFFFF"), path(BADGE, "#FFFFFF")])
+    return vector([path(RIBBONS, "#FFFFFF")])
 
 
 def background_ref(style, colour):

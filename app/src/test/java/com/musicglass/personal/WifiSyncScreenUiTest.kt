@@ -199,6 +199,6 @@ class WifiSyncScreenUiTest {
         }
         compose.waitForIdle()
         compose.onNodeWithText("Play on", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Add to the queue on", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Add to queue on", substring = true).assertDoesNotExist()
     }
 }

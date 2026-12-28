@@ -20,12 +20,14 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
@@ -40,10 +42,11 @@ import kotlinx.serialization.json.jsonPrimitive
  * fresh install of it shows the release's cards too, with the tips after them.
  */
 
-internal data class WhatsNewCard(val title: String, val body: String, val action: String = "")
+internal data class WhatsNewCard(val title: String, val body: String, val action: String = "", val button: Int = R.string.try_it)
 internal data class WhatsNewRelease(val version: Int, val cards: List<WhatsNewCard>)
 
-internal enum class WhatsNewShow { None, Release, Tips, ReleaseAndTips }
+/** [Edition]: only what the edition itself has to say ([EditionFeatures.updateCards]). */
+internal enum class WhatsNewShow { None, Release, Tips, ReleaseAndTips, Edition }
 
 /** The version code whose installs are all fresh (0.20.0, signed with a new key): they get [WhatsNewShow.ReleaseAndTips]. */
 internal const val NEW_KEY_RELEASE = 34
@@ -73,14 +76,24 @@ internal fun parseWhatsNew(text: String): WhatsNewRelease? = try {
 
 private const val SEEN_VERSION = "whats_new_seen_version"
 
+/** The last version (0.50.1) in which the small edition was called Riff and the full one Riff+. */
+internal const val LAST_BEFORE_LITE = 40
+/** Whether an update from [lastSeen] (0: an update from before versions were kept) is the first with the new names. */
+internal fun renamedSince(lastSeen: Int, current: Int = BuildConfig.VERSION_CODE) = lastSeen <= LAST_BEFORE_LITE && current > LAST_BEFORE_LITE
+
+/** What the edition says in the sheet that is showing. Said once: opening the sheet again from About leaves it out. */
+internal var whatsNewEdition by mutableStateOf<List<WhatsNewCard>>(emptyList())
+
 /** What to show now, recording this version as seen so it shows once. */
 internal fun whatsNewAtStart(context: Context, current: Int = BuildConfig.VERSION_CODE): WhatsNewShow {
     val prefs = context.applicationContext.getSharedPreferences("music_collections", Context.MODE_PRIVATE)
     val info = context.packageManager.getPackageInfo(context.packageName, 0)
     val release = loadWhatsNew(context)?.version ?: 0
-    val show = whatsNewDue(prefs.getInt(SEEN_VERSION, 0), current, info.firstInstallTime == info.lastUpdateTime, release)
+    val lastSeen = prefs.getInt(SEEN_VERSION, 0); val fresh = info.firstInstallTime == info.lastUpdateTime
+    val show = whatsNewDue(lastSeen, current, fresh, release)
     prefs.edit().putInt(SEEN_VERSION, current).apply()
-    return show
+    if (lastSeen < current && !(lastSeen == 0 && fresh)) whatsNewEdition = Edition.updateCards(lastSeen)
+    return if (show == WhatsNewShow.None && whatsNewEdition.isNotEmpty()) WhatsNewShow.Edition else show
 }
 
 internal fun loadWhatsNew(context: Context): WhatsNewRelease? =
@@ -99,22 +112,38 @@ internal fun tryWhatsNew(action: String, model: ShellModel) {
     }
 }
 
+/** The action of a card that offers the other edition. */
+internal const val GET_OTHER = "other_edition"
+
+/**
+ * Offers the other edition of the installed version, asking the release feed first when nothing is known of it yet. Where
+ * the app cannot fetch it (no connection, update checks off, a build of one's own), the releases open in the browser.
+ */
+internal suspend fun getOtherEdition(context: Context, updates: UpdateChecker, installer: UpdateInstaller, open: (String) -> Unit = { openWebPage(context, it, listOf("github.com")) }) {
+    if (updates.switchAvailable == null) updates.checkNow()
+    val target = updates.switchTarget
+    if (target != null) installer.offer(target) else open(updates.switchAvailable?.release?.page ?: RELEASES_PAGE)
+}
+private const val RELEASES_PAGE = "https://github.com/leovaldez2k22/riff/releases/latest"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun WhatsNewSheet(model: ShellModel) {
+internal fun WhatsNewSheet(model: ShellModel, updates: UpdateChecker, installer: UpdateInstaller) {
     val context = LocalContext.current
-    LaunchedEffect(Unit) { if (whatsNewShowing == WhatsNewShow.None) whatsNewShowing = whatsNewAtStart(context); StartQuestions.whatsNewAsked = true }
+    val covered = LocalStartCovered.current
+    LaunchedEffect(covered) { if (!covered) { if (whatsNewShowing == WhatsNewShow.None) whatsNewShowing = whatsNewAtStart(context); StartQuestions.whatsNewAsked = true } }
     SideEffect { StartQuestions.whatsNewOpen = whatsNewShowing != WhatsNewShow.None }
     val show = whatsNewShowing
     if (show == WhatsNewShow.None) return
     val cards = remember(show) {
-        val release = if (show == WhatsNewShow.Tips) emptyList() else loadWhatsNew(context)?.cards.orEmpty()
-        val tips = if (show == WhatsNewShow.Release) emptyList()
+        val release = if (show == WhatsNewShow.Tips || show == WhatsNewShow.Edition) emptyList() else loadWhatsNew(context)?.cards.orEmpty()
+        val tips = if (show == WhatsNewShow.Release || show == WhatsNewShow.Edition) emptyList()
             else listOf(WhatsNewCard(string(R.string.tip_links_title), "", "links"),
                 WhatsNewCard(string(R.string.tip_car_title), ""))
-        release + tips
+        whatsNewEdition + release + tips
     }
-    val close = { whatsNewShowing = WhatsNewShow.None }
+    val close = { whatsNewShowing = WhatsNewShow.None; whatsNewEdition = emptyList() }
+    val scope = rememberCoroutineScope(); var asking by remember { mutableStateOf(false) }
     GlassSheet(onDismissRequest = close) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = RiffSpace.screenEdge)
             .padding(bottom = RiffSpace.block * 2).testTag("whats_new")
@@ -126,8 +155,10 @@ internal fun WhatsNewSheet(model: ShellModel) {
                     verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
                     Text(card.title, color = White, style = RiffText.sectionHeading)
                     if (card.body.isNotBlank()) Text(card.body, color = White.copy(alpha = .7f))
-                    if (card.action.isNotEmpty()) Text(string(R.string.try_it), color = Pink, modifier = Modifier.clickable {
-                        uiHaptic(); close()
+                    if (card.action.isNotEmpty()) Text(string(if (card.action == GET_OTHER && asking) R.string.checking else card.button), color = Pink, modifier = Modifier.clickable(enabled = !asking) {
+                        uiHaptic()
+                        if (card.action == GET_OTHER) { asking = true; scope.launch { getOtherEdition(context, updates, installer); asking = false; close() }; return@clickable }
+                        close()
                         if (card.action == "links") openLinkSettings(context) else tryWhatsNew(card.action, model)
                     }.padding(vertical = RiffSpace.tight).testTag("whats_new_try_${card.action}"))
                 }

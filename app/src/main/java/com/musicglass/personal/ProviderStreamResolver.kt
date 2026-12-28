@@ -112,6 +112,8 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
     )
     // When the streams were last made ready (at start and by warmUp); completion-tracked so failures retry cleanly.
     private val warmupTracker = StreamWarmupTracker(dependencies.clocks::monotonicMillis)
+    private val pictureWarmup = StreamWarmupTracker(dependencies.clocks::monotonicMillis)
+    @Volatile private var fullyWarmAtMs: Long? = null
     private var bootstrapCacheSet = false
     init {
         cipherIsolated=runCatching {dependencies.installSolverBridge(extractor,remoteCipher)}
@@ -127,7 +129,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
         // for a song straight away. The metered state starts following the system, and the disk cache loads its index
         // here instead of under the first play. Gated like the prewarm, so JVM tests (no solver) never open the shared
         // disk cache in the background of another test.
-        if (cipherIsolated && dependencies.startProviderBackgroundWork) runtimeScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        if (cipherIsolated && dependencies.startProviderBackgroundWork && !session.second) runtimeScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {MeteredNetwork.start(appContext)}
             val started=dependencies.clocks.monotonicMillis()
             runCatching {MusicDiskCache.get(appContext);MusicDiskCache.index(appContext)}
@@ -137,12 +139,14 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
                     runCatching {loadCachePlays(appContext)}
                     runCatching {MusicDiskCache.census(appContext)}.onSuccess {playbackEvents.append(it)}
                     // Stage 2: the daily sweep, after the census so the census shows what it found.
-                    runCatching {sweepCache(appContext) {playbackEvents.append(it)}}}
+                    runCatching {sweepCache(appContext) {playbackEvents.append(it)}}
+                    runCatching {Edition.cacheReady(appContext)}}
                 .onFailure {playbackEvents.append("disk_cache_warm_failed type=${it.javaClass.simpleName}")}
         }
         session.onReset {
-            warmupTracker.reset()
+            warmupTracker.reset(); pictureWarmup.reset(); fullyWarmAtMs = null
             synchronized(cacheLock) {streamCache.clear();streamFlights.values.forEach {it.job.cancel()};streamFlights.clear()}
+            runtimeScope.launch {streamTokens.forgetAccounts()}
         }
     }
 
@@ -158,6 +162,18 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
         }
     }
 
+    /**
+     * Watch: a picture's stream always needs a token and the solver, signed in or not, and signed in the usual warm-up
+     * leaves both out. Without them the first video waited for all of it, or was given up before they were ready.
+     */
+    fun warmUpPictures() {
+        if (!cipherIsolated || !dependencies.startProviderBackgroundWork) return
+        pictureWarmup.launchIfDue(runtimeScope) {
+            warmupTracker.idle()
+            if (!streamRewarmDue(fullyWarmAtMs, dependencies.clocks.monotonicMillis())) true else prewarm("watch", StreamWarmupMode.Full)
+        }
+    }
+
     private fun playerKey(signedIn:Boolean)=if(signedIn) "player:signed_in" else "player:signed_out"
     private suspend fun preloadSecondPlayer(player:String,early:Boolean) {
         val second=dependencies.clocks.monotonicMillis()
@@ -167,6 +183,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
 
     private suspend fun prewarm(reason: String, mode: StreamWarmupMode): Boolean =
         StartupDiagnostics.await(StartupDiagnostics.Stage.Warmup, StartupDiagnostics.Kind.Provider) {
+            if (mode == StreamWarmupMode.Full) QuietStart.over()
             val started = dependencies.clocks.monotonicMillis()
             val phase = if (mode == StreamWarmupMode.Lightweight) "light" else "full"
             suspendCatching {
@@ -199,6 +216,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
                 }
             }.fold(
                 onSuccess = {
+                    if (mode == StreamWarmupMode.Full) fullyWarmAtMs = dependencies.clocks.monotonicMillis()
                     playbackEvents.append("stream_prewarm reason=$reason phase=$phase ms=${dependencies.clocks.monotonicMillis() - started}")
                     true
                 },
@@ -215,6 +233,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
     /** Signed URLs stay in a bounded RAM cache and never enter the durable music database. */
     override suspend fun resolve(request:StreamRequest):Result<ProviderStream> {
         val (videoId,live,excludedProfiles,video,download,quality,maxVideoHeight)=request
+        if(ownServer(videoId)) return Result.failure(java.io.IOException("Not a YouTube song"))
         if(excludedProfiles.isNotEmpty()) return resolveFresh(videoId,live,excludedProfiles,video,download,quality,maxVideoHeight)
         val flight=synchronized(cacheLock) {
             val revision=streamRevision
@@ -274,6 +293,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
         streamFlights.keys.removeAll { it.contains(":$videoId:") }
     } }
     private suspend fun resolveFresh(videoId: String, live: Boolean, excludedProfiles: Set<String>, video:Boolean,download:Boolean,quality:AudioQuality,maxVideoHeight:Int): Result<ProviderStream> {
+        ScreenRest.hurry()
         val request=StreamRequest(videoId,live,excludedProfiles,video,download,quality,maxVideoHeight)
         return try {
             StartupDiagnostics.await(StartupDiagnostics.Stage.Resolve, StartupDiagnostics.Kind.Provider) { dependencies.resolver?.resolve(request) ?: resolveLiveOr(request) }
@@ -288,7 +308,9 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
     /** A station that gives no sound alone is asked for its playlist; when that answers, the others are not tried without it first. */
     private suspend fun resolveLiveOr(request:StreamRequest):Result<ProviderStream> {
         val soundAlone = request.live && !request.video && !request.download && givesLiveSound()
-        val first = resolveUsingExtractor(request,soundAlone)
+        SoundTracks.looks(request.videoId);val first = resolveUsingExtractor(request,soundAlone)
+        // A language that was picked and that no client has must not keep the video from playing.
+        if(first.isFailure && SoundTracks.missing(request.videoId)) {SoundTracks.giveUp(request.videoId);return resolveLiveOr(request)}
         return if(!soundAlone || first.isSuccess) first else resolveUsingExtractor(request,false).onSuccess {refuseLiveSound()}
     }
     private suspend fun resolveUsingExtractor(request:StreamRequest,soundOfLive:Boolean):Result<ProviderStream> = withContext(dependencies.dispatchers.io) {
@@ -302,11 +324,11 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
             val signedOut = !session.signedIn
             // A station's sound alone comes from the client that a picture must not use (LiveSound.kt).
             val pictured = video || (live && !soundOfLive)
-            val hints = streamHints(pictured,live,download,quality,premiumConfirmed(),signedOut,maxVideoHeight)
+            val hints = streamHints(pictured,live,download,quality,premiumConfirmed(),signedOut,maxVideoHeight,ownPicture=PlaybackModes.wishes!=null)
             val excluded = excludedProfiles + picturedExclusions(video,live,soundOfLive) +
                 signedOutSongExclusions(signedOut,video,live,download)
             // Q18-089: a download asks WEB_REMIX first, the client that gives the best formats; any other answers if it cannot.
-            val preferred = downloadClientOverride(download,video,live,excluded)?.let {client->
+            val preferred = (downloadClientOverride(download,video,live,excluded) ?: wishedClient(PlaybackModes.wishes,download,video,live,excluded))?.let {client->
                 try {extractor.extract(videoId = videoId,hints = hints.copy(playbackClientOverrideId = client),excludedClients = excluded,audioQuality = quality)}
                 catch(e:TimeoutCancellationException) {currentCoroutineContext().ensureActive();playbackEvents.append("download_preferred_client_failed type=TimeoutCancellationException causes=");null}
                 catch(e:CancellationException) {throw e}
@@ -375,6 +397,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
     }
 
 
+    fun trimMemory() = streamTokens.letGo(TOKEN_BROWSER_SPARE_MS)
     fun close() { streamTokens.dispose() }
 }
 
@@ -403,6 +426,8 @@ internal class StreamWarmupTracker(private val nowMs: () -> Long, private val in
 
     fun lastCompletedAtMs(): Long? = synchronized(lock) { completedAtMs }
     fun reset() = synchronized(lock) { completedAtMs = null }
+    /** Waits for the warm-up that runs now, if one does. */
+    suspend fun idle() { synchronized(lock) { active }?.join() }
 
     fun launchIfDue(scope: CoroutineScope, force: Boolean = false, work: suspend () -> Boolean): Boolean {
         synchronized(lock) {
@@ -517,8 +542,9 @@ internal fun premiumOnlyFormat(itag: Int?): Boolean = itag == 774 || itag == 141
  * audio keeps the format selected for the quality setting. Q18-090: Premium is passed only once it is confirmed, and
  * only for high-quality audio, so the library tries its Premium-capable signed-in clients first.
  */
-internal fun streamHints(video: Boolean, live: Boolean, download: Boolean, quality: AudioQuality, premium: Boolean, signedOut: Boolean = false, maxVideoHeight: Int = DEFAULT_VIDEO_QUALITY.maxHeight): ContentHints =
-    ContentHints(wantVideo = video, isLive = live, maxVideoHeight = if (quality == AudioQuality.LOW) minOf(maxVideoHeight, 360) else maxVideoHeight).withStreamCapabilities(
+internal fun streamHints(video: Boolean, live: Boolean, download: Boolean, quality: AudioQuality, premium: Boolean, signedOut: Boolean = false, maxVideoHeight: Int = DEFAULT_VIDEO_QUALITY.maxHeight, ownPicture: Boolean = false): ContentHints =
+    // Watch has settings of its own for the picture ([ownPicture]); how songs should sound says nothing about it.
+    ContentHints(wantVideo = video, isLive = live, maxVideoHeight = if (quality == AudioQuality.LOW && !ownPicture) minOf(maxVideoHeight, 360) else maxVideoHeight).withStreamCapabilities(
         allowHls = !download && video, allowSabr = video || live || download || signedOut, allowBoundedRange = download)
         .let { if (premium && quality == AudioQuality.HIGH && !video && !live) it.withPremium() else it }
 
@@ -546,6 +572,9 @@ internal fun signedOutSongExclusions(signedOut: Boolean, video: Boolean, live: B
 /** Q18-089: the client a download asks first, or null to let the library choose. */
 internal fun downloadClientOverride(download: Boolean, video: Boolean, live: Boolean, excluded: Set<String>): String? =
     "WEB_REMIX".takeIf { download && !video && !live && it !in excluded }
+/** What Watch's settings connect as first, until that one has failed. */
+internal fun wishedClient(wishes: StreamWishes?, download: Boolean, video: Boolean, live: Boolean, excluded: Set<String>): String? =
+    wishes?.client?.takeIf { client -> video && !download && !live && excluded.none { it.startsWith(client) } }
 
 /**
  * Q18-067: signed in, the library prepares only the signed-in watch page's player at start, but a song's lookup begins

@@ -120,11 +120,13 @@ private fun readPicked(context: android.content.Context, uri: Uri): Pair<String,
         item { ScreenTitle(string(R.string.phone_playlists)) }
         item(key = "import") { ToolLink(if (reading) string(R.string.loading) else string(R.string.import_playlist)) {
             if (!reading) { uiHaptic(); runCatching { pick.launch(arrayOf("text/*", "application/json", "audio/x-mpegurl", "audio/mpegurl", "application/vnd.apple.mpegurl", "application/octet-stream")) } } } }
+        if (Edition.plus) item(key = "link") { Edition.PlaylistLinkEntry(model) }
         item(key = "blend") { Edition.BlendWithFriend(provider, playback, onNotice) }
-        if (lists.isEmpty()) item(key = "empty") { ContentEmpty(string(R.string.phone_playlists_empty)) }
-        items(lists.asReversed(), key = { it.id }) { list -> PhonePlaylistRow(list, provider.signedIn, onNotice,
+        if (Edition.plus) item(key = "smart") { Edition.SmartLists(provider, playback, onNotice) }
+        if (lists.isEmpty() && !Edition.plus) item(key = "empty") { ContentEmpty(string(R.string.phone_playlists_empty)) }
+        items(lists.asReversed(), key = { it.id }) { list -> Lively { PhonePlaylistRow(list, provider.signedIn, onNotice,
             onPlay = { shuffle -> if (list.songs.isNotEmpty()) { uiHaptic(); playback.playCollection(list.songs.map { it.track }, 0, list.name, shuffle) } },
-            onCopy = { copying = list }, onDelete = { deleting = list }) }
+            onCopy = { copying = list }, onDelete = { deleting = list }) } }
     }
 }
 
@@ -170,7 +172,8 @@ private fun readPicked(context: android.content.Context, uri: Uri): Pair<String,
         }
         if (w.matching) item { Column {
             Text(string(R.string.import_matching, w.done, w.picked?.rows?.size ?: 0), color = White, modifier = Modifier.testTag("import_matching"))
-            LinearProgressIndicator({ w.done.toFloat() / (w.picked?.rows?.size ?: 1).coerceAtLeast(1) }, Modifier.fillMaxWidth().padding(top = RiffSpace.tight))
+            val done = rememberSteady(w.done.toFloat() / (w.picked?.rows?.size ?: 1).coerceAtLeast(1))
+            LinearProgressIndicator({ done.value }, Modifier.fillMaxWidth().padding(top = RiffSpace.tight))
         } }
         if (matches != null && !w.matching) {
             val strong = matches.count { it.status == ImportStatus.Matched }; val unsure = matches.count { it.status == ImportStatus.Ambiguous }
