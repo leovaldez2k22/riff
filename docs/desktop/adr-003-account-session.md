@@ -2,7 +2,7 @@
 
 Status: accepted route decision, 12 November 2026; implementation and live acceptance pending
 
-ADR-003 · recovery R2.1 / PLAN 9.1 · researched **11 November 2026** against `desktop/foundation` at `5ac19472cbceb5b22169abe2b18c74439bd217d2`.
+ADR-003 · recovery R2.1 / PLAN 9.1 · researched **11 November 2026** against `desktop/foundation` at `fe1fd8bf2bf3acbb01d1682e8fa95e8bf1efd3a4`.
 
 The existing desktop sign-in is **Google OAuth for read-only YouTube Data API metadata**, not a YouTube Music session. Android instead acquires and verifies a Music cookie session. **Owner decision, 12 November 2026:** sign-in remains mandatory for the first desktop release, and route **(b), signing in inside Riff using WebView2**, is the chosen route to investigate. The owner selected “number 1” from the immediately preceding choices (inside-Riff sign-in versus phone transfer); that means route (b) in this ADR, not route (a). No-sign-in is not an accepted release fallback. D7 and the decision-record task are resolved; WebView2 viability and Music playback remain unproven. This choice does not approve particular new artifacts/hosts, a visible window, real sign-in, account writes or Android changes.
 

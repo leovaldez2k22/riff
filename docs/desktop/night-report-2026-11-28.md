@@ -29,14 +29,14 @@ The night ran the plan in [night-plan-2026-11-27.md](night-plan-2026-11-27.md), 
 | Check | Result |
 | --- | --- |
 | 1.1 Songs table (acceptance) | **Partly.** The sort arrow moves, and Artist then Added re-sort. The Library has 0 songs, so rows, covers, hover and double click could not be seen. Filling it means scanning the owner's Downloads folder, which is left to the owner. |
-| 1.2 Account switch and return (46abd89f) | **Position kept:** the song came back at 1:00 and resumed. **Finding:** after each switch the dock shows "Connect the source's Music account to play this track" with Retry, even back on the song's own account; Retry plays it. The message comes from the worker (`AccountAudioUnavailable`), which was off-limits tonight. |
+| 1.2 Account switch and return (16b4cb0c) | **Position kept:** the song came back at 1:00 and resumed. **Finding:** after each switch the dock shows "Connect the source's Music account to play this track" with Retry, even back on the song's own account; Retry plays it. The message comes from the worker (`AccountAudioUnavailable`), which was off-limits tonight. |
 | 1.3 Keyboard journey (Task 11.6) | **Not clean.** Ctrl+K, Tab and Shift+Tab work with a visible ring on most stops, and Enter opens Home. There is no ring after the logo (an empty grey dropdown shows instead), none on the selected "All" chip, and none after Enter navigates to a page. Reduced motion was not walked. |
-| 1.4 Downloaded lyrics | **Bug found and fixed:** Home-tile downloads were stored with length 0 and never looked up (2dc96406, 5a72e025). **After the fix:** lyrics were saved without playing, they survived the lyrics-cache Clear, and phrase search found the song once the guest-scope search fix was in (a67d233e). The M4A export carries a 1,643-byte `©lyr` atom. "Timing choices survive an upgrade" was not tested. |
-| 1.5 Station display | Before the fix: `0:00 / -0:00` in the full player and "Save on this PC" in the menu. Fixed (15587e37): LIVE in the dock and the full player, and no save. Still seen: the station's full-player menu offers Sing and Playback speed. |
+| 1.4 Downloaded lyrics | **Bug found and fixed:** Home-tile downloads were stored with length 0 and never looked up (67b38528, ed15d90e). **After the fix:** lyrics were saved without playing, they survived the lyrics-cache Clear, and phrase search found the song once the guest-scope search fix was in (645b89a9). The M4A export carries a 1,643-byte `©lyr` atom. "Timing choices survive an upgrade" was not tested. |
+| 1.5 Station display | Before the fix: `0:00 / -0:00` in the full player and "Save on this PC" in the menu. Fixed (32a0400b): LIVE in the dock and the full player, and no save. Still seen: the station's full-player menu offers Sing and Playback speed. |
 
 ## Stage 2 — Station display fixes
 
-Commit 15587e37, with `LiveStationDisplayTest`. Seen on screen afterwards with the Lofi Girl station.
+Commit 32a0400b, with `LiveStationDisplayTest`. Seen on screen afterwards with the Lofi Girl station.
 
 ## Stage 3 — Worker memory
 
@@ -61,7 +61,7 @@ Commit 15587e37, with `LiveStationDisplayTest`. Seen on screen afterwards with t
 
 **Recommendation:** add `options.setCPUArenaAllocator(false)` in `desktopCpuOrtSession` (`automix/DesktopBeatRuntime.kt:11`). It should bring the worker from about 1.05 GB to about 330 MB while playing, at the same speed after the first run. The same helper serves the second approved model. This is in the worker, so it was not changed tonight. Under the soak rule, an audio change needs a soak re-run, so the owner decides whether it goes in 0.40.0 and with what run.
 
-**Done 28 November 2026 (owner: "turn that memory setting off now and re-run the soak"):** 78819694 turns the arena off. The probe now stays at 153 MB after four runs (826 MB before). Soak run 3 passed all eight hours (50bee06b). The same check in the app, with the same songs as on 27 November:
+**Done 28 November 2026 (owner: "turn that memory setting off now and re-run the soak"):** 7d039adb turns the arena off. The probe now stays at 153 MB after four runs (826 MB before). Soak run 3 passed all eight hours (e4df6cfb). The same check in the app, with the same songs as on 27 November:
 
 | State | Arena on (27 Nov) | Arena off (28 Nov) |
 | --- | ---: | ---: |
@@ -78,15 +78,15 @@ With the arena off, a beat run's peak is given back as soon as the run ends, and
   - SABR-off-signed-in entry ticked: the 27 November signed-in songs played with `sabrAllowed=false`.
   - The not-ported prewarm entry is no longer a 0.40.0 checkbox.
 - **Release checklist items 8, 9, 14 and 16** (all still open, with details in the checklist):
-  - 8: `desktop/foundation` and `main` have diverged (52 and 585 commits), so a merge is needed. (Corrected 28 November: the desktop branch is `desktop/foundation`; `work/desktop` is the phone branch, `main` plus 0e59f875.)
+  - 8: `desktop/foundation` and `main` have diverged (52 and 585 commits), so a merge is needed. (Corrected 28 November: the desktop branch is `desktop/foundation`; `work/desktop` is the phone branch, `main` plus 8cd3e802.)
   - 9: many PLAN Phase 4, 6, 7 and 8 boxes are unticked although several were seen in owner sessions; reconcile them together.
   - 14: there is no per-ID receipt for UI-01 to UI-17.
   - 16: 14 parity rows are still `to do`, for account and sign-in, tokens, the provider and the updater.
-- **Release-doc drafts:** [release-doc-drafts-0.40.0.md](release-doc-drafts-0.40.0.md) (9c737ea5), to apply after the merge.
+- **Release-doc drafts:** [release-doc-drafts-0.40.0.md](release-doc-drafts-0.40.0.md) (2acfce80), to apply after the merge.
 
 ## Stage 5 — Full desktop suite
 
-- **First run:** 1,798 tests, 1 failure. `ActorNonBlockingTest` counted a third `runBlocking` in the worker, which the live-station route added. The allowed list was updated (e9691834).
+- **First run:** 1,798 tests, 1 failure. `ActorNonBlockingTest` counted a third `runBlocking` in the worker, which the live-station route added. The allowed list was updated (c816d33f).
 - **Second run** (`--rerun-tasks`): 1,798 tests, 0 failures, 1 skipped (the Kyant timing spike, skipped by design).
 
 ## Stage 6 — Package and audits
@@ -94,33 +94,33 @@ With the arena off, a beat run's peak is given back as soon as the run ends, and
 - The Satoshi SHA-256 matches `sbom.md`.
 - `createDistributable` built, with no "uses Inter" warning.
 - The audit passed: 8 native libraries, 90 jars.
-- The SBOM was regenerated (39a68908).
+- The SBOM was regenerated (391ff0ac).
 - `riff_audio.dll` gets a new hash on every rebuild although its source is unchanged since 14 November. Record the release build's own hash.
 
 ## Stage 7 — Phone PR lane
 
-`python scripts/quality/verify.py --lane pr --offline` on `main` at 0e59f875 (the phone's 0.40.0; the desktop branch lacks `main`'s last 52 commits), 00:47–01:27: **PASS_LOCAL**, every check passed (script-tests, static, build, artifactIdentity, jvm, lint, release-content, apk, solver-seam) for Riff and Riff+. No daemons of its own were left running.
+`python scripts/quality/verify.py --lane pr --offline` on `main` at 8cd3e802 (the phone's 0.40.0; the desktop branch lacks `main`'s last 52 commits), 00:47–01:27: **PASS_LOCAL**, every check passed (script-tests, static, build, artifactIdentity, jvm, lint, release-content, apk, solver-seam) for Riff and Riff+. No daemons of its own were left running.
 
 ## Commits tonight
 
-- `15587e37` Live stations show LIVE instead of a clock and offer no local save
-- `2dc96406` Downloads keep the stream's length so their lyrics are saved
-- `5a72e025` Downloaded lyrics retry a song once its length is known
-- `a67d233e` Lyrics search finds downloads while signed in
-- `3f63e40f` Record the night's screen checks: lyrics, export, stations, account switch, keyboard
-- `d7c81c83` Paper checks: close three acceptance lines, list what release items 8, 9, 14, 16 still need
-- `9c737ea5` Draft the desktop 0.40.0 release-doc text for owner review
-- `e9691834` Allow the worker's live-station runBlocking in the actor guard
-- `39a68908` Regenerate the SBOM inventory from tonight's packaged image
-- `23404ac6` Tick the suite, font, package audit, phone lane and SBOM checks with tonight's evidence
+- `32a0400b` Live stations show LIVE instead of a clock and offer no local save
+- `67b38528` Downloads keep the stream's length so their lyrics are saved
+- `ed15d90e` Downloaded lyrics retry a song once its length is known
+- `645b89a9` Lyrics search finds downloads while signed in
+- `b3420f6f` Record the night's screen checks: lyrics, export, stations, account switch, keyboard
+- `05d9dcbc` Paper checks: close three acceptance lines, list what release items 8, 9, 14, 16 still need
+- `2acfce80` Draft the desktop 0.40.0 release-doc text for owner review
+- `c816d33f` Allow the worker's live-station runBlocking in the actor guard
+- `391ff0ac` Regenerate the SBOM inventory from tonight's packaged image
+- `8d29d643` Tick the suite, font, package audit, phone lane and SBOM checks with tonight's evidence
 
 ## For the owner
 
-1. **Worker memory:** done 28 November: the arena is off (78819694) and soak run 3 passed (50bee06b).
-2. **Guest-scope lyrics search** (a67d233e): kept (owner, 28 November).
+1. **Worker memory:** done 28 November: the arena is off (7d039adb) and soak run 3 passed (e4df6cfb).
+2. **Guest-scope lyrics search** (645b89a9): kept (owner, 28 November).
 3. **Songs table rows:** fill the Library (scan a folder) and look at rows, covers, hover and double click.
 4. **The account-switch dock message** and the three missing focus rings: fix them for 0.40.0 or not.
-5. **Merge `desktop/foundation` with `main`** (release item 8), then apply the doc drafts. Seven phone commits from 23–25 November (171cc0f1 raw TCP sync and the live-test fixes) are only on `desktop/foundation`, so the signed phone APKs from 0e59f875 lack them: rebuild after the merge.
+5. **Merge `desktop/foundation` with `main`** (release item 8), then apply the doc drafts. Seven phone commits from 23–25 November (bda3fdbf raw TCP sync and the live-test fixes) are only on `desktop/foundation`, so the signed phone APKs from 8cd3e802 lack them: rebuild after the merge.
 6. **Reconcile the PLAN Phase 4–8 boxes and UI-01 to UI-17** with what the owner sessions saw.
 7. **Clean-install checks, Windows 10** (no machine; the owner's decision is still pending), **signing, the update host and key, the revocation policy, the phone signing password and the GitHub release.**
 8. **Stage 9 offline lyrics:** passed (below); nothing left for the owner there.

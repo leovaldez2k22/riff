@@ -128,7 +128,7 @@ L.innerHTML = `
   <div class="find${searching?" typed":""}">${ICON.search}${searching?"silence":"Search settings"}${searching?`<span class="x">${ICON.close.replace('<svg','<svg width="18" height="18"')}</span>`:""}</div>
   <div class="tile moods${searching?" dim":""}"><div class="badge" style="background:rgba(175,169,236,.2);color:var(--lav)">${I.sparkle}</div><div style="flex:1"><div class="tt">Moods</div><div class="hp">Mood on: Late night</div></div><span class="chev">${I.chev}</span></div>
   <div class="secs">${sections.map(([k,n,ic,c,sum]) => `<div class="tile sec${k===open?" on":""}${matches(k)?"":" dim"}"><div class="badge" style="background:color-mix(in srgb, ${c} 20%, transparent);color:${c}">${ic}</div><div class="tx"><div class="tt">${n}</div><div class="hp">${searching && k==="playback" ? "Skip <mark>silence</mark> at the end of songs" : sum}</div></div><span class="chev">${I.chev}</span></div>`).join("")}</div>
-  <div class="build">Riff for Windows 0.50.0 (39) · build 3ae80b2</div>`;
+  <div class="build">Riff for Windows 0.50.0 (39) · build 9eb3b13</div>`;
 
 // The sections follow each other on one page; a tile on the left jumps to its section and lights while it is at the top.
 const toggle = (t, on, ic, help = "", cls = "", hl = "") => `<div class="tile tg${on?" lit":""} ${cls}"><div class="badge ${on?"on":"off"}">${ic}</div><div class="tx"><div class="tt">${hl || t}</div>${help?`<div class="hp">${help}</div>`:""}</div><div class="sw${on?" on":""}"></div></div>`;

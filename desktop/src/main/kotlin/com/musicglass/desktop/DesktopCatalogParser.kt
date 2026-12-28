@@ -14,7 +14,7 @@ internal data class ProviderHomeCard(val title: String, val subtitle: String,
     /** The audio track of a row that points at the music video, see [albumAudioTracks]. */
     val songId:String?=null,
     /**
-     * e2d95348: a music video is not music until `Play as a song` copies it with `isMusic=true`; every other song is.
+     * 0d2477ba: a music video is not music until `Play as a song` copies it with `isMusic=true`; every other song is.
      * A constructor value (defaulted from the two flags above) so `copy(isMusic=...)` can carry the handoff choice.
      */
     val isMusic:Boolean = !musicVideo && kind == CatalogKind.Song,
@@ -169,7 +169,7 @@ internal fun parseCatalogCards(root: JsonElement,albumTracks:Boolean=false): Lis
                         jsonHasString(item) { it == "LIVE" || it.contains("BADGE_STYLE_TYPE_LIVE_NOW") }
                     val bylines = listOf(item["longBylineText"], item["shortBylineText"], item["ownerText"], subtitleNode, column(1), column(2))
                     val artistRun = bylines.firstNotNullOfOrNull(::catalogArtistRun)
-                    // c273fcb3: YouTube Music says the same of a song that its label also put into a podcast. An episode
+                    // e123c7be: YouTube Music says the same of a song that its label also put into a podcast. An episode
                     // names its show; such a song names an artist and no show.
                     val rawKind = catalogKind(page,browse,subtitle,live).let {
                         if (it == CatalogKind.Song && (catalogValue(navigation,"musicVideoType") ?: catalogValue(item["playNavigationEndpoint"],"musicVideoType")) == "MUSIC_VIDEO_TYPE_PODCAST_EPISODE") CatalogKind.Episode else it

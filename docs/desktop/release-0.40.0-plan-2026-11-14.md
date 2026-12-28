@@ -2,7 +2,7 @@
 
 14 November 2026. Status: decisions O1 to O7 answered by the owner the same day (Part 4).
 
-**Update, 23 November 2026.** Its tasks are now in `PLAN.md`: the glass and the playback and screen items as recovery tasks R3.15 to R3.26 (15 November), the rest as Phase 13 (Tasks 13.1 to 13.16) and Phase 14 (Tasks 14.1 to 14.12). The one-task-at-a-time rule is lifted (owner, 23 November, D29); owner checks, questions, pushes, new libraries or hosts and the native gate still go to the owner. On the phone, everything this plan waited on is finished: the Automix overhaul is closed for 0.40.0 (4.3 deferred, 4.4 accepted), cache reduction is committed with its phone checks done, Wi-Fi sync's phone Phases 1 to 4 are committed (hidden), and the misc list closed at M1 to M3. `desktop/foundation` took `:riff-sync` and the phone's 0.40.0 `app/` by merging `work/desktop` (`200d1108`, D30). The tables below are kept as written on 14 November, with notes where they changed.
+**Update, 23 November 2026.** Its tasks are now in `PLAN.md`: the glass and the playback and screen items as recovery tasks R3.15 to R3.26 (15 November), the rest as Phase 13 (Tasks 13.1 to 13.16) and Phase 14 (Tasks 14.1 to 14.12). The one-task-at-a-time rule is lifted (owner, 23 November, D29); owner checks, questions, pushes, new libraries or hosts and the native gate still go to the owner. On the phone, everything this plan waited on is finished: the Automix overhaul is closed for 0.40.0 (4.3 deferred, 4.4 accepted), cache reduction is committed with its phone checks done, Wi-Fi sync's phone Phases 1 to 4 are committed (hidden), and the misc list closed at M1 to M3. `desktop/foundation` took `:riff-sync` and the phone's 0.40.0 `app/` by merging `work/desktop` (`70581723`, D30). The tables below are kept as written on 14 November, with notes where they changed.
 
 ## Why this plan exists
 
@@ -15,7 +15,7 @@ This plan covers:
 3. the order of the two apps' work, and what one 0.40.0 release for both looks like;
 4. the decisions the owner needs to make first.
 
-Facts are from the phone branch `kyant-phase6` at ce916b2 and the desktop branch `desktop/foundation` at 8921ee8, both on 14 November.
+Facts are from the phone branch `kyant-phase6` at 322a20a and the desktop branch `desktop/foundation` at ac86b0c, both on 14 November.
 
 ## Where the desktop stands today
 

@@ -1,6 +1,6 @@
 # Dead-code and redundancy audit (11 November 2026)
 
-Read-only audit of the Riff repository at `caef2e9` (branch `android-11`). **Nothing was deleted or changed**; this file is the only addition.
+Read-only audit of the Riff repository at `a78a65b` (branch `android-11`). **Nothing was deleted or changed**; this file is the only addition.
 
 ## Scope and method
 
@@ -72,7 +72,7 @@ These are `internal` functions whose production caller was replaced by other cod
 
 | # | Path | Evidence | Action |
 |---|---|---|---|
-| Y19 | `output/pdf/Riff Windows Production Completion Plan - 2026-11-02.pdf` + `.validation.json` | Committed in `e5dee1b`, although `handoff-android-11-2026-11-06.md` and `handoff-feature-plans-2026-11-07.md` call `output/` the owner's untracked Windows-port work. The JSON holds absolute local paths including a Downloads path | Owner's call: `git rm --cached -r output/` and add it to `.gitignore`, or keep deliberately |
+| Y19 | `output/pdf/Riff Windows Production Completion Plan - 2026-11-02.pdf` + `.validation.json` | Committed in `dc552d2`, although `handoff-android-11-2026-11-06.md` and `handoff-feature-plans-2026-11-07.md` call `output/` the owner's untracked Windows-port work. The JSON holds absolute local paths including a Downloads path | Owner's call: `git rm --cached -r output/` and add it to `.gitignore`, or keep deliberately |
 | Y20 | `research_notes/` (6 Markdown files) | Same commit, same handoff notes ("not ours, leave alone") | As Y19 |
 | Y21 | `docs/images/riff-plus-icon-studies.png` | Referenced by no document or code | Link it from the Riff+ icon section of a doc, or delete |
 

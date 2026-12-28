@@ -7,7 +7,7 @@ Update 9 October 2026: user authorized Q02 completion and all remaining phases Q
 ## Q00
 Status: PASS
 Dependencies: none
-Starting revision: b99865fe84b1d83d7495bb98fbd07b6e3abb7b20 (dirty)
+Starting revision: e204a3dab9b7ca808b36c91424cde1b26313bb6f (dirty)
 Changed paths: docs/quality/baseline.md; docs/quality/execution-ledger.md
 Preserved pre-existing paths: scripts/download_favourites.py; docs/RIFF_EXCELLENCE_IMPLEMENTATION_PLAN.md
 Completed: repository/instruction inspection; successful elevated Git status; local toolchain discovery.
@@ -34,7 +34,7 @@ Next exact action: obtain Q01 approval; inspect build metadata integration and h
 Status: PASS
 Authorization: user said start next phase on 8 October 2026; Q02 also authorized after this phase.
 Dependencies: Q00 PASS
-Starting revision: b99865fe84b1d83d7495bb98fbd07b6e3abb7b20 (dirty)
+Starting revision: e204a3dab9b7ca808b36c91424cde1b26313bb6f (dirty)
 Scope: deterministic build/source identity, 0.10.0-rc1/code 22, About/diagnostics, fail-closed evidence schema/collector and integrations.
 Preserve: scripts/download_favourites.py; implementation plan; Q00 records.
 Next action: implement build identity and result collection; run parser negative tests and real builds.
@@ -60,7 +60,7 @@ Next exact action: Q02, already authorized; constructor seams, deterministic fak
 Status: PASS (see Q02 completion, 11 October 2026)
 Authorization: user explicitly allowed the next phase after Q01 on 8 October 2026.
 Dependencies: Q00 PASS, Q01 PASS
-Starting revision: b99865fe84b1d83d7495bb98fbd07b6e3abb7b20 (dirty; includes preserved Q00/Q01 work).
+Starting revision: e204a3dab9b7ca808b36c91424cde1b26313bb6f (dirty; includes preserved Q00/Q01 work).
 Next action: inject runtime boundaries into existing provider/download/playback code; add test-only fakes and original audio; prove cache account race and fixture playback on disposable emulator if available.
 Limitations: physical phone unavailable; no personal provider accounts or data are test fixtures.
 
@@ -79,7 +79,7 @@ Next action: finish fresh unit/lint/APK checks on final source; execute fixture 
 
 ### Q02 completion (11 October 2026)
 Status: PASS (deterministic harness package; device, live-provider and release compliance not claimed).
-Source: b99865fe84b1d83d7495bb98fbd07b6e3abb7b20 dirty, digest bac26f301045e2fcf18455620e238433d3f0c2fe3a52978b1ba35d2694e7d661. The APKs left by final-build-02 carried digest 523607595eb0 and did not match this source, so every check below was rerun; no source file was edited in this session and the digest was identical before and after the runs.
+Source: e204a3dab9b7ca808b36c91424cde1b26313bb6f dirty, digest bac26f301045e2fcf18455620e238433d3f0c2fe3a52978b1ba35d2694e7d661. The APKs left by final-build-02 carried digest 523607595eb0 and did not match this source, so every check below was rerun; no source file was edited in this session and the digest was identical before and after the runs.
 Evidence root: artifacts/quality/b99865fe84b1d83d7495bb98fbd07b6e3abb7b20-dirty-bac26f301045/
 Debug build (final-build-03.log): :app:testDebugUnitTest --rerun :app:lintDebug --rerun :app:assembleDebug :app:assembleDebugAndroidTest --offline --continue; exit 0 in 21m 41s. 318 JVM tests / 58 suites, zero failures/errors/skips. Debug lint 0 errors, 84 warnings, 5 hints.
 Fixture playback (fixture-playback-03.log): PASS on first attempt against the final-source APKs with the build idle; 1 test, 2.523 s, unchanged assertions and deadlines. Disposable emulator riff_q02_fixture, API 31, sdk_gphone64_x86_64. No media error or fatal exception in fixture-logcat-03.log. No personal account or public-provider request.
@@ -93,13 +93,13 @@ Lint delta versus Q01: one new warning in both variants, StaticFieldLeak at AppC
 Acceptance: critical fixture state and playback tests need no personal account or public provider PASS. First-session proof of one account-race test (PageMemoryCache generation boundary, JVM) and one fixture playback test (Media3 on emulator) PASS. Migration tests do not exist yet; they belong to Q04 and will use this harness.
 Known limits: R8/Kotlin metadata warnings persist (172 lines in the release log) and remain an unresolved Q00 toolchain risk. Emulator success does not satisfy physical audio, performance, live-provider, accessibility or upgrade gates. The account-race test is a prerequisite for Q03, not proof of a session coordinator.
 Device state: emulator shut down with adb emu kill and adb server stopped; no emulator or adb process remains. The debug and test APKs remain installed only inside the disposable AVD image. No physical device, account, publication or data deletion was involved.
-Commit: done on 11 October 2026 after the user's go-ahead, on local branch work/riff-quality-m0 (not pushed): 4392f78 plan v1.1; f477a6a Q00; 1c08a29 Q01; 2644fbc Q02. Q01 was separated from Q02 at file level (plus one hunk of app/build.gradle.kts) and was not built on its own. scripts/download_favourites.py keeps its pre-existing uncommitted user change. The repository commit-msg hook rewrote the co-author trailer on all four commits. Committing changed the revision but not the source digest (still bac26f301045), so the Q02 evidence above remains bound to the same source content under its earlier dirty identity.
+Commit: done on 11 October 2026 after the user's go-ahead, on local branch work/riff-quality-m0 (not pushed): 39069de plan v1.1; 2fa5cf3 Q00; 9de3ebe Q01; 5c032f8 Q02. Q01 was separated from Q02 at file level (plus one hunk of app/build.gradle.kts) and was not built on its own. scripts/download_favourites.py keeps its pre-existing uncommitted user change. The repository commit-msg hook rewrote the co-author trailer on all four commits. Committing changed the revision but not the source digest (still bac26f301045), so the Q02 evidence above remains bound to the same source content under its earlier dirty identity.
 
 ## Q03
 Status: PASS for everything that can be verified without a phone or test accounts (see Q03 completion, 11 October 2026). Two-account physical check BLOCKED.
 Authorization: Q03-Q18 authorized 9 October 2026; user said to start Q03 on 11 October 2026.
 Dependencies: Q00 PASS, Q01 PASS, Q02 PASS
-Starting revision: 2644fbc3d606d827b44dd5fe182a281078d2ff75 (dirty only for scripts/download_favourites.py)
+Starting revision: 5c032f8b33654ee40e7802e8e71122488a2c5a12 (dirty only for scripts/download_favourites.py)
 
 ### Q03 findings before editing
 - The scope key was SHA-256 of sync identifier plus chooser position, so the same account at a different position got a different key (ACC04 defect).
@@ -145,7 +145,7 @@ Next exact action: read the full-suite result in artifacts/quality/<source-id>/q
 
 ### Q03 completion (11 October 2026)
 Status: PASS locally and on the disposable emulator. One acceptance item is BLOCKED on hardware and accounts (below). Device, live-provider and release compliance are not claimed.
-Source: c25701df6d4d81c395a4c5d51c7b32881a0d3d19 dirty, digest be13252c1aea3fd69f774613a8cc556f02f88ed63658881fff356c529d747649. Evidence root: artifacts/quality/c25701df6d4d81c395a4c5d51c7b32881a0d3d19-dirty-be13252c1aea/
+Source: fdb01f245d6c3600d142f11f85e2f92295f48edb dirty, digest be13252c1aea3fd69f774613a8cc556f02f88ed63658881fff356c529d747649. Evidence root: artifacts/quality/c25701df6d4d81c395a4c5d51c7b32881a0d3d19-dirty-be13252c1aea/
 User instruction on 11 October 2026: finish Q03, and treat "start a phase" as "complete every aspect of the phase" from now on.
 
 Implemented after slice 1:
@@ -189,13 +189,13 @@ Known limits:
 - R8/Kotlin metadata warnings persist from Q00.
 Device state: emulator shut down with adb emu kill and adb server stopped. The debug and test APKs remain only inside the disposable AVD image. No physical device, real account, publication, push or user-data deletion was involved. Deleted build outputs were regenerable files under app/build only.
 Not part of this package and left untouched: scripts/download_favourites.py (pre-existing user change) and docs/RIFF_EXCELLENCE_PLAN_2_SUPPLEMENT.md (untracked file that appeared during this session; not created by this work).
-Commit: e5eeb35 on local branch work/riff-quality-m0 (not pushed), following c25701d for slice 1. The commit changed the revision, not the source digest, so the evidence above stays bound to the same source content under its dirty identity. The repository commit-msg hook rewrote the co-author trailer.
+Commit: 4d3871d on local branch work/riff-quality-m0 (not pushed), following fdb01f2 for slice 1. The commit changed the revision, not the source digest, so the evidence above stays bound to the same source content under its dirty identity. The repository commit-msg hook rewrote the co-author trailer.
 Next exact action: Q04 (durable state and migrations), when the user says to start it. It replaces the preference-backed snapshot storage, quarantines the legacy shared snapshot, and moves detailed history and search state into owner-scoped tables.
 
 ## Q04
 ### Q04 completion (11 October 2026)
 Status: PASS locally and on the disposable emulator. Two items are BLOCKED on a physical phone (below).
-Source: a7c009a8f010c3e2b23ddfd724af8eb6b281d83e dirty, digest ebdb804727bc118eb9f59a28d8ff82391513bb0adf2ab006477a3431ef423266. Evidence root: artifacts/quality/a7c009a8f010c3e2b23ddfd724af8eb6b281d83e-dirty-ebdb804727bc/
+Source: 19284b3e07c24429373f2e2540577abfdb4d5f4c dirty, digest ebdb804727bc118eb9f59a28d8ff82391513bb0adf2ab006477a3431ef423266. Evidence root: artifacts/quality/a7c009a8f010c3e2b23ddfd724af8eb6b281d83e-dirty-ebdb804727bc/
 User instruction on 11 October 2026: start Q04 (standing rule: complete every aspect of the phase).
 
 Implemented: library-state.db v1 (history_events, playback_snapshots, scope_generations, migration_runs, scope_aliases); HistoryRepository, PlaybackSnapshotRepository, ScopeAliasJournal (LibraryState.kt); LegacyStateMigration.kt; snapshot payload v2 with v1 read and one 6 MiB UTF-8 ceiling (PlaybackSnapshot.kt); one history event per logical play; History screen per owner with paging and search; Earlier data screen (EarlierDataScreen.kt) for explicit import, restore and delete; RESTORE_SAVED_QUEUE service command. Docs: docs/quality/state-and-migration.md, account-scope.md, CHANGELOG.
@@ -237,13 +237,13 @@ BLOCKED:
 
 Device state: emulator shut down with adb emu kill, adb server stopped. No physical device, real account, publication, push or user-data deletion. Deleted build outputs were regenerable files under app/build only.
 Not part of this package and left untouched: scripts/download_favourites.py and docs/RIFF_EXCELLENCE_PLAN_2_SUPPLEMENT.md.
-Commit: 3028fdc on local branch work/riff-quality-m0 (not pushed). The repository commit-msg hook rewrote the co-author trailer.
+Commit: de3aa38 on local branch work/riff-quality-m0 (not pushed). The repository commit-msg hook rewrote the co-author trailer.
 Next exact action: Q05, when the user says to start it.
 
 ## Q05
 ### Q05 completion (11 October 2026)
 Status: PASS locally and on the disposable emulator. One item is BLOCKED on a physical phone (below).
-Source: 036bde585ff67ac54dc4f26affa1e45b2f207d6d dirty, digest e042a1713a704fcb38a8aa86f02d8612c043e820cf6e4269602e538d0fa7eb02. Evidence root: artifacts/quality/036bde585ff67ac54dc4f26affa1e45b2f207d6d-dirty-e042a1713a70/
+Source: 9abc3330d6f502d66f7cc8ddf8edce545f1cc3fa dirty, digest e042a1713a704fcb38a8aa86f02d8612c043e820cf6e4269602e538d0fa7eb02. Evidence root: artifacts/quality/036bde585ff67ac54dc4f26affa1e45b2f207d6d-dirty-e042a1713a70/
 User instruction on 11 October 2026: start Q05 (standing rule: complete every aspect of the phase). Q05A and Q05R are not part of this and remain unauthorized.
 
 Implemented: Settings, Privacy and data screen (PrivacyDataScreen.kt) with Save listening history, History retention (30/90/365 days or Keep until cleared), Clear account listening history, Clear device listening history, Clear search history, Delete downloads, Delete local data for this account, and the Earlier data link; LocalDataController.kt (one action at a time, off the main thread, results Done / Partial / Failed, retention applied on change and at most once a day at start, injected wall time); Clear on the History screen; recent searches per owner, 30 each, unverified kept in memory only (SearchHistory.kt); the search list shared by earlier builds treated as unassigned data with import and delete in Earlier data; HistoryRepository clearCounted, scopes, countOlderThan, pruneAll; OfflineMusicStore removeAllCounted, resetListening, deleteScope (rows first, canonical parent check), discardUnlisted so a late transfer cannot list a removed song again; delete-account-data stops and empties the owner's online queue before deleting. Docs: docs/quality/privacy-controls.md, state-and-migration.md, account-scope.md, CHANGELOG.
@@ -290,13 +290,13 @@ BLOCKED:
 
 Device state: emulator shut down with adb emu kill, adb server stopped. Data cleared or deleted was synthetic fixture data on the emulator only. No physical device, real account, publication, push or user-data deletion. Deleted build outputs were regenerable files under app/build only.
 Not part of this package and left untouched: scripts/download_favourites.py and docs/RIFF_EXCELLENCE_PLAN_2_SUPPLEMENT.md.
-Commit: e795e41 on local branch work/riff-quality-m0 (not pushed).
+Commit: c4f3157 on local branch work/riff-quality-m0 (not pushed).
 Next exact action: Q06, when the user says to start it.
 
 ## Q06
 ### Q06 completion (11 October 2026)
 Status: PASS locally and on the disposable emulator. Physical-phone and live-provider checks are BLOCKED (below).
-Source: 79aa078e245068058a5757738c3e124dbbc30382 dirty, digest 21d6ed8990ebfb31719f95e73c26701982a88cc0bcdf45e8381bd1dd0e49f658. Evidence root: artifacts/quality/79aa078e245068058a5757738c3e124dbbc30382-dirty-21d6ed8990eb/
+Source: 40493ac4d83e23fdd917c897d2de0279122ed22f dirty, digest 21d6ed8990ebfb31719f95e73c26701982a88cc0bcdf45e8381bd1dd0e49f658. Evidence root: artifacts/quality/79aa078e245068058a5757738c3e124dbbc30382-dirty-21d6ed8990eb/
 User instruction on 11 October 2026: start Q06 (standing rule: complete every aspect of the phase). Q05A and Q05R were not started and remain unauthorized; the plan says they do not block Q06.
 
 Implemented (PlaybackState.kt, MusicPlaybackService.kt, PlaybackGateway.kt, NowPlaying.kt):
@@ -358,13 +358,13 @@ BLOCKED:
 
 Device state: emulator shut down with adb emu kill, adb server stopped, Gradle daemons stopped once to free memory. Data created and removed was synthetic fixture data on the emulator only. No physical device, real account, publication, push or user-data deletion. Deleted build outputs were regenerable files under app/build only.
 Not part of this package and left untouched: scripts/download_favourites.py and docs/RIFF_EXCELLENCE_PLAN_2_SUPPLEMENT.md.
-Commit: 2128b2a on local branch work/riff-quality-m0 (not pushed).
+Commit: 01bda54 on local branch work/riff-quality-m0 (not pushed).
 Next exact action: Q07, when the user says to start it.
 
 ## Q07
 ### Q07 completion (11 October 2026)
 Status: PASS locally and on the disposable emulator. Physical-phone and live-provider checks are BLOCKED (below).
-Source: 69d7b931f6c38aa01a164740a0a1b65fc883110e dirty, digest e16f428c57d8d5a88eb8f1816949c34d2a568ff9f96a29e38d7166e2af5a9137. Evidence root: artifacts/quality/69d7b931f6c38aa01a164740a0a1b65fc883110e-dirty-e16f428c57d8/
+Source: 3cbfd115e6c48f43d38705a8fc543b72e4010379 dirty, digest e16f428c57d8d5a88eb8f1816949c34d2a568ff9f96a29e38d7166e2af5a9137. Evidence root: artifacts/quality/69d7b931f6c38aa01a164740a0a1b65fc883110e-dirty-e16f428c57d8/
 User instruction on 11 October 2026: start Q07 (standing rule: complete every aspect of the phase). The lettered v1.1 packages were not started and remain unauthorized.
 
 Implemented (PlaybackRecovery.kt new; MusicPlaybackService.kt, PlaybackGateway.kt, PlaybackState.kt, PlaybackProtocol.kt, NowPlaying.kt, RiffApp.kt, StreamRecovery.kt, RemoteCipherClient.kt, YouTubeMusicProvider.kt, DeferredProviderSource.kt; NetworkRecovery.kt removed):
@@ -440,13 +440,13 @@ BLOCKED:
 
 Device state: emulator shut down with adb emu kill, adb server stopped, Gradle daemons stopped once before the stress build. Data created and removed was synthetic fixture data on the emulator only. No physical device, real account, provider request, publication, push or user-data deletion. Deleted build outputs were regenerable files under app/build only.
 Not part of this package and left untouched: scripts/download_favourites.py and docs/RIFF_EXCELLENCE_PLAN_2_SUPPLEMENT.md.
-Commit: 5ed2429 on local branch work/riff-quality-m0 (not pushed).
+Commit: 9fbc25e on local branch work/riff-quality-m0 (not pushed).
 Next exact action: Q08, when the user says to start it.
 
 ## Q05A
 ### Q05A completion (11 October 2026)
 Status: PASS locally and on the disposable emulator. The system document picker and a transfer between two phones are BLOCKED (below).
-Source: e593d02cdf4dcf74434dda7c7c74994f1fbd31be dirty, digest prefix 5021be823261 (full value in the manifests). Evidence root: artifacts/quality/e593d02cdf4dcf74434dda7c7c74994f1fbd31be-dirty-5021be823261/
+Source: bfdd8bd596fd6c2dfd17eac57a56208eea0cb541 dirty, digest prefix 5021be823261 (full value in the manifests). Evidence root: artifacts/quality/e593d02cdf4dcf74434dda7c7c74994f1fbd31be-dirty-5021be823261/
 User instruction on 11 October 2026: start Q05A (standing rule: complete every aspect of the phase). This authorizes Q05A only. Q05R, Q08A, Q10A, Q12A and Q15A were not started and remain unauthorized.
 
 Implemented (LocalDataTransfer.kt and LocalDataTransferScreen.kt new; PrivacyDataScreen.kt, AppContainer.kt, ShellScene.kt, LocalDataController.kt, LocalCollections.kt, SearchHistory.kt, OfflineMusicStore.kt, NotInterested.kt, AccountSession.kt, YouTubeMusicProvider.kt, AccessibilitySettings.kt, Crossfade.kt, LibraryHistoryScreens.kt):
@@ -527,13 +527,13 @@ BLOCKED:
 
 Device state: emulator shut down with adb emu kill, adb server stopped, Gradle daemons stopped once before the stress build. Data created and removed was synthetic fixture data on the emulator only. No physical device, real account, provider request, publication, push or user-data deletion. Deleted build outputs were regenerable files under app/build only.
 Not part of this package and left untouched: scripts/download_favourites.py and docs/RIFF_EXCELLENCE_PLAN_2_SUPPLEMENT.md.
-Commit: 559a808 on local branch work/riff-quality-m0 (not pushed).
+Commit: 416d7ac on local branch work/riff-quality-m0 (not pushed).
 Next exact action: Q08, when the user says to start it.
 
 ## Q08
 ### Q08 completion (12 October 2026)
 Status: PASS locally and on the disposable emulator. Listening, ducking, calls, headphone and Bluetooth routes, streamed songs and the solver against the provider are BLOCKED on a phone (below).
-Source: e882a56b29d6e388d454a91367289941b3cbf34f dirty, digest prefix b16332428914 (full value in the manifests). Evidence root: artifacts/quality/e882a56b29d6e388d454a91367289941b3cbf34f-dirty-b16332428914/
+Source: 3f151ef8bc27c899268d7bc3a5f744db8b970008 dirty, digest prefix b16332428914 (full value in the manifests). Evidence root: artifacts/quality/e882a56b29d6e388d454a91367289941b3cbf34f-dirty-b16332428914/
 User instruction on 11 October 2026: "start q08 followed by q08a" (standing rule: complete every aspect of the phase). On 12 October 2026 the user added "Run next phase" while Q08 was being verified; I read it as go on to Q08A after Q08, which was already the instruction. Q05R, Q10A, Q12A and Q15A were not started and remain unauthorized.
 
 Implemented (Crossfade.kt, YouTubeMusicProvider.kt, AppContainer.kt, CipherBridgeInstaller.java comment, proguard-rules.pro comment):
@@ -617,13 +617,13 @@ BLOCKED:
 
 Device state: emulator shut down with adb emu kill, adb server stopped, Gradle daemons stopped once before the stress build. Fixture tones were added to and removed from the emulator's media library; crossfade and boost settings were set and cleared on the emulator only. No physical device, real account, provider request, publication, push or user-data deletion. Deleted build outputs were regenerable files under app/build only.
 Not part of this package and left untouched: scripts/download_favourites.py and docs/RIFF_EXCELLENCE_PLAN_2_SUPPLEMENT.md.
-Commit: fde01db on local branch work/riff-quality-m0 (not pushed).
+Commit: 3a3aba5 on local branch work/riff-quality-m0 (not pushed).
 Next exact action: Q08A.
 
 ## Q08A
 ### Q08A completion (12 October 2026)
 Status: PASS locally and on the disposable emulator. The provider's loudness value on a live response, and listening on a phone, are BLOCKED (below).
-Source: d158dbe110730ee150cb74832b103978f8968fe9 dirty, digest prefix 061178bee5ae (full value in the manifests). Evidence root: artifacts/quality/d158dbe110730ee150cb74832b103978f8968fe9-dirty-061178bee5ae/
+Source: 22508fec8e1aabcb565dfc4315aa0d9bad718747 dirty, digest prefix 061178bee5ae (full value in the manifests). Evidence root: artifacts/quality/d158dbe110730ee150cb74832b103978f8968fe9-dirty-061178bee5ae/
 User instruction on 11 October 2026: "start q08 followed by q08a" (standing rule: complete every aspect of the phase). On 12 October 2026 the user added "Run next phase", read as go on to Q08A after Q08. Q05R, Q10A, Q12A and Q15A were not started and remain unauthorized. Q09 has not been started.
 
 Established first (action 1): before this package Riff had no loudness normalization. Nothing in the source read a loudness value, a ReplayGain tag or measured audio. The only scaling of samples was the volume booster.
@@ -696,13 +696,13 @@ BLOCKED:
 
 Device state: emulator shut down with adb emu kill, adb server stopped, Gradle daemons stopped once before the stress build. On the emulator only: fixture downloads fixtureN001 to fixtureN012 were created in and removed from the signed-out download folder, fixture tones were added to and removed from the media library, and audio and crossfade settings were set and cleared. No physical device, real account, provider request, publication, push or user-data deletion. Deleted build outputs were regenerable files under app/build.
 Not part of this package and left untouched: scripts/download_favourites.py and docs/RIFF_EXCELLENCE_PLAN_2_SUPPLEMENT.md.
-Commit: 18080c7 on local branch work/riff-quality-m0 (not pushed).
+Commit: 0b2a586 on local branch work/riff-quality-m0 (not pushed).
 Next exact action: Q09. It is inside the 9 October authorization (Q03-Q18) but the user's instruction covered Q08 and Q08A only; wait for "start Q09".
 
 ## Q09
 ### Q09 completion (12 October 2026)
 Status: PASS locally and on the disposable emulator. A real process kill on a phone, Android 14 and 15 background limits, the SABR transfer path and a real provider download are BLOCKED or not covered (below).
-Source: 4be57575ca5b794bd521c9ff04275517d4d6c232 dirty, digest prefix e5ba47bf700a (full value in the manifests). Evidence root: artifacts/quality/4be57575ca5b794bd521c9ff04275517d4d6c232-dirty-e5ba47bf700a/
+Source: 308e0d7e66c5b676085018f49d1ab8eff5239213 dirty, digest prefix e5ba47bf700a (full value in the manifests). Evidence root: artifacts/quality/4be57575ca5b794bd521c9ff04275517d4d6c232-dirty-e5ba47bf700a/
 User instruction on 12 October 2026: "Start q09" (standing rule: complete every aspect of the phase). Q05R, Q10A, Q12A and Q15A were not started and remain unauthorized. Q10 has not been started.
 
 Implemented (new: DownloadState.kt, NetworkStoragePolicy.kt, BundleValidator.kt; changed: OfflineMusicStore.kt, OfflineDownloadEngine.kt, OfflineDownloadService.kt, MusicPlaybackService.kt, DownloadsScreen.kt, LibraryShortcuts.kt, AppContainer.kt):
@@ -783,13 +783,13 @@ BLOCKED:
 
 Device state: emulator shut down with adb emu kill, adb server stopped, Gradle daemons stopped once before the stress build. On the emulator only: fixture downloads fixtureD001 to fixtureD007 and fixtureN001 to fixtureN012 were created in and removed from the signed-out download folder and its table, fixture tones were added to and removed from the media library, and audio and crossfade settings were set and cleared. No physical device, real account, provider request, publication, push or user-data deletion. Deleted build outputs were regenerable files under app/build.
 Not part of this package and left untouched: scripts/download_favourites.py and docs/RIFF_EXCELLENCE_PLAN_2_SUPPLEMENT.md.
-Commit: 7c64be5 on local branch work/riff-quality-m0 (not pushed).
+Commit: e540ee2 on local branch work/riff-quality-m0 (not pushed).
 Next exact action: Q10. It is inside the 9 October authorization (Q03-Q18) but the user's instruction covered Q09 only; wait for "start Q10".
 
 ## Q10
 ### Q10 completion (12 October 2026)
 Status: PASS locally and on the disposable emulator for the deterministic contracts. Every check against YouTube Music itself is BLOCKED (below); no fixture result stands in for one.
-Source: 9ef6a831524619d71a93114b6203953d015f0c91 dirty, digest prefix a93aa0f28824 (full value in the manifests). Evidence root: artifacts/quality/9ef6a831524619d71a93114b6203953d015f0c91-dirty-a93aa0f28824/
+Source: 1f79f481b9b4b781bd8d707fe0d2058da9c57130 dirty, digest prefix a93aa0f28824 (full value in the manifests). Evidence root: artifacts/quality/9ef6a831524619d71a93114b6203953d015f0c91-dirty-a93aa0f28824/
 User instruction on 12 October 2026: "Start q10" (standing rule: complete every aspect of the phase). Q05R, Q10A, Q12A and Q15A were not started and remain unauthorized. Q11 has not been started.
 
 Implemented (new: ProviderContracts.kt; changed: YouTubeMusicProvider.kt, ProviderCatalog.kt, PlaylistEditing.kt, SessionHealth.kt, OriginalAudioPolicy.kt, ImmersiveCollection.kt, NowPlaying.kt, CatalogScreens.kt):
@@ -868,21 +868,21 @@ BLOCKED:
 
 Device state: emulator shut down with adb emu kill, adb server stopped, Gradle daemons stopped before and after the stress build. Nothing new was left on the emulator by Q10; the bound classes create and remove the same fixture data as in Q09.
 Not part of this package and left untouched: scripts/download_favourites.py and docs/RIFF_EXCELLENCE_PLAN_2_SUPPLEMENT.md.
-Commit: ec3950a on local branch work/riff-quality-m0 (not pushed).
+Commit: af03bab on local branch work/riff-quality-m0 (not pushed).
 Next exact action: Q11. It is inside the 9 October authorization (Q03-Q18) but the user's instruction covered Q10 only; wait for "start Q11".
 
 ## Q11
 ### Q11 completion (12 October 2026)
 Status: PASS locally and on the disposable emulator. A pinned Gradle formatter or analyzer is BLOCKED offline, and frame measurement and anything on a phone are BLOCKED or not covered (below).
-Source: e44ce24a050273ab18aa1c1035e7293563b448fc dirty (the two user files named at the end are the only uncommitted changes), digest prefix 839b54c26f45 (full value in the manifests). Evidence root: artifacts/quality/e44ce24a050273ab18aa1c1035e7293563b448fc-dirty-839b54c26f45/
+Source: e19ea3142fcbfe8fecd9ca93a5e57ae43d5842b2 dirty (the two user files named at the end are the only uncommitted changes), digest prefix 839b54c26f45 (full value in the manifests). Evidence root: artifacts/quality/e44ce24a050273ab18aa1c1035e7293563b448fc-dirty-839b54c26f45/
 User instruction on 12 October 2026: "Start q11" (standing rule: complete every aspect of the phase). Q10A comes before Q11 on the plan's critical path but is not authorized, so it was not started; Q11 does not depend on its output. Q05R, Q10A, Q12A and Q15A remain unauthorized. Q12 has not been started.
 
 Commits (local branch work/riff-quality-m0, not pushed), behavioural changes kept apart from moves where the two could be separated:
-- 4f26ad2 checkpoint 1: typed routes, versioned shell state, shell split.
-- a0445cd checkpoint 2: playback service split.
-- b5e6aca checkpoint 3: provider split (bodies moved line for line by a script; no logic edits).
-- 62dcaee checkpoint 4: cancellation, lifecycle collection, static checks, dead code, docs.
-- e44ce24: Media3 opt-in on QueueCoordinator (lint error found by the first evidence run).
+- cd72b40 checkpoint 1: typed routes, versioned shell state, shell split.
+- 256dc2c checkpoint 2: playback service split.
+- 451ae7c checkpoint 3: provider split (bodies moved line for line by a script; no logic edits).
+- 7523e32 checkpoint 4: cancellation, lifecycle collection, static checks, dead code, docs.
+- e19ea31: Media3 opt-in on QueueCoordinator (lint error found by the first evidence run).
 
 Implemented, by plan action:
 - 1 Ownership: docs/quality/architecture.md records what AppContainer (process), MusicPlaybackService (players, session, playback jobs), MainActivity/RiffApp (screen-only effects) and SolverService own, and what each closes or cancels. The code already followed this after Q03-Q10; Q11 moved the remaining service and provider internals behind it and wrote it down.
@@ -916,7 +916,7 @@ Verification:
 - The evidence was taken before this ledger entry was written; the entry is the only change after it.
 
 Failed attempts:
-- q11-debug-01-failed-lint (kept in the evidence root; it was taken at 62dcaee): FAIL. JVM 788 / 0 failures, lint 1 error: UnsafeOptInUsageError at QueueCoordinator.kt, where setCustomCacheKey had moved from the service without its Media3 opt-in. Unit tests and compilation do not catch this; lint does. Fixed in e44ce24 and every run above was taken after it.
+- q11-debug-01-failed-lint (kept in the evidence root; it was taken at 7523e32): FAIL. JVM 788 / 0 failures, lint 1 error: UnsafeOptInUsageError at QueueCoordinator.kt, where setCustomCacheKey had moved from the service without its Media3 opt-in. Unit tests and compilation do not catch this; lint does. Fixed in e19ea31 and every run above was taken after it.
 - Working runs, not kept as files: recursive type inference between the service's lazy coordinators (explicit types added); QueueCoordinatorTest failed with a null binder until the solver service was declared unbindable in the test, with resolver failure then simulated by HTTP 500; the first direction rule (a file without @Composable may not import Compose UI) was wrong for UI helper files and was redefined; the first cancellation rule reported 149 sites, most of them blocking code, and was narrowed to blocks that can suspend.
 
 Acceptance:
@@ -959,14 +959,14 @@ BLOCKED:
 
 Device state: emulator shut down with adb emu kill after each run, adb server stopped, Gradle daemons stopped before and after the stress build. Nothing new was left on the emulator by Q11; the bound classes create and remove the same fixture data as in Q10.
 Not part of this package and left untouched: scripts/download_favourites.py and docs/RIFF_EXCELLENCE_PLAN_2_SUPPLEMENT.md.
-Commit: 8d45eb3 on local branch work/riff-quality-m0 (not pushed), after 4f26ad2, a0445cd, b5e6aca, 62dcaee and e44ce24.
+Commit: cafafea on local branch work/riff-quality-m0 (not pushed), after cd72b40, 256dc2c, 451ae7c, 7523e32 and e19ea31.
 Next exact action: Q12. It is inside the 9 October authorization (Q03-Q18) but the user's instruction covered Q11 only; wait for "start Q12".
 
 ## Q10A
 ### Q10A completion (12 October 2026)
 Status: PASS locally, with two live canary results. The scheduled workflow has not run (the branch is not pushed), and the fast-track candidate procedure is written and not exercised (below).
-Source: 3f83586860fd9f92d5b035ba53ff97a069ab7df5 dirty (the two user files named at the end are the only uncommitted changes), digest prefix 43e6a3762425 (full value in the manifests). Evidence root: artifacts/quality/3f83586860fd9f92d5b035ba53ff97a069ab7df5-dirty-43e6a3762425/
-User instruction on 12 October 2026: "do q08a and q10a". This is the authorization for Q10A, which the 9 October authorization (Q03-Q18) did not cover. Q08A was already complete (its section above, commit 18080c7); nothing was left to implement. Its tests ran again here and in Q11 and pass: LoudnessNormalizationTest (20, JVM) and NormalizationDeviceTest (9, emulator, among the 46). Its BLOCKED items (a live loudness value, listening on a phone) are unchanged: they need a phone or an installation that has not been approved. Q05R, Q12A and Q15A remain unauthorized. Q12 has not been started.
+Source: 9c65ec27c91e5999658d899ce73646fcac24b020 dirty (the two user files named at the end are the only uncommitted changes), digest prefix 43e6a3762425 (full value in the manifests). Evidence root: artifacts/quality/3f83586860fd9f92d5b035ba53ff97a069ab7df5-dirty-43e6a3762425/
+User instruction on 12 October 2026: "do q08a and q10a". This is the authorization for Q10A, which the 9 October authorization (Q03-Q18) did not cover. Q08A was already complete (its section above, commit 0b2a586); nothing was left to implement. Its tests ran again here and in Q11 and pass: LoudnessNormalizationTest (20, JVM) and NormalizationDeviceTest (9, emulator, among the 46). Its BLOCKED items (a live loudness value, listening on a phone) are unchanged: they need a phone or an installation that has not been approved. Q05R, Q12A and Q15A remain unauthorized. Q12 has not been started.
 Order: Q10A was done after Q11, although the plan puts it before. It depends only on Q10, and was written against the provider classes as Q11 left them.
 
 Implemented (no file under app/src/main changed; the app is byte-for-byte the same code as at Q11):
@@ -1048,13 +1048,13 @@ BLOCKED or not done:
 
 Device state: emulator shut down with adb emu kill after each run, adb server stopped, Gradle daemons stopped before and after the stress build. The emulator's network is off. On the emulator the app made one stream resolution, signed out; nothing was written to an account because there is none. No physical device, no real account, no publication, no push, no user-data deletion.
 Not part of this package and left untouched: scripts/download_favourites.py and docs/RIFF_EXCELLENCE_PLAN_2_SUPPLEMENT.md.
-Commit: be72164 on local branch work/riff-quality-m0 (not pushed), after 3f83586.
+Commit: df41353 on local branch work/riff-quality-m0 (not pushed), after 9c65ec2.
 Next exact action: Q12. It is inside the 9 October authorization (Q03-Q18) but no instruction has named it; wait for "start Q12".
 
 ## Q12
 ### Q12 completion (12 October 2026)
 Status: PASS locally with open items. The physical-device walk-through that the acceptance asks for is BLOCKED (no phone; installation on one is not authorized) and was not done. Everything else in the package was done or is listed below as not done.
-Source: 6124fec6ccff3098abefa6325ec83fbf26fd8817 dirty (the two user files named at the end are the only uncommitted changes), digest prefix 9e717f3171f6 (full value in the manifests). Evidence root: artifacts/quality/6124fec6ccff3098abefa6325ec83fbf26fd8817-dirty-9e717f3171f6/
+Source: a84fe1fb16ca70e803eb51644925a98fb4986660 dirty (the two user files named at the end are the only uncommitted changes), digest prefix 9e717f3171f6 (full value in the manifests). Evidence root: artifacts/quality/6124fec6ccff3098abefa6325ec83fbf26fd8817-dirty-9e717f3171f6/
 User instruction on 12 October 2026: "start q12". Q12 is inside the 9 October authorization (Q03-Q18).
 
 Audit findings that led to changes:
@@ -1095,7 +1095,7 @@ Verification:
 - Static checks (static-checks-01.txt): 151 files, 23 reviewed sites, 659 raw measures in 34 screen files, 0 findings.
 - Stress (stress-build-01.log): :app:assembleStress :app:assembleStressAndroidTest -PriffTestBuildType=stress, exit 0. Compilation only.
 - The pictures were compared, not recorded, in both collector runs (the property is not passed), so the nine PNGs were reproduced three times on this machine after recording.
-- The evidence was taken after commit 6124fec and before this ledger entry was written; the entry is the only change after it.
+- The evidence was taken after commit a84fe1f and before this ledger entry was written; the entry is the only change after it.
 
 Failed attempts (during development, before the evidence runs; no evidence run failed):
 - q12_states.py, the first edit script, failed: the file tool strips trailing spaces and the source has them after "uiHaptic(); ". The patterns were corrected and it was applied once.
@@ -1146,14 +1146,14 @@ BLOCKED or not done:
 
 Device state: emulator shut down with adb emu kill after each run, adb server stopped, Gradle daemons stopped before and after the stress build. The emulator's network stayed off throughout. No physical device, no real account, no provider request: every provider answer in the new tests is scripted, and artwork loading is replaced in the picture tests.
 Not part of this package and left untouched: scripts/download_favourites.py and docs/RIFF_EXCELLENCE_PLAN_2_SUPPLEMENT.md.
-Commit: 2d4b94d on local branch work/riff-quality-m0 (not pushed), after 6124fec.
+Commit: 83b111c on local branch work/riff-quality-m0 (not pushed), after a84fe1f.
 Next exact action: Q13. It is inside the 9 October authorization (Q03-Q18) but no instruction has named it; wait for "start Q13".
 
 ## Q13
 ### Q13 completion (12 October 2026)
 Status: PASS locally with open items. The TalkBack walk-through of UX01-UX10 and the keyboard walk-through that the acceptance asks for are BLOCKED (no phone; installation on one is not authorized) and were not done. No accessibility audit or certification was done and none is claimed. Everything else in the package was done or is listed below as not done.
-Source: df087b4269222c1e567b3bad80b244b7f7a76d14 dirty (the two user files named at the end are the only uncommitted changes), digest prefix 8b75e6ac1cce (full value in the manifests). Evidence root: artifacts/quality/df087b4269222c1e567b3bad80b244b7f7a76d14-dirty-8b75e6ac1cce/
-Commits: a523a8c (behaviour: queue actions, contrast over artwork, touch targets), 161ab9c (text moved to string resources, pseudo-locale sweep, strings static check), df087b4 (lint warnings the two had added). The behaviour change and the mechanical move of text are separate commits.
+Source: 67bf821415a3821177bee8591c597ea5658267c8 dirty (the two user files named at the end are the only uncommitted changes), digest prefix 8b75e6ac1cce (full value in the manifests). Evidence root: artifacts/quality/df087b4269222c1e567b3bad80b244b7f7a76d14-dirty-8b75e6ac1cce/
+Commits: b616262 (behaviour: queue actions, contrast over artwork, touch targets), 9867e7d (text moved to string resources, pseudo-locale sweep, strings static check), 67bf821 (lint warnings the two had added). The behaviour change and the mechanical move of text are separate commits.
 User instruction on 12 October 2026: "start q13". Q13 is inside the 9 October authorization (Q03-Q18).
 
 Findings that led to changes (each found by the new sweep or the contrast arithmetic, not by a person with a phone):
@@ -1192,14 +1192,14 @@ Verification:
 - Shrunk release, solver seam (solver-seam-release-01.txt): PASS, unchanged.
 - Static checks (static-checks-01.txt): 153 files, 24 reviewed sites, 658 raw measures in 34 screen files, 0 findings.
 - Stress (stress-build-01.log): :app:assembleStress :app:assembleStressAndroidTest -PriffTestBuildType=stress, exit 0. Compilation only.
-- The evidence was taken after commit df087b4 and before this ledger entry was written; the entry is the only change after it.
+- The evidence was taken after commit 67bf821 and before this ledger entry was written; the entry is the only change after it.
 
 Failed evidence attempts (logs kept under attempts/):
 - q13-instrumentation-01-failed.log: 46 run, 1 failed. DownloadLifecycleDeviceTest.aDownloadThatBeginsRightButCannotBePlayedFailsAsADownloadAndIsNotRetried timed out after 30 s waiting for the failure.
 - q13-instrumentation-02-failed.log and -03-failed.log (fresh emulator): 46 run, 1 failed each. CrossfadeFixtureDeviceTest.aOneSecondBlendIsGradualAndPutsTheLevelBack: "The two decoders did not align in four attempts". The download test passed in both.
 - What I established about the first: run alone it failed five times in a row with the Q13 build. With the Q12 app and test APKs from the Q12 evidence folder, on the same emulator session, it passed once and failed once in the same way. Polling the media session showed the truncated file playing at normal speed to 14.46 s of 14.59 s buffered and then standing there in the ready state; the error the test waits for came 11 s later in the run that passed and not within 30 s in the others. So it fails with the Q12 build too and is not introduced by Q13. I did not find why the stall varies. The machine had 2.4 GB of 16 GB free with other programs of the user's running; I stopped the Gradle daemon before the fourth attempt, which passed. That is one pass after the change, not proof the daemon was the cause.
 - Neither test was changed. Both depend on audio timing on an emulator started with -no-audio; the first has a 30 s limit that playback of the 15 s file plus the stall can exceed. This is an open weakness of those two tests, not a result about the app.
-- An earlier debug collector run on 161ab9c (artifacts/quality/161ab9cad11e620423c509dd3a1fafc5e169103d-dirty-98ecbcc29324/q13-debug-01) was PASS_LOCAL but showed five lint warnings more than Q12 (InlinedApi x3 from the haptic fallback, PluralsCandidate x2 from two new strings). They were fixed in df087b4 and the collector was run again; that folder is superseded and is not evidence for this entry.
+- An earlier debug collector run on 9867e7d (artifacts/quality/161ab9cad11e620423c509dd3a1fafc5e169103d-dirty-98ecbcc29324/q13-debug-01) was PASS_LOCAL but showed five lint warnings more than Q12 (InlinedApi x3 from the haptic fallback, PluralsCandidate x2 from two new strings). They were fixed in 67bf821 and the collector was run again; that folder is superseded and is not evidence for this entry.
 
 Failed attempts during development:
 - The sweep harness: 96 parameterized cases ran out of memory (now one test per screen that loops); legacy graphics measured text wrongly, so chips looked 35 dp wide (native graphics now); a live flip of direction never went idle on Library (the screen is rebuilt per direction, as it is in the app when the language changes); a text field inside a dialog never goes idle under Robolectric, so the sleep timer dialog is not in the sweep.
@@ -1254,14 +1254,14 @@ BLOCKED or not done:
 
 Device state: emulator shut down with adb emu kill after each run, adb server stopped, Gradle daemons stopped before and after the stress build. The emulator's network stayed off throughout. During the investigation the Q12 app and test APKs were installed on the disposable emulator; it was then restarted and the Q13 APKs installed again before the bound run (install-02.log). No physical device, no real account, no provider request.
 Not part of this package and left untouched: scripts/download_favourites.py and docs/RIFF_EXCELLENCE_PLAN_2_SUPPLEMENT.md.
-Commit: 08cea9d on local branch work/riff-quality-m0 (not pushed), after a523a8c, 161ab9c and df087b4.
+Commit: 7b64509 on local branch work/riff-quality-m0 (not pushed), after b616262, 9867e7d and 67bf821.
 Next exact action: Q14. It is inside the 9 October authorization (Q03-Q18) but no instruction has named it; wait for "start Q14".
 
 ## Q14
 ### Q14 completion (12 October 2026)
 Status: PASS locally for the tooling, the shipped Baseline Profile, the release APK check and the main-thread check on API 31, with open items. Every timing, frame, battery and soak budget on Tier R and Tier L is BLOCKED (no phone; installation on one is not authorized) and none was measured. No budget credit is claimed for any of them. One budget (cold start, Tier R) is expected to fail as the app stands and waits for a product decision (finding 2). Nothing here is a claim that the app is fast.
-Source: 91fe78b0979b3b172aa3f85e7d6cd306ae232c29 dirty (the two user files named at the end are the only uncommitted changes), digest prefix c75e38b47e46 (full value in the manifests). Evidence root: artifacts/quality/91fe78b0979b3b172aa3f85e7d6cd306ae232c29-dirty-c75e38b47e46/
-Commits: 43599f1 (behaviour: the crash fix and its test), 543a48c (benchmark module, fixture-fed benchmark build types, trace marks), b150e30 (Baseline Profile, check_performance.py), 91fe78b (documents). The one behavioural change is its own commit.
+Source: 26537b1d16ddbb50ddba953fa0f35ce3b0d43759 dirty (the two user files named at the end are the only uncommitted changes), digest prefix c75e38b47e46 (full value in the manifests). Evidence root: artifacts/quality/91fe78b0979b3b172aa3f85e7d6cd306ae232c29-dirty-c75e38b47e46/
+Commits: f683e1b (behaviour: the crash fix and its test), 582c054 (benchmark module, fixture-fed benchmark build types, trace marks), 5266ee6 (Baseline Profile, check_performance.py), 26537b1 (documents). The one behavioural change is its own commit.
 User instruction on 12 October 2026: "start q14". Q14 is inside the 9 October authorization (Q03-Q18).
 
 Findings:
@@ -1293,7 +1293,7 @@ Verification:
 - Static checks (static-checks-01.txt): 154 files, 24 reviewed sites, 658 raw measures in 34 screen files, 0 findings.
 - Script tests (quality-script-tests-01.txt): 98 tests OK, of which 21 are new (check_performance).
 - Stress (stress-build-01.log): :app:assembleStress :app:assembleStressAndroidTest -PriffTestBuildType=stress, exit 0. Compilation only.
-- The evidence was taken after commit 91fe78b and before this ledger entry was written; the entry is the only change after it.
+- The evidence was taken after commit 26537b1 and before this ledger entry was written; the entry is the only change after it.
 
 What never ran:
 - StartupBenchmark, FrameBenchmark and ActionBenchmark. The API 31 emulator image's system tracer (traced_probes) dies with SIGILL when tracing starts, and Macrobenchmark stops with "did not detect tracing on after 5000 ms". So SectionMetric, MissedDeadlineMetric and the summary parser are compiled and unit-tested but have never met a real trace or a real result file. The first phone run is their first real test.
@@ -1362,14 +1362,14 @@ BLOCKED, with rerun steps (the commands are in docs/quality/performance.md, "BLO
 
 Device state: emulator shut down with adb emu kill after the runs, Gradle daemons stopped before and after the stress build. The emulator's network stayed off throughout. The disposable emulator holds the debug app, its test APK, the benchmark variant and the benchmark test APK; adbd was restarted as root on it once, for the profile collection. No physical device, no real account, no provider request.
 Not part of this package and left untouched: scripts/download_favourites.py and docs/RIFF_EXCELLENCE_PLAN_2_SUPPLEMENT.md.
-Commit: 4029b5a on local branch work/riff-quality-m0 (not pushed), after 43599f1, 543a48c, b150e30 and 91fe78b.
+Commit: 005597c on local branch work/riff-quality-m0 (not pushed), after f683e1b, 582c054, 5266ee6 and 26537b1.
 Next exact action: Q15. It is inside the 9 October authorization (Q03-Q18) but no instruction has named it; wait for "start Q15". Finding 2 needs the user's decision whenever it suits; it does not hold Q15 up.
 
 ## Q15
 ### Q15 completion (13 October 2026)
 Status: PASS locally with open items. SEC01, SEC02 and SEC03 pass as JVM tests and the release-content check passes on the built APK. No high-severity issue is known to be open; two medium items are open (dependency verification is not enforced on CI; a foreign media controller was not tried on a device). This was one review of the code by the same hand that wrote the changes. It is not an audit, a penetration test or a certification, and nothing was tried on a phone.
-Source: 5aa172cb377e714519b2ea3c0df8b3618739df18 dirty (the two user files named at the end are the only uncommitted changes), digest prefix 83f32ef6db48 (full value in the manifests). Evidence root: artifacts/quality/5aa172cb377e714519b2ea3c0df8b3618739df18-dirty-83f32ef6db48/
-Commits: 4312497 (diagnostic ring reduction), 70e1949 (behaviour: media controllers, photo links, browser rules), 93136d8 (release content check, wrapper checksum, pinned actions, dependency checksums), 5aa172c (documents).
+Source: d84284ab7de4c5de301bcd0ac8b2956f7de2b6c3 dirty (the two user files named at the end are the only uncommitted changes), digest prefix 83f32ef6db48 (full value in the manifests). Evidence root: artifacts/quality/5aa172cb377e714519b2ea3c0df8b3618739df18-dirty-83f32ef6db48/
+Commits: 9ec87ba (diagnostic ring reduction), cb41957 (behaviour: media controllers, photo links, browser rules), 6329d8d (release content check, wrapper checksum, pinned actions, dependency checksums), d84284a (documents).
 User instruction on 13 October 2026: "Start q15". Q15 is inside the 9 October authorization (Q03-Q18).
 
 Findings that led to changes:
@@ -1409,7 +1409,7 @@ Verification:
 - Script tests (quality-script-tests-01.txt): 115 tests OK, of which 17 are new (check_release_content).
 - Stress (stress-build-01.log): :app:assembleStress :app:assembleStressAndroidTest -PriffTestBuildType=stress, exit 0. Compilation only.
 - Every Gradle run above was --offline and ran with dependency verification strict.
-- The evidence was taken after commit 5aa172c and before this ledger entry was written; the entry is the only change after it.
+- The evidence was taken after commit d84284a and before this ledger entry was written; the entry is the only change after it.
 
 Failed attempts and one unexplained failure:
 - AccessibilitySweepLargeWindowTest.downloads failed once, in a development run, with IndexOutOfBoundsException "Index 3, size 3" inside Compose's lazy list while measuring. It passed in the full run before it, in the debug collector run and in the release collector run, and the Q15 changes do not touch that screen. I did not find the cause. It may be a race in the test's setup or a real race in the Downloads list; it is recorded here so it is not lost.
@@ -1458,14 +1458,14 @@ BLOCKED or not done, with rerun steps:
 Network use in this package: one read of gradle.org and services.gradle.org for the two checksums and of GitHub's public API and release pages for six tags, through a web-fetch agent. Nothing was downloaded into the build and no Gradle run was online.
 Device state: emulator shut down with adb emu kill after each run, adb server stopped, Gradle daemons stopped before and after the stress build. The emulator's network stayed off throughout. It holds the debug app, its test APK, the benchmark variant and the benchmark test APK. No physical device, no real account, no provider request.
 Not part of this package and left untouched: scripts/download_favourites.py and docs/RIFF_EXCELLENCE_PLAN_2_SUPPLEMENT.md.
-Commit: c368a37 on local branch work/riff-quality-m0 (not pushed), after 4312497, 70e1949, 93136d8 and 5aa172c.
+Commit: 18a0536 on local branch work/riff-quality-m0 (not pushed), after 9ec87ba, cb41957, 6329d8d and d84284a.
 Next exact action: Q15A (exit-reason diagnostics) is next in the plan's order and is one of the packages that is not authorized; it needs explicit authorization. Q16 is inside the 9 October authorization; wait for "start Q16" or for authorization of Q15A.
 
 ## Q12A
 ### Q12A completion (14 October 2026)
 Status: PASS locally with open items; the live feed is BLOCKED. UPD01 and UPD02 pass as JVM tests with a scripted feed, clock and network. No code path downloads or installs. There is no public release feed, so the check is built in but has no address: this build shows no setting and sends nothing. The notice and the About rows were not seen on a device.
-Source: a374ffa6695285335a6229763ffcb08b4fd63390 dirty (the two user files named at the end are the only uncommitted changes), digest prefix a7fd258b6340 (full value in the manifests). The debug run started before the commit, from e7de619 with the same files and the same digest. Evidence roots: artifacts/quality/e7de61944b34fe2298f3fe64b1c4e8195396b425-dirty-a7fd258b6340/ (debug) and artifacts/quality/a374ffa6695285335a6229763ffcb08b4fd63390-dirty-a7fd258b6340/ (release).
-Commit: a374ffa (code, tests, documents).
+Source: 448515cbbfb035fb8b6a3ac7ceafcf717d9f207c dirty (the two user files named at the end are the only uncommitted changes), digest prefix a7fd258b6340 (full value in the manifests). The debug run started before the commit, from 9398d7c with the same files and the same digest. Evidence roots: artifacts/quality/e7de61944b34fe2298f3fe64b1c4e8195396b425-dirty-a7fd258b6340/ (debug) and artifacts/quality/a374ffa6695285335a6229763ffcb08b4fd63390-dirty-a7fd258b6340/ (release).
+Commit: 448515c (code, tests, documents).
 User instruction on 14 October 2026: "start q12a, then a15a then complete q16". This is the authorization for Q12A, which the 9 October authorization (Q03-Q18) did not cover. "a15a" is read as Q15A (there is no package A15A).
 
 Where releases are published (plan action 1):
@@ -1509,8 +1509,8 @@ Next exact action: Q15A, authorized by the same instruction.
 ## Q15A
 ### Q15A completion (14 October 2026)
 Status: PASS locally with open items. DIAG01 passes on the fixture emulator for a crash in each process, a stop from Android settings and a SIGKILL; ANR and low-memory exits are covered by scripted records only. SEC03 passes with the new records and the report included. The screen was checked under Robolectric, not looked at on a device.
-Source: 2a7056c dirty; the evidence was built from d3bcb98 with the Q15A files uncommitted, the same files later committed in 2a7056c, digest prefix 3f46088455e5 (full value in the manifests). The other uncommitted files at the time were the Q16 scripts, workflows and documents (outside the source digest) and the two user files named at the end. Evidence root: artifacts/quality/d3bcb9809d8e7960447ddc991ae6cf55a0bedd27-dirty-3f46088455e5/.
-Commit: 2a7056c (code, tests, documents). The CHANGELOG and architecture.md were staged without their Q16 lines.
+Source: 70df8a3 dirty; the evidence was built from 30b0add with the Q15A files uncommitted, the same files later committed in 70df8a3, digest prefix 3f46088455e5 (full value in the manifests). The other uncommitted files at the time were the Q16 scripts, workflows and documents (outside the source digest) and the two user files named at the end. Evidence root: artifacts/quality/d3bcb9809d8e7960447ddc991ae6cf55a0bedd27-dirty-3f46088455e5/.
+Commit: 70df8a3 (code, tests, documents). The CHANGELOG and architecture.md were staged without their Q16 lines.
 Authorization: the user's instruction of 14 October 2026, "start q12a, then a15a then complete q16"; "a15a" is read as Q15A.
 
 Implemented, by plan action:
@@ -1560,8 +1560,8 @@ Next exact action: Q16, authorized by the 9 October authorization and the same i
 ## Q16
 ### Q16 completion (14 October 2026)
 Status: PASS locally with open items. The pull-request lane passes offline with strict dependency verification; the emulator lane passes on API 31; the packaging lane is BLOCKED for the certificate and the upgrade, as it must be without a signed candidate. API 33 and 36, the physical-device and benchmark lanes, and any hosted CI run are BLOCKED or not run (see below).
-Source: evidence taken on b40d596 dirty with the Q16 files uncommitted, digest prefix 9ca2bdfd2482 (gradle/verification-metadata.xml is in the digest and was changed before the runs; full value in the manifests). Committed as b3d6c77, which differs from the evidence state only in scripts/quality/test_verify.py (outside the digest; see below). Evidence: artifacts/quality/lanes/pr-20261014T112341Z, emulator-20261014T113650Z, packaging-20261014T114357Z, q16-guards*, q16-script-tests-02.txt.
-Commit: b3d6c77 (scripts, workflows, metadata, documents).
+Source: evidence taken on 9b5b704 dirty with the Q16 files uncommitted, digest prefix 9ca2bdfd2482 (gradle/verification-metadata.xml is in the digest and was changed before the runs; full value in the manifests). Committed as b932ef2, which differs from the evidence state only in scripts/quality/test_verify.py (outside the digest; see below). Evidence: artifacts/quality/lanes/pr-20261014T112341Z, emulator-20261014T113650Z, packaging-20261014T114357Z, q16-guards*, q16-script-tests-02.txt.
+Commit: b932ef2 (scripts, workflows, metadata, documents).
 Authorization: the 9 October authorization (Q03-Q18) and the user's instruction of 14 October 2026, "start q12a, then a15a then complete q16".
 
 Implemented, by plan item:
@@ -1579,7 +1579,7 @@ Implemented, by plan item:
 
 Verification:
 - pr lane, offline (pr-20261014T112341Z): PASS_LOCAL, all nine gates PASS. 975 JVM tests / 108 suites, zero failures; lint 85 warnings, 3 hints (as Q15A). Release APK SHA-256 227f23db493760d066315578dd41db276814f94cb81076b555cc853aa988f2e2 (unsigned). The build resolved everything under strict verification with the new metadata.
-- emulator lane, API 31 (emulator-20261014T113650Z): PASS_LOCAL, all four gates PASS. 46 tests, first attempt; pairing compared identities (revision b40d596, digest 9ca2bdfd...); network off (ping exit 2). App APK e41650d6449025ef82681cd530a4f8c6bcd8d1d3c45ce824f219170a137e847f, test APK d96ed1786ee4a2783ea00781c3e240ddbc1c24ae78b8abe7f7b282bfdcc9cf01. The serial appears in neither summary.
+- emulator lane, API 31 (emulator-20261014T113650Z): PASS_LOCAL, all four gates PASS. 46 tests, first attempt; pairing compared identities (revision 9b5b704, digest 9ca2bdfd...); network off (ping exit 2). App APK e41650d6449025ef82681cd530a4f8c6bcd8d1d3c45ce824f219170a137e847f, test APK d96ed1786ee4a2783ea00781c3e240ddbc1c24ae78b8abe7f7b282bfdcc9cf01. The serial appears in neither summary.
 - packaging lane (packaging-20261014T114357Z): BLOCKED. source-archive PASS (574 tracked files, none forbidden, state dirty so not an exact candidate), checksums PASS, release-identity BLOCKED (unsigned), upgrade BLOCKED (no --allow-install or --previous-apk).
 - Guards (q16-guards-*.txt): the emulator lane without --allow-install exits 2 with every gate BLOCKED and touches nothing; the device lane without --serial exits 2 ("a phone is never chosen automatically"); the benchmark lane pointed at the emulator exits 1 ("physical device only").
 - Script tests: 138, OK, inside the pr lane, and again after the change below (q16-script-tests-02.txt). test_verify.py adds 23, among them a missing gate is FAIL, an incomplete instrumentation log is rejected, a device needs --serial, nothing installs without permission, the summary holds no serial, the SDK lookup order, and no supported script holds a personal path.
@@ -1602,8 +1602,8 @@ Next exact action: Q17 (current documentation and packaging), inside the 9 Octob
 
 ### Q16A completion (14 October 2026)
 Status: PASS locally and on the disposable emulator, with open items. Overlapping lines, background vocals and the held-word pop and glow pass as JVM tests, as Robolectric drawings and on the API 31 fixture emulator with a synthetic word-timed song. Nothing was seen on a phone, no real song was played (the emulator has no network), and reduced motion was checked under Robolectric only (below).
-Source: evidence taken on 8500538 dirty with the Q16A files uncommitted, digest prefix 585746c18d43 (full value in the manifests). Committed as dc9fef3, which differs from the evidence state only in docs/quality/ci-lanes.md (one sentence; outside the digest). Evidence: artifacts/quality/8500538f03bb30e0ee7bab626b8cf3d5a6bb9245-dirty-585746c18d43/q16a-debug-05, q16a-release-02; artifacts/quality/lanes/emulator-20261014T135656Z (with q16a/: three device PNGs, the two number files, the logcat lines and a 22 s recording).
-Commit: dc9fef3 (code, tests, lane list, documents).
+Source: evidence taken on ddd77fb dirty with the Q16A files uncommitted, digest prefix 585746c18d43 (full value in the manifests). Committed as 24ab7f0, which differs from the evidence state only in docs/quality/ci-lanes.md (one sentence; outside the digest). Evidence: artifacts/quality/8500538f03bb30e0ee7bab626b8cf3d5a6bb9245-dirty-585746c18d43/q16a-debug-05, q16a-release-02; artifacts/quality/lanes/emulator-20261014T135656Z (with q16a/: three device PNGs, the two number files, the logcat lines and a 22 s recording).
+Commit: 24ab7f0 (code, tests, lane list, documents).
 Authorization: the user's instruction of 14 October 2026 ("integrate this into the current plan and execute this before the next phase starts ... do this before q17") and their four answers: background vocals included, white sweep with a pink glow, only held words grow and rise, emulator now and their phone later. The reference was the user's screen recording of an Apple Music lyrics view (the word "true" in the first line); it was watched, not stored in the repository.
 
 Implemented, by plan action:
@@ -1644,8 +1644,8 @@ Next exact action: Q17 (current documentation and packaging), inside the 9 Octob
 
 ### Q16B completion (15 October 2026)
 Status: PASS locally and on the disposable emulator, with open items. The letter pop, the held-word shake and reduced motion pass as JVM tests, as Robolectric drawings and on the API 31 fixture emulator with a synthetic word-timed song. The download decision and the home long-press menu pass as Robolectric tests. Nothing was seen on a phone, and the player's menu was not opened in a test (below).
-Source: evidence taken on 3794133 dirty with the Q16B files uncommitted, digest prefix 4d5e6b6fc727 (full value in the manifests). Committed as 39bb753 with exactly the evidence sources. Evidence: artifacts/quality/3794133099a05de54f2d34939b3a7cff1a6eb8f3-dirty-4d5e6b6fc727/q16b-debug-01, q16b-release-01; artifacts/quality/lanes/emulator-20261015T044536Z (with q16b/: device PNGs, the number files, the logcat lines and a 22 s recording).
-Commit: 39bb753 (code, tests, documents); plan entry 3794133.
+Source: evidence taken on 60167c6 dirty with the Q16B files uncommitted, digest prefix 4d5e6b6fc727 (full value in the manifests). Committed as 1a5a87c with exactly the evidence sources. Evidence: artifacts/quality/3794133099a05de54f2d34939b3a7cff1a6eb8f3-dirty-4d5e6b6fc727/q16b-debug-01, q16b-release-01; artifacts/quality/lanes/emulator-20261015T044536Z (with q16b/: device PNGs, the number files, the logcat lines and a 22 s recording).
+Commit: 1a5a87c (code, tests, documents); plan entry 60167c6.
 Authorization: the user's instruction of 15 October 2026 ("add this to the lyrics changes previously discussed and start work on all of them. stop before q17"), the lyrics request of 14 October 2026 and the user's answers to it: the shake goes on top of all the Q16A effects, letters rise 2.5 dp to start with, raised letters stay until the line scrolls away, reduced motion shows neither. For the menus: "remove download" for songs already downloaded, in pink, with a pink trash can in place of the download icon; the same fault reported for a song played from the home page.
 
 Implemented, by plan action:
@@ -1682,7 +1682,7 @@ Next exact action: Q17 (current documentation and packaging), inside the 9 Octob
 Status: PASS locally and on the disposable emulator. The Q16B open items above stand, except the lift size, which the user has now chosen.
 Request: the user asked, after seeing Q16B, to "change the jump to 1 dp, and reduce how much it shakes, make the shake much more subtle".
 Change: RiffLyrics.letterRise 2.5 dp -> 1 dp; RiffLyrics.heldShake 0.6 dp -> 0.25 dp (on the user's 2.5-dp-to-1-dp scale, a shimmer more than a wobble: about 0.5-0.7 px on a phone). Nothing else in the renderer changed. Tests take the lift from the token. The device test now measures the shake over 160 ms in 10 ms steps, long enough for the shake to swing both ways and too short for the glow to change much; with the smaller shake the old 360 ms window let the glow's own brightening (about 0.2 px) blur the measure.
-Source: evidence taken on 4270977 dirty with these five files uncommitted, digest prefix b564ff385103. Committed as e634796 with exactly the evidence sources. Evidence: artifacts/quality/4270977879eb3788601d953d1ed8ad767c5db303-dirty-b564ff385103/q16b-tune-debug-01, q16b-tune-release-01; artifacts/quality/lanes/emulator-20261015T055433Z (q16b/: device PNGs, number files, logcat lines, a 22 s recording).
+Source: evidence taken on 22fac8b dirty with these five files uncommitted, digest prefix b564ff385103. Committed as 563df64 with exactly the evidence sources. Evidence: artifacts/quality/4270977879eb3788601d953d1ed8ad767c5db303-dirty-b564ff385103/q16b-tune-debug-01, q16b-tune-release-01; artifacts/quality/lanes/emulator-20261015T055433Z (q16b/: device PNGs, number files, logcat lines, a 22 s recording).
 Verification:
 - q16b-tune-debug-01: PASS_LOCAL, first run, 993 / 110, zero failures, lint 85 warnings, 3 hints. App APK f9cb70516904224551a18631be825e7ad7ac8044c2d8431f483d999494ef58e4.
 - q16b-tune-release-01: PASS_LOCAL, first run, 993 / 110, zero failures; lint unchanged against q16b-release-01 (nothing added or removed). Release APK afa1ff9385f040899a630f8033847c3ce0c0652ed6c1e9f36469ece8a3f8acd2, 28,263,130 bytes (unsigned).
@@ -1694,19 +1694,19 @@ Next exact action: Q17, not started (the user said to stop before Q17).
 ### Q17 current documentation and packaging (15 October 2026)
 Status: PASS locally and on the disposable emulator. The candidate 0.10.0-rc1 is packaged and NOT published. Physical-phone, API 33/36 and live-provider checks remain BLOCKED for Q18.
 Request: the user said "start q17", then "finish q17, wait on q18 until i give you the phone". Inside the 9 October authorization (Q03-Q18); no publication, push, device install or account change.
-Changes, committed as 104072d, 2c3a891, 6fda5e6 and 08e9882:
+Changes, committed as b4efecc, 7df853b, b05cdb0 and 5b50b5b:
 - Documentation: README, docs/privacy.md, docs/features.md, docs/quality/architecture.md rewritten for the current source; new docs/quality/adr.md, testing.md, final-report.md (draft, Q18 completes it), docs/release-notes-0.10.0-rc1.md and the docs/README.md index; status notes on the security review, performance and provider-compatibility pages; historical banners on 50 older documents.
 - Licenses: docs/dependency-license-inventory.md regenerated (233 runtime dependencies: 223 Apache-2.0, 4 ML Kit terms, 3 Android SDK License, 2 GPL, 1 MIT; not legal certification); NOTICE.md corrected; CHANGELOG marked prepared, not published.
 - Packaging: scripts/package-source.ps1 writes the source archive from the files Git tracks and refuses a dirty tree; build-release-candidate.ps1 gains -Toolchain, -OutDir, -Offline and -Preview; the audit finds the Gradle cache through GRADLE_USER_HOME.
 - Preview build type: com.musicglass.personal.preview, label "Riff Preview", release certificate, installs beside the release without touching its data (the user's request for a test copy beside the installed app).
 - .gitattributes pins the digest-checked JSON fixtures to LF, and the release script writes timestamps the evidence collector accepts.
-Development runs, not evidence: the first three clean-worktree builds failed and each failure was fixed before the evidence run: CRLF fixtures in a fresh checkout (2c3a891), the license audit reading the worktree's empty cache (6fda5e6), and a seven-digit fractional timestamp (08e9882).
-Source: 08e9882 clean, digest prefix 797d7e1f3293, built offline in a clean Git worktree with build-release-candidate.ps1 -Offline -Preview.
+Development runs, not evidence: the first three clean-worktree builds failed and each failure was fixed before the evidence run: CRLF fixtures in a fresh checkout (7df853b), the license audit reading the worktree's empty cache (b05cdb0), and a seven-digit fractional timestamp (5b50b5b).
+Source: 5b50b5b clean, digest prefix 797d7e1f3293, built offline in a clean Git worktree with build-release-candidate.ps1 -Offline -Preview.
 Evidence: artifacts/quality/08e9882ce8ed6002da2f93479e25d5ccdf8add15-clean-797d7e1f3293/20261015T072513Z-534bc9a5; artifacts/quality/lanes/packaging-q17; package artifacts/release/riff-0.10.0-rc1/ (VALIDATION.md, SHA256SUMS.txt); the R8 mapping kept apart in artifacts/release/riff-0.10.0-rc1-private/.
 Verification:
 - Candidate evidence: PASS_LOCAL, 993 tests / 110 suites, zero failures, lint 85 warnings, 3 hints; instrumentation not run in that manifest (BLOCKED, no device in the build).
 - Release APK 47634ad096355a1ffa05ee1050f0ad00c99fb27af31c24a9402e1c818a940d6f, 28,279,514 bytes, arm64-v8a, certificate ac70342323a39eb9cbd1fe80a9a5b060e22c01ba9a9102a9f698367bca0bf6e1 (the same as rc20). Preview APK d2477255ca577f8899a586e2604dc732eabd7b4ba424e81ce861df6037c36559, same certificate; the 18 release-content checks pass against its package.
-- Source archive 95c347f3e1f314c34ff54b3d901e340cea511bf41625fbb4f96f93c2433456bc, 591 files; unpacked, its files equal the revision exactly (git status clean after resetting an index to 08e9882 over them).
+- Source archive 95c347f3e1f314c34ff54b3d901e340cea511bf41625fbb4f96f93c2433456bc, 591 files; unpacked, its files equal the revision exactly (git status clean after resetting an index to 5b50b5b over them).
 - Reproduction: two offline builds of the unpacked archive in different folders are byte-identical; with Git available the rebuild matches the candidate in 555 of 556 APK entries (classes.dex, Baseline Profile and build identity included), the exception being the build plugin's version-control record, which the worktree build could not fill. Signatures excluded.
 - Packaging lane (packaging-q17): PASS_LOCAL; source archive, release identity, checksums and an in-place update from 0.9.0-rc20 on emulator-5580 (first-install time unchanged, data kept) all PASS.
 - Riff Preview installed beside the candidate on the emulator and opened to Home (offline message, network off).
@@ -1724,7 +1724,7 @@ Next exact action: Q18 (final verification and release gates), not started; the 
 ### Q17A player fixes from the user's phone (15 October 2026)
 Status: PASS locally and on the disposable emulator. Nothing in it was checked on the phone yet; the start-up speed change in particular is not measured.
 Request: after installing Riff Preview, the user said "before q18 is started, i wanna squish some more bugs" and listed six, with a screenshot of the player mid-opening: (1) remove the outline around the close button and "now playing"; (2) remove the play video option; (3) with the lyrics page open, taps at the bottom sides start songs from the home page; (4) while the mini player turns into the player, text, icons and thumbnail overlap; (5) round the shuffle and loop icons like the others; (6) a new song takes long to start, and longer after the app has been away a long time. Q18 stays on hold until the user hands over the phone.
-Causes and changes, committed as 98d2050:
+Causes and changes, committed as 769a6e3:
 - (1) The "outline" was the Q13 scrim patches (scrimPatch/scrimLabel) behind the close button and the heading. Removed. The top shade of the artwork now holds RiffContrast.scrimForControl (0.46, 3:1 for a white icon over a white picture) down to PLAYER_TOP_SHADE_END (20% of the artwork) and fades out by 42%; the close button has a soft blurred shadow and the heading a text shadow. The heading over white artwork is about 3:1 rather than the 4.5:1 its patch gave (12 sp semi-bold, with a shadow): a trade-off the user's request implies, written in docs/quality/accessibility.md. scrimLabel and RiffSpace.scrimPatch, now unused, were deleted.
 - (2) The Play video button and its six strings are gone. Nothing else in the app started a song's video, so the pairing code (videoFor, MusicVideoPairing, replaceProvider) is now reached only by its tests; it was left in place. Live radio still shows its video.
 - (3) The lyrics layer (and the Ink layer under it during the transition) had no touch handler, and Compose gives a touch to the topmost overlapping sibling that listens, so a tap between the lyrics controls reached the home page underneath. New Modifier.blockTouchesBelow() (ScreenParts.kt) listens without consuming; the layer's own controls work as before.
@@ -1733,7 +1733,7 @@ Causes and changes, committed as 98d2050:
 - (6) Read from the code, not measured: (a) the pinned library's EJS solver prepares YouTube's player script in QuickJS and offers setPreprocessedPlayerCache for keeping the result; Riff did not use it, so every new :solver process (after RemoteCipherClient's 10-minute idle unbind, or after Android stopped the app) downloaded and prepared the script again before the first song. SolverService now gives the library PreprocessedPlayerCache (cacheDir/solver-players, the library's own 40-hex SHA-1 keys only, at most 3 files of at most 8 M characters, atomic replace, least recently used removed). (b) extractor.prewarm (configs, attestation, player script) ran once, 2 s after start. ProviderStreamResolver.warmUp now runs it again when the activity starts, at most once in 5 minutes (streamRewarmDue), logging stream_prewarm reason=foreground ms=N. Media3's start buffer is already 1 s (checked in the 1.11.1 jar); not changed. docs/privacy.md lists the new cache.
 - DiagnosticsScreenTest waits 30 s (WAIT_MS, as the other whole-screen Robolectric tests) instead of 10 s: under load it failed in three different cases today (the Q16A open item). Not a product change.
 Tests: PlayerFixesTest (12 JVM: no video button, one close-button name, shade depth, round strokes, a blocking layer keeps touches and the same layer without it does not, copies arrive before the hand-over, the disk cache's round trip, keys, size limits, least-recently-used trimming and half-written files, the re-warm interval). PlayerFixesDeviceTest (2 device, added to FIXTURE_CLASSES): the player and its morph at 0.5, 0.9, 0.965 and 0.98 drawn on the emulator with a fixture song and a white cover, kept as PNGs; real injected taps at the lower corners and centre of a blocking layer reach nothing beneath.
-Source: evidence taken on e025257 dirty, digest prefix 516a607a2fa9. Committed as 98d2050 with exactly the evidence sources. Evidence: artifacts/quality/e025257af2584fd094c380c64877f104ca4d5cf1-dirty-516a607a2fa9/q17a-debug-04, q17a-release-05; artifacts/quality/lanes/emulator-20261015T115439Z.
+Source: evidence taken on b6ad468 dirty, digest prefix 516a607a2fa9. Committed as 769a6e3 with exactly the evidence sources. Evidence: artifacts/quality/e025257af2584fd094c380c64877f104ca4d5cf1-dirty-516a607a2fa9/q17a-debug-04, q17a-release-05; artifacts/quality/lanes/emulator-20261015T115439Z.
 Verification:
 - q17a-debug-04: PASS_LOCAL, 1005 tests / 111 suites, zero failures; lint 85 warnings, 3 hints (unchanged). Debug APK 88669b85909fded8954c1a987982c79f709bd509e56d1fe5c64301c3166f92df.
 - q17a-release-05: PASS_LOCAL, 1005 / 111, zero failures; lint unchanged. Release APK (unsigned) dc491858cbd781acc8a7e5e29ccbdaafff781f0f7da5cd9afdf8d63062e699d3.
@@ -1751,7 +1751,7 @@ Open items, with rerun steps:
 Network use in this package: none.
 Device state: only the disposable fixture emulator (emulator-5580, API 31, network off), debug app and test APK installed by the lane; stopped afterwards. The user's phone was not connected during this package and nothing was installed on it.
 Not part of this package and not committed with it: scripts/download_favourites.py's remaining user change and docs/RIFF_EXCELLENCE_PLAN_2_SUPPLEMENT.md.
-Next exact action: offer the user a new Riff Preview built from 98d2050; then Q18 when the user hands over the phone.
+Next exact action: offer the user a new Riff Preview built from 769a6e3; then Q18 when the user hands over the phone.
 
 ### Downloads list race, "Index 3, size 3" (15 October 2026)
 Status: cause found and fixed; PASS locally (JVM). The open Q15 item and the Q17A open item "The Downloads list race" are closed by this entry.
@@ -1759,7 +1759,7 @@ Sightings: Q15 development run (AccessibilitySweepLargeWindowTest.downloads); q1
 Cause: createComposeRule() (compose-ui-test 1.11.4, the deprecated v1 rule) runs effects on an UnconfinedTestDispatcher, so DownloadsScreen's LaunchedEffect carried on on the Dispatchers.IO worker after withContext(Dispatchers.IO) and wrote entries, used and loaded from there, into the global snapshot, while the main thread could be measuring. The LazyColumn content read loaded and entries live (delegated locals captured by the lambda), so the item count was a derived state of those writes. In one measure, foundation 1.12.1 reads the item provider twice: once when it builds LazyLayoutMeasureScopeImpl (used for getKey) and once in the measure policy (used for the item count). A write that lands between the two reads gives a 3-item provider (not loaded: header, buttons, tools) for getKey and a 4-item count (loaded, empty-state row) for the loop, hence index 3 of size 3. In the app the effect runs on the main dispatcher, so it was a test-only race in practice, but nothing in the screen guaranteed it.
 Change (DownloadsScreen.kt): the loaded list is one state, DownloadListing? (null until loaded), written once and on the main thread (withContext(Dispatchers.Main.immediate), a no-op dispatch in the app). entries, loaded and used are plain values read from it during composition, so the lazy list's items change only when the screen recomposes.
 Test: DownloadsScreenTest.whatTheListLoadedIsWrittenOnTheMainThread (1 JVM) records snapshot writes made off the main thread from DownloadsScreen's own code while the screen loads to its empty state. Deterministic, not timing dependent: before the change it failed on every run ("write on DefaultDispatcher-worker-1"), and again with the main-thread hop removed by hand; it passes with the change. A first version also watched snapshot applies from any thread and caught a coroutine left over from another class in the same JVM; it now looks only at writes from this screen.
-Verification (worktree youthful-wright-c57334 on ed81a63 plus this change, gradlew --offline :app:testDebugUnitTest):
+Verification (worktree youthful-wright-c57334 on 293024d plus this change, gradlew --offline :app:testDebugUnitTest):
 - AccessibilitySweepTest + AccessibilitySweepLargeWindowTest + DownloadsScreenTest, --rerun 10 times in a row: 10 of 10 passed, 31 tests each, no "Index 3".
 - Once together: AccessibilitySweepTest, AccessibilitySweepLargeWindowTest, AccessibilitySweepLandscapeTest, PseudoLocaleSweepTest, SongDownloadMenuTest, Download*: 143 tests, zero failures.
 - Not run: the full collector (debug and release), lint, the emulator lane. The race was seen in 3 of many runs, so 10 clean runs alone would not prove the fix; the deterministic test is the evidence for the cause.
@@ -1771,7 +1771,7 @@ At the owner's request, before Q18 starts: Q18A needs the phone and the owner, Q
 ### Q18A1 player and lyrics, by eye, on the owner's phone (15 October 2026)
 Status: done, with four findings logged in docs/quality/q18-bugs.md (Q18-001 to Q18-004) and not fixed: at the owner's request bugs found in Q18 are logged and fixed together after all the testing.
 Authorization: the owner said "okay, lets start with q18a", then "yes, start a1, screenshots are fine". Rules set by the owner during A1: ask before every Q18 sub-phase; delete files testing leaves on the phone when testing is done; log bugs, fix later.
-Device and build: the owner's phone (Tier R candidate, Android 16), Riff Preview com.musicglass.personal.preview 0.10.0-rc1-preview built from 7f7ab8e (SHA-256 1239446a44e5c317fb6d593bc6f52efe5999e54ab9299b8992dc60f757327d4c), installed 15 Oct 2026 18:50 with the owner's confirmation. Riff Preview is signed in to the owner's own account; A1 only looked and tapped, nothing on the account was changed. The main app was not touched.
+Device and build: the owner's phone (Tier R candidate, Android 16), Riff Preview com.musicglass.personal.preview 0.10.0-rc1-preview built from 9783bdf (SHA-256 1239446a44e5c317fb6d593bc6f52efe5999e54ab9299b8992dc60f757327d4c), installed 15 Oct 2026 18:50 with the owner's confirmation. Riff Preview is signed in to the owner's own account; A1 only looked and tapped, nothing on the account was changed. The main app was not touched.
 Method: the owner did each step and reported; screenshots taken over USB with adb exec-out screencap straight to the computer (nothing saved on the phone), only while Riff Preview was in front (the helper refuses otherwise). Evidence: artifacts/quality/q18a/a1/.
 Results:
 1. Player opening and closing: FAIL, Q18-001. The doubled title and artist (and a faint second cover) still show at the mini-player end of the morph; the Q17A fix covered the full-player end. Owner's screenshot a1-01-user-mini-doubled.webp; open player a1-01-player-open.png.
@@ -1788,7 +1788,7 @@ Next exact action: ask the owner before A2 (listening).
 ### Q18A2 listening on the owner's phone (18 October 2026)
 Status: done. Crossfade, booster and normalization PASS on the speaker and on Bluetooth; wired headphones BLOCKED (the owner has none). One finding logged, not fixed: Q18-005 (seek stalls).
 Authorization: the owner said "start a2" (after asking whether A3 could go first, then choosing A2).
-Device and build: the owner's phone, Riff Preview 0.10.0-rc1-preview from 7f7ab8e (as A1). Songs played from the owner's own Riff Preview library; no account change.
+Device and build: the owner's phone, Riff Preview 0.10.0-rc1-preview from 9783bdf (as A1). Songs played from the owner's own Riff Preview library; no account change.
 Method: the owner listened and reported each step; screenshots over USB straight to the computer, only while Riff Preview was in front. Evidence: artifacts/quality/q18a/a2/.
 Starting settings (a2-00-settings-before.png): Volume booster on at 300 %, Normalize volume off, Crossfade on at 3 s. Restored to exactly these at the end (a2-99-settings-after.png).
 Results (owner's reports):
@@ -1806,7 +1806,7 @@ Next exact action: ask the owner before A3 (audio interruptions).
 
 ### Q18A3 audio focus and routes on the owner's phone (19 October 2026)
 
-Riff Preview 7f7ab8e, dummy test account, the owner's realme Buds Air7 over Bluetooth at volume 15, crossfade set to
+Riff Preview 9783bdf, dummy test account, the owner's realme Buds Air7 over Bluetooth at volume 15, crossfade set to
 12 s for the test (from 3 s; set back to 3 s afterwards). A helper kept seeking the playing song to 18 s before its
 end, so a 12 s blend ran about half the time; the owner acted whenever two songs overlapped and reported what they
 heard; each step was matched to Riff's log and Android's audio focus history (`artifacts/quality/q18a/a3/`).
@@ -1831,7 +1831,7 @@ have no accessible name (Q18-033). Riff Preview left paused, volume 15, crossfad
 ### Q18A4 TalkBack walk-through on the owner's phone (18 October 2026)
 Status: done. UX01-UX06 and UX08-UX10 PASS; UX04's spoken announcements not heard; UX07 BLOCKED (needs a second account); home-screen widgets not checked. No bug stands: two suspected from the accessibility tree (Q18-006, Q18-007) were withdrawn after the owner listened with TalkBack.
 Authorization: the owner asked whether A4 could go before A3, then said "start a4". Later the owner asked me to drive the phone and confirm results ("can you do it yourself, and i can just confirm the results?", then "can you do the spot check yourself too?").
-Device and build: the owner's phone, Riff Preview 0.10.0-rc1-preview from 7f7ab8e (as A1). Signed in to the owner's own account; nothing on the account was changed.
+Device and build: the owner's phone, Riff Preview 0.10.0-rc1-preview from 9783bdf (as A1). Signed in to the owner's own account; nothing on the account was changed.
 Method, three parts:
 1. UX01 by the owner with TalkBack on (first attempt was in the main app by mistake; my screenshot helper refused, and the owner repeated it in Riff Preview).
 2. UX02-UX10 driven by me over adb with TalkBack off: input taps, and the accessibility tree read with uiautomator dump straight to the computer (nothing saved on the phone); the owner watched. Evidence: artifacts/quality/q18a/a4/*.xml and *.png.
@@ -1878,7 +1878,7 @@ Rerun on the phone: pair a Bluetooth keyboard and follow the five keyboard steps
 
 ### Q18A6 test account sign-in and account isolation (18 October 2026)
 
-Riff Preview 7f7ab8e on the owner's phone, with the owner's dummy Google account. Sign-in through Change account
+Riff Preview 9783bdf on the owner's phone, with the owner's dummy Google account. Sign-in through Change account
 was blocked: Google moved to its country domain and Riff stopped with an error (Q18-009). The owner switched to the
 dummy account through Google's account chooser and Continue to Riff. After an earlier aborted attempt, Google's list
 showed the owner's account signed out while Riff still used it (Q18-010). Under the dummy account: Downloads 0
@@ -1897,7 +1897,7 @@ app was changed.
 
 ### Q18A8 feel checks (18 October 2026)
 
-Riff Preview 7f7ab8e on the owner's phone, on mains power, Wi-Fi. Cold start, three runs recorded over adb
+Riff Preview 9783bdf on the owner's phone, on mains power, Wi-Fi. Cold start, three runs recorded over adb
 (am start -W TotalTime 196 to 203 ms to the first frame; recordings pulled and deleted from the phone): the logo
 screen lasts 1.32, 1.32 and 1.37 s until Home's layout has fully replaced it (the fade starts at about 1.2 s), then
 grey placeholders until the real Home content at 3.1 to 4.1 s from the tap. The owner: the logo feels about right
@@ -1909,7 +1909,7 @@ Downloaded songs start at once (0 to 0.09 s). Evidence: artifacts/quality/q18a/a
 
 ### Q18C1 side-by-side device builds (18 October 2026)
 
-Source 09b6c05. With -PriffSideBySide=true the debug build is com.musicglass.personal.debug, launcher name "Riff
+Source 73579e2. With -PriffSideBySide=true the debug build is com.musicglass.personal.debug, launcher name "Riff
 Debug", version 0.10.0-rc1-debug, and its test APK com.musicglass.personal.debug.test. The seven instrumentations
 in src/androidTest/AndroidManifest.xml take their target from a placeholder set per variant, and
 OfflineSmokeInstrumentation starts the preview activity in the target's own package. verify.py builds the pair with
@@ -1936,10 +1936,10 @@ each install, reading logs and dumpsys for the session, and a short time with Wi
 while plugged in was turned on at the owner's request (stay_on_while_plugged_in was 0, now 15; to be restored in
 B12). Riff, Riff Preview and the older com.musicglass.personal.test were not touched.
 
-- device-20261018T140050Z (source 37fd4ea, app 847cccfd...4d79a367, test 92283679...0dac33cc): 51 reported OK, but
+- device-20261018T140050Z (source 62c218b, app 847cccfd...4d79a367, test 92283679...0dac33cc): 51 reported OK, but
   42 skipped themselves on the old "Emulator only" guard; FAIL. The guard dates from when debug shared the main
-  app's package. 53e7e1d replaces it with disposableInstall(): an emulator or com.musicglass.personal.debug.
-- device-20261018T141540Z (source 53e7e1d, app 32be77a2...0fbf6b9d25, test 29c14059...5b53ea4b): 48 of 51 pass in
+  app's package. 8590a29 replaces it with disposableInstall(): an emulator or com.musicglass.personal.debug.
+- device-20261018T141540Z (source 8590a29, app 32be77a2...0fbf6b9d25, test 29c14059...5b53ea4b): 48 of 51 pass in
   363 s. The other three need the phone offline: two DownloadLifecycleDeviceTest cases failed and one
   RecoveryDeviceTest case skipped, because the network was on.
 - Offline rerun of those three (offline-rerun.txt), Wi-Fi and mobile data off for 50 s with ping failing, then both
@@ -1955,7 +1955,7 @@ B12). Riff, Riff Preview and the older com.musicglass.personal.test were not tou
 
 ### Q18B3 playback robustness on the owner's phone (18 October 2026)
 
-Riff Preview 7f7ab8e, the owner's account, phone speaker, Wi-Fi and mobile data on, VPN off. Driven over adb,
+Riff Preview 9783bdf, the owner's account, phone speaker, Wi-Fi and mobile data on, VPN off. Driven over adb,
 media-session state logged throughout (artifacts/quality/q18b/b3/b3-playback-state.log).
 
 1. Rapid selections, PASS: three Speed dial tiles tapped within 0.66 s. Gwyn was loading for 0.2 s and dropped,
@@ -1979,7 +1979,7 @@ Wi-Fi, mobile data, Bluetooth and aeroplane mode as before; Riff Preview left pa
 
 ### Q18B6 export and import on the owner's phone (18 October 2026)
 
-Riff Preview 7f7ab8e, the owner's account, Settings > Privacy and data, driven over adb with the system file picker
+Riff Preview 9783bdf, the owner's account, Settings > Privacy and data, driven over adb with the system file picker
 (com.google.android.documentsui). Evidence in artifacts/quality/q18b/b6/ (screen trees; the exported file is kept
 there only, gitignored, because it holds the owner's history; only its structure was read).
 
@@ -2002,7 +2002,7 @@ there only, gitignored, because it holds the owner's history; only its structure
 
 ### Q18B5 downloads under interruption on the owner's phone (18 October 2026)
 
-Riff Preview 7f7ab8e, the owner's account, online (Wi-Fi and mobile data, VPN off). Riff was force-stopped with adb
+Riff Preview 9783bdf, the owner's account, online (Wi-Fi and mobile data, VPN off). Riff was force-stopped with adb
 while a download was in a given phase, then reopened; the phase was read from the Downloads screen and the result
 from the download_reconcile log line, the Downloads rows and the job scheduler. Evidence in artifacts/quality/q18b/b5/
 (screen trees, run2-kill.txt, run3-phasekill.txt, run4-reboot.txt, run1-job-history.txt, riff-log-2040-2100.txt).
@@ -2075,7 +2075,7 @@ from the app's own user with run-as (the receivers are not exported). Evidence i
 
 Done overnight under the owner's delegation. Riff Benchmark (com.musicglass.personal.benchmark, benchmarkRelease, fixture
 feed) and the macrobenchmark test APK (com.musicglass.personal.macrobenchmark), both debug-signed with their own
-packages, built from 9a253bb and installed beside Riff; hashes in artifacts/quality/q18b/b7/apks.sha256. Phone I2217,
+packages, built from 2ea66b0 and installed beside Riff; hashes in artifacts/quality/q18b/b7/apks.sha256. Phone I2217,
 iQOO/I2217/I2217:16/BP2A.250605.031.A3, on its charger at 100%, 38.5-39.3 C (warm: it charges with the screen on), system
 animations on (scales 1.0), display at 120 Hz. Aeroplane mode with Wi-Fi and data off for the runs; all restored after.
 
@@ -2100,7 +2100,7 @@ animations on (scales 1.0), display at 120 Hz. Aeroplane mode with Wi-Fi and dat
 
 ### Q18B8 offline soak on the owner's phone (19 October 2026, overnight)
 
-Riff Preview (7f7ab8e) on the I2217, signed in with the dummy test account, Wi-Fi and mobile data off, the
+Riff Preview (9783bdf) on the I2217, signed in with the dummy test account, Wi-Fi and mobile data off, the
 13-song album the test account had downloaded playing with repeat all, screen off, app in the background, music
 volume muted for the night. 00:31:51 to 02:31:59, sampled every 5 minutes (`artifacts/quality/q18b/b8/
 soak-samples.csv`, 25 samples; `logcat-soak.txt`; `soak-events.txt`). **PASS**: one process the whole time (pid
@@ -2177,7 +2177,7 @@ Q18-024. Note: the triage count differs from the split's "85 warnings" because C
 System images google_apis x86_64 for API 33 and API 36 downloaded with sdkmanager (`artifacts/quality/q18c/c2/
 sdkmanager.log`; the owner's overnight delegation covered the network use). Two disposable AVDs in
 `.toolchain/q18-avd` (720x1280, 2 GB, swiftshader). Emulator lane with the network off on each, source at
-0549229: **API 33 PASS** (51 of 51, lane emulator-20261018T200636Z) and **API 36 PASS** (51 of 51, lane
+4a6a826: **API 33 PASS** (51 of 51, lane emulator-20261018T200636Z) and **API 36 PASS** (51 of 51, lane
 emulator-20261018T195407Z); the network was confirmed off (mobile_data 0, no default network) before and after
 each run. Two earlier API 36 attempts are kept, not hidden: the first ran 49 of 51 because the lane switched mobile
 data off before telephony was up, the setting did not stick and the emulator's cellular network connected mid-run,
@@ -2189,7 +2189,7 @@ reaches it and the lane's downloads finish in seconds: logged as a test gap with
 
 ### Q18C6 fresh-clone lanes (19 October 2026, overnight)
 
-A fresh clone of commit 0549229 in a separate folder (no build outputs, no local caches beyond the shared Gradle
+A fresh clone of commit 4a6a826 in a separate folder (no build outputs, no local caches beyond the shared Gradle
 home), PR lane run offline: build, artifactIdentity, jvm (1006 tests, 0 failures), lint, release-content, apk and
 solver-seam PASS; script-tests and static FAIL, both only from the known Q18-016 entries and nothing new
 (`artifacts/quality/q18c/c6-pr-lane.txt`). Packaging lane: source-archive PASS, checksums PASS; release-identity
@@ -2234,7 +2234,7 @@ The second pass, after the fix package, updates the rows the fixes touch and fee
 
 Authorized by the owner on 19 October 2026, working by remote control with no phone: the fix package runs before
 B8's live soak, B9 and B10, and each fix gets a C10 test (JVM or emulator) plus its B13 or A9 device check in the
-split. Q18-013 (the sign-in overhaul) is on hold for the owner. Commits 2a83c85 to the R8 and benchmark commit, all
+split. Q18-013 (the sign-in overhaul) is on hold for the owner. Commits 769435c to the R8 and benchmark commit, all
 local; nothing pushed. Owner decisions the same day: no stored Home feed (Q18-014), PLY05 retired as a device case
 (Q18-029), download R8 and a newer androidx.benchmark (Q18-023, Q18-024), boot the disposable emulators.
 
@@ -2242,7 +2242,7 @@ Result, of 34 bugs: 25 fixed and waiting for their device checks; 3 partly fixed
 gap, unmeasured; Q18-023, tried with an alpha runner, decided on the phone; Q18-026, the emulator test through the
 real service not written); 1 closed by decision (Q18-029); 3 open (Q18-013 on hold; Q18-015 measure first; Q18-030
 needs a trace); 2 withdrawn on 18 October (Q18-006, Q18-007). docs/quality/q18-bugs.md holds each status with its test.
-(The status commit 592abad says 25 fixed in its message; the correct count then was 23.)
+(The status commit d67b59b says 25 fixed in its message; the correct count then was 23.)
 
 Behaviour changes the owner should know about:
 - Q18-020: tapping play or pause during a network wait now pauses (it used to start a retry); Android, the lock
@@ -2256,15 +2256,15 @@ Behaviour changes the owner should know about:
   in onCreate, about 0.74 s earlier.
 
 Per fix (commit, test):
-- Q18-021 2a83c85: downloads left waiting start again on MainActivity.onResume; DownloadSchedulingTest (2).
-- Q18-009, 027, 028 b41fc0c: Google's country domains (google.com/supported_domains, 186 plus google.com) allowed
+- Q18-021 769435c: downloads left waiting start again on MainActivity.onResume; DownloadSchedulingTest (2).
+- Q18-009, 027, 028 bad44f1: Google's country domains (google.com/supported_domains, 186 plus google.com) allowed
   for sign-in only, look-alikes blocked; allowContentAccess false; the blocked-host event names the class only.
-- Q18-010 2b978d1: a digest of the sign-in cookies (no cookie value stored) ties them to the committed account.
-- Q18-012 b1b8655, Q18-017 ef1ada0, Q18-022 badd785, Q18-033 and Q18-011 76fab2a, Q18-031 15fa18b, Q18-032 93cc434,
-  Q18-034 176d2ef, Q18-003 a8c0727, Q18-005 0e3aa4f (part), Q18-014 fec4282, Q18-018 d2d49ad (also carries
-  Q18-019's restore hunk, said in fe05485's message), Q18-004 41bca06, Q18-016 2b70181, Q18-019 fe05485, Q18-020
-  2184a14, Q18-024 9f92e30 and the R8 pin, Q18-025 3ee8e59, Q18-002 and Q18-008 067abc6, Q18-001 c9b3123, Q18-026
-  be835ba (part). The test for each is in its q18-bugs.md row.
+- Q18-010 8546833: a digest of the sign-in cookies (no cookie value stored) ties them to the committed account.
+- Q18-012 ca17d46, Q18-017 b8b2504, Q18-022 3747994, Q18-033 and Q18-011 5738202, Q18-031 8f9fbd9, Q18-032 89bee5e,
+  Q18-034 d8bf6bc, Q18-003 59a94cc, Q18-005 988777c (part), Q18-014 48dc4d7, Q18-018 e089fbf (also carries
+  Q18-019's restore hunk, said in 407afaa's message), Q18-004 f95fb2c, Q18-016 424db43, Q18-019 407afaa, Q18-020
+  3f26d84, Q18-024 b211e19 and the R8 pin, Q18-025 d6e40bb, Q18-002 and Q18-008 0ed6dd1, Q18-001 03ce2a1, Q18-026
+  d29bc8b (part). The test for each is in its q18-bugs.md row.
 - Q18-024: R8 9.1.56 pinned in the root buildscript (9.1.29 is the first that reads Kotlin 2.4 metadata; 9.1.56 is
   that line's newest patch). The 179 "error occurred when parsing kotlin metadata" lines per shrunk build are now 0;
   the new R8 prints two "Class file resource provider does not support async parsing" notices instead (AGP 8.13's
@@ -2278,8 +2278,8 @@ Per fix (commit, test):
   narrow as before.
 
 Verification:
-- JVM: the full suite, 1034 tests, 0 failures (after fec4282); each later fix ran its own tests and the pr lane.
-- Emulator lane, source at f4681d2 with the fixes, network off, one emulator at a time: API 36 PASS (51 of 51,
+- JVM: the full suite, 1034 tests, 0 failures (after 48dc4d7); each later fix ran its own tests and the pr lane.
+- Emulator lane, source at 045fa1f with the fixes, network off, one emulator at a time: API 36 PASS (51 of 51,
   emulator-20261019T072519Z), API 33 PASS (51 of 51, emulator-20261019T073512Z), API 31 PASS (51 of 51,
   emulator-20261019T074257Z). These include Q18-020's RecoveryDeviceTest assertions and Q18-025's network gate
   (passed on the first boot of each). The source state reads "dirty" only for the owner's uncommitted
@@ -2295,14 +2295,14 @@ packaging lanes, C8, A7, B12, C9. The owner deletes C:\q18c6 and sets the refres
 ### Q18F Q18-026 emulator test; Q18-035 found and fixed; R8 pin withdrawn (19 October 2026)
 
 Asked by the owner the same day ("Yes write the q18-026 test now").
-- DownloadTimeLimitDeviceTest (a6233aa): the real download service, two songs queued, a stream that never answers
+- DownloadTimeLimitDeviceTest (3ff183a): the real download service, two songs queued, a stream that never answers
   (OfflineDownloadService.runtimeFor, the process's runtime unless a test replaces it). The test shortens the dataSync
   limit (device_config activity_manager data_sync_fgs_timeout_duration 10000) and turns on FGS_INTRODUCE_TIME_LIMITS for
   the debug package (am compat enable --no-kill), and puts both back afterwards. It checks download_foreground_timeout,
   that the service stopped, that onTimeout alone rescheduled the job (the job the start scheduled is cancelled first),
   that both songs are still queued and that the engine is free again. verify.py runs it only on emulators from API 35
   (fixture_classes): it changes system settings, and the lane's strict reader rightly counts a skip as not passed.
-- The R8 9.1.56 pin (32fc7e3) is withdrawn (968a6b1). Its D8 also compiles debug builds; with it the first run of
+- The R8 9.1.56 pin (0caa50f) is withdrawn (34c7cb4). Its D8 also compiles debug builds; with it the first run of
   the test aborted the runtime when the cancelled run rethrew ("Check failed: throw_dex_pc < InsnsSizeInCodeUnits").
   Without the pin the test passed. Q18-024 is partly fixed again; the 179 R8 warnings return until an AGP that bundles
   R8 9.1.29 or newer is adopted (an AGP upgrade, for the owner).
@@ -2312,7 +2312,7 @@ Asked by the owner the same day ("Yes write the q18-026 test now").
   with temporary logs, removed before committing: the song's cancellation handler ran to its rethrow and the run's
   finally never ran. The run's coroutine was one method of 71,252 dex code units in a debug build (7.6 KB of JVM
   bytecode; D8's debug translation keeps every local alive across each catch region), past 65,535. The shrunk release
-  build has no method over 30,000 units, so Riff Preview is not known to be affected. Fixed (8985304): one song of a run
+  build has no method over 30,000 units, so Riff Preview is not known to be affected. Fixed (917467e): one song of a run
   is its own function (41,440 units), and the run's closes are one function.
 - Verification: download JVM tests 135, 0 failures; script tests 29 OK; emulator lane API 36 PASS 52 of 52
   (emulator-20261019T094812Z), API 33 PASS 51 of 51 (emulator-20261019T102310Z), API 31 PASS 51 of 51
@@ -2338,7 +2338,7 @@ Asked by the owner the same day ("Yes write the q18-026 test now").
 ### Feature requests F1 to F5 and the Q18-013 sign-in built (19 October 2026)
 - The owner asked for the two waves (not the record) on the lyric card, today's sliders unchanged in the settings
   compartments, the storage budget kept a slider, and then to build everything.
-- F3 21d9372, F1 9c57bec, F4 75da2ed, F5 7fbf4ca, F2 fa9c650; statuses in feature-requests.md.
+- F3 7e18793, F1 ca7f8b2, F4 f5f9d0d, F5 10bc24d, F2 83ca186; statuses in feature-requests.md.
 - Q18-013: the sign-in rebuilt to sign-in-design.md: screens 1, 1b and 2 to 6, the travelling record (ring drawn as part
   of it), the frosted glass, saved accounts (name, email, last use; never cookies; listed in docs/privacy.md), the
   agreed transition lengths, the 5 to 6 grow, glow and aura. Riff now finishes by itself when Google hands back (when
@@ -2355,12 +2355,12 @@ Asked by the owner the same day ("Yes write the q18-026 test now").
 ### Q19F fix round 2 (19 October 2026)
 - Started at the owner's word ("lets start with q19f"); plan in docs/quality/final-stretch-plan.md, decisions D8 (no
   AGP upgrade), D9 (supplement in part) and D10 (rc2 candidates, 0.10.0 final) recorded there.
-- F1 6c31a74: Q18-037 (cause confirmed by a picture test before the fix: the line clip cut the sung line's grow) and
+- F1 3419cc3: Q18-037 (cause confirmed by a picture test before the fix: the line clip cut the sung line's grow) and
   Q18-036 (the Aurora card look; render kept in artifacts/quality/q19/f1/aurora-card.png).
-- F2 f463a14: Q18-038 (real liked-song and playlist counts) and Q18-039 (Checking at its agreed pace, at least 7.4 s,
+- F2 0ef31cb: Q18-038 (real liked-song and playlist counts) and Q18-039 (Checking at its agreed pace, at least 7.4 s,
   then the full 5 to 6). No live call was made; the header count is read in the shape YouTube's playlist headers use,
   to be compared with Riff's Library count in Q19B3.
-- F3 9713908: LyricShareDeviceTest (content:// share, nothing outside cache/shared_lyrics, one saved picture, none on
+- F3 1289bda: LyricShareDeviceTest (content:// share, nothing outside cache/shared_lyrics, one saved picture, none on
   failure; compiled, runs in Q19C2) and SettingsCompartmentsTest (JVM).
 - F4: lint triage of the new warnings (lint-triage.md, Q19F4 section): 21 unused sign-in strings removed, the record's
   offset made a lambda, the rest accepted with reasons; 107 to 85 warnings, 0 errors. Security review section 9 for
@@ -2385,7 +2385,7 @@ Asked by the owner the same day ("Yes write the q18-026 test now").
   phone in Q19F.
 
 ### Q19C computer checks (19 October 2026)
-- Started at the owner's word ("Start q19c"). Source 6328a8d, then the rc2 version bump; evidence in
+- Started at the owner's word ("Start q19c"). Source 1a09526, then the rc2 version bump; evidence in
   artifacts/quality/q19 (local, not committed). Bugs found are logged and left for Q19G, as agreed.
 - C1, pr lane (artifacts/quality/q19/c1): build, artifact identity, JVM, lint, APK and solver seam PASS; script tests,
   static and release content FAIL. The static check finds six raw sizes and AccountScreen.kt past its line limit, all
@@ -2440,7 +2440,7 @@ Asked by the owner the same day ("Yes write the q18-026 test now").
   awake while charging, test apps kept, airplane mode briefly, and the Q19G G1 fixes with local commits. Not done, as
   not granted: signing in, B3, the B5 capture, B7 to B9, anything on com.musicglass.personal, any push. Evidence in
   artifacts/quality/q19/{b1,b1-run2,b2,b4,b5,b6,g1} (local, not committed).
-- Q19G G1 (6bcce26, 71efa28, ec0f53c): Q18-042 (sizes into RiffSignIn and RiffLyrics; the sign-in screens moved to
+- Q19G G1 (9012924, 2c690b2, 39bd2e2): Q18-042 (sizes into RiffSignIn and RiffLyrics; the sign-in screens moved to
   SignInScreens.kt; AccountScreen.kt 513 lines), Q18-043 (only the reviewed share provider passes), Q18-044 (every
   device-test class placed in a lane or named with its reason), Q18-045 (IntentCompat in the test), Q18-046 (a popup
   with nothing to blur gets a near-solid backing; names have the row's width), Q18-047 (apksigner decides whether an
@@ -2449,18 +2449,18 @@ Asked by the owner the same day ("Yes write the q18-026 test now").
   check including the pinned certificate; the benchmark APK fails the certificate, as it should.
 - B1, device lane on the phone (I2217, Android 16, tier R). The first run, during my edits, failed artifact identity
   (the tree changed under it) and 2 DownloadLifecycleDeviceTest cases that need the network off (the case map says B1
-  runs offline). Rerun on 6bcce26 with airplane mode on and confirmed unreachable: 54 of 54, PASS_LOCAL, 13 classes
+  runs offline). Rerun on 9012924 with airplane mode on and confirmed unreachable: 54 of 54, PASS_LOCAL, 13 classes
   including LyricShareDeviceTest (app APK 5fe4523d...aef, test APK 970d1ddc...12e). Airplane mode off afterwards.
 - Emulator lane, API 33 (riff_q18_api33, network off): the new check that no account name is cut short first failed
   on every name: hasVisualOverflow reads an ellipsized paragraph as overflowing, since it is laid out at the full width
-  allowed. The test now asks whether the line was ellipsized. Rerun on ec0f53c: 60 of 60, PASS_LOCAL, 14 classes;
+  allowed. The test now asks whether the line was ellipsized. Rerun on 39bd2e2: 60 of 60, PASS_LOCAL, 14 classes;
   SignInScreensDeviceTest 6 of 6; the pictures show whole names and a readable remove menu. Pictures deleted from the
-  emulator afterwards; the emulator stopped. Later, on ec0f53c: API 31 (riff_q02_fixture) 60 of 60 and API 36
+  emulator afterwards; the emulator stopped. Later, on 39bd2e2: API 31 (riff_q02_fixture) 60 of 60 and API 36
   (riff_q18_api36) 61 of 61, both PASS_LOCAL with LyricShareDeviceTest, so Q18-045 passes on Riff's minimum API.
 - B2: the development-key Riff Preview (rc1, code 22) uninstalled and riff-0.10.0-rc2-preview.apk installed. On the
   phone: version 0.10.0-rc2-preview, code 23; the installed base.apk is byte-identical to the release file (1a870dd1...
   e46b) and signed with the pinned certificate ac703423...f6e1. Opened signed out: Home with Speed dial and Quick picks,
-  no crash. Its version line reads "cc56bee6a8dc · dirty": rc2 was built with -AllowDirty while the owner's own change
+  no crash. Its version line reads "f1e5eb4c7dc7 · dirty": rc2 was built with -AllowDirty while the owner's own change
   to scripts/download_favourites.py was uncommitted. Worth a clean tree (or that file set aside) for rc3 in G2.
 - B4 without an account, on the signed rc2 Preview with media volume at 0: a song played signed out; lyrics came from
   LRCLIB, line synced; holding a line started sharing ("1 of 5 lines"), a tap added the next; the four looks render and
@@ -2502,12 +2502,12 @@ Asked by the owner the same day ("Yes write the q18-026 test now").
 
 ### The owner's answers on Q18-049, Q18-050 and Q18-030 (20 October 2026, morning)
 - Q18-049: not a bug; liquid glass is meant to show what is beneath it. At the owner's request frosted glass is now the
-  default and wraps at its rim like liquid glass (2ac10a8): the frosted pass bends its blurred backdrop by the glass
+  default and wraps at its rim like liquid glass (8c9e6d4): the frosted pass bends its blurred backdrop by the glass
   intensity, and its frost thins toward the edge so the liquid layer's bend of the sharp backdrop shows through, while
   the middle stays frosted and the bar's words readable. A choice already made in Settings is kept. Checked on the API
   36 emulator (artifacts/quality/q19/glass: the bar over a Settings slider and its title, liquid and frosted side by
   side). JVM tests, lint, static checks pass. Android 12 has no AGSL and keeps the plain blur.
-- Q18-050: the owner left the choice to me; option (b), no new artifacts trusted (10b96ac). The benchmark lane installs
+- Q18-050: the owner left the choice to me; option (b), no new artifacts trusted (8a25e5d). The benchmark lane installs
   and runs Macrobenchmark itself and stops a run silent for 15 minutes as BLOCKED (Q18-023). Script tests 153 of 153.
   Not yet run on the phone, which was unplugged this morning.
 - Q18-030: the owner left the choice to me; trace_processor_shell.exe v50.1 fetched from Google's Perfetto artifact
@@ -2528,7 +2528,7 @@ Asked by the owner the same day ("Yes write the q18-026 test now").
 ### Owner's feature requests and computer work (20 October 2026, afternoon)
 - The player's clock counts hours (1:43:39, not 103:39). Pin to speed dial: songs, episodes, podcasts, albums,
   playlists and artists from the long-press menu and the player's menu; stored on the phone, loaded with Home (also
-  when the feed fails), first in pin order with a pin badge, up to 27, All only (2968f83). SpeedDialPinsTest.
+  when the feed fails), first in pin order with a pin badge, up to 27, All only (2e9c026). SpeedDialPinsTest.
 - Pins travel in the local data file with the device's section and are added on import after the pins already
   there, never pushing one out (LocalDataTransferTest round trip, SpeedDialPinsTest).
 - Q18-051, a start-up crash seen once on the emulator, fixed: the provider is built on the main thread before the
@@ -2536,10 +2536,10 @@ Asked by the owner the same day ("Yes write the q18-026 test now").
   menus were checked by test and compile only; the phone check is in B3/B4.
 
 ### Q19G G2 preparation: rc3 (20 October 2026, afternoon)
-- Version 0.10.0-rc3, code 24 (D10), commit f540aed. A clean worktree of that commit at ..\Riff-rc3 (git worktree,
+- Version 0.10.0-rc3, code 24 (D10), commit 1237025. A clean worktree of that commit at ..\Riff-rc3 (git worktree,
   detached; the main checkout and the owner's uncommitted download_favourites.py untouched), so the candidate's
   identity reads clean without -AllowDirty.
-- Side-by-side builds there, all sourceState clean at f540aed, debug key 932eb205...04e0
+- Side-by-side builds there, all sourceState clean at 1237025, debug key 932eb205...04e0
   (artifacts/quality/q19/g2/candidates.txt, copies in g2/apks): Riff Debug 7383c275...d371, its test APK
   d647954c...564, Riff Benchmark 2a9d72b2...fa2b, macrobenchmark 67462ad2...a1fb.
 - Emulator lane on that worktree, API 33 (riff_q18_api33, network off): 60 of 60, PASS_LOCAL
@@ -2566,7 +2566,7 @@ Asked by the owner the same day ("Yes write the q18-026 test now").
 - Checks: 1118 JVM tests, lint, androidTest compile: pass. Static checks: one finding, in AudioSessionEffects.kt:45,
   a file this work did not touch (its line is unchanged since the last commit).
 - Not checked: the folder picker, the MediaStore folder, and a real uninstall and reinstall (phone or emulator);
-  a live dislike and its undo on a signed-in account (phone, owner's approval). rc3 (f540aed) predates this work and
+  a live dislike and its undo on a signed-in account (phone, owner's approval). rc3 (1237025) predates this work and
   does not contain it.
 
 ### Final plan revised; D11 (20 October 2026, evening)
@@ -2585,9 +2585,9 @@ Asked by the owner the same day ("Yes write the q18-026 test now").
   on a fresh install with a choice kept, and the backup writing, rewriting, reading and removing its files in
   Documents through MediaStore. F10 has no device part (no fixture server on the device); JVM tests and B7 cover it.
 - Found and fixed on the way (both new with F9, never in a release; logged in q18-bugs.md):
-  - Q18-052 (bb37685): a backup started by a privacy clear removed the working copy of a waiting import (the lane's
+  - Q18-052 (4949fcc): a backup started by a privacy clear removed the working copy of a waiting import (the lane's
     LocalDataTransferDeviceTest, 2 cases). Each transfer step now has its own working file.
-  - Q18-053 (47bcb8b): the reinstall check by hand restored nothing. Opening the picker sent Riff off the screen, the
+  - Q18-053 (afd1d5c): the reinstall check by hand restored nothing. Opening the picker sent Riff off the screen, the
     empty new install backed up, Android numbered its file, and the restore took the newest. Now an empty install
     writes nothing before its restore offer, the newest file with data wins, and Riff writes over its own numbered file.
 - Reinstall check on the API 33 emulator after the fix (artifacts/quality/q19/c7/reinstall2): a seeded pin backed up
@@ -2595,9 +2595,9 @@ Asked by the owner the same day ("Yes write the q18-026 test now").
   picker at Documents/Riff Backup (debug); Use this folder, Allow; "Backup restored: 1 setting, 1 speed dial pin." and
   the pin on Home with the network off. Not now: the offer did not return, and two later backups wrote over one
   numbered file instead of adding more. Test files and the debug app removed from the emulator afterwards.
-- C2 on 3c94f48: API 33 65 of 65, API 31 65 of 65, API 36 66 of 66 (it did not crash this time), all PASS_LOCAL,
+- C2 on e4f91c1: API 33 65 of 65, API 31 65 of 65, API 36 66 of 66 (it did not crash this time), all PASS_LOCAL,
   evidence in artifacts/quality/q19/c7. Documents cleared and the debug app removed on each; emulators stopped.
-- C8: version 0.10.0-rc4, code 25 (aa4fde0), in a clean worktree at ..\Riff-rc4. C1 pr lane there: every check PASS
+- C8: version 0.10.0-rc4, code 25 (5072183), in a clean worktree at ..\Riff-rc4. C1 pr lane there: every check PASS
   (PASS_LOCAL), script tests, static, build, artifact identity, JVM, lint, release content, APK, solver seam.
   Side-by-side builds (artifacts/quality/q19/c8/candidates.txt, copies in c8/apks), debug key 932eb205...04e0: Riff
   Debug 85822665...3b03 (com.musicglass.personal.debug, 0.10.0-rc4-debug), its test APK d4622777...33b3, Riff
@@ -2609,8 +2609,8 @@ Asked by the owner the same day ("Yes write the q18-026 test now").
 ### Swipe back always goes to the song before; rc4 re-cut before signing (20 October 2026, night)
 - Owner: the Previous button keeps F3 (restart after 10 s), but a swipe back on the player always goes to the song
   before. New PlaybackGateway.previousSong (the first song of the queue, with none before it, starts again); the
-  artwork swipe calls it (1ffce77). C10: PlaybackToggleTest, a recording player 95 s and 3 s into a song.
-- rc4 had not been signed, so it was moved to 1ffce77 (still 0.10.0-rc4, code 25; the aa4fde0 builds were never
+  artwork swipe calls it (8df9196). C10: PlaybackToggleTest, a recording player 95 s and 3 s into a song.
+- rc4 had not been signed, so it was moved to 8df9196 (still 0.10.0-rc4, code 25; the 5072183 builds were never
   signed or installed and are replaced). ..\Riff-rc4 moved there, clean. pr lane every check PASS; emulator lane API
   33 65 of 65 (emulator cleaned, stopped). Builds, debug key: Riff Debug a7b112bc...7433, test APK 1ef65392...73ff,
   Riff Benchmark 46e47fec...24fc, macrobenchmark 67462ad2...a1fb (artifacts/quality/q19/c8/candidates.txt).
@@ -2618,7 +2618,7 @@ Asked by the owner the same day ("Yes write the q18-026 test now").
   limit) deleted with long-path support; rc3's evidence stays in artifacts/quality/q19/g2.
 
 ### C8 and C6 on the signed rc4 (20 October 2026, night)
-- The owner ran scripts/build-release-candidate.ps1 -Preview -Offline in ..\Riff-rc4 at 1ffce77 (clean; the script's
+- The owner ran scripts/build-release-candidate.ps1 -Preview -Offline in ..\Riff-rc4 at 8df9196 (clean; the script's
   release evidence PASS_LOCAL). artifacts/release: riff-0.10.0-rc4.apk (efb14adc...e07e, 28,496,830 bytes, Riff,
   com.musicglass.personal) and riff-0.10.0-rc4-preview.apk (fae8a352...a173, 28,497,238 bytes, Riff Preview); both
   version 25, arm64-v8a only, not debuggable, v2-signed with the pinned certificate ac703423...f6e1; SHA256SUMS.txt
@@ -2664,20 +2664,20 @@ Asked by the owner the same day ("Yes write the q18-026 test now").
   player's 22 sp bold title scaled down, laid over the still-drawn mini player. Now they start as exact copies of the
   mini player's title, artist and cover and swap with it in one frame. New device test compares the slid mini player
   with it at rest: old code 2787 pixels differ (the picture matches the owner's), fixed 160 (a 1 px shift of the
-  fixture cover's lines). e64c3a9.
+  fixture cover's lines). bd5956b.
 - Q18-058: YouTube Music's app link carries the Play Store as its fallback; Riff followed it. An app store page is now
-  never a sign-in step; the sign-in goes on to YouTube Music. JVM test. e64c3a9. Q18-060: "Riff Benchmark". e64c3a9.
+  never a sign-in step; the sign-in goes on to YouTube Music. JVM test. bd5956b. Q18-060: "Riff Benchmark". bd5956b.
 - Q18-057, downloads: Android's WebM writer stored every Opus download with a cluster about every 30 s and no Cues;
   a seek decoded up to 30 s first. New WebmAudioWriter (a cluster and a cue every 0.5 s, audio copied unchanged) for
   new downloads; the service stores existing ones again once, skipping songs in the queue. SeekTimingDeviceTest on
-  API 36: old file 288 to 2843 ms per seek, new and repacked 184 to 304 ms. 3a417cc. Streamed songs: not changed.
+  API 36: old file 288 to 2843 ms per seek, new and repacked 184 to 304 ms. f9edbd0. Streamed songs: not changed.
 - Q18-056: measured the position the lyrics read (the controller's) against the service player's on API 36: -28 to
   +9 ms, mean 0. Not the cause; the probe was removed. Left for the phone: output latency and the lyrics sources.
 - Q18-059: not changed; the start-up prewarm takes 7 to 8 s on the phone and needs a trace there.
-- Checks: unit tests, lint, static checks (0 findings), script tests (156 OK) pass. c865b00. API 36 emulator lane:
+- Checks: unit tests, lint, static checks (0 findings), script tests (156 OK) pass. a848e63. API 36 emulator lane:
   run 1 FAIL (APK/source identity mismatch; a commit landed while it built); run 2 FAIL, 68 of 69, one seek in the
   new file took 520 ms against a 500 ms limit under the lane's load (others 68 to 402 ms); the test now asks for none
-  over 1 s and a median under 0.5 s (the old file takes up to 2.8 s), db77478; run 3 PASS_LOCAL, 69 of 69
+  over 1 s and a median under 0.5 s (the old file takes up to 2.8 s), 78e7ed0; run 3 PASS_LOCAL, 69 of 69
   (artifacts/quality/q19/g1/lane-api36-run3). API 31 and API 33 lanes not run in G1.
 - The API 36 emulator crashed once (exit 139) during an exploratory probe and was booted again; no test result lost.
 
@@ -2703,7 +2703,7 @@ Asked by the owner the same day ("Yes write the q18-026 test now").
 - At the owner's word ("start this plan, dont worry if it goes over the time limit"), phone left untouched for the night.
   Not touched: Riff Preview and its data, the app labelled "Riff", com.musicglass.personal rc20 (last update 7 Oct),
   accounts, anything sent to YouTube, B8, B9, G2 signing (another assistant owns rc5).
-- B1 device lane, tier R offline (eed8757): device, pairing, install PASS (Riff Debug and its test APK updated in place,
+- B1 device lane, tier R offline (a415376): device, pairing, install PASS (Riff Debug and its test APK updated in place,
   data kept); instrumentation FAIL as a lane: 17 PASS, 45 skipped by their own guard ("Install holds a non-fixture
   account") because Riff Debug is signed in to the owner's account. Running all of them needs Riff Debug's data cleared
   or signed out, which needs the owner's approval. Evidence: artifacts/quality/q19/night21/b1.
@@ -2713,7 +2713,7 @@ Asked by the owner the same day ("Yes write the q18-026 test now").
   3.01% janky (p95 26 and 24 ms, p99 30 and 27 ms, 8 and 2 missed vsync); off 1.82% (p95 17, p99 20 ms, 0 missed).
   The default look is just over the 3% budget; owner's decision. Frosted glass was set back on at 20%.
   Evidence: artifacts/quality/q19/night21/b6.
-- Q18-061, Q18-062, Q18-063 fixed (4de1fb6, merged fast-forward; unit suite 1130 of 1130), rows updated (dc1ee88).
+- Q18-061, Q18-062, Q18-063 fixed (bcc8b2c, merged fast-forward; unit suite 1130 of 1130), rows updated (217b2f4).
   Not yet seen on the phone: needs a build after rc5.
 - Riff Debug rc5-debug on Wi-Fi, media volume 0 throughout. Q18-059: 10 cold starts, tap to playing median 3.18 s (tap
   4 s after opening) and 3.25 s (12 s); the stream lookup itself is 2.3 to 3.0 s even when the prewarm finished long
@@ -2727,7 +2727,7 @@ Asked by the owner the same day ("Yes write the q18-026 test now").
   and kept. The two test packages (macrobenchmark, debug.test) were installed on 20 Oct and stay.
 
 ### Fix round for the open bugs (21 October 2026, morning; the owner: "fix all the bugs")
-- 1c98051 (pr lane PASS_LOCAL, every check; unit suite 1140): Q18-064 (one more try for a stream that looks unplayable just after reconnecting), Q18-057 streams over
+- 38afddd (pr lane PASS_LOCAL, every check; unit suite 1140): Q18-064 (one more try for a stream that looks unplayable just after reconnecting), Q18-057 streams over
   OkHttp so a seek reuses the HTTP/2 connection (the overnight "back seeks too" was wrong: every one of those seeks
   landed outside the loaded audio, where Media3 drops what it holds), Q18-040 the channel handle where the account
   menu gives no email, Q18-059 stream stage timings in Diagnostics. Each with its C10 test.
@@ -2739,26 +2739,26 @@ Asked by the owner the same day ("Yes write the q18-026 test now").
 
 ### Fix round, second part (21 October 2026; the owner: "first fix every single bug, then check all of them on phone")
 - The owner: Q18-056 still happens on the speaker; downloads for Q18-023 approved.
-- 2ec6609: Q18-056 (a line lights in 32 ms instead of fading over 180 ms; lyrics drawn two refreshes ahead while
+- 80eeacc: Q18-056 (a line lights in 32 ms instead of fading over 180 ms; lyrics drawn two refreshes ahead while
   playing), Q18-023 (benchmarks launch the app from the instrumentation's context: `am start -W` never returned on the
   phone, and no newer androidx.benchmark exists than the two that stop).
-- 9dc2995: Q18-059, the session gets its visitor before the stream prewarm (confirmed from innertubex 0.7.2's code).
-- af392bc merges Q18-024: AGP 9.4.1 and Gradle 9.8.2 (Gradle fetched with curl into the wrapper cache, checksum
+- ea6b960: Q18-059, the session gets its visitor before the stream prewarm (confirmed from innertubex 0.7.2's code).
+- c8128ba merges Q18-024: AGP 9.4.1 and Gradle 9.8.2 (Gradle fetched with curl into the wrapper cache, checksum
   matched; the wrapper's own Java download could not connect), new checksums in verification-metadata.xml; 0 R8
-  metadata warnings. pr lane PASS_LOCAL on 6d81f99's branch and on the merge.
-- Next: every fixed bug checked on the phone, on a debug build from af392bc or later.
+  metadata warnings. pr lane PASS_LOCAL on 3037ce4's branch and on the merge.
+- Next: every fixed bug checked on the phone, on a debug build from c8128ba or later.
 
 ### Phone checks of the fixes (21 October 2026, late morning; the owner: "first fix every single bug, then check all of them on phone")
 - Riff Debug and its test APK updated in place (side by side, -PriffSideBySide=true; a first build without it was refused by
   Android over the original Riff's certificate, and the stray com.musicglass.personal.test it brought was removed).
 - Confirmed on the phone: Q18-005 and Q18-057 (streamed seeks 55 to 79 ms, downloaded 52 to 98 ms), Q18-040 (handle shown,
   no address in the menu), Q18-061, Q18-062, Q18-064 (4 of 4 recovered), Q18-059's visitor fix (no second mint).
-- Found and fixed on the phone: Q18-063 still broken (e1970e6), Q18-023's real cause, vivo's freezer stopping the test
-  process (7def72e, 28846f1); the stage names were redacted in Diagnostics (3ae8fb0, which also adds the :solver ring).
+- Found and fixed on the phone: Q18-063 still broken (e63cd15), Q18-023's real cause, vivo's freezer stopping the test
+  process (21a0378, 9931ae3); the stage names were redacted in Diagnostics (f9a89f0, which also adds the :solver ring).
 - Q18-059 what is left: the library's cipher, about 1.5 s on every song (new QuickJS solver per call). First benchmark
   numbers on the phone: cold start to usable shell p95 1.84 s (the logo decision), first audio and the long queue pass.
-- Mistake: the screenshot-on-failure in 28846f1 captured the owner's messaging app during the second lane; deleted at
-  once, code removed. Frame numbers from that run are not trusted. PR lane PASS_LOCAL on 1e8d26f.
+- Mistake: the screenshot-on-failure in 9931ae3 captured the owner's messaging app during the second lane; deleted at
+  once, code removed. Frame numbers from that run are not trusted. PR lane PASS_LOCAL on 1a5734a.
 
 ## Plan v1.1 additions (11 October 2026)
 Plan revised to v1.1; see plan section 22. No application code changed by the revision.
@@ -2775,7 +2775,7 @@ Changed inside existing packages: Q14 now includes a Baseline Profile (optimizat
 New contract rule 16: commit each package locally on its branch before starting the next. Q00-Q02 work is still uncommitted on main; committing it is the next step before Q03 and has not been done. Pushing remains unauthorized.
 
 ### Q19A with the owner, and B2 on rc6 (21 October 2026, evening)
-- rc6 prepared: version 0.10.0-rc6, code 27 (c034dc3), clean worktree ..\Riff-rc6. The owner signed it; two first
+- rc6 prepared: version 0.10.0-rc6, code 27 (b333a87), clean worktree ..\Riff-rc6. The owner signed it; two first
   attempts failed because my checks built in the same folder at the same time (Gradle files deleted under each
   other), not because of the code. Signed: riff-0.10.0-rc6.apk 598d1032...f101, riff-0.10.0-rc6-preview.apk
   a9d3ab7a...ea9e; certificate ac703423...f6e1 (as rc4); arm64-v8a; release content 20 of 20 each. Side-by-side
@@ -2783,7 +2783,7 @@ New contract rule 16: commit each package locally on its branch before starting 
 - B2: Riff Preview updated in place over rc4 at the owner's choice (same certificate, higher code; data kept).
   The installed base.apk is byte-identical to the signed file. Smoke run without screenshots (screen text read with
   uiautomator): Home, search, Downloads, a downloaded song playing, queue, lyrics (Better Lyrics, word synced),
-  Settings with the version line "c034dc33b5c8 · clean". The sign-in welcome was not opened (Preview signed in).
+  Settings with the version line "b333a87b62b5 · clean". The sign-in welcome was not opened (Preview signed in).
 - Riff Debug's data cleared at the owner's word (B1 can now run every test). B1 itself was interrupted when my
   session restarted; the leftover tests were stopped on the phone. B1 runs again later.
 - Q19A, on rc6 Riff Preview with the dummy account (the owner's own account used only for the account change):
@@ -2793,14 +2793,14 @@ New contract rule 16: commit each package locally on its branch before starting 
   008), "Dancing Queen" (Q18-004), seeking by ear (Q18-005) PASS; A2 sign-in and account change (Q18-009, 010, 012,
   013, 028) PASS. Verdicts: artifacts/quality/q19/rc6/a/verdicts.md.
 - Found: Q18-066 (every download refused with 10 GB free: the device reserve was a tenth of storage), fixed in
-  23b7b92; Q18-067 (first song 6.7 s after Riff was killed for memory and tapped during the prewarm), open for Q19G.
+  00beefb; Q18-067 (first song 6.7 s after Riff was killed for memory and tapped during the prewarm), open for Q19G.
 - Left in Q19A for the next candidate: downloads (Q18-066), A4 again (Q18-067), the backup restore after B11 and
   the profile-picture upload (Q18-027).
 
 ### Q19B overnight (21 to 22 October 2026): lost to a hung test
 - Plan: docs/quality/q19b-overnight-plan.md, all seven approvals given. Phone connected 23:34; state recorded
   (artifacts/quality/q19/night22/phone-before.txt); media volume 6 set to 0.
-- B1 device lane on Riff Debug (1880301, rc6 plus Q18-066; no account in it): 62 run, 56 pass, 6 fail. Two need
+- B1 device lane on Riff Debug (98b6a92, rc6 plus Q18-066; no account in it): 62 run, 56 pass, 6 fail. Two need
   the network off; the others logged as Q18-068 (mini player picture while sliding), Q18-069 (backup test assumes an
   empty folder), Q18-070 (seeks in a downloaded fixture about 550 ms).
 - 23:50: the network-off tests started again with airplane mode on (NordVPN stayed connected). The first test hung
@@ -2992,12 +2992,12 @@ New contract rule 16: commit each package locally on its branch before starting 
 
 ### Q19G fix round (23 October 2026)
 - Owner: "record upd01 as declined and start the fix round. make sure to fully complete the fix round". UPD01
-  DECLINED (3609543). No phone work: the phone was not attached; nothing installed on it, no account touched.
-- Every open Q18 bug was taken, each with its test, one commit per fix or pair: Q18-084 (33fa4f5), Q18-085 to
-  Q18-088 (5ede9fa), Q18-093 and Q18-094 (e6fad3f), Q18-076 and Q18-083 (8c2f8f6), soak.py medians (a68cadf),
-  Q18-069 (672c889), Q18-072 and Q18-095 (bb311b3), Q18-078, Q18-080 and Q18-081 (44bd38a), Q18-082 (054fd27),
-  Q18-077 and Q18-089 to Q18-092 (90822b3), Q18-079 and Q18-074 (46b8484), Q18-071 and Q18-070 (6b491de), Q18-068
-  (1e21108), Q18-067 (25f40ab), Q18-073 (3f63870); Q18-005 and Q18-057 closed and Q18-059/015 reviewed (d563764).
+  DECLINED (14dc93b). No phone work: the phone was not attached; nothing installed on it, no account touched.
+- Every open Q18 bug was taken, each with its test, one commit per fix or pair: Q18-084 (01d6f59), Q18-085 to
+  Q18-088 (b6aef73), Q18-093 and Q18-094 (70d2be0), Q18-076 and Q18-083 (c1692f6), soak.py medians (4371a02),
+  Q18-069 (ccb2612), Q18-072 and Q18-095 (a811c92), Q18-078, Q18-080 and Q18-081 (03fa8d2), Q18-082 (46848ca),
+  Q18-077 and Q18-089 to Q18-092 (c7bac38), Q18-079 and Q18-074 (99d43dc), Q18-071 and Q18-070 (437ae03), Q18-068
+  (f0e369c), Q18-067 (3b69e1e), Q18-073 (be26f56); Q18-005 and Q18-057 closed and Q18-059/015 reviewed (ab11350).
 - Not done as planned, and why (each recorded in its bug): Q18-089's background re-resolve from WEB_REMIX (the
   download asks WEB_REMIX first instead); Q18-092's float output (Media3 1.11.1 then skips Riff's audio processors).
 - Found by reading innertubex 0.7.2's source: Q18-067 (signed in, the prewarm prepares only the signed-in player
@@ -3009,11 +3009,11 @@ New contract rule 16: commit each package locally on its branch before starting 
   x86_64 for that run only (the ABI filter put back, not committed): three blocks +5.7/+2.1/+13.0 MB with the native
   heap levelled, then +12 kB with the median reading. The emulator's display and font scale were put back.
 - PR lane: the first run failed on PrivacyDataScreenTest (the backup section reads the accessibility settings since
-  Q18-078 and the test did not provide them); fixed in bd8d39f. Second run on bd8d39f: PASS_LOCAL, every gate (script-tests, static, build,
+  Q18-078 and the test did not provide them); fixed in 0ca40a6. Second run on 0ca40a6: PASS_LOCAL, every gate (script-tests, static, build,
   artifactIdentity, jvm, lint, release-content, apk, solver-seam, registrars).
 - Emulator lane (API 33, emulator-5554, --allow-install): run 1 67 of 69, SignInScreensDeviceTest behind Q18-085
   (keys are addresses now) and Q18-088 (five full addresses push the Google button below 720 x 1280); test fixed in
-  889288b. Run 2 on the same, hours-old emulator: four crossfade and normalization blends gave up safely because the
+  07a5338. Run 2 on the same, hours-old emulator: four crossfade and normalization blends gave up safely because the
   two decoders never aligned (the tests' own note: an emulator's two audio clocks often disagree; a different four
   each time, all passed in run 1 on the same app code). Run 3 after a cold boot: OK (69 tests), PASS_LOCAL
   (artifacts/quality/lanes/emulator-20261023T121737Z). The emulator was stopped afterwards.
@@ -3026,11 +3026,11 @@ New contract rule 16: commit each package locally on its branch before starting 
 - Next, with the owner: rc7 (the owner signs it), the G3 phone checks, then Q19R.
 
 ### rc7 prepared (23 October 2026)
-- Owner: "build rc7". Version 0.10.0-rc7, code 28 (32318db), on top of the Q19G fix round and Q18-096; clean
+- Owner: "build rc7". Version 0.10.0-rc7, code 28 (163d77b), on top of the Q19G fix round and Q18-096; clean
   worktree ..\Riff-rc7. No phone work: nothing installed, no account touched.
 - PR lane in the worktree: PASS_LOCAL on the fourth run. Run 1: two AccessibilitySweepLandscapeTest cases
   (searchFailure, librarySignedOut) failed under full-suite load and passed 15 of 15 twice alone (a flake, the code
-  as 426efb0, where the lane passed). Run 2: the collector would not overwrite run 1's evidence folder. Run 3: the
+  as f4e4726, where the lane passed). Run 2: the collector would not overwrite run 1's evidence folder. Run 3: the
   release APK and lint report were up to date from run 2, so older than the run (cleaned, then run 4). Every earlier
   run's evidence is kept beside it in artifacts/quality/q19/rc7.
 - Side-by-side builds (-PriffSideBySide=true) in artifacts/quality/q19/rc7/candidates.txt: benchmark 23c58498...a523,
@@ -3038,7 +3038,7 @@ New contract rule 16: commit each package locally on its branch before starting 
 - The owner signed it: build-release-candidate.ps1 -Preview -Offline in ..\Riff-rc7 with -Toolchain at this
   checkout's .toolchain (a first try from this checkout stopped on its uncommitted files, as it should). Signed:
   riff-0.10.0-rc7.apk 1fb9fdc0...b1a6 (27,911,055 bytes, Riff, com.musicglass.personal), riff-0.10.0-rc7-preview.apk
-  a74dfa03...f347 (27,911,467 bytes, Riff Preview); both code 28, built from 32318db, certificate ac703423...f6e1 (as
+  a74dfa03...f347 (27,911,467 bytes, Riff Preview); both code 28, built from 163d77b, certificate ac703423...f6e1 (as
   rc6), arm64-v8a only; release content 20 of 20 each (artifacts/quality/q19/rc7/release-content-*.log).
 - Next, with the owner: install rc7 (Riff Preview over rc6, same certificate, higher code), the G3 phone checks,
   then Q19R.
@@ -3078,16 +3078,16 @@ New contract rule 16: commit each package locally on its branch before starting 
 - Owner, before sleeping: run the tests left, log bugs, lock the phone, then fix the bugs, run the emulator tests and
   go as far as possible without help. Phone work ended with G3 (above); nothing was installed on the phone afterwards,
   and fix builds went to the emulator only (emulator-5554, never the phone).
-- Fixed, each with its test, one commit each: Q18-101 lyrics translation removed with ML Kit (d91af79); Q18-099 Song
-  quality High, Medium, Low (f13bca2); Q18-102 every Privacy and data action asks first (9fe4d8b); Q18-103 a lookup
-  past its deadline now fails into the wait for a connection (9985937); Q18-104 rename and delete a playlist the
-  account can edit (799aaec); Q18-089 readable failure names and kept exception class names (2ed393d); Q18-097
-  benchmark journeys retry a lost tap and wait 30 s for a cold start (49693d6); Q18-098 the second player fetched
-  beside the first at start (859734a); static-check findings from these (d6953ea).
-- Q18-100: diagnostic only (e3b5edb). session_accounts now logs cookie, status, rows, parsed, found and a reason,
+- Fixed, each with its test, one commit each: Q18-101 lyrics translation removed with ML Kit (637d508); Q18-099 Song
+  quality High, Medium, Low (74b9f6a); Q18-102 every Privacy and data action asks first (b172a8e); Q18-103 a lookup
+  past its deadline now fails into the wait for a connection (24f5944); Q18-104 rename and delete a playlist the
+  account can edit (46d0135); Q18-089 readable failure names and kept exception class names (421a70c); Q18-097
+  benchmark journeys retry a lost tap and wait 30 s for a cold start (ff0bb10); Q18-098 the second player fetched
+  beside the first at start (2baf1c8); static-check findings from these (ef4d84e).
+- Q18-100: diagnostic only (7b6cde1). session_accounts now logs cookie, status, rows, parsed, found and a reason,
   never an address, id, cookie or body; the fix waits for that line from the phone.
 - JVM suite: 1,218 tests, 0 failures. PR lane: run 1 FAIL on static checks (two screens over their raw-measure
-  allowance, LocalDataTransfer.kt at 703 lines, LyricsPanel's allowance to lower), fixed in d6953ea; run 2 PASS_LOCAL,
+  allowance, LocalDataTransfer.kt at 703 lines, LyricsPanel's allowance to lower), fixed in ef4d84e; run 2 PASS_LOCAL,
   every gate. Emulator lane (API 33, cold boot, --allow-install --serial emulator-5554): PASS_LOCAL, OK (69 tests)
   (artifacts/quality/lanes/emulator-20261023T205245Z).
 - Q18-097 on the emulator: Riff Benchmark built for x86_64 for that run only (the ABI filter put back, not
@@ -3098,7 +3098,7 @@ New contract rule 16: commit each package locally on its branch before starting 
   owner's account or the phone.
 
 ### rc8 prepared (24 October 2026)
-- Owner: "prepare rc8 so i can sign it". Version 0.10.0-rc8, code 29 (b5b243a), on top of the G3 fix round; clean
+- Owner: "prepare rc8 so i can sign it". Version 0.10.0-rc8, code 29 (9ebb539), on top of the G3 fix round; clean
   worktree ..\Riff-rc8. No phone work: nothing installed, no account touched.
 - PR lane in the worktree: PASS_LOCAL, every gate (artifacts/quality/lanes/pr-20261024T005340Z in ..\Riff-rc8). An
   earlier run was stopped part way; its build then failed because its outputs were cleaned under it for the rerun.
@@ -3107,7 +3107,7 @@ New contract rule 16: commit each package locally on its branch before starting 
   .toolchain, through powershell -ExecutionPolicy Bypass -File (scripts are disabled on this machine). The first try
   stopped on one test timing out under the build's load (Q18-105; 3 of 3 alone afterwards); the second passed.
   Signed: riff-0.10.0-rc8.apk 0f33fc7b...fa9a (9,482,821 bytes, Riff, com.musicglass.personal), riff-0.10.0-rc8-preview.apk
-  46cb9e63...6024 (9,483,245 bytes, Riff Preview); both code 29, built from b5b243a, certificate ac703423...f6e1 (as
+  46cb9e63...6024 (9,483,245 bytes, Riff Preview); both code 29, built from 9ebb539, certificate ac703423...f6e1 (as
   rc7), arm64-v8a only; release content 20 of 20 each (artifacts/quality/q19/rc8/release-content-*.log). About 18 MB
   smaller than rc7: ML Kit's libtranslate_jni.so (16.4 MB) and liblanguage_id_l2c_jni.so (1.0 MB) left with Q18-101.
 - Installed at the owner's word ("install, phone is attached"): Riff Preview rc8 over rc7 on the phone, adb install -r
@@ -3158,9 +3158,9 @@ New contract rule 16: commit each package locally on its branch before starting 
 
 ### rc8 fix round (24 October 2026)
 - Owner: "yes, start the fix round and the sorting". No phone work; builds went to the API 33 emulator only.
-- Fixed, each with its test: Q18-106 loudness_track once per track (a04cdf7); Q18-091 audio_drc counts (33c9ce0);
+- Fixed, each with its test: Q18-106 loudness_track once per track (56955ce); Q18-091 audio_drc counts (13b47b7);
   Q18-105 DiagnosticsScreenTest reads in place (Dispatchers seam); Q18-098 SolverGate, a lookup goes ahead of preloads
-  waiting for the library's one lock (26208ab); Q18-100 ListAccounts asked with a POST (206cb57). Q18-107 closed: on
+  waiting for the library's one lock (6a0b654); Q18-100 ListAccounts asked with a POST (77be333). Q18-107 closed: on
   the emulator a fresh install's and an update's first process log normally, so the phone holds the lines back.
 - Q18-100's cause checked from the computer with no cookies: GET 400, POST 200 ["gaia.l.a.r",[]].
 - Q18-085, 087, 088 back on the rc9 list; they depend on Q18-100's list.
@@ -3174,12 +3174,12 @@ New contract rule 16: commit each package locally on its branch before starting 
   MemoryCheck three blocks: 030, 073, 074, 097) and by hand 031 (TalkBack) and 038.
 
 ### rc9 prepared (24 October 2026)
-- Owner: "prepare rc9 so i can sign it". Version 0.10.0-rc9, code 30 (9b3931d), on top of the rc8 fix round; clean
+- Owner: "prepare rc9 so i can sign it". Version 0.10.0-rc9, code 30 (6d90671), on top of the rc8 fix round; clean
   worktree ..\Riff-rc9. No phone work: nothing installed, no account touched.
 - PR lane in the worktree: PASS_LOCAL, every gate (artifacts/quality/lanes/pr-20261024T052055Z in ..\Riff-rc9).
 - The owner signed it: build-release-candidate.ps1 -Preview -Offline in ..\Riff-rc9 (first try, no flake). Signed:
   riff-0.10.0-rc9.apk e8cd30e3...a1d9 (9,482,821 bytes, Riff, com.musicglass.personal), riff-0.10.0-rc9-preview.apk
-  25dfa2cf...d67e (9,483,245 bytes, Riff Preview); both code 30, built from 9b3931d, certificate ac703423...f6e1 (as
+  25dfa2cf...d67e (9,483,245 bytes, Riff Preview); both code 30, built from 6d90671, certificate ac703423...f6e1 (as
   rc8), arm64-v8a only; SHA256SUMS.txt matches; release content 20 of 20 each (artifacts/quality/q19/rc9). The byte
   sizes equal rc8's; the dex differs (2,772 bytes larger, holds audio_drc and solver_preload_yielded) and so do the hashes.
 - Installed at the owner's word ("install, phone is attached"; adb listed the phone only after its server was
@@ -3201,7 +3201,7 @@ New contract rule 16: commit each package locally on its branch before starting 
 - Q18-087 FAIL, and the owner: "after last round of fixing, i cannot change account anymore": picking the other saved
   account ends on the account in use (account_switch_direct_fallback, then committed owner_changed=false), Google's page
   never drawn; twice. Cause: Q18-100's fix switched on the direct switch for the first time; its fallback committed
-  whatever Google continued as. Q18-110, very high priority at the owner's word, fixed in code (578adc2): a picked
+  whatever Google continued as. Q18-110, very high priority at the owner's word, fixed in code (64ebd53): a picked
   account is committed only when reached, else Google's chooser opens; the direct attempt now logs why it misses.
 - A Messages notification came to the front once during the Normalize run; my only blind tap that run was the
   Normalize switch at its start (it landed in Riff, confirmed by enabled=true in the log).
@@ -3209,18 +3209,18 @@ New contract rule 16: commit each package locally on its branch before starting 
   (the owner is not on the dummy; the Google-page route was opened and left with Stop, nothing changed).
 - Phone left: Riff Preview rc9 on the owner's account, Normalize off, playback paused; Riff (rc20) and Riff Debug
   untouched. New bugs: Q18-109, Q18-110. Next: rc10 with Q18-110 first (and Q18-109), then these checks again.
-- PR lane not rerun since 578adc2 (sign-in tests only).
+- PR lane not rerun since 64ebd53 (sign-in tests only).
 
 ### Deadline decisions and rc10 prepared (24 October 2026)
 - Owner, with a deadline: Q18-098 and Q18-109 dropped (the cold-start delay), Q18-031 closed (no TalkBack), Q18-038 PASS
   by their own check, Q18-091, 089 and 092 closed as accepted limitations (their answer: "Close them now"). New bugs
   found from here on go to docs/quality/proposed-bugs.md for approval, not q18-bugs.md. The owner checks Q18-110 on
   the phone themselves before the device suites.
-- Lanes on dd6f0d8 (the Q18-110 fix): PR lane PASS_LOCAL, JVM 1,226 tests 0 failures (pr-20261024T064814Z); emulator
+- Lanes on d4accda (the Q18-110 fix): PR lane PASS_LOCAL, JVM 1,226 tests 0 failures (pr-20261024T064814Z); emulator
   lane PASS_LOCAL, OK (69 tests) (emulator-20261024T070755Z). Two earlier emulator runs failed at pairing, my mistake
   both times: MSYS_NO_PATHCONV=1 was exported in the command, so GRADLE_USER_HOME was not converted and Gradle made a
   new home under C:\c (now about 759 MB) that failed dependency verification. Never export it with a Gradle run.
-- rc10: version 0.10.0-rc10, code 31 (8adb2d1), clean worktree ..\Riff-rc10; PR lane there PASS_LOCAL, every gate
+- rc10: version 0.10.0-rc10, code 31 (089fe54), clean worktree ..\Riff-rc10; PR lane there PASS_LOCAL, every gate
   (artifacts/quality/lanes/pr-20261024T071806Z in ..\Riff-rc10). No phone work.
 - Next: the owner signs rc10; I install it only when asked; the owner checks Q18-110; then the device lane, benchmark
   lane and MemoryCheck; then Q19R.
@@ -3228,18 +3228,18 @@ New contract rule 16: commit each package locally on its branch before starting 
 ## rc10 signed (24 October 2026)
 
 - First signing run failed at `:app:testDebugUnitTest` (1,226 tests, 2 failed, 14m55s): `PlaylistManageUiTest.aReadOnlyPlaylistOffersNeither` (60 s, Compose "multithreaded access to SnapshotStateObserver") and `HistoryScreensTest.earlierSearchesAreImportedOrDeletedOnlyWhenTheUserSaysSo` ("0 searches added" instead of "2 searches added"). Neither file changed in rc10; both classes passed when rerun alone in ..\Riff-rc10 (2m 6s). Treated as load-dependent flakes; not logged as bugs (deadline scope). The owner's second run passed.
-- Signed from commit 8adb2d1. `riff-0.10.0-rc10.apk` SHA-256 1598d33f…d6f2; `riff-0.10.0-rc10-preview.apk` 4b223eb7…d574; both match SHA256SUMS.txt.
+- Signed from commit 089fe54. `riff-0.10.0-rc10.apk` SHA-256 1598d33f…d6f2; `riff-0.10.0-rc10-preview.apk` 4b223eb7…d574; both match SHA256SUMS.txt.
 - Both: version code 31, arm64-v8a, labels "Riff" / "Riff Preview", certificate ac703423…f6e1, release content 20/20, dex contains `account_pick_mismatch` (the Q18-110 fix).
 - Next: install Riff Preview rc10 over rc9 (owner's approval), owner checks Q18-110, then device lane, benchmark lane, MemoryCheck.
 - rc10 Riff Preview installed over rc9 on the phone (`adb install -r`, code 30 → 31); main Riff untouched (0.9.0-rc20). Owner checked Q18-110: "account switching works" — PASS, closed. Device checks held at the owner's request.
-- D1 device lane on rc10 code (8adb2d1, ..\Riff-rc10, tier R, I2217, Riff Debug installed with `install -r` beside Preview; main Riff untouched): 61 of 63 in 7m41s. The two failures are the DownloadLifecycleDeviceTest cases that need the network off (aDownloadRebuiltOnTheDevice…: "The emulator's network is off"; aFinishedDownloadThatIsNotAudio…: waits for "waiting for a connection"), as on rc7; they run in D2 with the network off. Evidence: ..\Riff-rc10\artifacts\quality\lanes\device-20261024T085600Z.
+- D1 device lane on rc10 code (089fe54, ..\Riff-rc10, tier R, I2217, Riff Debug installed with `install -r` beside Preview; main Riff untouched): 61 of 63 in 7m41s. The two failures are the DownloadLifecycleDeviceTest cases that need the network off (aDownloadRebuiltOnTheDevice…: "The emulator's network is off"; aFinishedDownloadThatIsNotAudio…: waits for "waiting for a connection"), as on rc7; they run in D2 with the network off. Evidence: ..\Riff-rc10\artifacts\quality\lanes\device-20261024T085600Z.
 - D2 network off (owner turned Wi-Fi and mobile data off; no default network confirmed): DownloadLifecycleDeviceTest OK (6 tests, 43 s), including the two cases that failed in D1. Device lane on rc10 therefore 63 of 63. Evidence: ...\device-20261024T085600Z\d2\offline-tests.txt.
-- D3 benchmark lane on rc10 code (8adb2d1, tier R, 34 min; battery 41 % throughout, Do Not Disturb off): 19 of 20. Cold start p95 1,788 ms, 2,000-entry queue 369 ms, local first audio 294 ms, online first audio 263 ms PASS. The six action timings MISSING: ActionBenchmark.playerAndQueueActions "player_queue_bottom" did not appear (Q18-097 still FAIL). Frames at 60 Hz FAIL: home 8.0 %, collection 7.0 %, player and queue 17.1 % (Q18-030 still FAIL). MemoryCheck one block -> +5,395 kB of 22,056 allowed. Evidence: ..\Riff-rc10\artifacts\quality\lanes\benchmark-20261024T102331Z.
+- D3 benchmark lane on rc10 code (089fe54, tier R, 34 min; battery 41 % throughout, Do Not Disturb off): 19 of 20. Cold start p95 1,788 ms, 2,000-entry queue 369 ms, local first audio 294 ms, online first audio 263 ms PASS. The six action timings MISSING: ActionBenchmark.playerAndQueueActions "player_queue_bottom" did not appear (Q18-097 still FAIL). Frames at 60 Hz FAIL: home 8.0 %, collection 7.0 %, player and queue 17.1 % (Q18-030 still FAIL). MemoryCheck one block -> +5,395 kB of 22,056 allowed. Evidence: ..\Riff-rc10\artifacts\quality\lanes\benchmark-20261024T102331Z.
 - D4 MemoryCheck three blocks: OK, 209,979 → 209,953 → 218,176 → 221,761 kB (allowed 20,997 per ten journeys), growth slowing: Q18-073 PASS. d4-memory3.txt in the same folder.
 - D5 (clean-up) held at the owner's request: they want a UI change first (the artwork gradients back to rc20's), so rc11 follows.
-- rc11 (owner's request): the artwork gradients back to rc20's, after comparing screenshots of the owner's rc20 (main Riff) and Preview rc10 on the phone (player "Little Dark Age", album "Loss Of Life", artist MGMT; screenshots kept in the session scratchpad, not committed). Cause: Q13's title block (wordsOverPicture, tone at 90%) and the darkened readableArtworkTone. Both removed (7e114e4); version 0.10.0-rc11, code 32 (9ff38e2). Not changed: the player's top fade (owner removed it in Q18-002) and Home's photograph scrim (not asked).
-- rc11 lanes in ..\Riff-rc11 (clean, 9ff38e2): PR lane PASS_LOCAL, every gate (lanes/pr-20261024T111924Z/); emulator lane PASS_LOCAL (lanes/emulator-20261024T113343Z/).
-- rc11 signed by the owner from 9ff38e2 (first run passed). `riff-0.10.0-rc11.apk` 8601f645…3863, `riff-0.10.0-rc11-preview.apk` de4a0487…8b79, both match SHA256SUMS.txt; version code 32, arm64-v8a, labels Riff / Riff Preview, certificate ac703423…f6e1, release content 20/20 each.
+- rc11 (owner's request): the artwork gradients back to rc20's, after comparing screenshots of the owner's rc20 (main Riff) and Preview rc10 on the phone (player "Little Dark Age", album "Loss Of Life", artist MGMT; screenshots kept in the session scratchpad, not committed). Cause: Q13's title block (wordsOverPicture, tone at 90%) and the darkened readableArtworkTone. Both removed (f3abcc1); version 0.10.0-rc11, code 32 (0769a82). Not changed: the player's top fade (owner removed it in Q18-002) and Home's photograph scrim (not asked).
+- rc11 lanes in ..\Riff-rc11 (clean, 0769a82): PR lane PASS_LOCAL, every gate (lanes/pr-20261024T111924Z/); emulator lane PASS_LOCAL (lanes/emulator-20261024T113343Z/).
+- rc11 signed by the owner from 0769a82 (first run passed). `riff-0.10.0-rc11.apk` 8601f645…3863, `riff-0.10.0-rc11-preview.apk` de4a0487…8b79, both match SHA256SUMS.txt; version code 32, arm64-v8a, labels Riff / Riff Preview, certificate ac703423…f6e1, release content 20/20 each.
 - rc11 Riff Preview installed over rc10 on the phone (`adb install -r`, code 31 → 32); main Riff untouched (0.9.0-rc20). Waiting for the owner's check of the gradients.
 - Owner checked rc11's gradients on the phone: "gradients look right".
 - D5 clean-up (owner's go): deleted from /data/local/tmp only what the benchmark library left (62 temporaryScript_*.sh_stderr from 20–24 Oct, shellWrapper.sh, trace_processor_shell 13.8 MB); left the owner's shizuku files and dalvik-cache. Nothing else on shared storage was created by the tests (no file newer than the start of D1 outside app folders). Test apps (Riff Debug + test, Riff Benchmark, macrobenchmark) still installed, waiting for the owner's word.
@@ -3247,16 +3247,16 @@ New contract rule 16: commit each package locally on its branch before starting 
 ## Q19R (24 October 2026)
 
 - Owner: "keep riff debug for now, start q19r". Riff Debug and its test app stay on the phone; the benchmark apps also stay until the owner decides.
-- R1 done (d0cd9f9): release notes for 0.10.0 (version code 33) with rc1's marked historical; a changelog section for everything since rc1 (Q18 and Q19, by bug number); README, features, privacy, sign-in design (saved accounts and the Q18-110 rule), performance (rc10's phone numbers, B6, B8, B9), provider compatibility (live results on the phone), architecture, testing (the phone and the API 33 emulator), export, privacy controls (Q18-102) and the dependency inventory (210, same as rc11's audit) checked against the code; NOTICE's ML Kit section removed (Q18-101). Every relative link in them resolves.
-- R2 lanes in ..\Riff-0.10.0 (clean, a9b1299, version 0.10.0 code 33): PR lane PASS_LOCAL, every gate (lanes/pr-20261024T123013Z). Emulator lane, first run on an emulator up for many hours: 65 of 69, four CrossfadeFixtureDeviceTest cases "The two decoders did not align in four attempts" (the known emulator weakness since Q13); that class alone then failed 7 of 13. After a cold boot (-no-snapshot-load): 68 of 69 (lanes/emulator-20261024T132812Z), the one failure the same message (aOneSecondBlendIsGradualAndPutsTheLevelBack), which passed alone (one-second-rerun.txt). The code under the lane is rc11's (passed 69 of 69) plus the version and docs; CrossfadeFixtureDeviceTest passed on the phone in D1. Recorded as PASS with the emulator's known flake.
+- R1 done (b944158): release notes for 0.10.0 (version code 33) with rc1's marked historical; a changelog section for everything since rc1 (Q18 and Q19, by bug number); README, features, privacy, sign-in design (saved accounts and the Q18-110 rule), performance (rc10's phone numbers, B6, B8, B9), provider compatibility (live results on the phone), architecture, testing (the phone and the API 33 emulator), export, privacy controls (Q18-102) and the dependency inventory (210, same as rc11's audit) checked against the code; NOTICE's ML Kit section removed (Q18-101). Every relative link in them resolves.
+- R2 lanes in ..\Riff-0.10.0 (clean, db7166d, version 0.10.0 code 33): PR lane PASS_LOCAL, every gate (lanes/pr-20261024T123013Z). Emulator lane, first run on an emulator up for many hours: 65 of 69, four CrossfadeFixtureDeviceTest cases "The two decoders did not align in four attempts" (the known emulator weakness since Q13); that class alone then failed 7 of 13. After a cold boot (-no-snapshot-load): 68 of 69 (lanes/emulator-20261024T132812Z), the one failure the same message (aOneSecondBlendIsGradualAndPutsTheLevelBack), which passed alone (one-second-rerun.txt). The code under the lane is rc11's (passed 69 of 69) plus the version and docs; CrossfadeFixtureDeviceTest passed on the phone in D1. Recorded as PASS with the emulator's known flake.
 - First 0.10.0 signing run stopped on HistoryScreensTest.earlierSearchesAreImportedOrDeletedOnlyWhenTheUserSaysSo ("0 searches added", 1,225 run, 1 failed), the same test as rc10's first run. The class passed 5 of 5 alone; it fails only now and then in the full suite, so likely state left by earlier tests in the same JVM; not logged (owner, 24 Oct). The owner's second run passed.
-- R2 signed: 0.10.0 from a9b1299. `riff-0.10.0.apk` 7bd89214…c258 (9,499,189 bytes), `riff-0.10.0-preview.apk` 8d958d43…945b; both pass `sha256sum -c SHA256SUMS.txt`; version code 33, versionName 0.10.0 / 0.10.0-preview, labels Riff / Riff Preview, arm64-v8a, certificate ac703423…f6e1, release content 20/20 each; 210 dependencies audited. Source archive `riff-0.10.0-source.zip` (package-source.ps1, Git-tracked files only) SHA-256 051535e8…130d. All in ..\Riff-0.10.0\artifacts\release.
-- R2 install and smoke run (owner: "install, phone is attached"): Riff Preview 0.10.0 over rc11 (`adb install -r`, code 32 → 33); main Riff untouched (0.9.0-rc20). Cold start to Home on the owner's account (speed dial, Quick picks, the saved mini player); the saved song played (mini player showed Pause, about 10 s) and was paused (media session PAUSED at 172 s); player, Word synced lyrics from Better Lyrics, the queue, and Settings with "Riff · 0.10.0-preview (33) a9b12992209d · clean" all opened. No crash, ANR or AndroidRuntime line in logcat or the crash buffer. No screenshots. R2 done.
-- R3 (owner: "install 0.10.0 over my main riff app", then "go ahead without the export. make sure to delete all data and cache of the old riff app", and in the follow-up question "Start fresh: wipe everything"). No export was made. The main app (0.9.0-rc20, code 21) was stopped and cleared with `pm clear` (Success); its folder in Android/data is empty, and none exists in Android/media. The app was never uninstalled. Then `adb install -r riff-0.10.0.apk` (7bd89214…): Success, versionCode 33, versionName 0.10.0. It opened signed out ("YouTube Music · Sign in"); Settings → About shows "Riff · 0.10.0 (33) a9b12992209d · clean · release"; the crash buffer is empty. Because the data was wiped, there was no history, queue, downloads, saved songs or pins left to check. Backup (D11, on by default): its first write, `Documents/Riff Backup/riff-backup-phone.jsonl`, appeared at the install, checked by name only and never opened. The owner signs in again on the phone. Rollback to rc20 is not possible (no downgrade, allowBackup=false). R3 done.
+- R2 signed: 0.10.0 from db7166d. `riff-0.10.0.apk` 7bd89214…c258 (9,499,189 bytes), `riff-0.10.0-preview.apk` 8d958d43…945b; both pass `sha256sum -c SHA256SUMS.txt`; version code 33, versionName 0.10.0 / 0.10.0-preview, labels Riff / Riff Preview, arm64-v8a, certificate ac703423…f6e1, release content 20/20 each; 210 dependencies audited. Source archive `riff-0.10.0-source.zip` (package-source.ps1, Git-tracked files only) SHA-256 051535e8…130d. All in ..\Riff-0.10.0\artifacts\release.
+- R2 install and smoke run (owner: "install, phone is attached"): Riff Preview 0.10.0 over rc11 (`adb install -r`, code 32 → 33); main Riff untouched (0.9.0-rc20). Cold start to Home on the owner's account (speed dial, Quick picks, the saved mini player); the saved song played (mini player showed Pause, about 10 s) and was paused (media session PAUSED at 172 s); player, Word synced lyrics from Better Lyrics, the queue, and Settings with "Riff · 0.10.0-preview (33) db7166d491a3 · clean" all opened. No crash, ANR or AndroidRuntime line in logcat or the crash buffer. No screenshots. R2 done.
+- R3 (owner: "install 0.10.0 over my main riff app", then "go ahead without the export. make sure to delete all data and cache of the old riff app", and in the follow-up question "Start fresh: wipe everything"). No export was made. The main app (0.9.0-rc20, code 21) was stopped and cleared with `pm clear` (Success); its folder in Android/data is empty, and none exists in Android/media. The app was never uninstalled. Then `adb install -r riff-0.10.0.apk` (7bd89214…): Success, versionCode 33, versionName 0.10.0. It opened signed out ("YouTube Music · Sign in"); Settings → About shows "Riff · 0.10.0 (33) db7166d491a3 · clean · release"; the crash buffer is empty. Because the data was wiped, there was no history, queue, downloads, saved songs or pins left to check. Backup (D11, on by default): its first write, `Documents/Riff Backup/riff-backup-phone.jsonl`, appeared at the install, checked by name only and never opened. The owner signs in again on the phone. Rollback to rc20 is not possible (no downgrade, allowBackup=false). R3 done.
 - Test backup folders still in Documents (made by the test builds, for R4 with the owner's OK): `Riff Backup (preview)` (4 files), `Riff Backup (debug)` (2), `Riff Backup (benchmark)` (16).
 - R4 (owner: "remove everything that is not the original riff app. any and all redundant items must be gone, not only the apps"). Uninstalled, each "Success": Riff Preview (com.musicglass.personal.preview), Riff Debug (.debug) and its test app (.debug.test), Riff Benchmark (.benchmark) and the macrobenchmark runner (.macrobenchmark). Deleted from shared storage: Documents/Riff Backup (preview) (4 files), (debug) (2) and (benchmark) (16); Download/riff-local-data-2026-10-18.jsonl (a test export), Download/riff-rc20-check.xml and riff-rc20-ui.xml (screen dumps from 4 Oct); a test APK in the vivo recycle bin (Riff-debug-d6a9ace-frosted20.apk); the leftover Android/data and Android/media folders of the removed apps; the empty Pictures/Riff. On the computer: the outdated rc10 APK copied to Downloads. Phone after R4: one package, com.musicglass.personal 0.10.0 (code 33); Riff files only in its own Android/data folder and Documents/Riff Backup (its backup, D11). /data/local/tmp holds only shizuku, shizuku_starter and an empty dalvik-cache folder from 27 Sep, all left (no sign that testing made them). Not touched: C:\Users\KIIT0001\Downloads\Riff.apk (7 Oct, not made in this session). R4 done.
-- Changelog fix (owner: "fix the changelog and start r5", bc69f02): the 19 entries of 12 Oct filed under "Historical October 6 update" moved into 0.10.0-rc1; the "Newest first" note moved to the top.
-- R5 (owner: "start r5"). A clean worktree ..\Riff-final at bc69f02 (after a9b1299 only documents changed). PR lane PASS_LOCAL (artifacts/quality/lanes/pr-20261024T151040Z): every gate PASS; 1,225 JVM tests in 148 suites, 0 failures, errors or skips; script tests 164 OK; static checks 0 findings (621 raw measures); lint 0 errors, 93 warnings, 3 hints; release content PASS; APK 9,486,901 bytes unsigned; content digest 2c37caa7158b, the same as the signed 0.10.0, so the rebuild matches the candidate. Release collector manifest under bc69f02…-clean-2c37caa7158b/lane-pr-20261024T151040Z.
+- Changelog fix (owner: "fix the changelog and start r5", ffe6eb5): the 19 entries of 12 Oct filed under "Historical October 6 update" moved into 0.10.0-rc1; the "Newest first" note moved to the top.
+- R5 (owner: "start r5"). A clean worktree ..\Riff-final at ffe6eb5 (after db7166d only documents changed). PR lane PASS_LOCAL (artifacts/quality/lanes/pr-20261024T151040Z): every gate PASS; 1,225 JVM tests in 148 suites, 0 failures, errors or skips; script tests 164 OK; static checks 0 findings (621 raw measures); lint 0 errors, 93 warnings, 3 hints; release content PASS; APK 9,486,901 bytes unsigned; content digest 2c37caa7158b, the same as the signed 0.10.0, so the rebuild matches the candidate. Release collector manifest under ffe6eb5…-clean-2c37caa7158b/lane-pr-20261024T151040Z.
 - R5 emulator lanes, network off, each emulator cold-booted (-no-snapshot-load): API 33 riff_q18_api33 69 of 69 (emulator-20261024T153150Z); API 31 riff_q02_fixture 69 of 69 (emulator-20261024T155407Z); API 36 riff_q18_api36 69 of 70 (emulator-20261024T161001Z; it did not crash). The API 36 failure, SignInScreensDeviceTest.welcomeShowsTheThreeLatestAndAllAccountsSearchesAndRemoves, failed again in three reruns of the class alone: on the 720 x 1280 screen the Accounts list stays scrolled after the search is cleared and the test taps the menu of a row above the screen (picture q19c3-1b-remove-menu.png). A test fault; proposed as P1 in proposed-bugs.md for the owner, not fixed. The debug collector ran in each lane.
 - R5 lint triage: the new and changed rules (SetJavaScriptEnabled 3 with AGP 9.4.1's lint, UseKtx +8, PluralsCandidate +1) given dispositions in lint-triage.md.
 - R5 case map final pass (section 8): the 72 matrix and journey rows PASS 67, BLOCKED 2 (A11Y01, ACC04), DECLINED 3; section 7 with Q18-030 and Q18-097 to Q18-110 added, 77 rows: PASS 65, FAIL 3 (Q18-030, Q18-074, Q18-097), BLOCKED 4 (F9, Q18-091, Q18-092, Q18-108), DECLINED 5; no TODO or DEFERRED. Counted by script.

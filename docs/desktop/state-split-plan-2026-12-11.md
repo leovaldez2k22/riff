@@ -33,8 +33,8 @@ sections are built before measuring).
 
 | Step | Home | Library | Settings |
 |---|---|---|---|
-| Before (be519248) | 189 | 202 | 492 |
-| 1: frame reads slices (a9d72278) | 15 | 28 | 325 |
+| Before (3bbbc6c8) | 189 | 202 | 492 |
+| 1: frame reads slices (7f738b27) | 15 | 28 | 325 |
 | 2: each page reads its own fields | 6 | 6 | 6 |
 
 After step 2 the 6 left are the player-bar layer (`WorkspaceDockLayer`), which still reads the whole state. A change a
@@ -48,17 +48,17 @@ to a helper (`collectionScreenState`, `nowPlayingState`, `EpisodePlayerRedesign`
 
 ### Step 3: the running app (11 December 2026)
 
-The offscreen measurement cannot see what the window does after start, so `:desktop:run -PriffRecomposeLog` (3e5dffbb)
+The offscreen measurement cannot see what the window does after start, so `:desktop:run -PriffRecomposeLog` (4efe91b4)
 counts the composables Riff runs every five seconds and which snapshot fields changed. Composables run in the first
 50 s after start, warm launches of the developer's profile:
 
 | Launch | Composables run |
 |---|---|
 | After step 2 | 63,066 |
-| Row ramp as a `State` (6b257859) | 54,916 |
-| Catalog local not static (283b1da4) | 60,045 (noise; the storm was elsewhere) |
-| Workspace lambda remembered and skippable in `RiffPlayerHost` (f9747609) | 38,561 |
-| Scan reports at most every 250 ms (fc3651b6) | 22,124 |
+| Row ramp as a `State` (f301288a) | 54,916 |
+| Catalog local not static (e0037e58) | 60,045 (noise; the storm was elsewhere) |
+| Workspace lambda remembered and skippable in `RiffPlayerHost` (b5e61d70) | 38,561 |
+| Scan reports at most every 250 ms (5827bbc4) | 22,124 |
 
 The storm was 20-30 s after start: the library scan published each file as a new snapshot (about 40 a second); each
 reran `main`'s window scopes, which gave `RiffPlayerHost` a new workspace lambda, which rebuilt the workspace and the

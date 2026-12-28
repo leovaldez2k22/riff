@@ -1,7 +1,7 @@
 # Desktop night report, 23 November 2026
 
 Run by Claude under the owner's executive control (granted 01:05 until 08:00), alongside phone night
-(`artifacts/device/night-2026-11-22`). Plan: [night-plan-2026-11-23.md](night-plan-2026-11-23.md). Base `88b3416a`.
+(`artifacts/device/night-2026-11-22`). Plan: [night-plan-2026-11-23.md](night-plan-2026-11-23.md). Base `4b00b0e1`.
 
 ## Start
 
@@ -14,7 +14,7 @@ Run by Claude under the owner's executive control (granted 01:05 until 08:00), a
 | Stage | Commit | Result |
 | --- | --- | --- |
 | 0 Preflight | (this commit) | Baselines recorded |
-| 2A Collection header count and length | 528802e1 | `CollectionSummaryTest` 5/5 and `CollectionPageTest` pass; ProviderCatalog adapted; 42 unfinished rows |
+| 2A Collection header count and length | 0cf81510 | `CollectionSummaryTest` 5/5 and `CollectionPageTest` pass; ProviderCatalog adapted; 42 unfinished rows |
 | 3A Native launch resolver | (this commit) | `launch_plan_test.exe` built with Zig 0.15.2, all cases pass including a real `mklink /J` junction; `activation_pointer_test.exe` unchanged |
 | 2C Sign-in Q18-013 guard | (this commit) | `AccountScreenTest` 12/12 incl. 2 new; changing account no longer finishes silently on a cached Google session, and auto-finish now needs YouTube Music's home path as on Android. **Unverified on a real account.** Saved-account multi-profile UI (Q18-087, Q18-110) left as an owner decision |
 | 1 Register audit (groups A–D) | (this commit) | Read-only agent audit plus Android source checks: 7 rows adapted (AppearancePage, PlayerStatsLine, PlusStatsUi, LocalDataModel, LocalDataTransfer, Strings, MainActivity), 2 not applicable (PlayerMorphController, RiffWidgets). CatalogIndex stays to do pending an owner question |

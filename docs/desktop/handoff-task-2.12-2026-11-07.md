@@ -4,7 +4,7 @@ Worktree `C:\Volume D\Riff\.claude\worktrees\desktop`, branch `desktop/foundatio
 
 ## Where things stand
 
-- **Committed:** Tasks 2.1 to 2.11. The last commit is `ea73d9b` (Task 2.11).
+- **Committed:** Tasks 2.1 to 2.11. The last commit is `06c7ffb` (Task 2.11).
 - **Not pushed:** the branch is 11 commits ahead of `origin/desktop/foundation`. Every push needs the owner's own yes.
 - **Task 2.12 (per-track speed without a reload):** written, compiling, and its focused tests pass. It is **not committed**, and PLAN.md is not ticked yet.
 - **Leave uncommitted:** `docs/desktop/handover-desktop-phase1.md`, as the owner asked. This handoff file is also uncommitted.

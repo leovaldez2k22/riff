@@ -78,7 +78,7 @@
 
 ## Checks
 
-Release candidate, built on 28 December 2026 from `1cfa1f4a`. It replaces the candidates of 27 December (`8ccde585`, `b7322e4a` and `28f033db`): `b7322e4a` opened many songs as videos, `28f033db` still played the videos' sound in Speed dial and filled only its first page.
+Release candidate, built on 28 December 2026 from `659a49a8`. It replaces the candidates of 27 December (`41096f34`, `5458e521` and `5783e5b7`): `5458e521` opened many songs as videos, `5783e5b7` still played the videos' sound in Speed dial and filled only its first page.
 
 | File | Size | SHA-256 |
 |---|---:|---|

@@ -11,20 +11,20 @@ The owner said "stop work and write a handoff" for the second time that night. T
 - Worktree `C:\Volume D\Riff\.claude\worktrees\riff-1.0`, branch `feature/riff-1.0`. Its code is test build 12 plus empty word files. Nothing is pushed.
 - The points, the owner's answers and the causes found: [watch-fixes-test-13.md](watch-fixes-test-13.md). Rules for every part: [watch-fixes-test-12.md](watch-fixes-test-12.md). The owner chose **everything**: 13 points and all extras.
 - The brief of each part is `tmp/t13-briefs/<part>.md`, the common rules `common.md` there; the recorded shapes are in `tmp/t13-shapes`. `tmp` is not in git and exists only in this worktree.
-- Each branch `t13-<part>` has a worktree `.claude/worktrees/t13-<part>`, all from `63fcc579`. No helper, build or emulator is running.
+- Each branch `t13-<part>` has a worktree `.claude/worktrees/t13-<part>`, all from `8f8994a5`. No helper, build or emulator is running.
 
 | Part | Last commit | Written | Not begun |
 |---|---|---|---|
-| listen | `4b94246d` | 3 one-tap switch, 4 larger text | 5 skeletons |
-| video | `6fddae5a` | 2 picture sooner, 6 counts, 8 jump ahead, 9 spacing, the translating piece | its extras, tests |
-| find | `960ea7ac` | 1 searches, 7 sounds, 10 mixes and shrinking, search cards | memberships, clips, own films, inbox notice, notification settings, described feed; tests |
-| talk | `3136d472` | comment extras, not wired in | wiring, all of live chat, words, tests |
-| pages | `53a6f1fe` | readers for most extras, YouTube's bell | **13 swipe between tabs**, own videos, most of the drawing, words, tests |
-| accounts | `de21f3c2` | session core, shared account pages | Watch's own pages, look, words, tests |
+| listen | `86f67d75` | 3 one-tap switch, 4 larger text | 5 skeletons |
+| video | `431f4343` | 2 picture sooner, 6 counts, 8 jump ahead, 9 spacing, the translating piece | its extras, tests |
+| find | `e354c9ce` | 1 searches, 7 sounds, 10 mixes and shrinking, search cards | memberships, clips, own films, inbox notice, notification settings, described feed; tests |
+| talk | `08299428` | comment extras, not wired in | wiring, all of live chat, words, tests |
+| pages | `3e087d2b` | readers for most extras, YouTube's bell | **13 swipe between tabs**, own videos, most of the drawing, words, tests |
+| accounts | `c373f0d3` | session core, shared account pages | Watch's own pages, look, words, tests |
 
 ## Do first
 
-1. **`t13-video` overwrote `WatchStart.kt` by mistake** (`13dfab09`): its new `StartClock` replaced `startIn`, `premieres`, `momentWords` and `ageOrStart`, which other code uses. Checked: the old file is whole in `f763ead1`. Move today's content to a new file `WatchStartClock.kt`, then `git checkout f763ead1 -- app/src/plus/java/com/musicglass/personal/watch/WatchStart.kt`. Do it before joining, or the merge deletes them everywhere.
+1. **`t13-video` overwrote `WatchStart.kt` by mistake** (`d87205c8`): its new `StartClock` replaced `startIn`, `premieres`, `momentWords` and `ageOrStart`, which other code uses. Checked: the old file is whole in `d79e6870`. Move today's content to a new file `WatchStartClock.kt`, then `git checkout d79e6870 -- app/src/plus/java/com/musicglass/personal/watch/WatchStart.kt`. Do it before joining, or the merge deletes them everywhere.
 2. Keep `t13-accounts` out of any build until `WatchApp` uses Watch's session (see "accounts").
 3. Finish the parts from their briefs and the notes below. Helpers are the owner's word (Opus 5.6, high, asked for so far); they only write.
 

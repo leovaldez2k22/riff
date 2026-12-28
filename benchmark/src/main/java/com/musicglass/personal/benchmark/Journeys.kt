@@ -24,7 +24,7 @@ private const val LAUNCH_RESEND_MS = 8_000L
 
 /**
  * A shelf of Home's feed: there only once the fixture feed has loaded. Until 0.46.0 this was the "Speed dial" heading,
- * which item 7 removed (e1657888), so every journey stopped at "The first start did not reach Home" (12 Dec).
+ * which item 7 removed (049d2758), so every journey stopped at "The first start did not reach Home" (12 Dec).
  */
 private val HOME_FEED = By.res("home_shelf")
 

@@ -10,9 +10,9 @@ The owner asked for continuous work until only 10% of the five-hour quota remain
 
 Local commits in this run:
 
-- `9a51397`: Phase 6 screens, parity inventory, real feeds/downloads/Encore/settings, full-store collections and their corrections; 136 files.
-- `4f05f93`: protocol 2.12, atomic transition controls, persistence, late vocal hints, safe idle diagnostics and Phase 7 ledger.
-- `273a86d`: reusable mixer timeline pool, zero-allocation component checks and the offscreen UI-thread recovery.
+- `61c62c1`: Phase 6 screens, parity inventory, real feeds/downloads/Encore/settings, full-store collections and their corrections; 136 files.
+- `0720f2d`: protocol 2.12, atomic transition controls, persistence, late vocal hints, safe idle diagnostics and Phase 7 ledger.
+- `81c094c`: reusable mixer timeline pool, zero-allocation component checks and the offscreen UI-thread recovery.
 
 No push, publication, account write, visible app launch, Native playback, loopback or owner listening check occurred. Final documentation/audit/handoff changes follow those production commits. Read git status before editing: unrelated Phase 12 PLAN changes remain unstaged. Never stage PLAN.md wholesale. Older untracked handoffs were preserved.
 

@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.sp
 
 /*
  * Recovery R4.2: the phone's Kyant control tokens, ported with the same names and values from
- * `kyant-phase6:app/src/main/java/com/musicglass/personal/DesignTokens.kt` (lines 98–190, phone commit 840fe5d).
+ * `kyant-phase6:app/src/main/java/com/musicglass/personal/DesignTokens.kt` (lines 98–190, phone commit 01583d0).
  * `RiffGlassPopup` and `RiffMenu` already exist in the generated `CanonicalTokens.kt` with the same values, so they are
  * not repeated here; the one phone value the generated file lacks, the pop-up blur, lives in [RiffGlassRoles.menuBlur].
  */

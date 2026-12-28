@@ -16,9 +16,9 @@ Read Android baselines:
 
 | Source | Commit read | Desktop adaptation |
 | --- | --- | --- |
-| LyricsRepository.kt | e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d | Offline-first cache upgrade/expiry, hierarchy-v4 metadata identity, retry/miss bounds and separate completion markers |
-| OfflineDownloadEngine.kt | 50bfa42f20e0fc4ff582d24e32cb927859393aa5 | Existing verified-audio callback wakes owned, bounded asset work; no Android service/Context |
-| OfflineMusicStore.kt | aaaf00d2df6b0377269f6af7a00ff312677cd687 | SQLite receipt/SHA-bound payload with transactional promotion/removal instead of a sibling lyrics.json |
+| LyricsRepository.kt | dc552d2612d76b0a925863d062de8eeb2d0c5d2e | Offline-first cache upgrade/expiry, hierarchy-v4 metadata identity, retry/miss bounds and separate completion markers |
+| OfflineDownloadEngine.kt | 144d7c55810d3d986cd7c4877cca861e5c466ac0 | Existing verified-audio callback wakes owned, bounded asset work; no Android service/Context |
+| OfflineMusicStore.kt | 515b3c78aec5c000f63193b0d714fd8f485afa1a | SQLite receipt/SHA-bound payload with transactional promotion/removal instead of a sibling lyrics.json |
 
 Android source/tests were read; app/ is unchanged. Existing eight-source rank/version/transport rules and R2.14 translation/source choice remain intact. The source code, not an inferred 5,000-row equivalence, defines the port.
 

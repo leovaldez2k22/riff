@@ -28,7 +28,7 @@ Settings -> Data usage -> Data saver is off by default and persists across reope
 - Release dependency license audit: 233 dependencies verified.
 - APK: artifacts/release/riff-0.9.0-rc19.apk.
 - SHA-256: ef8744399c4d723eeae4ef730995d234f4df0dbbd3347fee5ce1b42d714e7ea5.
-- Built from d693469 plus the uncommitted rc19 changes in this workspace.
+- Built from 1cf9ad0 plus the uncommitted rc19 changes in this workspace.
 
 ## Device follow-up
 

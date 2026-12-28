@@ -2,7 +2,7 @@
 
 **In progress; basic playback reported fine, intermittent seek failure deferred by the owner.** Owner requested completing the R1.13 listening tests and selected built-in Realtek first. Owner then confirmed Realtek selected in Windows and Riff closed. Read-only endpoint inventory confirmed Speakers (Realtek(R) Audio) is the Windows default; no endpoint was changed by the agent. The initial inventory had shown Noise Airwave Max XR as default, so no playback was started until the owner changed it.
 
-Starting code: ca9c78c4ec59df1d7553870657b30660143350c3, desktop/foundation. R2.30 is committed. All work stays in the desktop worktree. No R2.31/Phase 3 work. No account sign-in, credentials or real account writes. No automatic system/device changes or app-window launch. The corrected Realtek muted native baseline passes 33 tests / two suites, zero failures/errors/skips. The final desktop lane passes 1,147 tests / 229 suites, zero failures/skips, with compile and provider-jvm PASS. Owner listening observations are recorded below; no complete listening acceptance is claimed.
+Starting code: 5d9ed6052c59e7ba8013676488df8b85965b147a, desktop/foundation. R2.30 is committed. All work stays in the desktop worktree. No R2.31/Phase 3 work. No account sign-in, credentials or real account writes. No automatic system/device changes or app-window launch. The corrected Realtek muted native baseline passes 33 tests / two suites, zero failures/errors/skips. The final desktop lane passes 1,147 tests / 229 suites, zero failures/skips, with compile and provider-jvm PASS. Owner listening observations are recorded below; no complete listening acceptance is claimed.
 
 ## Evidence
 

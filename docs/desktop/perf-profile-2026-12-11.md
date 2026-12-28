@@ -1,6 +1,6 @@
 # Desktop performance profile, 11 December 2026
 
-Measured on branch `desktop/redesign-v2-impl` (after be519248) on the owner's laptop (12 logical CPUs, Iris Xe). Phone
+Measured on branch `desktop/redesign-v2-impl` (after 3bbbc6c8) on the owner's laptop (12 logical CPUs, Iris Xe). Phone
 sessions were still building in the background, so wall-clock times are noisy; the figures below are counts and CPU
 shares, which that load affects far less.
 
@@ -341,7 +341,7 @@ Where those 1.5 s go (run 7 JFR, 6.24-7.78 s): the UI thread ran almost no Java 
 its pictures. This is the GPU first-use cost the original audit suspected (hypothesis A.4); off-screen measurements, which
 draw on the processor, never see it. After the fade, the same waits are ~10 ms a frame. Also seen: the Java Access Bridge
 thread (`AccessBridge.runDLL`) was running, as it should: Windows reported a screen reader (`SPI_GETSCREENREADER` = 1 on
-this laptop, set by some other program), which is the condition 0fc0313f loads it on.
+this laptop, set by some other program), which is the condition ad7702de loads it on.
 
 ### A smooth start-up animation (12 December 2026, owner: "the animation that plays still lags a lot")
 

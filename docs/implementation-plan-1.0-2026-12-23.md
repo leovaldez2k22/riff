@@ -2,7 +2,7 @@
 
 Written 23 December 2026 from the owner's decisions of 22 December. The owner asked for the plan and for work to start the same night, with decisions left to Claude ("take decisions on your own"). Decisions made that way are marked **Claude's call** and can be reversed.
 
-Branch `feature/riff-1.0`, worktree `.claude/worktrees/riff-1.0`, cut from `origin/main` (`b9b1b48f`). Windows work stays on `fix/desktop-list-1`.
+Branch `feature/riff-1.0`, worktree `.claude/worktrees/riff-1.0`, cut from `origin/main` (`b4cc2f4c`). Windows work stays on `fix/desktop-list-1`.
 
 ## What 1.0 is
 
@@ -231,7 +231,7 @@ The PR lane has not been run on any of this. An accident: `gradlew --stop` at 01
 - Kotlin 2.5.0 was not tried. Compose 2026.12.00, Backdrop 2.0.2 and Coil 3.7.0 came on 23 December, once the owner allowed Android platform 37.2 (see below).
 - Lint takes longer with the new Android plugin: about 25 minutes for the full edition in one run beside other work. The time went into a new analysis of its own (`checks.fx`).
 
-**PR lane, 23 December.** Run on `b08d0096`. All tests pass: 2,468 Riff Lite and 2,732 Riff. Every gate passed for Riff Lite. The full edition failed at lint alone, with one error in `WatchSides.kt` (a `remember` that returns nothing). That is fixed, and lint, the 71 Watch tests and the static checks pass on it; the whole lane has not been run again since. Unsigned release sizes: Riff Lite 13.7 MB, Riff 140 MB. The emulator lanes have not been run; their test code compiles.
+**PR lane, 23 December.** Run on `01ad81ef`. All tests pass: 2,468 Riff Lite and 2,732 Riff. Every gate passed for Riff Lite. The full edition failed at lint alone, with one error in `WatchSides.kt` (a `remember` that returns nothing). That is fixed, and lint, the 71 Watch tests and the static checks pass on it; the whole lane has not been run again since. Unsigned release sizes: Riff Lite 13.7 MB, Riff 140 MB. The emulator lanes have not been run; their test code compiles.
 
 **Seen last on the emulator (API 31, signed out):** a video and a song play. Right after the emulator starts, the first video can fail because fetching its token times out; pressing play again works. On a phone this has not been looked at.
 
@@ -304,10 +304,10 @@ Seen on the Android 12 emulator, signed out: the bar and its folding, opening an
 
 **Watch, three rounds against YouTube (24 December, night).** The owner asked for three rounds over every Watch screen while asleep. Compared with YouTube's signed-out answers of that night and with what is written about its app since the redesign of October 2025; the YouTube app itself was not at hand.
 
-- **Round 1** (`cdee21e2`): the channel page with its about sheet, orders and posts; playlists with a heading, Play all and Shuffle, and the list under the video; history by day, with search; full screen with grouped glass buttons and comments beside the video; tall videos upright; previous and next.
-- **Round 2** (`9bb71f62`): preview pictures while dragging; the next video announced for 8 seconds when autoplay is on; replies on a page of their own; comment counts; dragging through a Short; Shorts three beside each other. YouTube had moved Top and Newest from the comments' answer to the video page, so Riff's order buttons had vanished; they are read from there now.
-- **Round 3** (`2d0b6d7d`): turning the phone opens and closes full screen; cards beside each other on wide screens; sizes in Downloads; small faults.
-- **Jellyfin** (`f8b44785`): Restart and Shut down were followed by an error, because the server fell silent. The page says what the server is doing now.
+- **Round 1** (`6ff0b00d`): the channel page with its about sheet, orders and posts; playlists with a heading, Play all and Shuffle, and the list under the video; history by day, with search; full screen with grouped glass buttons and comments beside the video; tall videos upright; previous and next.
+- **Round 2** (`676378aa`): preview pictures while dragging; the next video announced for 8 seconds when autoplay is on; replies on a page of their own; comment counts; dragging through a Short; Shorts three beside each other. YouTube had moved Top and Newest from the comments' answer to the video page, so Riff's order buttons had vanished; they are read from there now.
+- **Round 3** (`18099f7e`): turning the phone opens and closes full screen; cards beside each other on wide screens; sizes in Downloads; small faults.
+- **Jellyfin** (`e7148280`): Restart and Shut down were followed by an error, because the server fell silent. The page says what the server is doing now.
 
 *My calls:* Subs stays in the bar, although YouTube moved it in autumn 2026 and was much criticised for it. A channel's shop tab is left out. A turned phone opens full screen only where the phone turns by itself. Autoplay stays off, as approved.
 
@@ -315,7 +315,7 @@ Seen on the Android 12 emulator, signed out: the bar and its folding, opening an
 
 *Smoothness:* the app's own part of a frame is 4 to 5 ms on the emulator; the rest is the laptop's graphics. Nothing stood out but the first frame of a new Short (about 118 ms), so the next Short is prepared ahead; that was not measured again. A real phone has to tell the rest.
 
-*Tests:* 148 for Watch and the full-screen player, then 175 for Watch and Jellyfin, none failed; Riff Lite compiles; static checks clean. Test build 4 is made from `f8b44785`. Not done: everything signed in, retrying a download that really failed, live chat in full screen, casting, a page in two columns for tablets.
+*Tests:* 148 for Watch and the full-screen player, then 175 for Watch and Jellyfin, none failed; Riff Lite compiles; static checks clean. Test build 4 is made from `e7148280`. Not done: everything signed in, retrying a download that really failed, live chat in full screen, casting, a page in two columns for tablets.
 
 **Watch, the owner's list for Home and the video page (24 December).** The owner goes through Riff section by section; these are the first two, with a screenshot of the YouTube app on their phone (signed in, version of that day) as the example.
 

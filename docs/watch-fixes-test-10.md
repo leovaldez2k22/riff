@@ -42,7 +42,7 @@ The owner's words, shortened. State: open, done, or what was found. Nothing here
 
 ## States (25 December 2026)
 
-Everything above is written (`9387afc0` and the commit after it). "Seen" means looked at on the emulator (Android 12, signed out).
+Everything above is written (`5f2cf17f` and the commit after it). "Seen" means looked at on the emulator (Android 12, signed out).
 
 - Seen: A2, A3, A4 (top edge), A6, A7, A8 and A9 (Watch's settings), A11 to A14, A16, A20, A21, B1 (Listen closes the window and the sound goes on), B5, B6 in search, B7 on You.
 - A1: a cold start that used to give up after 7.6 s now asks again and finds the stream, 19 s after the tap on the emulator. Warm starts find it in 0.4 to 0.8 s; playback began at 1.6 s from the beginning of a video and at 3.5 to 5.5 s in the others timed.

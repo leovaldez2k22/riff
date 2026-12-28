@@ -1,6 +1,6 @@
 # Phase 4 task briefs: the design vision, in Kyant glass, with the phone's motion (recovery R4)
 
-Written 16 November 2026 against `desktop/foundation` at `161f3b6`. Phase 4 builds the desktop app the owner designed on 15–16 November, part by part, in [the design vision](../design-vision-2026-11-16.md). It replaces Phase 3 Steps 20–23 (R3.23–R3.26), which were written for the old layout. Phase 3 Steps 1–19 are done, including the Kyant spike (R3.22), so Kyant Backdrop 2.0.1 is already pinned and `$D/ui/glass/KyantGlass.kt` exists.
+Written 16 November 2026 against `desktop/foundation` at `3f6afa7`. Phase 4 builds the desktop app the owner designed on 15–16 November, part by part, in [the design vision](../design-vision-2026-11-16.md). It replaces Phase 3 Steps 20–23 (R3.23–R3.26), which were written for the old layout. Phase 3 Steps 1–19 are done, including the Kyant spike (R3.22), so Kyant Backdrop 2.0.1 is already pinned and `$D/ui/glass/KyantGlass.kt` exists.
 
 The phase has three threads:
 
@@ -101,7 +101,7 @@ These add to Phase 3's rules 1–11.
     - Nothing moves further than it needs to: page slides are 1/12 of the width, rises are 4–16 dp.
     - What leaves is a quarter quicker than what arrives (`GlassMotion.exit`).
     - If a moment isn't in the catalogue and you are tempted to animate it, don't. Write it in your step notes as a suggestion.
-16. **Text is never glass and never bent.** Text, icons and artwork sit **above** the glass, drawn after it, never inside the backdrop a lens bends. This is the phone's chip rule (ae82ee2): a face drawn inside the source would be refracted by its own lens.
+16. **Text is never glass and never bent.** Text, icons and artwork sit **above** the glass, drawn after it, never inside the backdrop a lens bends. This is the phone's chip rule (9b27e2d): a face drawn inside the source would be refracted by its own lens.
 17. **Gallery images prove each part.** Every step names images. Each image is checked by opening it, and the step notes say what you saw. A brief's "must show" list is a checklist: tick each item in the notes.
 18. **Animations are checked headlessly.** You can't watch the window (rule 1). Instead:
     - render a moment's frames in the gallery at fixed clock times with `ImageComposeScene` and a manual `MainClock`, for example 0 %, 25 %, 50 % and 100 % of the duration, as a strip of four images side by side (`renderMotionStrip`, from Step 1)
@@ -122,12 +122,12 @@ These add to Phase 3's rules 1–11.
 
 | Role | Used for | Lens | Blur | Tint over the glass | Rim | Corner | Phone reference |
 |---|---|---|---|---|---|---|---|
-| `Chrome` | sidebar panel, player-bar pill, full player's slim strip, selection bar | user's glass strength (`kyantGlassLook`) | user's frost | none on Full; Frost adds the user's frost veil | hairline, white 10 % | sidebar `RiffRadius.card`; pills full | `RiffKyantGlass.kt`, 546767c, 0cee646 |
-| `Card` | Library shortcut cards, Encore cards, Settings tiles, Account cards, Import and Blend panels, empty-state card | user's glass strength, × 0.6 | user's frost + 2 dp | the section's colour at 8 % where the vision gives one (Settings) | hairline | `RiffRadius.card` | 4e7926e (page cards) |
+| `Chrome` | sidebar panel, player-bar pill, full player's slim strip, selection bar | user's glass strength (`kyantGlassLook`) | user's frost | none on Full; Frost adds the user's frost veil | hairline, white 10 % | sidebar `RiffRadius.card`; pills full | `RiffKyantGlass.kt`, 98498c8, 4cf51ae |
+| `Card` | Library shortcut cards, Encore cards, Settings tiles, Account cards, Import and Blend panels, empty-state card | user's glass strength, × 0.6 | user's frost + 2 dp | the section's colour at 8 % where the vision gives one (Settings) | hairline | `RiffRadius.card` | 2811e7c (page cards) |
 | `Pill` | buttons that are glass: Shuffle, Save, Subscribe, Radio, ⋮ circles, the paging arrows, play-on-hover circles, like and … in the full player | `RiffLiquidTabs.lensHeight` / `lensAmount` | 8 dp | none | hairline | full | `GlassCategoryChip.kt` |
-| `Chip` | category and filter chips, Library and Downloads chips, the Type pill in tables | as `Pill` | 8 dp | **selected:** white 92 %, with text in the page's colour | hairline | full | ae82ee2: **the face is drawn above the glass** |
+| `Chip` | category and filter chips, Library and Downloads chips, the Type pill in tables | as `Pill` | 8 dp | **selected:** white 92 %, with text in the page's colour | hairline | full | 9b27e2d: **the face is drawn above the glass** |
 | `Field` | the sidebar search box, "Search this playlist", "Search downloaded songs", Settings search | none (flat) | user's frost + 4 dp | black 18 % (reads as inset) | hairline, white 8 % | full | `RiffInputs.kt` today |
-| `Popup` | menus, sub-menus, dialogs, sheets, the search drop-down, notices, tooltips, the shortcut panel, Sing, the volume pill | `RiffGlassPopup`: bend on, colour fringe always on | `RiffMenu.blur` (22 dp) × the user's frost / 10 % | `RiffMenu.tint` at `RiffMenu.tintAlpha` (neutral grey) | `RiffMenu.rim`, `RiffMenu.rimWidth` | `RiffMenu.corner` (28 dp); tooltips 10 dp | `RiffKyantPopup.kt`, `FrostedPopup.kt`, b24a872 |
+| `Popup` | menus, sub-menus, dialogs, sheets, the search drop-down, notices, tooltips, the shortcut panel, Sing, the volume pill | `RiffGlassPopup`: bend on, colour fringe always on | `RiffMenu.blur` (22 dp) × the user's frost / 10 % | `RiffMenu.tint` at `RiffMenu.tintAlpha` (neutral grey) | `RiffMenu.rim`, `RiffMenu.rimWidth` | `RiffMenu.corner` (28 dp); tooltips 10 dp | `RiffKyantPopup.kt`, `FrostedPopup.kt`, 76316fb |
 | `Control` | the liquid switch thumb, slider thumbs (seek-bar thumb excluded), the segmented pill, the sidebar's selection lens | `RiffLiquidSwitch`, `RiffLiquidSlider`, `RiffLiquidTabs` | from those objects | none | from those objects | from those objects | `RiffLiquidToggle.kt`, `RiffLiquidSlider.kt`, `RiffKyantTabs.kt`, `KyantTabMotion.kt` |
 
 **Every quality setting has a defined look** (`GlassQuality` from the user's setting):
@@ -135,7 +135,7 @@ These add to Phase 3's rules 1–11.
 - **Full:** the table above.
 - **Frost:** the same, but `lens(...)` is left out. Blur and tint stay. This is already how `kyantGlass` behaves.
 - **Solid:** no Kyant at all. The surface is `RiffColors.raised` (or the role's solid colour) with the same rim and corner. `kyantReaders` must not rise. Text contrast must pass `PaletteParityTest`.
-- **Software canvas:** no highlight. The phone turns the highlight off on a software canvas (4e7926e); Step 2 ports the probe.
+- **Software canvas:** no highlight. The phone turns the highlight off on a software canvas (2811e7c); Step 2 ports the probe.
 
 **What is never glass:**
 

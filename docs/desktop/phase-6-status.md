@@ -85,7 +85,7 @@ The broader resumed component receipt, `accepted-components.log` / `accepted-com
 
 Pixel review of the 140-image expanded gallery checked all five contact sheets plus full-size compact collection, populated table, Encore, Home error/offline/mood and download images. It caught an early capture of a partially recomposed grid even after the source callback returned. The renderer now waits for visible loaded-row semantics, and the slow-page grid/table tests require actual rendered titles with no remaining loading placeholders. A fresh stable-source receipt is required after that renderer correction. The mood image is a generated deterministic test pattern with fixture attribution, not the earlier live licensed-photo receipt.
 
-Final checkpoint receipts for `9a51397`, 9 November:
+Final checkpoint receipts for `61c62c1`, 9 November:
 
 - `settled-components.log`: seven desktop suites / 15 tests pass after the rendered-text assertions and download boundary correction.
 - `gallery-settled.log` / `gallery/phase6-settled/verification.json`: **140 PNGs PASS**, zero windows, exact coverage/hashes/dimensions and unchanged source SHA-256 `bac6ac4819b98c423a6b9cf029d1e90488b57cfadc4d4d1fa1402e85abea9b75`. The previously partial 1280-wide album grid was inspected at full size and all visible rows are loaded. The other size/density/state variants retain the earlier contact-sheet and representative full-size review. Raster median 123.78 ms / p95 559.51 ms under competing build load are not displayed-performance acceptance.

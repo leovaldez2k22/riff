@@ -6,9 +6,9 @@ left. The owner said to conclude after this round; the GitHub release comes next
 
 ## Where it stands
 
-- **Folder and branch:** worktree `.claude/worktrees/desktop-0.51`, branch `feature/desktop-0.51`, HEAD `e2025964`
-  (build `1cfa1f4a` and its papers commits). The branch exists only on this laptop: not pushed, merged or tagged.
-- **Installed on the owner's laptop:** the build of `1cfa1f4a` (`desktop.jar` SHA-256 `28b67ce4…`). Signed in at 10:00;
+- **Folder and branch:** worktree `.claude/worktrees/desktop-0.51`, branch `feature/desktop-0.51`, HEAD `d1039767`
+  (build `659a49a8` and its papers commits). The branch exists only on this laptop: not pushed, merged or tagged.
+- **Installed on the owner's laptop:** the build of `659a49a8` (`desktop.jar` SHA-256 `28b67ce4…`). Signed in at 10:00;
   open on Home, paused on "Bindaas" at 2:20.
 - **Released:** nothing. The latest Riff for Windows is 0.50.0.
 
@@ -27,22 +27,22 @@ round below.
 
 ## What changed since the 07:00 handoff
 
-Six commits on top of `40112ced`:
+Six commits on top of `5a4449a9`:
 
-- `e950052e` — **fifth round**: the batch 6 the night left uncommitted (Podcasts reachable from the rail after a show
+- `602df2c2` — **fifth round**: the batch 6 the night left uncommitted (Podcasts reachable from the rail after a show
   opened from Search; the show page's shared back arrow; episode menu rows with icons; no pitch note for podcasts; one
   Encore month is not a wall, its heading may take two lines; "Playlist updated" / "Playlist deleted"; no focus ring on
   Home at start).
-- `e63c981d` — **Watch video**: a song from a mixed Search row has no length (`durationMs` 0, no facts). With no length
+- `03d5ccc0` — **Watch video**: a song from a mixed Search row has no length (`durationMs` 0, no facts). With no length
   the official match with the most views (`facts.number`) now plays: for Yellow by Coldplay the 4:33 video (1.4B views)
   instead of the 4:51 cover (1M views) that YouTube lists first among matches. Real Videos search checked first.
-- `84dfeb4b` — **play counts of a billion**: YouTube's card count puts a non-breaking space before "plays"
+- `c9d90f3c` — **play counts of a billion**: YouTube's card count puts a non-breaking space before "plays"
   ("3.6bn\u00a0plays"); `inRiffCounts` only knew a plain space, so an artist's Top songs still said "3.3bn" and Home's
   Trending songs "3.6bn plays" (See all was right: it normalises first). The space is read as a space now.
-- `1cfa1f4a` — **a playlist in the Library shows its count**: a playlist not on screen brings one preview track for its
+- `659a49a8` — **a playlist in the Library shows its count**: a playlist not on screen brings one preview track for its
   cover (`DesktopLibraryController`), and `playlistTiles` counted that track, so every playlist said "1 song"
   ("Encore top 25" has 24). It uses `trackCount`; test added in `WaveCHomeSearchLibraryTest`.
-- `5f89e6ed`, `e2025964` — the papers: release notes Checks and the SBOM's 0.51.0 inventory name build `1cfa1f4a`, its
+- `fbdbcb96`, `d1039767` — the papers: release notes Checks and the SBOM's 0.51.0 inventory name build `659a49a8`, its
   hashes, 2,346 app tests; "the installed app in use" came off "Not done".
 
 ## Verified in the installed app today
@@ -73,7 +73,7 @@ Six commits on top of `40112ced`:
 - **Full suite, 28 December:** 2,346 tests, 0 failed, 4 skipped; `:desktop-data:test` 146 tests, 0 failed. One run had
   `ProviderLibraryHostTest.firstPageIsShownWhileContinuationLoadsAndSwitchCancelsItsCommit` time out at 20 s under the
   parallel run; alone it passed. The build before it: 2,345 tests green.
-- **Package of `1cfa1f4a`:** both audits passed; installer hash above; `SHA256SUMS.txt` renewed.
+- **Package of `659a49a8`:** both audits passed; installer hash above; `SHA256SUMS.txt` renewed.
 - **Not run:** Windows 10, installing over 0.50.0, the eight-hour sound run, a real Jellyfin server, saving a playlist
   copy to a real account, the Automix recorded test, the phone's PR lane.
 

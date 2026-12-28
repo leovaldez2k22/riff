@@ -97,7 +97,7 @@ internal class DesktopSessionRepository(directory: File) : AutoCloseable {
             "presentedSecondary" to JsonPrimitive(position.presented_secondary!=0L||position.presented_id==null&&position.secondary_ms>0)))
     }
     /**
-     * T1.6 (c273fcb3): a provider song queued from a podcast page could be checkpointed with `episode=true` even
+     * T1.6 (e123c7be): a provider song queued from a podcast page could be checkpointed with `episode=true` even
      * though it is ordinary music. A real episode keeps an `MPSP...` album identity or an explicit Episode kind with a
      * show; only the clearly misclassified song-in-podcast is normalized back to music.
      */

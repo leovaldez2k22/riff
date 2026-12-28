@@ -1,6 +1,6 @@
 # Draft text for the desktop 0.40.0 release docs
 
-Drafted night of 27–28 November 2026 for the owner to review. **Applied 28 November 2026** on `phone-0.40.0-rc2` after the second merge (465205c2); the CHANGELOG section went under a new 0.40.0 heading, since the phone's 0.40.0 text is in `docs/release-notes-0.40.0.md`. `README.md`, `CHANGELOG.md` and `docs/privacy.md` also changed on `main` (the phone's 0.40.0), and `desktop/foundation` (the desktop branch) has diverged from `main`, so these paragraphs go in after the merge (release checklist item 8). Each block names its target file and where it goes.
+Drafted night of 27–28 November 2026 for the owner to review. **Applied 28 November 2026** on `phone-0.40.0-rc2` after the second merge (f5aabbbf); the CHANGELOG section went under a new 0.40.0 heading, since the phone's 0.40.0 text is in `docs/release-notes-0.40.0.md`. `README.md`, `CHANGELOG.md` and `docs/privacy.md` also changed on `main` (the phone's 0.40.0), and `desktop/foundation` (the desktop branch) has diverged from `main`, so these paragraphs go in after the merge (release checklist item 8). Each block names its target file and where it goes.
 
 ## CHANGELOG.md — new desktop section under the 0.40.0 entry
 
@@ -40,4 +40,4 @@ And add to the Tagged M4A export row's evidence: "Plain lyrics atom seen in an e
 >
 > Downloads on the desktop always belong to the guest scope. Searching by lyrics therefore searches the downloaded lyrics whichever account is signed in. Nothing is sent anywhere; the search runs on the PC's own library database.
 
-**Owner, 28 November 2026:** keep the guest-scope lyrics search (a67d233e), so both privacy paragraphs go in.
+**Owner, 28 November 2026:** keep the guest-scope lyrics search (645b89a9), so both privacy paragraphs go in.

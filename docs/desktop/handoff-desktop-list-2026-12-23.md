@@ -5,7 +5,7 @@ For whoever continues this work without the earlier conversation. The full recor
 ## Where it stands
 
 - **Branch:** `fix/desktop-list-1`. Everything is committed. **It exists only on this laptop: nothing is pushed.**
-- **Base:** `b9b1b48f`, which is `origin/main`. The local `main` is 7 commits behind that, so compare with `origin/main`.
+- **Base:** `b4cc2f4c`, which is `origin/main`. The local `main` is 7 commits behind that, so compare with `origin/main`.
 - **Riff 1.0:** `feature/riff-1.0` (Android, another session, worktree `.claude/worktrees/riff-1.0`) starts from the same commit and touches no desktop files. A trial merge on 23 December had no conflicts. Leave that worktree and its programs alone.
 - **Released:** none of it. The latest Riff for Windows is 0.50.0.
 - **Outside the desktop app,** this branch changes only `native/riff-audio/riff_audio.cpp` and the phone's lyrics timing (`LyricsModels.kt` and its test).
@@ -23,7 +23,7 @@ There, with `origin/main` fetched: `git fetch <path>\riff-desktop-list.bundle fi
 
 ### 1. Lag when switching between the main pages
 
-The owner reported this on 23 December: Home to Radio, Radio to Podcasts and so on. **A fix for the largest freezes is written but not yet measured in the running app** (see "Timed in the running app" below). Two smaller causes were fixed in `3976e7f2`:
+The owner reported this on 23 December: Home to Radio, Radio to Podcasts and so on. **A fix for the largest freezes is written but not yet measured in the running app** (see "Timed in the running app" below). Two smaller causes were fixed in `dcb2cde3`:
 
 - The background fade no longer paints a full-window layer for Radio and Podcasts (a frame of the fade: 15.9 to 9.9 ms).
 - Radio's tower lamp stays lit, because its pulse redrew the whole window (57 redraws a second to none).
@@ -40,7 +40,7 @@ What is left is the drawing itself. One full drawing now takes this long in a qu
 
 These numbers come from drawing with the processor. The real app draws with the graphics chip, where big filled areas are cheap, so they may not show where its time goes.
 
-**Timed in the running app (23 December, evening).** The owner clicked between pages with temporary frame timing, on code `b3158ec9`, a 60 Hz screen and the laptop's Intel graphics. The profile was new and signed out.
+**Timed in the running app (23 December, evening).** The owner clicked between pages with temporary frame timing, on code `0d9fa02a`, a 60 Hz screen and the laptop's Intel graphics. The profile was new and signed out.
 
 - **First visits froze.** The first click on each of three pages gave single frames of up to 226, 148 and 71 ms. In them Riff's own work took 5 or 6 ms; the rest was waiting inside the Direct3D flush.
 - **Later visits did not.** In nine later page changes the longest frame was 19 to 49 ms, and 30 ms or less in seven of them. That is better, not perfect: a smooth frame is 16 to 17 ms.
@@ -112,7 +112,7 @@ To repeat the measurement, use [page-cost-2026-12-23.kt.txt](measurements/page-c
 
 ### 2. Disc numbers need a new `riff_audio.dll`
 
-Local albums play disc by disc since `a41ae2a7`, but only once the audio library passes on the disc tag. That change (`decoderTags` in `native/riff-audio/riff_audio.cpp`) **has never been compiled or run.** With the old library, albums keep their current order.
+Local albums play disc by disc since `c23481b0`, but only once the audio library passes on the disc tag. That change (`decoderTags` in `native/riff-audio/riff_audio.cpp`) **has never been compiled or run.** With the old library, albums keep their current order.
 
 `.toolchain/desktop-native` is missing here. It needs:
 
@@ -149,7 +149,7 @@ Use the JDK and Gradle home in `.toolchain`, and set `ANDROID_HOME` to `.toolcha
 - **The tests here were not run with the second command.** They ran through a small runner with no window, sound or internet. Its scripts are on this laptop only, in Claude's memory folder for this project (`desktop-list-scripts/live`, rewritten on 24 December after a restart cleared the temporary folder). The older ones beside it no longer work.
 - **Phone sync:** the runner has no network, but the second command does. Do not run the Wi-Fi sync tests that way; phone sync must stay off, or on this computer only.
 - **Never run `gradlew --stop`:** it also stops the other session's build.
-- **Last results:** 44 focused tests for the page preparation passed on 24 December, 23 focused tests for the quick-start archive passed on 24 December, 77 focused tests around the sidebar passed on 24 December after the highlight fix, 129 the same day (after the three start-up and Library fixes), 97 after background building learned to wait for the mouse, 57 after the Radio and Podcasts drawing change, and 52 on `3976e7f2`. The last full run was on the code of `a41ae2a7`: 2,249 passed, 3 failed.
+- **Last results:** 44 focused tests for the page preparation passed on 24 December, 23 focused tests for the quick-start archive passed on 24 December, 77 focused tests around the sidebar passed on 24 December after the highlight fix, 129 the same day (after the three start-up and Library fixes), 97 after background building learned to wait for the mouse, 57 after the Radio and Podcasts drawing change, and 52 on `dcb2cde3`. The last full run was on the code of `c23481b0`: 2,249 passed, 3 failed.
 - **Those three failures:** `RouteHostTest.accountSwitch…` passes alone. `WaveAHostAndSyncTest.fourHundredSyncRecords…` misses its 150 ms limit on a busy laptop. `WifiSyncUiTest.refreshNetworkBinding…` cannot pass without a network.
 
 ## Rules from the owner

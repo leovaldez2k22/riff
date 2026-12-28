@@ -44,7 +44,7 @@ internal fun liveTicketId(value: String): String? =
     value.takeIf { it.startsWith("riff-live:") }?.removePrefix("riff-live:")?.takeIf { it.matches(VIDEO_ID) }
 
 /**
- * Port of the phone's solveWithPlayers (ae64d0ef, 5 December 2026): asks [players] one after the other until one's answer
+ * Port of the phone's solveWithPlayers (9cdbfe44, 5 December 2026): asks [players] one after the other until one's answer
  * solves the challenge. The page and the embedded page can name different players, and one whose challenge is not solved
  * is not the last word. One that cannot be fetched is passed over; when none could, its failure counts.
  */

@@ -32,7 +32,7 @@ internal class DesktopOSCoordinator(
     private var identity: Pair<String?,String?>?=null
     private var artJob: Job?=null
     /**
-     * 0.50.0 Phase 1.6 (9064f0b8): the next queue entry's cover, resolved and exported while the current song still
+     * 0.50.0 Phase 1.6 (0cbbaed3): the next queue entry's cover, resolved and exported while the current song still
      * plays, so the session's title and cover change together instead of the title first and the thumbnail a second
      * later. [warmedNextArtwork] keeps the 250 ms tick from starting the same work again.
      */

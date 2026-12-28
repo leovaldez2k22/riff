@@ -68,7 +68,7 @@ SoundTouch 2.4.1, Olli Parviainen and contributors, LGPL-2.1-or-later, official 
 
 ## Provider version (6 November 2026, desktop PLAN.md Task 1.7)
 
-`:desktop:dependencyInsight` shows desktop resolving **InnerTubeX 0.11.2** (`innertubex-desktop-0.11.2.jar`), not 0.7.2. It moved on 5 November, when Android's playback commit `93814ac` raised the shared catalog entry `innertubex`; nothing on the desktop side noticed. The owner chose to keep 0.11.2. Desktop now has its own entry, `desktop-innertubex` in `gradle/libs.versions.toml`, and `:desktop:verifyProviderJvm` fails unless both the provider probe and `:desktop`'s `runtimeClasspath` resolve exactly the version that entry names.
+`:desktop:dependencyInsight` shows desktop resolving **InnerTubeX 0.11.2** (`innertubex-desktop-0.11.2.jar`), not 0.7.2. It moved on 5 November, when Android's playback commit `48fd4b5` raised the shared catalog entry `innertubex`; nothing on the desktop side noticed. The owner chose to keep 0.11.2. Desktop now has its own entry, `desktop-innertubex` in `gradle/libs.versions.toml`, and `:desktop:verifyProviderJvm` fails unless both the provider probe and `:desktop`'s `runtimeClasspath` resolve exactly the version that entry names.
 
 The provider's runtime graph on 0.11.2 (`desktop/build/reports/provider-jvm.txt`) adds or changes:
 
@@ -195,7 +195,7 @@ developer tool is needed on the user's machine. Run the script after any depende
 
 Worker protocol: `riff-audio/2.25`.
 
-**Release image, 28 November 2026:** regenerated from the 0.40.0 release image built at 3795d170 on `phone-0.40.0-rc2` (audit PASS: 8 native libraries, 90 jars). Only the rebuilt project DLLs (`riff_audio`, `riff_webview`, `riff_windows`, same sizes), the `desktop` jar and the Skiko runtime jar changed; every other hash matched. Before that: Regenerated night of 27–28 November 2026 from the image built at `e9691834` (audit PASS: 8 native libraries, 90 jars). Changes since 25 November: `riff_windows.dll` (Shuffle/Repeat in the media overlay, 79c69fa8), the project's own `riff-sync` jar now listed, and rebuilt project jars and Skiko runtime. `riff_audio.dll` has a new SHA-256 at the same size although `native/riff-audio` is unchanged since 14 November (ca9c78c4): the native build is not byte-reproducible, so its hash changes on every rebuild. The release build's own hash is the one to record.
+**Release image, 28 November 2026:** regenerated from the 0.40.0 release image built at 9eb5649c on `phone-0.40.0-rc2` (audit PASS: 8 native libraries, 90 jars). Only the rebuilt project DLLs (`riff_audio`, `riff_webview`, `riff_windows`, same sizes), the `desktop` jar and the Skiko runtime jar changed; every other hash matched. Before that: Regenerated night of 27–28 November 2026 from the image built at `c816d33f` (audit PASS: 8 native libraries, 90 jars). Changes since 25 November: `riff_windows.dll` (Shuffle/Repeat in the media overlay, 8b9e4ceb), the project's own `riff-sync` jar now listed, and rebuilt project jars and Skiko runtime. `riff_audio.dll` has a new SHA-256 at the same size although `native/riff-audio` is unchanged since 14 November (5d9ed605): the native build is not byte-reproducible, so its hash changes on every rebuild. The release build's own hash is the one to record.
 
 ### Native libraries
 
@@ -321,7 +321,7 @@ No other Phase 12 task adds a library. No Phase 12 component contacts a network 
 
 ## Phase 14 — Wi-Fi sync listener (Task 14.1, 23 November 2026)
 
-- **`:riff-sync`** (internal pure-Kotlin project module, merged via `200d1108`, D17/D30): shared protocol, SPAKE2 pairing, AES-256-GCM framing, sync records and playback/queue messages. Adds no third-party library.
+- **`:riff-sync`** (internal pure-Kotlin project module, merged via `70581723`, D17/D30): shared protocol, SPAKE2 pairing, AES-256-GCM framing, sync records and playback/queue messages. Adds no third-party library.
 - **Ktor 3.6.0 (`io.ktor:ktor-http-cio:3.6.0`, `io.ktor:ktor-network:3.6.0`, `io.ktor:ktor-websockets:3.6.0`)** (Apache-2.0): declared directly in `desktop/build.gradle.kts` for `SyncListener` (`RawWebSocket` + `DefaultWebSocketSession`). All three artifacts were already in the pinned runtime graph (lines 246, 250, 259 above and `gradle/verification-metadata.xml`); zero new external jars or unverified artifacts were added. (`ktor-server-cio:3.6.0` / `ktor-server-websockets:3.6.0` are not present in the offline toolchain cache.)
 - **Windows DNS-SD (`dnsapi.dll` via `riff_windows.dll`, Task 14.2, 23 November 2026)**: `native/riff-windows/riff_windows.cpp` links Windows' built-in `dnsapi` (`DnsServiceRegister` / `DnsServiceDeRegister`, already allowlisted in `scripts/desktop/audit-phase1-package.py`) to announce `_riff._tcp.local` while the Wi-Fi sync listener is active. Rebuilt `riff_windows.dll`: 472,576 bytes, SHA-256 `413557137d9809ca03d4c133cb000df1c49ef2d1c19b393ab89f41be169ed496`. Zero third-party libraries added.
 - **Tasks 14.3–14.12 (23 November 2026)**: reuse `:riff-sync`, existing Windows DPAPI (`DpapiCredentialVault`), and SQLite schema 17 (`16.sqm`). Zero new third-party libraries or external hosts.
@@ -353,7 +353,7 @@ the model — and the image never carried YAMNet's Apache-2.0 notice, which was 
   caller with its licence file and NOTICE entry.
 
 ---
-## Riff Desktop 0.51.0 Release Candidate Inventory (28 December 2026, `1cfa1f4a`)
+## Riff Desktop 0.51.0 Release Candidate Inventory (28 December 2026, `659a49a8`)
 - **Packaged image**: `161,268,073` bytes across `190` files, ProGuard `7.8.0` as in 0.50.0
 - **Installer**: `Riff-0.51.0.msi`, `115,642,640` bytes, SHA-256 `05679db197432d95762da4e8074ed423f3cd710ffd393bc915542bf75a2cba4f`
 - **Worker IPC protocol**: `riff-audio/2.27`

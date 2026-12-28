@@ -134,7 +134,7 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
                     }
                 }else {
                     // UI-17: the key list and the cards come from this same page; the fallback keeps a key even if a
-                    // later page ever hands over a longer list than the keys were built from (36f9baf2's crash).
+                    // later page ever hands over a longer list than the keys were built from (f62a5e22's crash).
                     itemsIndexed(page.items,key={index,card->keys.getOrNull(index)?:"${card.key()}:$index"},
                         contentType={_,card->if(card.videoId!=null)"track" else "card"}){index,card->
                         if(card.videoId!=null)TrackListRow(card.song(owner),selectionKey=keys.getOrNull(index)?:"${card.key()}:$index"){dispatch(DesktopCommand.PlayTrack(card.song(owner)))}
@@ -154,7 +154,7 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
 }
 
 /**
- * 0.50.0 Phase 1.5 (36f9baf2): a "See all" page can arrive with a continuation token but too few rows to fill the
+ * 0.50.0 Phase 1.5 (f62a5e22): a "See all" page can arrive with a continuation token but too few rows to fill the
  * viewport, so there is nothing to scroll and the next page is never asked for. Once the rows are measured, a page with
  * nothing to scroll asks for the next one (a bounded number of times, so a provider that repeats a token cannot loop).
  */

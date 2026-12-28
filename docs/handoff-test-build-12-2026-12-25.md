@@ -1,6 +1,6 @@
 # Handoff: test build 12 (25 December 2026)
 
-**Finished on 25 December 2026, in the evening.** The owner said to go on; everything under "How to go on" is done and the rest of this page is a record of the pause. Test build 12 is `artifacts/test-builds/riff-1.0-test-12.apk` in the main checkout, built from `c3870f9f`, SHA-256 `62cb5687af56229a2daa098339beb5bb00e77e2f73b3f1446caf38069d70aaad`, same signer as test build 11, for arm64 and x86_64. **It is not on the owner's phone: ask first.** The five `t12-*` branches are merged and taken away. What was checked and what was not: "State of test build 12" in [watch-fixes-test-12.md](watch-fixes-test-12.md).
+**Finished on 25 December 2026, in the evening.** The owner said to go on; everything under "How to go on" is done and the rest of this page is a record of the pause. Test build 12 is `artifacts/test-builds/riff-1.0-test-12.apk` in the main checkout, built from `9815a387`, SHA-256 `62cb5687af56229a2daa098339beb5bb00e77e2f73b3f1446caf38069d70aaad`, same signer as test build 11, for arm64 and x86_64. **It is not on the owner's phone: ask first.** The five `t12-*` branches are merged and taken away. What was checked and what was not: "State of test build 12" in [watch-fixes-test-12.md](watch-fixes-test-12.md).
 
 Paused on the owner's word ("can you pause all work and write a handoff?"). Go on only when the owner says so.
 
@@ -12,14 +12,14 @@ What the owner asked for, why history was empty, and the rules for the work stan
 
 | What | Where | State |
 |---|---|---|
-| Base | `feature/riff-1.0` in `.claude/worktrees/riff-1.0` | Plan, empty places for the new pages (`WatchMore.kt`), point 3 done (no dark fade at the bottom, `EdgeFade.kt`, shared with Listen and Riff Lite). The Plus edition compiled at `81e2da8d`; `EdgeFadeTest` was adapted and has not run |
-| history | branch `t12-history`, `72db8b30` | point 1 |
-| player | branch `t12-player`, `fd00bf06` | points 2, 4, 12, 13, 14, 15 |
-| lists | branch `t12-lists`, `7d029a4d` | points 6, 8, 9 |
-| places | branch `t12-places`, `305582bc` | points 17, 18, 19, films and Playables of 21 |
-| channels | branch `t12-channels`, `c1391a86` | points 7, 10, 11, 16, 20, the rest of 21 |
+| Base | `feature/riff-1.0` in `.claude/worktrees/riff-1.0` | Plan, empty places for the new pages (`WatchMore.kt`), point 3 done (no dark fade at the bottom, `EdgeFade.kt`, shared with Listen and Riff Lite). The Plus edition compiled at `ec1a76ab`; `EdgeFadeTest` was adapted and has not run |
+| history | branch `t12-history`, `b349d91f` | point 1 |
+| player | branch `t12-player`, `2d691dee` | points 2, 4, 12, 13, 14, 15 |
+| lists | branch `t12-lists`, `abc93865` | points 6, 8, 9 |
+| places | branch `t12-places`, `e67160eb` | points 17, 18, 19, films and Playables of 21 |
+| channels | branch `t12-channels`, `790beeaf` | points 7, 10, 11, 16, 20, the rest of 21 |
 
-Each branch has its own worktree `.claude/worktrees/t12-<part>`, all clean, all from `81e2da8d`. Nothing is pushed. No helper, build, emulator or other program of this work is running. On the owner's phone is still **test build 11**. Point 5 (hype) waits: the owner's account is on a cooldown this week.
+Each branch has its own worktree `.claude/worktrees/t12-<part>`, all clean, all from `ec1a76ab`. Nothing is pushed. No helper, build, emulator or other program of this work is running. On the owner's phone is still **test build 11**. Point 5 (hype) waits: the owner's account is on a cooldown this week.
 
 ## How to go on
 

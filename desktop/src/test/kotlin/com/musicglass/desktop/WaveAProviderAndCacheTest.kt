@@ -207,7 +207,7 @@ class WaveAProviderAndCacheTest {
         assertEquals(20_123, small.signatureTimestamp, "a plain timestamp is already what YouTube signs for")
         val plain = playerConfig("player_ias", 1_234_567)
         assertEquals(plain, plainPlayer(plain), "a plain build is unchanged")
-        // Ported from the phone's YouTubeHlsManifestTest (ae64d0ef).
+        // Ported from the phone's YouTubeHlsManifestTest (9cdbfe44).
         assertEquals(playerConfig("player_ias", 20788), plainPlayer(playerConfig("player_ias_tcl", 20788001)))
         kotlin.test.assertNull(plainPlayer(playerConfig("player_ias_tcl", null)).signatureTimestamp)
         kotlin.test.assertSame(plain, plainPlayer(plain))

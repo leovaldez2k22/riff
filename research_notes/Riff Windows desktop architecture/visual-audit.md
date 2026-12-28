@@ -6,7 +6,7 @@
 
 Riff is a native Android Compose UI, with custom Android graphics effects, a bundled variable font, deterministic artwork processing, and unusually detailed lyrics animation. None of its composables or Android shader calls can be called “direct reuse” in a React/Tauri/Electron or Flutter implementation. Its **design values, assets, algorithms, timing semantics and component anatomy** can be preserved exactly; rendering and layout implementations must be ported.
 
-Current inspected repository HEAD is `04aabff5c088d2e91786923b6ef047ad6ed4ef15`. `git status --short` failed with “must be run in a work tree,” so I cannot attest to a clean worktree. No application files changed.
+Current inspected repository HEAD is `d615730099450f65f60aed39e38338225bdb3da2`. `git status --short` failed with “must be run in a work tree,” so I cannot attest to a clean worktree. No application files changed.
 
 ### Cited findings
 
@@ -57,7 +57,7 @@ Sources: [DesignTokens.kt:25](</C:/Volume D/Riff/app/src/main/java/com/musicglas
 
 ### Important historical-plan differences
 
-Do not mechanically implement old feature text. It references commit `9ea71f4`. Its player tables propose title26sp/artist22sp, but current tokens are20sp/17sp following owner feedback. Its player morph520ms was superseded for full player opening/closing by700/600ms. Its original glass library proposal is superseded by Riff’s current custom shader implementation. Screenshots show a user’s glass150%/frost20%; current defaults are125%/25%, preserving saved choices. [Plan use instructions:18](</C:/Volume D/Riff/docs/feasibility-glass-font-lyrics-artwork-2026-10-27.md:18>), [AccessibilitySettings.kt:96](</C:/Volume D/Riff/app/src/main/java/com/musicglass/personal/AccessibilitySettings.kt:96>).
+Do not mechanically implement old feature text. It references commit `cc494dc`. Its player tables propose title26sp/artist22sp, but current tokens are20sp/17sp following owner feedback. Its player morph520ms was superseded for full player opening/closing by700/600ms. Its original glass library proposal is superseded by Riff’s current custom shader implementation. Screenshots show a user’s glass150%/frost20%; current defaults are125%/25%, preserving saved choices. [Plan use instructions:18](</C:/Volume D/Riff/docs/feasibility-glass-font-lyrics-artwork-2026-10-27.md:18>), [AccessibilitySettings.kt:96](</C:/Volume D/Riff/app/src/main/java/com/musicglass/personal/AccessibilitySettings.kt:96>).
 
 ## Which effects, animations and spatial behaviours must survive?
 

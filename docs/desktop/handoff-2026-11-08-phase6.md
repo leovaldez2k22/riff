@@ -5,7 +5,7 @@ The owner asked: **“stop at the next best possible opportunity and write a han
 ## Worktree and preservation rules
 
 - Work only in `C:\Volume D\Riff\.claude\worktrees\desktop`, branch `desktop/foundation`.
-- HEAD is **46c28b4**, the completed Phase 5 source checkpoint. **Phase 6 is not committed.** Its source/tests/docs are staged for review; no push/publication occurred.
+- HEAD is **56f3bb3**, the completed Phase 5 source checkpoint. **Phase 6 is not committed.** Its source/tests/docs are staged for review; no push/publication occurred.
 - The main checkout `C:\Volume D\Riff` belongs to unrelated Android work. Do not edit it, run its lanes for this task, or stop its builds. At the stop request, unrelated Gradle PID **21472** was still running Android assemble/unit tasks; the exact standalone restriction is in `artifacts/desktop/phase6/standalone-eligibility.json`.
 - `PLAN.md` has two owners’ changes: this task’s staged evidence is **20 additions / one deletion**; the unrelated Phase 12 work remains **198 additions / one deletion unstaged**. **Never run `git add PLAN.md` wholesale.** Clean copies are `artifacts/desktop/phase6/PLAN-base.md` (HEAD) and `PLAN-own.md` (only this task’s additions). The index was built from PLAN-own using exact UTF-8/LF bytes with `git hash-object --stdin` and `git update-index --cacheinfo`.
 - Do not stage or overwrite the four unrelated local handoffs: `handoff-2026-11-07-night.md`, `handoff-2026-11-08.md`, `handoff-task-2.12-2026-11-07.md`, `handover-desktop-phase1.md` under `docs/desktop`.

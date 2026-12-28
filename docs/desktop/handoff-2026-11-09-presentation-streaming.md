@@ -4,21 +4,21 @@ Implementation stopped after the latest five-hour quota read reported **93% used
 
 ## Workspace and source
 
-Use `C:\Volume D\Riff\.claude\worktrees\desktop`, branch `desktop/foundation`. Production HEAD before this documentation commit is `03a4d92`. Do not work in the parent Android checkout or stop its processes. No push, publication or account write was performed.
+Use `C:\Volume D\Riff\.claude\worktrees\desktop`, branch `desktop/foundation`. Production HEAD before this documentation commit is `79aa3a1`. Do not work in the parent Android checkout or stop its processes. No push, publication or account write was performed.
 
 New local commits:
 
-- `d573267`: Phase 7.4 hardware presentation, public host/clock/transport/lyrics projection, single-credit SQLite history and schema-4 mid-blend restore, including repeat-one and incoming position zero. Protocol 2.13.
-- `f744210`: guarded acquired-file and live Float RMS end-silence detection, durable off-by-default setting, plain-fade timing, diagnostics and component tests. Protocol 2.14.
-- `ebc3f14`: immutable acquired header/tail reader across an uncached middle, with no fetch/zero-fill on holes and independent lifetime.
-- `03a4d92`: real-provider streaming quality/Data saver/High downloads, live pinned-cache budget and quality/representation identity, Android original/non-DRC HTTP response filtering, 100–300% boost and legacy gain migration. Protocol 2.15; 26 durable settings.
+- `8ba0042`: Phase 7.4 hardware presentation, public host/clock/transport/lyrics projection, single-credit SQLite history and schema-4 mid-blend restore, including repeat-one and incoming position zero. Protocol 2.13.
+- `b71ab92`: guarded acquired-file and live Float RMS end-silence detection, durable off-by-default setting, plain-fade timing, diagnostics and component tests. Protocol 2.14.
+- `15a827f`: immutable acquired header/tail reader across an uncached middle, with no fetch/zero-fill on holes and independent lifetime.
+- `79aa3a1`: real-provider streaming quality/Data saver/High downloads, live pinned-cache budget and quality/representation identity, Android original/non-DRC HTTP response filtering, 100–300% boost and legacy gain migration. Protocol 2.15; 26 durable settings.
 
 The status ledger describes implementation choices and limits: [Phase 7 status](phase-7-status.md). Phase 7 is **not accepted end-to-end**.
 
 ## Verified receipts
 
 - Presentation focused: nine suites / 48 cases, zero failures/skips. `artifacts/desktop/phase7-presentation/repeated-deck-tests-fixed.log` and `.json`.
-- Full desktop lane at the earlier `d573267` source: **101 suites / 526 cases**, compile/unit/provider PASS. `phase7-presentation/full-desktop-lane/lane-summary.md` and `desktop-unit.json`. Do not extend this receipt to later source.
+- Full desktop lane at the earlier `8ba0042` source: **101 suites / 526 cases**, compile/unit/provider PASS. `phase7-presentation/full-desktop-lane/lane-summary.md` and `desktop-unit.json`. Do not extend this receipt to later source.
 - End-silence focused: 11 suites / 65 cases; broader final 45-second implementation: 92 suites / 497 cases; cached partial-tail/transport/memory mixer: eight suites / 44 cases. Receipts under `artifacts/desktop/phase7-silence/`.
 - Streaming/sound focused: ten suites / 51 cases. Actual provider-selection seam, real HTTP client pipeline with fixture transport, cache pin/eviction, DSP, settings/restart, pointer interactions and actual idle worker. `phase7-streaming/final-policy-tests.log` and `.json`.
 - Final production source broad regression: **97 suites / 517 cases**, zero failures/skips, provider JVM PASS. `phase7-streaming/broad-unit.log` and `.json`. Normal Native/recorded/codec exclusions plus the local LargeLibraryBenchmark exclusion apply. It is not the full desktop/PR lane.

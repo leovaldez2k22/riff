@@ -14,7 +14,7 @@ Stage 1 now adds diagnostics to application source; behavior candidates remain i
 
 ## 2. What is already established
 
-Source references below are against reviewed revision `e4748bf6a59aa4d56575ef1c97215f2a58b05c92`; check them against the current source before implementing. Dependency findings are from the locally shipped artifacts, not an assumed current upstream implementation.
+Source references below are against reviewed revision `d2777e31c1c1e2a1f1aef15dfe4980a03880c9a7`; check them against the current source before implementing. Dependency findings are from the locally shipped artifacts, not an assumed current upstream implementation.
 
 | Finding | Evidence | Meaning for this reproduction |
 |---|---|---|

@@ -10,7 +10,7 @@ Every listed Android file was read in full and its recent `git log --oneline -- 
 
 ### AnalysisStore
 
-**adapted (R2.30, 14 November 2026).** Android `app/src/main/java/com/musicglass/personal/AnalysisStore.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/automix/AnalysisStore.kt`.
+**adapted (R2.30, 14 November 2026).** Android `app/src/main/java/com/musicglass/personal/AnalysisStore.kt` at `dc552d2612d76b0a925863d062de8eeb2d0c5d2e`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/automix/AnalysisStore.kt`.
 
 RAN1; SHA-1 filenames plus embedded key; versions 1/light and 2/model; 3,000-entry touched LRU; decode caps 100,000 blocks/10,000 beats. Android preserves a valid learned file when a light reader requests it, stripping learned beats for a light read. Ported both preservation cases now. Desktop additionally caps files at 128 KiB, validates finite/ranged/ordered data, rejects trailing bytes and syncs atomic writes.
 
@@ -18,7 +18,7 @@ Evidence: `AnalysisCacheValidationTest (including copied switching/unsupported-r
 
 ### AudioBoostSettings
 
-**adapted (R2.29/R2.21, 14 November 2026).** Android `app/src/main/java/com/musicglass/personal/AudioBoostSettings.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/DesktopSoundPolicy.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/host/SettingsStore.kt`.
+**adapted (R2.29/R2.21, 14 November 2026).** Android `app/src/main/java/com/musicglass/personal/AudioBoostSettings.kt` at `dc552d2612d76b0a925863d062de8eeb2d0c5d2e`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/DesktopSoundPolicy.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/host/SettingsStore.kt`.
 
 Boost off, 200% default clamped 100–300%, disabled unity; normalization/end-silence/all-silence/reconnect/mute all off. Supported desktop controls match; existing enabled desktop preferences retain their former 150% gain.
 
@@ -26,7 +26,7 @@ Evidence: `DesktopSoundPolicyTest; SettingsStoreTest`. R2.29 implements all-sile
 
 ### AudioOutputControls
 
-**adapted.** Android `app/src/main/java/com/musicglass/personal/AudioOutputControls.kt` at `60786c935060f8bc491a386bd250d20e6275f2fc`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/AudioEndpoints.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SettingsStage.kt`.
+**adapted.** Android `app/src/main/java/com/musicglass/personal/AudioOutputControls.kt` at `a323711dca8534057f5d8339a596370e66a56d9d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/AudioEndpoints.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SettingsStage.kt`.
 
 Android system music volume/max, 500 ms route poll, API-34 picker / older Bluetooth Settings, API-31-safe route types / API-33 routed devices, names/icons, lyrics/queue shortcuts, large-text name suppression >=1.6 and optional Cast. Windows instead uses stable active-render endpoint IDs, friendly names, nullable Follow Windows default, explicit refresh, durable choice and checkpointed worker recovery, shared mode only. Per-app volume remains the desktop adaptation. Android API levels/Intents/haptics do not port; Cast excluded D9.
 
@@ -34,7 +34,7 @@ Evidence: `OutputDeviceContractTest; OutputDeviceControlsTest; BlendConfiguratio
 
 ### AudioOutputPolicy
 
-**not applicable.** Android `app/src/main/java/com/musicglass/personal/AudioOutputPolicy.kt` at `161ab9cad11e620423c509dd3a1fafc5e169103d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/AudioEndpoints.kt`.
+**not applicable.** Android `app/src/main/java/com/musicglass/personal/AudioOutputPolicy.kt` at `9867e7d05032a17a54acba706d027af00cdc6053`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/AudioEndpoints.kt`.
 
 Android numeric device types (phone 1/2, speaker 24/27, headphone 3/4/8/22/26/23) and speaker/earbud brand heuristics choose Android route icons. Windows opaque endpoint IDs/names are not Android types; no invented mapping is applied.
 
@@ -42,7 +42,7 @@ Evidence: `OutputDeviceContractTest`. Remaining: **None for the Android-only heu
 
 ### AudioSessionEffects
 
-**adapted.** Android `app/src/main/java/com/musicglass/personal/AudioSessionEffects.kt` at `75356c49c81b8b4463fb3dc545e0783601ed98c2`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/FloatDesktopDsp.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/DesktopNormalization.kt`.
+**adapted.** Android `app/src/main/java/com/musicglass/personal/AudioSessionEffects.kt` at `d539d8dae18c7f1b9644d8888e8f046983e7eb0e`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/FloatDesktopDsp.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/DesktopNormalization.kt`.
 
 Android opens/closes positive audio sessions, applies LoudnessEnhancer/control checks and exception fallback to PCM, releases once; millibels=2000*log10(gain<=3), zero for invalid/unity/below-unity. Broadcasts/OEM session ownership are Android-only. Desktop uses one owned PCM boost/limiter and independent deck normalization rather than a fabricated native enhancer.
 
@@ -50,7 +50,7 @@ Evidence: `DesktopSoundPolicyTest; NormalizationContractTest; CanonicalEqualizer
 
 ### AudioTransitionCoordinator
 
-**adapted (R2.30, 14 November 2026).** Android `app/src/main/java/com/musicglass/personal/AudioTransitionCoordinator.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/DesktopDualDeckMixer.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/automix/DesktopAutomixAnalysis.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/DesktopNormalization.kt`.
+**adapted (R2.30, 14 November 2026).** Android `app/src/main/java/com/musicglass/personal/AudioTransitionCoordinator.kt` at `dc552d2612d76b0a925863d062de8eeb2d0c5d2e`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/DesktopDualDeckMixer.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/automix/DesktopAutomixAnalysis.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/DesktopNormalization.kt`.
 
 Android IO analysis: 24 envelope / 64 genre / 64 vocal LRU, model-mode invalidation, cached-tail every eight playing 250 ms turns (paused 1 s), 2 s duration slack, own normalization/boost for each player, metadata-only vocal/genre facts, bounded 2,048 loudness/missing-entry records and once-per-plan logs. Desktop distributes ownership across shared-clock mixer, worker, host hints and acquired leases. No duplicate outgoing AudioTrack is needed.
 
@@ -58,7 +58,7 @@ Evidence: `BlendConfigurationTest; TransitionFactsContractTest; NormalizationCon
 
 ### Crossfade
 
-**adapted (R2.30, 14 November 2026).** Android `app/src/main/java/com/musicglass/personal/Crossfade.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/DesktopDualDeckMixer.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/host/SettingsStore.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/host/HostContext.kt`.
+**adapted (R2.30, 14 November 2026).** Android `app/src/main/java/com/musicglass/personal/Crossfade.kt` at `dc552d2612d76b0a925863d062de8eeb2d0c5d2e`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/DesktopDualDeckMixer.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/host/SettingsStore.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/host/HostContext.kt`.
 
 Off; six-second Android default, clamp 1–12 s; old Smart Boolean migration; selecting a mode enables it. Android automatic fades exclude repeat-one/last/live/video/episode/unsupported source/all active sleep; duration>=2*fade+10 s, remaining min(1.5 s,fade/2)..fade; prepare within fade+30 s. Shared-clock sample-count fade/immutable plan replaces duplicate-tail synchronization, not eligibility. Owner chose fresh desktop 6 s now; valid saved lengths remain exact; missing/invalid legacy settings and old sessions retain 2 s. New session fallback preserves mode/length.
 
@@ -66,7 +66,7 @@ Evidence: `SettingsStoreTest fresh/current/legacy cases; BlendConfigurationTest;
 
 ### EqualizerConfig
 
-**ported.** Android `app/src/main/java/com/musicglass/personal/EqualizerConfig.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/CanonicalEqualizerCurve.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/CanonicalEqualizerPanel.kt`.
+**ported.** Android `app/src/main/java/com/musicglass/personal/EqualizerConfig.kt` at `dc552d2612d76b0a925863d062de8eeb2d0c5d2e`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/CanonicalEqualizerCurve.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/CanonicalEqualizerPanel.kt`.
 
 Disabled Dynamic; x/y zero, unfocused, seven zero manual bands, Flat, balance zero. Frequencies 60/150/400/1k/2.5k/6k/14k; Q=1; ±12 dB; ±5 tone at 1.2 dB; ten sections; 0.75 dB detent. All fourteen seven-gain presets match: Flat, Bass boost/reduce, Treble boost, Vocal, Rock, Pop, Electronic, Hip-hop, Jazz, Classical, Acoustic, Loudness, Small speakers.
 
@@ -74,7 +74,7 @@ Evidence: `CanonicalEqualizerContractTest wire/bounds/shapes/headroom/flat/mono 
 
 ### LyricsRepository
 
-**adapted, R2.31 follow-up 15 November 2026.** Android `app/src/main/java/com/musicglass/personal/LyricsRepository.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/lyrics/LyricsSourceLadder.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/SyncedLyricsRepository.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/DesktopLyricsLookup.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/lyrics/LyricsHttpTransport.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/lyrics/DesktopLyricsSources.kt`.
+**adapted, R2.31 follow-up 15 November 2026.** Android `app/src/main/java/com/musicglass/personal/LyricsRepository.kt` at `dc552d2612d76b0a925863d062de8eeb2d0c5d2e`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/lyrics/LyricsSourceLadder.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/SyncedLyricsRepository.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/DesktopLyricsLookup.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/lyrics/LyricsHttpTransport.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/lyrics/DesktopLyricsSources.kt`.
 
 Automatic eligible title/artist/positive duration; eight sources, timing tiers/rank, 15 s provider limit, 1 s word lead, 2 s rank-swap window, 100 ms watchdog, one timed-out word retry, plain last. Better/QQ/Kugou floor 0.8, Better normalized-artists/no-album retry, NetEase ten results/three candidates and verification checks, LRCLIB score/version/instrumental rules, anonymous YouTube. Ported Better keyless 401 as an answered cache miss; other sites 401 remain failures. Desktop has an LRCLIB tie prompt rather than arbitrary first-match. See cache/transport detail below.
 
@@ -82,7 +82,7 @@ Evidence: `LyricsHttpTransportTest (two copied BetterLyricsCacheTest scenarios);
 
 ### OriginalAudioEngine
 
-**adapted.** Android `app/src/main/java/com/musicglass/personal/OriginalAudioEngine.kt` at `93814acbcc769b9572810b586d8a2843e75a7350`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/DesktopOriginalAudioTransport.kt`.
+**adapted.** Android `app/src/main/java/com/musicglass/personal/OriginalAudioEngine.kt` at `48fd4b55c89cd6ee45d4d5fca535de3fbbad2bfb`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/DesktopOriginalAudioTransport.kt`.
 
 Only successful approved YouTube /player JSON is filtered before extraction; search/browse/media/live/other hosts pass through. Desktop CIO/InnerTube replaces Android OkHttp pool/event wiring; count-only DRC telemetry. Desktop adds 8 MiB wire/decoded/filtered bounds, gzip/deflate handling and removal of invalid entity/content headers.
 
@@ -90,7 +90,7 @@ Evidence: `OriginalAudioEngineTest actual-client filtering/passthrough/compresse
 
 ### OriginalAudioPolicy
 
-**ported.** Android `app/src/main/java/com/musicglass/personal/OriginalAudioPolicy.kt` at `33c9ce0f71c1675d691bd068fdc0800b3c4b1b5d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/OriginalAudioPolicy.kt`.
+**ported.** Android `app/src/main/java/com/musicglass/personal/OriginalAudioPolicy.kt` at `13b47b7c6e746711b19ca5a10c84cf908a935f0b`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/OriginalAudioPolicy.kt`.
 
 Exact current algorithm except package: audio-only DRC flag or decoded drc=1 tags; retain compressed choices if all are compressed, otherwise drop only compressed copies/count them. Original/source-language tags/names/track IDs before bitrate; reject dub/descriptive/auto-dub, never guess English. Preserve nonaudio nodes in both arrays; remove unsafe HLS/DASH and SABR when no original established.
 
@@ -98,7 +98,7 @@ Evidence: `OriginalAudioPolicyTest all policy branches; OriginalAudioEngineTest`
 
 ### SettingsSound
 
-**to do.** Android `app/src/main/java/com/musicglass/personal/SettingsSound.kt` at `60786c935060f8bc491a386bd250d20e6275f2fc`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SettingsStage.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/CanonicalEqualizerPanel.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/host/SettingsStore.kt`.
+**to do.** Android `app/src/main/java/com/musicglass/personal/SettingsSound.kt` at `a323711dca8534057f5d8339a596370e66a56d9d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SettingsStage.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/CanonicalEqualizerPanel.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/host/SettingsStore.kt`.
 
 Sound: blend switch/drawing/modes, enable on mode selection, whole-second 1–12 s plain slider only, variable Smart timing; boost dial/100–300%, normalization, end/all silence, reconnect/mute, EQ. Supported desktop controls are real; fresh 6 s by owner choice, all switches off. Android bento/haptics/edition gating are platform/design adaptation. File also contains Look/Lyrics previews, glass sliders, motion, contrast and haptics, not just Sound.
 
@@ -106,7 +106,7 @@ Evidence: `BlendConfigurationTest; SettingsStoreTest; DesktopSoundPolicyTest; Ou
 
 ### SilenceWatch
 
-**adapted.** Android `app/src/main/java/com/musicglass/personal/SilenceWatch.kt` at `55098ae9eff8e9cbe60a2c95772b0b851454cf5f`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/audio/SilenceWatch.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/audio/SilenceTailAnalysis.kt`.
+**adapted.** Android `app/src/main/java/com/musicglass/personal/SilenceWatch.kt` at `045a9525a502d61f84356cbefa6afa40aa8ab8d3`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/audio/SilenceWatch.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/audio/SilenceTailAnalysis.kt`.
 
 −50 dBFS louder-channel RMS; 50 ms; 1,500 ms quiet; last quarter or 60 s; minimum saved 1,000 ms; seek slack 250 ms; tail reverb margin 300 ms. Disabled/paused/last/repeat-one/nonmusic/live/unknown/seek guards; caller guards active blend/sleep. Desktop fixed 48 kHz stereo Float32, nonfinite protection, content-rate accounting and final partial tail block adapt Media3 PCM16 flush/configure. Owner explicitly retained extra classical protection on 12 November; it is not in current Android skip rule.
 
@@ -114,7 +114,7 @@ Evidence: `SilenceSkipTest; SilenceMixerContractTest; SilenceAcquisitionTest; An
 
 ### SmartTransition
 
-**ported.** Android `app/src/main/java/com/musicglass/personal/SmartTransition.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/automix/SmartTransition.kt`.
+**ported.** Android `app/src/main/java/com/musicglass/personal/SmartTransition.kt` at `dc552d2612d76b0a925863d062de8eeb2d0c5d2e`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/automix/SmartTransition.kt`.
 
 Algorithm unchanged except LyricLine/model call adapter. 100 ms blocks, −50 dBFS, 60% outro/80% intro, body 75th percentile >=10 blocks, 300 ms tail; 3–12 s blend, 6 s fallback, <=8 s intro skip / 1 s lead; bass −26 dB / 1 s swap; beat/downbeat 0.35/0.3 and 2.5 s reach; four-bar phrase 1.5 confidence/downbeat 0.5; swap 0.5/hard 0.7. Vocal unknown-end cap 10 s, fit slack 1 s, 50 ms integration, clash one beat; tempo folds 1/2,2/3,1,3/2,2; echo gap>8%, ring 3 s. Trim −3..+1.5 dB, 10-block smoothing/taper, 3 s/400 ms reach and −70 dB floor.
 
@@ -122,7 +122,7 @@ Evidence: `SmartTransitionTest; BeatTrackerTest; BeatModelTest`. R2.30 supplies 
 
 ### TrackAnalysis
 
-**adapted (R2.30, 14 November 2026).** Android `app/src/main/java/com/musicglass/personal/TrackAnalysis.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/automix/DesktopAutomixAnalysis.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/audio/SilenceTailAnalysis.kt`.
+**adapted (R2.30, 14 November 2026).** Android `app/src/main/java/com/musicglass/personal/TrackAnalysis.kt` at `dc552d2612d76b0a925863d062de8eeb2d0c5d2e`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/automix/DesktopAutomixAnalysis.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/audio/SilenceTailAnalysis.kt`.
 
 Android cached/local tail 45/64 s, head 30 s, old local tail <62 s refresh; 256 KiB header; VBR share*1.25+2 s; contiguous margin 3 s/minimum tail 10 s; no-fetch holes throw. First audio/previous-sync seek, known-duration fallback, PCM16, all-path release, <=200,000 decode turns; generic atShare window for later DJ/Sing. Windows FFmpeg leases add before/after hash, 2 s duration slack, four-hour Automix bound, 180 s acquisition/90 s decode/cancellation. R2.30 adds strict acquired sparse Smart head/tail snapshots; supported inputs no longer need complete files.
 
@@ -130,7 +130,7 @@ Evidence: `AnalysisSnapshotContractTest; SilenceAcquisitionTest`. R2.30 sparse S
 
 ### BeatModel
 
-**adapted.** Android `app/src/plus/java/com/musicglass/personal/BeatModel.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/automix/BeatModel.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/automix/DesktopBeatRuntime.kt`.
+**adapted.** Android `app/src/plus/java/com/musicglass/personal/BeatModel.kt` at `dc552d2612d76b0a925863d062de8eeb2d0c5d2e`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/automix/BeatModel.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/automix/DesktopBeatRuntime.kt`.
 
 Same 22,050 Hz/FFT1024/hop441=20 ms, 128 Slaney bands 30–11,000 Hz, log1p(1000*x), reflected Hann /sqrt1024; Blackman sinc 0.95 cutoff, half-width16/cutoff, <=4096 phases; 1500-frame/six-border chunks, earliest overlap; positive peaks reach3/tie merge, >=4 beats, nearest-beat downbeats, median gaps/sigmoid confidence/15% steadiness. Owned desktop checked session replaces Context/assets singleton; D13 removes edition switching.
 
@@ -138,7 +138,7 @@ Evidence: `BeatModelTest approved front-end fixtures/fake logits; BeatTrackerTes
 
 ### EchoProcessor
 
-**adapted.** Android `app/src/plus/java/com/musicglass/personal/EchoProcessor.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/automix/FloatEcho.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/automix/DesktopTransitionRenderer.kt`.
+**adapted.** Android `app/src/plus/java/com/musicglass/personal/EchoProcessor.kt` at `dc552d2612d76b0a925863d062de8eeb2d0c5d2e`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/automix/FloatEcho.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/automix/DesktopTransitionRenderer.kt`.
 
 0.55 feedback, 1500 ms maximum delay, 5000 µs cut, 200 Hz high-pass/6000 Hz low-pass, rising prior-bar send, song-frame position, bypass/clamp; incoming echo ramp 30 ms. Fixed 48 kHz stereo Float32 replaces Media3 PCM16 flush callbacks. Immutable renderer owns the cue through its lifetime and is dropped/reset on abort: Android nullable-cue ringing is not a separate production release path.
 
@@ -146,7 +146,7 @@ Evidence: `SmartTransitionTest with copied Android PCM echo oracle`. Remaining: 
 
 ### OrtBeatLogits
 
-**adapted.** Android `app/src/plus/java/com/musicglass/personal/OrtBeatLogits.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/automix/DesktopBeatRuntime.kt`.
+**adapted.** Android `app/src/plus/java/com/musicglass/personal/OrtBeatLogits.kt` at `dc552d2612d76b0a925863d062de8eeb2d0c5d2e`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/automix/DesktopBeatRuntime.kt`.
 
 Same spect [1,frames,128], beat/downbeat outputs; telemetry off, two intra-op threads, ALL optimization, 30 s termination. Desktop additionally validates 1..1500 frames, finite data/output shape, approved 4,655,416-byte model SHA, interruption and <=35 s close. Android SystemClock/Log and static watchdog are owned-platform substitutions.
 

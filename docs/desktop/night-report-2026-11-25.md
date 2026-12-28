@@ -29,17 +29,17 @@ One thing to know: a qemu emulator (`qemu-system-x86_64-headless`, most likely t
 
 | Commit | What |
 |---|---|
-| ab30887d | Windows 10 22H2 (build 19045) as well as 11, x64 (D40): update floor, platform name, docs, clean-VM checklist |
-| 0fc3011b | The night plan |
-| 624c27a7 | Three test fixes: Encore fixture INSERT names its columns; Automix recorded pair 0.tail→0.head now expects Smart/fade (the 13.1–13.5 FadeOut rule); the two gapless tests wait out buffering stalls before counting the end |
-| 7ef56b09, a6a5ebd9 | Startup plan Phase 6 probe (`-PstartupProbeCases=phase6`), results in the plan's Phase 6 row |
-| 189e9323 | Albums and playlists load to their end (Android completeCollection): 2,000 tracks / 64 pages, stops on a repeated token or two empty pages, Android's two truncation notices |
-| 302b295f, 850353a9, 9efcea52, 0bd52899 | Parity audits: AppContainer (adapted), MusicPlaybackService and SettingsSound (open, gaps named) |
-| 7b858012 | Not interested: Home, shelves and pins hide marked cards; the song leaves the queue; Settings › Library lists hidden items with Undo; album and playlist tiles offer Not interested |
-| a97f875f | YouTube Music failures in plain words: catalog pages and Home showed raw text such as "Catalog HTTP 503"; a 200 error envelope now fails instead of parsing as an empty page |
-| 2d9c1c03, 7cccd624 | Remove a song from a YouTube Music playlist: asks first, Undo adds it back at the end (recorded replies only) |
-| f3145fbf | View album / View artist on a streamed song without ids look them up instead of opening an empty local page |
-| 99f9f76a | PLAN.md: the phone has no YouTube Music playlist reorder, so Task 15.8's unwired reorder is beyond parity |
+| a2d2f658 | Windows 10 22H2 (build 19045) as well as 11, x64 (D40): update floor, platform name, docs, clean-VM checklist |
+| 19764d1f | The night plan |
+| 62e1f163 | Three test fixes: Encore fixture INSERT names its columns; Automix recorded pair 0.tail→0.head now expects Smart/fade (the 13.1–13.5 FadeOut rule); the two gapless tests wait out buffering stalls before counting the end |
+| ed428f3b, 3fb60099 | Startup plan Phase 6 probe (`-PstartupProbeCases=phase6`), results in the plan's Phase 6 row |
+| b831c497 | Albums and playlists load to their end (Android completeCollection): 2,000 tracks / 64 pages, stops on a repeated token or two empty pages, Android's two truncation notices |
+| fe265149, d5163319, 3d16b721, acd35729 | Parity audits: AppContainer (adapted), MusicPlaybackService and SettingsSound (open, gaps named) |
+| 6284445e | Not interested: Home, shelves and pins hide marked cards; the song leaves the queue; Settings › Library lists hidden items with Undo; album and playlist tiles offer Not interested |
+| 0f8d28f5 | YouTube Music failures in plain words: catalog pages and Home showed raw text such as "Catalog HTTP 503"; a 200 error envelope now fails instead of parsing as an empty page |
+| 08b6fdd7, fb4fda0b | Remove a song from a YouTube Music playlist: asks first, Undo adds it back at the end (recorded replies only) |
+| a714ba82 | View album / View artist on a streamed song without ids look them up instead of opening an empty local page |
+| fcee8069 | PLAN.md: the phone has no YouTube Music playlist reorder, so Task 15.8's unwired reorder is beyond parity |
 
 ## Open findings (none blocks the lane)
 
@@ -76,12 +76,12 @@ All local commits on `desktop/foundation`; nothing pushed, installed or sent to 
 
 | Commit | What |
 |---|---|
-| c79dd1cd | Network wait (MusicPlaybackService (3)): a streamed song that fails keeps its play intent; offline it says "Connection lost; waiting to reconnect" and reloads the same song once a connection has stayed up 500 ms, so a radio queue is no longer skipped through; online it retries 3 times (0, 1, 3 s) before the old skip-or-pause path. StreamRecoveryTest (6), StreamRecoveryHostTest (2) |
-| 79c69fa8 | Windows overlay Shuffle and Repeat (MusicPlaybackService (2)): new `rw_session_set_modes` export and Shuffle/Repeat events in the bridge DLL. WindowsIntegrationContractTest (7); `:desktop:windowsPlatformAcceptance` PASS, the observer read shuffle on / repeat one and both presses reached Riff |
-| cc1bf0d9 | Soak (Task 11.8): `--queue-edits` and `--blends`, staged for the eight-hour run. A 240 s muted check passed: 23 queue edits, 2 blend changes, 56 song changes, 0 underruns |
-| 6589b180 | Account switch (MusicPlaybackService (1)): the outgoing account's queue is saved paused and taken away; it comes back when that account does. OwnerQueuesTest (3). The MusicPlaybackService row is now adapted |
-| 6d4955f5 | CollectionGridTest tolerates only Compose's "not found in RectList" teardown error (finding 3); the startup probe prints `indexed=N` (finding 4) |
-| 2058fca3 | PlaybackStartupSpeedTest's part-cached case failed once in the first daytime lane: its first open closed while block 0 was still arriving, and a block that never fully arrived is not kept by design. The test now reads block 0 to its end first, as the probe does |
+| 4015aae1 | Network wait (MusicPlaybackService (3)): a streamed song that fails keeps its play intent; offline it says "Connection lost; waiting to reconnect" and reloads the same song once a connection has stayed up 500 ms, so a radio queue is no longer skipped through; online it retries 3 times (0, 1, 3 s) before the old skip-or-pause path. StreamRecoveryTest (6), StreamRecoveryHostTest (2) |
+| 8b9e4ceb | Windows overlay Shuffle and Repeat (MusicPlaybackService (2)): new `rw_session_set_modes` export and Shuffle/Repeat events in the bridge DLL. WindowsIntegrationContractTest (7); `:desktop:windowsPlatformAcceptance` PASS, the observer read shuffle on / repeat one and both presses reached Riff |
+| 6f1fa980 | Soak (Task 11.8): `--queue-edits` and `--blends`, staged for the eight-hour run. A 240 s muted check passed: 23 queue edits, 2 blend changes, 56 song changes, 0 underruns |
+| fedbcb47 | Account switch (MusicPlaybackService (1)): the outgoing account's queue is saved paused and taken away; it comes back when that account does. OwnerQueuesTest (3). The MusicPlaybackService row is now adapted |
+| c3e17171 | CollectionGridTest tolerates only Compose's "not found in RectList" teardown error (finding 3); the startup probe prints `indexed=N` (finding 4) |
+| aa814d32 | PlaybackStartupSpeedTest's part-cached case failed once in the first daytime lane: its first open closed while block 0 was still arriving, and a block that never fully arrived is not kept by design. The test now reads block 0 to its end first, as the probe does |
 
 Open findings, rechecked on a quiet machine (no emulator):
 
@@ -91,7 +91,7 @@ Open findings, rechecked on a quiet machine (no emulator):
 4. **Part-cached open:** 6 of 6 opened from disk. Last night's one network open was not reproduced. The probe's first open reads block 0 whole, so it is not the test's race above; the probe now prints `indexed=N`, which tells a missing index entry (an address without `lmt` or length) from anything else if it happens again.
 5. **Paced 60-second play:** 5 of 5 runs with 0 late reads. The emulator was the cause.
 6. **Automix corpus:** still your call (which recording should reach a BeatAligned transition).
-7. **Network wait:** ported (c79dd1cd). Still wanted: a real offline listen.
-8. **Windows overlay:** Shuffle and Repeat ported (79c69fa8); Like stays not applicable.
+7. **Network wait:** ported (4015aae1). Still wanted: a real offline listen.
+8. **Windows overlay:** Shuffle and Repeat ported (8b9e4ceb); Like stays not applicable.
 
-Parity register: 14 unfinished rows (from 16 this morning: SettingsSound by your High-contrast answer, MusicPlaybackService by the three ports). Desktop lane: PASS_LOCAL on the final code (26 November, second daytime run; the first failed on the test fixed in 2058fca3).
+Parity register: 14 unfinished rows (from 16 this morning: SettingsSound by your High-contrast answer, MusicPlaybackService by the three ports). Desktop lane: PASS_LOCAL on the final code (26 November, second daytime run; the first failed on the test fixed in aa814d32).

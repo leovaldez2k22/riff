@@ -1,6 +1,6 @@
 # Riff 0.21.0 (version code 35)
 
-**Status: published on GitHub on 6 November 2026** ([release v0.21.0](https://github.com/leovaldez2k22/riff/releases/tag/v0.21.0), tag on commit `3c71594`), with the APK, the source archive and `SHA256SUMS.txt`.
+**Status: published on GitHub on 6 November 2026** ([release v0.21.0](https://github.com/leovaldez2k22/riff/releases/tag/v0.21.0), tag on commit `44b0220`), with the APK, the source archive and `SHA256SUMS.txt`.
 
 Android 12 or later, 64-bit ARM phones. Signed with the same certificate as 0.20.0 (SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`), so it **updates 0.20.0 in place**: downloads, the queue, history and settings are kept.
 
@@ -27,7 +27,7 @@ Checked on the owner's phone (vivo I2217, Android 16), on Debug builds, mostly b
 
 ## Candidate (6 November 2026)
 
-Built from commit `3c71594` in a clean worktree with `scripts/build-release-candidate.ps1 -Offline -Preview`: tests, lint and the release build passed, and the PR lane on the same commit passed (`pr-20261106T021458Z`).
+Built from commit `44b0220` in a clean worktree with `scripts/build-release-candidate.ps1 -Offline -Preview`: tests, lint and the release build passed, and the PR lane on the same commit passed (`pr-20261106T021458Z`).
 
 | File | Package | Size | SHA-256 |
 |---|---|---|---|

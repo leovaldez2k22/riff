@@ -2444,7 +2444,7 @@ internal object RedesignFixtures {
                 SettingsTile.Library to "3 not interested",
                 SettingsTile.About to "0.50.0",
             ),
-            buildLineOverride = "Riff for Windows 0.50.0 (39) \u00b7 build 3ae80b2",
+            buildLineOverride = "Riff for Windows 0.50.0 (39) \u00b7 build 9eb3b13",
             eqSummaryOverride = "Manual \u00b7 Late-night curve",
             eqBarsOverride = listOf(30, 42, 50, 36, 24, 20, 28, 38, 48, 40, 32, 26).map { it / 50f },
             wifiSummaryOverride = "Linked to Pixel 9 \u00b7 2 phones paired",

@@ -1,6 +1,6 @@
 # Sharing and most replayed — R2.15 / PLAN 12.6
 
-Completed 13 November 2026. Step 11, two commits as required by its brief. Part 1 is committed as c06e458; Part 2 implements automatic replay lookup and player controls. Both parts meet automated acceptance; owner checks remain listed below.
+Completed 13 November 2026. Step 11, two commits as required by its brief. Part 1 is committed as 7c9aede; Part 2 implements automatic replay lookup and player controls. Both parts meet automated acceptance; owner checks remain listed below.
 
 ## Part 1: locally built sharing
 
@@ -39,4 +39,4 @@ The inline fixture's playing/seek callbacks were still part of the scenario that
 - Final lane **PASS_LOCAL**, exit 0: compile PASS, unit **150 suites / 804 tests / zero failures, errors or skips**, provider-jvm PASS. Receipts: `artifacts/quality/lanes/r2-15-desktop-final/lane-summary.json`, `desktop-unit.json`, and `artifacts/desktop/r2-15-lane-final.log`. The first failed lane is preserved separately at `artifacts/quality/lanes/r2-15-desktop/`.
 - Source coverage: **290 Android files, zero missing rows, 101 unfinished parity rows**. ReplayPeak.kt and ReplayPeaks.kt are adapted. Sharing formatter evidence is attached to SharedLinks.kt (corrected from the Part 1 note accidentally attached to SearchHistory.kt). Watched ports: **198 pairs, only two pre-existing ArtworkMath warnings** (`artifacts/desktop/r2-15-drift.json`).
 - README rule 9: PLAN 12.6 checked with dated implementation/verification/holds; recovery R2.15 marked done; parity/capability/privacy/SBOM/ported-file records updated; owner clipboard/screen/offline/service/heard-jump checks retained in unfinished-acceptance. No Android source, new artifact/host, schema or native engine change. No app window, speaker output, credentials or real-account write.
-- Part 1 is c06e458. Part 2 is committed separately with `Desktop: most-replayed jump (PLAN 12.6, recovery R2.15 part 2)`; consult Git for its hash. Step 12 has not been started.
+- Part 1 is 7c9aede. Part 2 is committed separately with `Desktop: most-replayed jump (PLAN 12.6, recovery R2.15 part 2)`; consult Git for its hash. Step 12 has not been started.

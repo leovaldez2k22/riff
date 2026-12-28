@@ -4,7 +4,7 @@ Date: 2 November 2026. Implementer: another assistant. Status: READY_FOR_REVIEW.
 
 ## Source identity and prerequisite review
 
-Starting HEAD: e4748bf6a59aa4d56575ef1c97215f2a58b05c92, extensively dirty shared checkout with untracked desktop/docs trees. No reset, cleanup, commit, push or unrelated source replacement. Ending HEAD is unchanged. artifacts/desktop/update-coordinator/source-inventory.json contains 16 module/dependency/documentation fingerprints; they were rechecked unchanged after verification. HEAD alone cannot capture untracked work.
+Starting HEAD: d2777e31c1c1e2a1f1aef15dfe4980a03880c9a7, extensively dirty shared checkout with untracked desktop/docs trees. No reset, cleanup, commit, push or unrelated source replacement. Ending HEAD is unchanged. artifacts/desktop/update-coordinator/source-inventory.json contains 16 module/dependency/documentation fingerprints; they were rechecked unchanged after verification. HEAD alone cannot capture untracked work.
 
 Read Modules 2–4 reports, contract revision 2, actual verifier/parser/policy/store APIs, diagnostic, build wiring and update usage sites. Self-review traced private verified/schema/eligible construction, complete bootstrap binding, cross-process scoped transactions and Module 2's fixed OpenSSL/JCA/package evidence. This is prerequisite self-review, not an independent security approval. The pre-existing host-test storage isolation is already in place and was retained. Full tests rerun prior verifier/parser/policy/store suites. The verifier's broad exception catch needed a cancellation correction identified by the new integration test; recorded below.
 

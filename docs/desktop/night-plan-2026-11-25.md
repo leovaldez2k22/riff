@@ -1,6 +1,6 @@
 # Desktop solo night — 25–26 November 2026
 
-The owner gave the night of 25 November to "run all the tests that need only you". Branch `desktop/foundation`, worktree `C:\Volume D\Riff\.claude\worktrees\desktop`, from `ab30887d` (Windows 10 support, D40). The desktop lane passed (`PASS_LOCAL`) before the night began.
+The owner gave the night of 25 November to "run all the tests that need only you". Branch `desktop/foundation`, worktree `C:\Volume D\Riff\.claude\worktrees\desktop`, from `a2d2f658` (Windows 10 support, D40). The desktop lane passed (`PASS_LOCAL`) before the night began.
 
 Runner: `artifacts/desktop/night-2026-11-25/night.sh` (not committed; `artifacts/` is ignored). It runs each step alone and appends start, end, exit code and duration to `summary.txt`. Each step's log and test XML land next to it. `bash night.sh N` resumes from step N.
 

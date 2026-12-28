@@ -1,6 +1,6 @@
 # Blend by QR — R2.28 / Step 23
 
-Implementation 13 November 2026. Read the shared README and Step 23 brief in full, the shipped Plus BlendCode.kt/BlendScreen.kt and every BlendCodeTest case at e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d. Also checked Android ProviderCatalogRepository.recommendations and PhonePlaylistStore.create in PlaylistImport.kt to retain actual label and save behavior. The named desktop Encore, Library and drag/drop files still exist. No Android edits.
+Implementation 13 November 2026. Read the shared README and Step 23 brief in full, the shipped Plus BlendCode.kt/BlendScreen.kt and every BlendCodeTest case at dc552d2612d76b0a925863d062de8eeb2d0c5d2e. Also checked Android ProviderCatalogRepository.recommendations and PhonePlaylistStore.create in PlaylistImport.kt to retain actual label and save behavior. The named desktop Encore, Library and drag/drop files still exist. No Android edits.
 
 ZXing core 3.5.3 is the brief-approved Android dependency, already cached. Its exact SHA-256 matches the existing strict Gradle verification pin: 8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82. Offline resolution succeeded. Apache 2.0 attribution/license are added and packaged; no JavaSE, camera or additional library/host.
 

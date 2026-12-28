@@ -4,7 +4,7 @@
 
 ## Format and adaptation
 
-The reference is Android `LocalDataTransfer.kt`, `LocalDataModel.kt`, `LocalBackup.kt`, `LibraryState.kt`, `SpeedDialPins.kt` and `EqualizerSettings.kt`, read at desktop/foundation `38852457315d7a6afe1f215edbee60d0142ec7a9`. Exact source-file commits and copied test-case provenance are in `ported-files.json`.
+The reference is Android `LocalDataTransfer.kt`, `LocalDataModel.kt`, `LocalBackup.kt`, `LibraryState.kt`, `SpeedDialPins.kt` and `EqualizerSettings.kt`, read at desktop/foundation `5c33e08bd743b950f14f7feb3852ccdfe2e4d186`. Exact source-file commits and copied test-case provenance are in `ported-files.json`.
 
 - Schema 1 JSONL with a Riff header, explicit owner sections and an end marker; strict UTF-8. Limits: 128 MiB, 16,384 UTF-16 characters per line (Android's actual character limit, not a 16 KiB byte limit), nesting depth two, 400,000 records and 64 owners. Per-owner limits match the relevant Android admission limits: 100,000 plays, 2,000 list records, 200,000 phone songs, 200 phone lists, 1,000 never-play entries, 128 setting lines and 27 pins. Invalid structure, unsupported schemas, malformed records, oversize inputs and missing end markers reject the whole file. This intentionally follows this brief's strict rejection requirement rather than Android's skip-malformed-record policy.
 - `device` maps to `local`; `guest` maps to `guest`. Provider digests go to `account_android_<digest>` by default. Only an explicitly supplied verified digest association can map an account to an existing desktop account scope. Neither an account chooser index nor an OAuth channel is assumed equivalent to an Android digest. No session is imported or contacted.

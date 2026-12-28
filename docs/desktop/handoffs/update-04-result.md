@@ -4,7 +4,7 @@ Date: 2 November 2026. Implementer: another assistant. Status: READY_FOR_REVIEW.
 
 ## Identity, prerequisite review and scope
 
-Starting HEAD: `e4748bf6a59aa4d56575ef1c97215f2a58b05c92`. This is the existing extensively dirty shared checkout, including untracked desktop/documentation trees. No commit/reset/cleanup or unrelated source replacement. Ending HEAD is unchanged. Module-owned hashes are in artifacts/desktop/update-policy/source-inventory.json; HEAD alone cannot identify these files.
+Starting HEAD: `d2777e31c1c1e2a1f1aef15dfe4980a03880c9a7`. This is the existing extensively dirty shared checkout, including untracked desktop/documentation trees. No commit/reset/cleanup or unrelated source replacement. Ending HEAD is unchanged. Module-owned hashes are in artifacts/desktop/update-policy/source-inventory.json; HEAD alone cannot identify these files.
 
 Before implementation, read the Module 3 report and traced its private manifest/version constructors, strict schema/version checks, digest retention and immutable signer context against contract revision 2. No blocking parser defect was identified in this self-review; it is not independent approval or a security certification. The production parser, version and envelope-verifier hashes still match the Module 3 evidence. The final complete desktop suite reruns all their tests. Only the test signing helper was extended with an optional test key ID for bound-ID rotation fixtures; existing default behavior and fixed vector files remain unchanged.
 

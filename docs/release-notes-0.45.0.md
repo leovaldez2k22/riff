@@ -61,11 +61,11 @@ These apply to new installs, and to anyone who never changed the setting:
 
 ## Candidate
 
-Built on 1 December 2026 in a clean checkout. The phone apps are from commit `81ae3627` (branch `phone-0.45.0-rc1`). Riff for Windows and the source are from `75da2a91` (branch `phone-0.45.0-rc3`, tag `v0.45.0`), which adds two Windows fixes: the pairing QR code names the PC's Wi-Fi or Ethernet address, not a virtual adapter's (5f4484d5), and the installer no longer deletes Riff's data on update or uninstall (75da2a91). The Windows installer was withdrawn on 1 December and replaced with this one; it was tested on a Windows 11 PC by installing 0.40.0, updating to it (the data was kept) and uninstalling it (the data was kept). The phone apps' code is the same in both commits. Checks that passed on that commit or just before it:
+Built on 1 December 2026 in a clean checkout. The phone apps are from commit `c3156324` (branch `phone-0.45.0-rc1`). Riff for Windows and the source are from `cf7ee75e` (branch `phone-0.45.0-rc3`, tag `v0.45.0`), which adds two Windows fixes: the pairing QR code names the PC's Wi-Fi or Ethernet address, not a virtual adapter's (e81753d9), and the installer no longer deletes Riff's data on update or uninstall (cf7ee75e). The Windows installer was withdrawn on 1 December and replaced with this one; it was tested on a Windows 11 PC by installing 0.40.0, updating to it (the data was kept) and uninstalling it (the data was kept). The phone apps' code is the same in both commits. Checks that passed on that commit or just before it:
 
-- PR lane, both editions: PASS_LOCAL on `81ae3627`.
+- PR lane, both editions: PASS_LOCAL on `c3156324`.
 - Emulator lanes: Riff and Riff+ on Android 11 (API 30) and Android 16 (API 36). Riff on Android 16 failed once on a leftover temporary file in the export/import test and passed when run again.
-- Desktop lane PASS_LOCAL on `5f4484d5`: 2,022 tests, no failures. `75da2a91` changes only the installer's settings, checked by the update and uninstall test above and the package audit.
+- Desktop lane PASS_LOCAL on `e81753d9`: 2,022 tests, no failures. `cf7ee75e` changes only the installer's settings, checked by the update and uninstall test above and the package audit.
 - The release build's own unit tests and lint for both editions, the release-content check, the pinned certificate, and the Windows package audit (8 native libraries, no test files). Riff for Windows uses Satoshi.
 
 | File | Package, version | Size | SHA-256 |

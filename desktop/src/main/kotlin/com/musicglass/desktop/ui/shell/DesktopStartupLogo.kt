@@ -307,7 +307,7 @@ internal fun DesktopStartupOverlay(
         val needsShell = latestWaitForShell
         if (needsShell) {
             // Owner, 11 December 2026 ("the app loads in the background DURING the time when the animation plays"): the
-            // first frame stays the plain backdrop (c00f2f8b: the window shows sooner); then the wave starts at once while
+            // first frame stays the plain backdrop (70161167: the window shows sooner); then the wave starts at once while
             // the app loads in the background (the workspace itself is composed after the wave; see below).
             withFrameNanos { StartupTrace.frame("pre") }
             // Owner, 12 December 2026 (smoother start-up animation): the window's re-layout after its chrome is installed

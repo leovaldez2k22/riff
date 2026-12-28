@@ -1,6 +1,6 @@
 # Phase 8: lyrics
 
-Implementation started on 9 November 2026 after the Phase 7 output-choice source checkpoint `913accc`. Phase 7 native/recorded/listening and screen gates remain open; the current automated gate receipts are recorded below. This ledger distinguishes implemented components from accepted release parity.
+Implementation started on 9 November 2026 after the Phase 7 output-choice source checkpoint `6f9ca2c`. Phase 7 native/recorded/listening and screen gates remain open; the current automated gate receipts are recorded below. This ledger distinguishes implemented components from accepted release parity.
 
 ## Follow and reload audit
 
@@ -79,7 +79,7 @@ Phase 8 implementation is complete and the required automated desktop/PR gates p
 
 ## PR lane on the merged tree (recovery R1.3, 11 November 2026)
 
-`python scripts/quality/verify.py --lane pr --offline` on `desktop/foundation` after `main` (0.30.0, `caef2e9`) was merged in (`0720897`): `PASS_LOCAL`, all nine gates passing (script-tests, static, build, artifactIdentity, jvm, lint, release-content, apk, solver-seam) for both editions. Run with `ANDROID_HOME` and `GRADLE_USER_HOME` pointing at the main checkout's `.toolchain/sdk` and `.toolchain/gradle-user-home`; the worktree has neither. The same day, the desktop lane passed 643 of 643 on the merged tree (R1.2).
+`python scripts/quality/verify.py --lane pr --offline` on `desktop/foundation` after `main` (0.30.0, `a78a65b`) was merged in (`9634453`): `PASS_LOCAL`, all nine gates passing (script-tests, static, build, artifactIdentity, jvm, lint, release-content, apk, solver-seam) for both editions. Run with `ANDROID_HOME` and `GRADLE_USER_HOME` pointing at the main checkout's `.toolchain/sdk` and `.toolchain/gradle-user-home`; the worktree has neither. The same day, the desktop lane passed 643 of 643 on the merged tree (R1.2).
 
 ## R2.10 source audit, 12 November 2026
 

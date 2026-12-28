@@ -1,6 +1,6 @@
 # Full desktop mockup revamp — 17 November 2026
 
-Owner request: use all 30 mockups from fe81c84 as the reference for the entire desktop app. This supersedes the earlier section-only scope in ui-repair-2026-11-17.md. Preserve the owner-approved rose branding, 12% text adjustment, compact speed dial, username greeting, complete provider categories and separate Search tab.
+Owner request: use all 30 mockups from 833d771 as the reference for the entire desktop app. This supersedes the earlier section-only scope in ui-repair-2026-11-17.md. Preserve the owner-approved rose branding, 12% text adjustment, compact speed dial, username greeting, complete provider categories and separate Search tab.
 
 No Android edits, new dependencies, account writes, commits or pushes are part of this UI pass. Existing unavailable capabilities must not acquire fake working controls. Screen automation remains held; use headless reference screenshots and ImageComposeScene.
 
@@ -39,7 +39,7 @@ No Android edits, new dependencies, account writes, commits or pushes are part o
 
 ## Verification
 
-Reference HTML from fe81c84 is extracted and rendered under `artifacts/desktop/design-revamp/reference` (all 30), with external host resolution disabled. No reference assets were fetched from the network.
+Reference HTML from 833d771 is extracted and rendered under `artifacts/desktop/design-revamp/reference` (all 30), with external host resolution disabled. No reference assets were fetched from the network.
 
 - Initial focused regression run: 69 tests; four outdated expectations/fixtures were corrected and the focused rerun passed.
 - New 17-screen settings/import/Blend/account/tray/provider gallery rendered with zero windows; visual inspection caught the narrow-sidebar padding defect and prompted the shared glass correction.

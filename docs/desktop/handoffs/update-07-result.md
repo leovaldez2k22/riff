@@ -4,7 +4,7 @@ Date: 2 November 2026. Implementer/review preparer: another assistant. Status: R
 
 ## Source identity and changes
 
-Starting HEAD e4748bf6a59aa4d56575ef1c97215f2a58b05c92; existing dirty shared checkout with untracked desktop/docs. No reset/cleanup/commit/push or unrelated Android modification. Ending HEAD is unchanged. artifacts/desktop/update-acceptance/source-inventory.json fingerprints 26 relevant source/dependency/contract files; package-inspection.json identifies the rebuilt application jar, and module6-baseline-comparison.json records the single changed prior metadata production file. Review all findings and V01–V36 in [update-07-review.md](update-07-review.md).
+Starting HEAD d2777e31c1c1e2a1f1aef15dfe4980a03880c9a7; existing dirty shared checkout with untracked desktop/docs. No reset/cleanup/commit/push or unrelated Android modification. Ending HEAD is unchanged. artifacts/desktop/update-acceptance/source-inventory.json fingerprints 26 relevant source/dependency/contract files; package-inspection.json identifies the rebuilt application jar, and module6-baseline-comparison.json records the single changed prior metadata production file. Review all findings and V01–V36 in [update-07-review.md](update-07-review.md).
 
 Changed production symbol: UpdateEnvelopeVerifier.kt / EnvelopeReader.read moves unknown/duplicate name rejection ahead of the already-full-member guard. Same exact fields, values, signature preimage and resource limits; no accepted-format or trust change. Added one verifier regression test. No parser/policy/state/signer design change.
 

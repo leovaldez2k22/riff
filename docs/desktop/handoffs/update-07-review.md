@@ -2,7 +2,7 @@
 
 Date: 2 November 2026. Reviewer/preparer: another assistant, also author of preceding implementation. **Scoped self-review, not an independent security assessment or approval on another reviewer's behalf.** Final scoped verdict: READY_FOR_REVIEW. All required local checks passed; external/independent approval remains unclaimed. See update-07-result.md.
 
-Source baseline HEAD e4748bf6a59aa4d56575ef1c97215f2a58b05c92, dirty/shared with untracked desktop sources. Compared current symbols against contract revision 2 and prior module fingerprint/evidence reports; a clean commit diff cannot identify the untracked implementation. Final source inventory/package hash accompany result. Existing unrelated Android changes preserved.
+Source baseline HEAD d2777e31c1c1e2a1f1aef15dfe4980a03880c9a7, dirty/shared with untracked desktop sources. Compared current symbols against contract revision 2 and prior module fingerprint/evidence reports; a clean commit diff cannot identify the untracked implementation. Final source inventory/package hash accompany result. Existing unrelated Android changes preserved.
 
 ## Findings and corrections
 

@@ -218,7 +218,7 @@ in `docs/quality/local-export-import.md`. Nothing else reads a file the user or 
 
 ## 9. Surfaces added since Q15 (Q19F4, 19 October 2026)
 
-Reviewed on the source at 6c31a74 and the Q19F changes after it: lyric sharing (F2), the rebuilt sign-in (Q18-013),
+Reviewed on the source at 3419cc3 and the Q19F changes after it: lyric sharing (F2), the rebuilt sign-in (Q18-013),
 the settings compartments (F5), and the player-config store (plan 2 S02).
 
 | Surface | What was checked | Result |

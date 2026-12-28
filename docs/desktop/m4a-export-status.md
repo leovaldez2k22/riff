@@ -1,6 +1,6 @@
 # Tagged M4A export — R2.26 / Step 22
 
-Implementation 13 November 2026. Read the full shared brief README, Step 22 brief, Android Plus M4aExport.kt (bc3523a83b0352815bfb761544435b951bd615ab), Mp4Tags.kt and every Mp4TagsTest case (e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d). The named desktop files match the brief; the existing native Save dialog helper is reused. Android stays unchanged.
+Implementation 13 November 2026. Read the full shared brief README, Step 22 brief, Android Plus M4aExport.kt (b3e3ec36d2f67b0d831d8b706e4cfefe6d04aa79), Mp4Tags.kt and every Mp4TagsTest case (dc552d2612d76b0a925863d062de8eeb2d0c5d2e). The named desktop files match the brief; the existing native Save dialog helper is reused. Android stays unchanged.
 
 The already pinned FFmpeg 8.1 LGPL distribution has mp4/ipod muxers and the native AAC encoder. Local capability output is saved under artifacts/desktop/r2-26-ffmpeg-capabilities.json. This resolves PLAN’s old dependency question: no new host, library, FFmpeg build or artifact. Existing Task 11.3 license/source obligations are unchanged.
 

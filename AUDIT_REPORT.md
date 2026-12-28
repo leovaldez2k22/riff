@@ -1,7 +1,7 @@
 # Riff Engineering and Product Audit
 
 Date: 10 November 2026  
-Source revision observed during the audit: `caef2e9`  
+Source revision observed during the audit: `a78a65b`  
 Scope: Android 12 / API 31+, Riff and Riff+, performance, playback reliability, state management, and UI/UX.
 
 This report packages the read-only codebase audit. No application code was changed. No new builds, tests, device benchmarks, account mutations, or playback experiments were run for the audit. Creating this report is the only requested repository change.

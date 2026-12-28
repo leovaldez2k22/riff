@@ -4,7 +4,7 @@ Date: 2 November 2026. Implementer: another assistant. Status: READY_FOR_REVIEW.
 
 ## Identity and scope
 
-Starting HEAD e4748bf6a59aa4d56575ef1c97215f2a58b05c92; extensively dirty shared checkout, including untracked desktop/docs. No reset, cleanup, commit, push or unrelated replacement. Ending HEAD is unchanged. artifacts/desktop/update-signer/source-inventory.json records 14 source/dependency fingerprints, with the 168 generated corpus files individually covered by its referenced SHA-256 inventory. Prior module reports and actual verifier/parser/coordinator boundaries were reviewed; this is self-review, not independent security approval.
+Starting HEAD d2777e31c1c1e2a1f1aef15dfe4980a03880c9a7; extensively dirty shared checkout, including untracked desktop/docs. No reset, cleanup, commit, push or unrelated replacement. Ending HEAD is unchanged. artifacts/desktop/update-signer/source-inventory.json records 14 source/dependency fingerprints, with the 168 generated corpus files individually covered by its referenced SHA-256 inventory. Prior module reports and actual verifier/parser/coordinator boundaries were reviewed; this is self-review, not independent security approval.
 
 This implements update module UPDATE-06, not completion of desktop milestone M6. No production key generation/access, production release signing, Authenticode, artifact/feed request, installer execution, publication, account/device operation or Android behavior change occurred. No dependency was downloaded. Only public TEST-ONLY RFC/label-derived seeds and ephemeral temporary test keys were used. Private DER test files were created outside Git in owned OS temporary roots and removed. Nothing was installed as production trust; the default updater remains disabled.
 

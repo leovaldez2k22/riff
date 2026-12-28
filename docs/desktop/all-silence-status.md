@@ -1,6 +1,6 @@
 # Skip all silence · R2.29 / PLAN 7.11
 
-**Implemented headlessly, 14 November 2026.** Owner started the named follow-up after numbered Steps 27–28, retaining the screen/speaker/account holds. Scope and Done when are PLAN 7.11 and the recovery audit; no separate numbered R2.29 brief existed. Read the shared briefs README in full, worktree AGENTS.md, PLAN entry, R2.10 source audit, Android AudioBoostSettings/SettingsSound/AudioTransitionCoordinator, existing decoder/buffer/mixer/span/protocol/host/settings/history/scrobble and silence tests. Source read at b3e7aa7b7820aa4c3ee3cd2052e871240cde62af. No R2.30/R2.31 work started.
+**Implemented headlessly, 14 November 2026.** Owner started the named follow-up after numbered Steps 27–28, retaining the screen/speaker/account holds. Scope and Done when are PLAN 7.11 and the recovery audit; no separate numbered R2.29 brief existed. Read the shared briefs README in full, worktree AGENTS.md, PLAN entry, R2.10 source audit, Android AudioBoostSettings/SettingsSound/AudioTransitionCoordinator, existing decoder/buffer/mixer/span/protocol/host/settings/history/scrobble and silence tests. Source read at 6d7697f6c0e8363c8f55b22389588f5e95a9aa7c. No R2.30/R2.31 work started.
 
 ## Behavior and source corrections
 

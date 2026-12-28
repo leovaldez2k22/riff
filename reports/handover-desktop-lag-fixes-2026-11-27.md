@@ -4,8 +4,8 @@ Work stopped at the owner's request partway through. Nothing in this file has be
 
 ## Where things stand
 
-- Worktree: `C:\Volume D\Riff\.claude\worktrees\desktop`, branch `work/desktop`. The last commit is `c469cb18` (Automix recorded test pair).
-- Desktop 0.40.0 owner checks finished this session: signed-in checks (podcast chip fix `1c16b2c2`), Wi-Fi sync (the owner skipped re-testing, `bb5092f1`), radio stops at 80 (`edeec092`), and the Automix recorded pick (`c469cb18`).
+- Worktree: `C:\Volume D\Riff\.claude\worktrees\desktop`, branch `work/desktop`. The last commit is `3f52a614` (Automix recorded test pair).
+- Desktop 0.40.0 owner checks finished this session: signed-in checks (podcast chip fix `f9bf8f19`), Wi-Fi sync (the owner skipped re-testing, `d2e8728a`), radio stops at 80 (`9a2fe32e`), and the Automix recorded pick (`3f52a614`).
 - What's left: lag and memory fixes 1–7 (in progress, described below), then recording the before/after numbers in the docs, then the release candidate (desktop `PLAN.md` Task 11.9).
 
 ## The owner's choice: "Fixes 1–7"

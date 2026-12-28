@@ -10,10 +10,10 @@
 
 | Component | Root | Branch | Commit | Working tree |
 |---|---|---|---|---|
-| Android phone | `C:\Volume D\Riff` | `work/desktop` | `a1a73d77` | clean except four documentation files (recorded, not part of the code audit) |
-| Windows desktop, native, shared sync | `C:\Volume D\Riff\.claude\worktrees\desktop` | `desktop/foundation` | started at `394538f2` + 5 uncommitted files; an external process advanced the worktree to `7d6ffbdd`, then `2c028bd9` during the audit | clean at the commit quoted in each verdict (`7d6ffbdd`/`2c028bd9`) |
+| Android phone | `C:\Volume D\Riff` | `work/desktop` | `87098257` | clean except four documentation files (recorded, not part of the code audit) |
+| Windows desktop, native, shared sync | `C:\Volume D\Riff\.claude\worktrees\desktop` | `desktop/foundation` | started at `43bc7919` + 5 uncommitted files; an external process advanced the worktree to `9b8abe18`, then `4843e4ec` during the audit | clean at the commit quoted in each verdict (`9b8abe18`/`4843e4ec`) |
 
-**Snapshot drift:** the desktop worktree was at `394538f2` plus five uncommitted files when the audit began. While it was running, an external process committed those files and three bug-fix commits (`5e899f66` "Fix live-tested Wi-Fi sync, lyrics, full player menu, tooltip, and audio timeout bugs"; `7d6ffbdd` parity register; `2c028bd9` lyric-gap row). Wave 1 findings therefore cite the snapshot they read. Every CRITICAL/HIGH and every selected MEDIUM was re-checked by a Wave 3 verifier against the then-current source, with the commit named in its verdict. Findings fixed by `5e899f66` are recorded as dropped; findings that remain are reported with current locations. The phone worktree stayed at `a1a73d77`. The desktop worktree's embedded `app/` copy is newer than the phone root and already contains the raw-socket Wi-Fi fix; this is treated as a parity/merge gap, not as a phone fix.
+**Snapshot drift:** the desktop worktree was at `43bc7919` plus five uncommitted files when the audit began. While it was running, an external process committed those files and three bug-fix commits (`3f613520` "Fix live-tested Wi-Fi sync, lyrics, full player menu, tooltip, and audio timeout bugs"; `9b8abe18` parity register; `4843e4ec` lyric-gap row). Wave 1 findings therefore cite the snapshot they read. Every CRITICAL/HIGH and every selected MEDIUM was re-checked by a Wave 3 verifier against the then-current source, with the commit named in its verdict. Findings fixed by `3f613520` are recorded as dropped; findings that remain are reported with current locations. The phone worktree stayed at `87098257`. The desktop worktree's embedded `app/` copy is newer than the phone root and already contains the raw-socket Wi-Fi fix; this is treated as a parity/merge gap, not as a phone fix.
 
 The main worktree contains only build outputs under `desktop/` and no `native/` directory; the desktop and native source exists solely in the registered worktree above. Both copies of `:riff-sync` were inspected and diffed (phone root and desktop worktree).
 
@@ -76,14 +76,14 @@ All 331 Android production source files are assigned to exactly one production s
 - **36 HIGH findings survived**, concentrated in four clusters: Wi-Fi sync/data integrity (phone, desktop and shared protocol), release/startup correctness, desktop UI/settings state, and one native audio use-after-free. No memory-corruption or remote-code-execution path was confirmed.
 - **815 shard-level findings** were recorded in total (including test-quality and low-severity hardening items). The report below gives full evidence for every verified HIGH, a table of re-verified MEDIUM, and a per-module inventory of the remaining reports.
 - The most important caveat for prioritisation: **the phone Wi-Fi sync UI is compiled only in debug builds** (`wifiSyncShown = BuildConfig.DEBUG`), and the **desktop update helper/bootstrapper is not wired into production**. Findings in those areas are release-readiness blockers for 0.40.0, not live regressions in the published 0.30.0 app.
-- The phone worktree stayed at `a1a73d77`. The desktop worktree advanced during the audit (`394538f2` + dirty → `5e899f66` → `7d6ffbdd` → `2c028bd9`), so each verdict names the commit it checked. One HIGH (the stale desktop test) is a direct consequence of that movement.
+- The phone worktree stayed at `87098257`. The desktop worktree advanced during the audit (`43bc7919` + dirty → `3f613520` → `9b8abe18` → `4843e4ec`), so each verdict names the commit it checked. One HIGH (the stale desktop test) is a direct consequence of that movement.
 
 ### 2.2 Top 15 highest-risk verified issues
 
 | # | ID | Severity | Issue | Why it matters |
 |---|---|---|---|---|
 | 1 | `COORD-VERSION-01` | HIGH | `app/build.gradle.kts:22-23` still declares `versionCode 36` / `versionName "0.30.0"` although the working release is 0.40.0 (37) | No override exists; `build-release-candidate.ps1` names artifacts from this literal and the installer rejects the code-36 APK as `WrongVersion`. A 0.40.0 release cut from this tree cannot ship correctly. |
-| 2 | `DESK-TESTS-5-01` | HIGH | `LiveAuditFixesTest.menuLabelsEndInAnEllipsisAndTheOutputMenuIsWider` fails on current HEAD | Reproduced by running the single test: the source guard still searches `private fun OutputChooser(`, but production changed it to `internal` in `201df351`. The desktop PR lane runs this suite. |
+| 2 | `DESK-TESTS-5-01` | HIGH | `LiveAuditFixesTest.menuLabelsEndInAnEllipsisAndTheOutputMenuIsWider` fails on current HEAD | Reproduced by running the single test: the source guard still searches `private fun OutputChooser(`, but production changed it to `internal` in `a20d8155`. The desktop PR lane runs this suite. |
 | 3 | `C6-01` | HIGH | Phone and desktop file the same signed-in account under different sync keys (`s2_…` vs `account_…`) | Synced account data never applies on either device; the laptop grows a hidden duplicate scope. This silently defeats the account half of Wi-Fi sync. |
 | 4 | `C6-02` | HIGH | Songs received over sync are forced into the desktop's `guest` scope | Signed-in listening is recorded as signed-out listening on the laptop and then synced back; history/Encore attribution is wrong on both devices. |
 | 5 | `C6-03` | HIGH | "Keep everything" history retention has no wire representation | The laptop substitutes its 90-day default, re-broadcasts it, and both devices prune older history and Encore totals; the phone's "keep forever" is silently lost. |
@@ -110,7 +110,7 @@ Also verified HIGH but just outside the top 15: `C1-01` (signed-URL refresh bloc
 
 ## 3. Verified findings — Android phone app
 
-Source root: `C:\Volume D\Riff`, branch `work/desktop`, commit `a1a73d77`. Wi-Fi sync is compiled only when `BuildConfig.DEBUG` is true (`WifiSync.kt:37`), so the sync findings below are release-readiness blockers for the hidden 0.40.0 feature, not live 0.30.0 regressions.
+Source root: `C:\Volume D\Riff`, branch `work/desktop`, commit `87098257`. Wi-Fi sync is compiled only when `BuildConfig.DEBUG` is true (`WifiSync.kt:37`), so the sync findings below are release-readiness blockers for the hidden 0.40.0 feature, not live 0.30.0 regressions.
 
 ### 3.1 HIGH
 
@@ -147,7 +147,7 @@ Source root: `C:\Volume D\Riff`, branch `work/desktop`, commit `a1a73d77`. Wi-Fi
 #### AND-WIFI-03 — Wi-Fi sync uses cleartext HTTP forbidden by the phone's network policy
 - **Location:** phone root `WifiSync.kt:203-227` (`HttpUrl` scheme `http`, OkHttp WebSocket); `AndroidManifest.xml:41`; debug `fixture_network_security_config.xml:3-7`.
 - **Trace:** `WifiSyncSocket.open` builds `http://host:port/riff-sync` and calls OkHttp. `usesCleartextTraffic="false"` plus the loopback-only debug config makes OkHttp throw `UnknownServiceException` for every real LAN/hotspot/Tailscale address; tests pass only because they use `127.0.0.1`.
-- **Impact:** pairing, Test, Sync now and remote control cannot work over a real network. The desktop worktree's newer `app/` copy already replaces this with a raw TCP WebSocket (`5e899f66`), but the shipping phone root still has the OkHttp path.
+- **Impact:** pairing, Test, Sync now and remote control cannot work over a real network. The desktop worktree's newer `app/` copy already replaces this with a raw TCP WebSocket (`3f613520`), but the shipping phone root still has the OkHttp path.
 - **Fix:** merge the raw-socket fix into the phone root, or use `wss://` with a laptop certificate. Add a device test against the host LAN address, not loopback.
 
 #### AND-WIFI-04 — `connect()` is neither cancellable nor single-flight
@@ -158,7 +158,7 @@ Source root: `C:\Volume D\Riff`, branch `work/desktop`, commit `a1a73d77`. Wi-Fi
 
 #### AND-WIFI-05 — Persistent connect errors become a hot retry loop
 - **Location:** `WifiSyncLink.kt:351-365`, `:188`; `WifiSync.kt:114-115`.
-- **Trace:** a failed handshake calls `store.recordError`, which bumps `store.changes`; the host effect is keyed on `storeRev` and restarts, sees `connected == null`, and calls `connect` again before reaching `delay(60_000)`. The 5e899f66 backoff (3–30 s) is bypassed by the same restart.
+- **Trace:** a failed handshake calls `store.recordError`, which bumps `store.changes`; the host effect is keyed on `storeRev` and restarts, sees `connected == null`, and calls `connect` again before reaching `delay(60_000)`. The 3f613520 backoff (3–30 s) is bypassed by the same restart.
 - **Impact:** a forgotten phone or version mismatch spins WebSocket/handshake attempts continuously, draining battery and flooding the laptop.
 - **Fix:** keep retry state in a non-keyed coroutine; key the effect only on the on/off switches and connection identity; apply backoff after `recordError` without restarting the effect.
 
@@ -204,7 +204,7 @@ Android LOW inventory: 171 shard-level low reports, dominated by test-quality fi
 
 ## 4. Verified findings — Windows desktop app (Kotlin + SQLDelight)
 
-Source root: `C:\Volume D\Riff\.claude\worktrees\desktop`, branch `desktop/foundation`. The worktree advanced during the audit; each verdict below names the commit checked (`7d6ffbdd` or `2c028bd9`). The updater/bootstrapper is not wired into production; findings in that area are marked accordingly.
+Source root: `C:\Volume D\Riff\.claude\worktrees\desktop`, branch `desktop/foundation`. The worktree advanced during the audit; each verdict below names the commit checked (`9b8abe18` or `4843e4ec`). The updater/bootstrapper is not wired into production; findings in that area are marked accordingly.
 
 ### 4.1 HIGH
 
@@ -288,7 +288,7 @@ Source root: `C:\Volume D\Riff\.claude\worktrees\desktop`, branch `desktop/found
 
 #### DESK-TESTS-5-01 — Current desktop test fails on HEAD
 - **Location:** `LiveAuditFixesTest.kt:120-122`; `FullPlayer.kt:625`.
-- **Trace:** the test anchors on `"private fun OutputChooser("`, but production changed it to `internal` in `201df351`. `substringAfter` with a missing delimiter returns the whole file; the width assertion then fails. Verified by running the single test: `BUILD FAILED`, `AssertionError at LiveAuditFixesTest.kt:122`.
+- **Trace:** the test anchors on `"private fun OutputChooser("`, but production changed it to `internal` in `a20d8155`. `substringAfter` with a missing delimiter returns the whole file; the width assertion then fails. Verified by running the single test: `BUILD FAILED`, `AssertionError at LiveAuditFixesTest.kt:122`.
 - **Impact:** the desktop PR lane (`desktop.yml` → `verify.py --lane desktop` → `:desktop:test`) fails on any PR touching `desktop/**`; the last green lane predates the break.
 - **Fix:** update the anchor to `internal fun OutputChooser(` or, better, replace the source-text guard with a behavioral width assertion.
 
@@ -296,8 +296,8 @@ Source root: `C:\Volume D\Riff\.claude\worktrees\desktop`, branch `desktop/found
 
 | ID | Finding | Location/commit |
 |---|---|---|
-| `DESK-UI-SCREENS-02` | A mood-photo cache failure can escape `produceState`; downgraded from CRITICAL because the normal provider path cannot produce the trigger | `MoodPhotos.kt`/`MoodPhotoPolicy.kt`, 7d6ffbdd |
-| `DESK-HOST-02` | A non-primitive `speedDialPins` value aborts init; no current writer can emit it | `HostContext.kt`, 7d6ffbdd |
+| `DESK-UI-SCREENS-02` | A mood-photo cache failure can escape `produceState`; downgraded from CRITICAL because the normal provider path cannot produce the trigger | `MoodPhotos.kt`/`MoodPhotoPolicy.kt`, 9b8abe18 |
+| `DESK-HOST-02` | A non-primitive `speedDialPins` value aborts init; no current writer can emit it | `HostContext.kt`, 9b8abe18 |
 | `DESK-UPDATE-01` | Activation fence never re-checks the offer expiry | `UpdateActivationFence.kt:80-88` |
 | `DESK-UPDATE-02` | Pending fence is never cleared; dormant updater | `UpdateActivationFence.kt:83-97` |
 | `DESK-UPDATE-03` | Every check re-stages an installer and leaves prior copies; dormant updater | `DesktopUpdatePipeline.kt:39-41`; `UpdateStaging.kt:79-102` |
@@ -341,7 +341,7 @@ Source root: `C:\Volume D\Riff\.claude\worktrees\desktop`, branch `desktop/found
 
 ## 5. Verified findings — native C++ (`riff-audio`, `riff-update`, `riff-webview`, `riff-windows`)
 
-Source root: `C:\Volume D\Riff\.claude\worktrees\desktop`, native tree byte-identical between `394538f2`, `7d6ffbdd` and `2c028bd9`. 12 files / 1,710 LOC were read in full across five auditors.
+Source root: `C:\Volume D\Riff\.claude\worktrees\desktop`, native tree byte-identical between `43bc7919`, `9b8abe18` and `4843e4ec`. 12 files / 1,710 LOC were read in full across five auditors.
 
 ### 5.1 HIGH
 

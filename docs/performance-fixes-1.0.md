@@ -46,7 +46,7 @@ Backspace and enter of the on-screen keyboard counted as keys of a real one. Onl
 
 Focused tests only, as agreed until all features are final: Watch's own tests, the tests around Listen's changes for Riff and for Riff Lite, both debug builds, the static checks and the profile walk's compile. Looked at on the emulator (Android 12): the outline, the glow, dragging the time line, Watch's kept Home, and in Listen Home, a playlist, the queue, word by word lyrics, Radio, Podcasts and the bar.
 
-`DownloadsScreenTest` times out when it runs among the whole set and passes in a small one. It does the same on the code before Listen's changes (`eccdb031`), so it is older than these fixes. It has to be looked at before the full checks.
+`DownloadsScreenTest` times out when it runs among the whole set and passes in a small one. It does the same on the code before Listen's changes (`235a2b71`), so it is older than these fixes. It has to be looked at before the full checks.
 
 ## Open
 

@@ -258,7 +258,7 @@ The owner gave the go-ahead on the night of 24 December; what was built stands u
 
 **Watch uses the phone's own system font. Listen, the intro and the Listen/Watch chooser keep theirs.** On the owner's phone YouTube draws its ordinary text in the phone's font (iQOO Sans; compared letter by letter, bold headings by eye only), not in Roboto or YouTube Sans. The system font does the same on every phone and adds nothing to the size. No code before the go-ahead for the redesign; then this is its first step.
 
-**What to change** (`app/src/`, checked against `499654c9`):
+**What to change** (`app/src/`, checked against `d678447a`):
 
 1. `watch/WatchLook.kt`, 140-159: 14 styles name a font. Eleven go to one named value in `WatchLook` (`FontFamily.Default`); `choose`, `intro` and `introMore` stay. `onPicture` follows `tab` by itself.
 2. **The chooser and the intro also borrow `WatchLook.button` (`SideChooser.kt` 156, 160) and `WatchLook.name` (173, the skip button).** They get styles of their own with today's values first, or they would change with Watch.
@@ -301,6 +301,6 @@ All eight steps, on `feature/riff-1.0`, not pushed. Compared with the screenshot
 - All subscriptions: two orders of Riff's own; the bell only unsubscribes.
 - Hype: the button shows only when YouTube itself sends a command for it.
 
-**State:** test build 9 (commit `733a8afc`), installed on the owner's phone on 25 December. 511 focused tests passed; no full checks, as agreed. The screenshots in `tmp/redesign/` stay until the owner has looked at it, then go.
+**State:** test build 9 (commit `5eb21973`), installed on the owner's phone on 25 December. 511 focused tests passed; no full checks, as agreed. The screenshots in `tmp/redesign/` stay until the owner has looked at it, then go.
 
 **Not seen or not tried:** anything that needs an account (feed, likes, comments, playlists, topics, hype); font weights and the glow's cost on a real phone; bell settings; the Hype leaderboard.

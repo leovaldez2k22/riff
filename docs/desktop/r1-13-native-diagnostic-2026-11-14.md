@@ -1,6 +1,6 @@
 # R1.13 muted native diagnostic · 14 November 2026
 
-**Update after owner output change: all three isolated checks and the full 32-test muted native-background suite pass on the selected output.** The previous output/configuration failure has no identified root-cause fix. No engine change is retained. The owner ran nativeBackgroundTest and supplied its console output, then explicitly authorized the three isolated muted reruns and investigation. No app window, audible output, real account, new host/library, system-audio restart or output-device selection was performed by the agent. Work stayed in the desktop worktree on desktop/foundation, starting at 277f68b1f6b8f24f5aa31a61ef7015af0c04db71.
+**Update after owner output change: all three isolated checks and the full 32-test muted native-background suite pass on the selected output.** The previous output/configuration failure has no identified root-cause fix. No engine change is retained. The owner ran nativeBackgroundTest and supplied its console output, then explicitly authorized the three isolated muted reruns and investigation. No app window, audible output, real account, new host/library, system-audio restart or output-device selection was performed by the agent. Work stayed in the desktop worktree on desktop/foundation, starting at b441cb87008e80bffbbb354c552b7b1d8f6d02b1.
 
 ## Results and scope
 
@@ -25,7 +25,7 @@ Primary API references used while forming the unsuccessful hypotheses: [IAudioCl
 
 ## Retained state and next gate
 
-All production and test experiments are restored to the committed baseline. There is no speculative startup, buffer, EOF-padding, scheduling or COM-threading change in the retained source. The temporary diagnostic tests and init scripts stay only in ignored local artifacts. The baseline DLL is rebuilt and fresh decode-only validation is recorded below. The previously passing desktop lane at 277f68b remains 1055 tests / 210 suites with zero failures/skips; it does not certify these real-device failures.
+All production and test experiments are restored to the committed baseline. There is no speculative startup, buffer, EOF-padding, scheduling or COM-threading change in the retained source. The temporary diagnostic tests and init scripts stay only in ignored local artifacts. The baseline DLL is rebuilt and fresh decode-only validation is recorded below. The previously passing desktop lane at b441cb8 remains 1055 tests / 210 suites with zero failures/skips; it does not certify these real-device failures.
 
 The owner's standing stop rule applies after the three unsuccessful repair approaches. At that checkpoint, the recommended next isolation was an owner-selected alternate Windows output. **The owner subsequently reported ready; the completed comparison is recorded below.** No automatic service restart, driver change, system setting change, app window or audible test is authorized. R1.13 remains open. Steps 27–28 still require its remaining evidence unless separately authorized; long reliability work needs its own isolated run. Screen/listening, recorded/loopback/JFR, queue-edit and eight-hour obligations remain distinct. This report does not mark PLAN 2.16 or R1.13 done.
 

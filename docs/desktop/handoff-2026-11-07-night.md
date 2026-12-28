@@ -10,12 +10,12 @@ The owner asked for work to go on until 90% of the 5-hour usage limit or 4:15 am
 
   | Commit | Task | Lane |
   |---|---|---|
-  | `e9f4ab7` | Task 2.12: per-track speed without a reload | 393 tests |
-  | `b6ce373` | Task 2.13: separate position saves from queue saves; also a test-rig fix in `AudioEngineContractTest` | 398 tests |
-  | `1cf6543` | Task 2.14: no saved-state query per clock anchor | 399 tests |
-  | `a29eb9a` | Task 3.1: `PlaybackClock` flow | 402 tests |
-  | `0f65803` | Task 3.2: move position readers to the clock | 403 tests |
-  | `057eab1` | Task 3.3: stable catalog; also restores two Task 3.1 test reads | 405 tests |
+  | `6d84a3c` | Task 2.12: per-track speed without a reload | 393 tests |
+  | `6175ede` | Task 2.13: separate position saves from queue saves; also a test-rig fix in `AudioEngineContractTest` | 398 tests |
+  | `d305c0e` | Task 2.14: no saved-state query per clock anchor | 399 tests |
+  | `62bfbdc` | Task 3.1: `PlaybackClock` flow | 402 tests |
+  | `d72b783` | Task 3.2: move position readers to the clock | 403 tests |
+  | `478ee7d` | Task 3.3: stable catalog; also restores two Task 3.1 test reads | 405 tests |
 
   Every lane result is PASS_LOCAL with none failed or skipped.
 - **Not pushed:** the branch is 17 commits ahead of `origin/desktop/foundation`. Every push needs the owner's own yes.

@@ -13,7 +13,7 @@ The owner previously accepted all section 3 recommendations and authorized conti
 ## Workspace and status
 
 - Workspace: `C:/Volume D/Riff`; PowerShell. Branch `android-11` is a historical name; do not rename it.
-- HEAD: `2409a1d02b74f4d3d27e77e631bc8fe5ec79ec28`; dirty working tree includes owner changes. Preserve them and the existing index. New implementation files were marked intent-to-add only to include them in source enumeration; nothing was committed.
+- HEAD: `4ebce44aca7408784f439b403a2592e4c0a83b38`; dirty working tree includes owner changes. Preserve them and the existing index. New implementation files were marked intent-to-add only to include them in source enumeration; nothing was committed.
 - Current application/build-input digest: `6d86f2c8154b718884d0df8b73be266e4aa4ce692fb3b78fbe295b97036aa814`.
 - Source: unreleased 0.30.0 / code 36, min 31, target 36, compile 37. Published release remains 0.21.0 / code 35.
 - Toolchain: JDK 21.0.12.1, Gradle 9.8.2, AGP 9.4.1, Kotlin 2.4.10, workspace `.toolchain` SDK/cache/signing.

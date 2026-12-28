@@ -50,8 +50,8 @@ Why it comes back:
 - A JVM app starts slowly by nature: classes load, then the code runs slowly until it warms up. Start-up tricks (CDS
   archives, preloading, running the wave first) only shave that down.
 - **The fixes for #1 and #2 work against each other.** To stop first visits freezing, screens are now built and drawn
-  off-screen after start (37961d9b, 6b918662), and on 29 Nov the full player was warmed up invisibly (2ecc5a6b). That
-  work competes with start-up, so start-up fixes then push the warm-ups later (73530ad1, fb73abbe). Each side undoes
+  off-screen after start (113a3f5e, 8cd07799), and on 29 Nov the full player was warmed up invisibly (98948bcc). That
+  work competes with start-up, so start-up fixes then push the warm-ups later (eac72038, 8b4da6c8). Each side undoes
   part of the other.
 
 ## 3. Window and layout breakage
@@ -79,8 +79,8 @@ Why it comes back:
 The parity register has one row for each Android file: 274 adapted, 25 ported, 14 still to do. The desktop shares no
 app code with the phone except `:riff-sync`: provider, queue, lyrics, Automix, Library rules and Home are all
 re-implemented. Since 6 Nov, 42 desktop commits say "as on the phone", "the phone's…" or "port…". Recent examples:
-Library songs (27473792), Previous in the first 10 s (8227cd7e), the tcl live-station fix (e16d360a), lyric growth
-(9b397612), the cached Home notice (5e942385).
+Library songs (3bd87f56), Previous in the first 10 s (479f8276), the tcl live-station fix (7159179d), lyric growth
+(e056e834), the cached Home notice (649835aa).
 
 Why it comes back: every phone change has to be noticed and re-done by hand on the desktop. Whatever isn't ported
 becomes a "bug" that differs from the phone. The phone keeps changing (0.45.0, then 0.50.0 rc1–rc3), so the gap
@@ -89,7 +89,7 @@ reopens on its own.
 ## 5. Playback breaking on slow sources and new formats
 
 - A slow source treated as a dead engine: fixed on 20 Nov (restart resend), 27 Nov (restart after a source fault),
-  10 Dec (635e6a35, a slow station is a source failure) and 10 Dec (93352e1e, a live station sought to a saved
+  10 Dec (8cae03ff, a slow station is a source failure) and 10 Dec (b2b99df5, a live station sought to a saved
   position waited out the 30 s engine timeout six times, then crashed).
 - YouTube's formats: live HLS (27 Nov), the tcl player (phone 5 Dec, desktop 10 Dec), SABR video, fragmented MP4 that
   Media Foundation can't read, WebM only at high resolutions. Each change is fixed on the phone first, then again on

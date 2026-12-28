@@ -1,19 +1,19 @@
 # Handover: Riff 1.0 for Android
 
-Written 23 December 2026, evening, at `18cbdee4`. For whoever goes on with 1.0. Riff for Windows is separate work on `fix/desktop-list-1`, with its own handover there (`docs/desktop/handoff-desktop-list-2026-12-23.md`).
+Written 23 December 2026, evening, at `c1b4e67c`. For whoever goes on with 1.0. Riff for Windows is separate work on `fix/desktop-list-1`, with its own handover there (`docs/desktop/handoff-desktop-list-2026-12-23.md`).
 
 ## In short
 
 - Nearly everything in 1.0 is built. **One thing is left:** measuring and tuning on slower phones. The Riff island is set aside for later.
 - The owner is testing debug builds on their own phone (from 23 December, night); fix what they report.
 - Everything is committed on the local branch `feature/riff-1.0`. Nothing is pushed, tagged or published.
-- Focused tests pass. The full check has not passed on this branch as it is now. On a real phone only the owner has tried it (up to test build 3; build 4 is from `f8b44785`). What came of it, and the night's three rounds over Watch, are under 24 December in the plan's log.
+- Focused tests pass. The full check has not passed on this branch as it is now. On a real phone only the owner has tried it (up to test build 3; build 4 is from `e7148280`). What came of it, and the night's three rounds over Watch, are under 24 December in the plan's log.
 
 ## Where things are
 
 | What | Where |
 |---|---|
-| Code | branch `feature/riff-1.0`, worktree `.claude/worktrees/riff-1.0`, up to date with `main` (`876717f2`) |
+| Code | branch `feature/riff-1.0`, worktree `.claude/worktrees/riff-1.0`, up to date with `main` (`fe688ea3`) |
 | Plan, and the log of what was built, how it was tried, and which decisions were Claude's | [implementation-plan-1.0-2026-12-23.md](implementation-plan-1.0-2026-12-23.md) |
 | Watch's settings as approved | [watch-settings-1.0.md](watch-settings-1.0.md) |
 | Approved mockups (not in git) | `artifacts/prototypes/` in the main checkout: `chooser`, `intro`, `side-switch`, `watch-layouts`, `watch-pages` |
@@ -49,7 +49,7 @@ Not built in Watch, and not promised: names instead of handles, and live chat th
 
 ## Last step, once every feature is final
 
-1. `python scripts/quality/verify.py --lane pr`, both editions. On the last run (`b08d0096`, before Jellyfin and most of Watch) all 2,468 Lite and 2,732 full tests passed, and the full edition failed on one lint error, since fixed.
+1. `python scripts/quality/verify.py --lane pr`, both editions. On the last run (`01ad81ef`, before Jellyfin and most of Watch) all 2,468 Lite and 2,732 full tests passed, and the full edition failed on one lint error, since fixed.
 2. Emulator lanes on API 30, 31, 33 and 36. On 0.50.1, API 30 had known `SeekTimingDeviceTest` failures.
 3. Updates from 0.50.1, and the full Riff installed over Riff Lite with the library kept.
 4. Licences and credits, the privacy page (drafts of the texts: [release-1.0-drafts.md](release-1.0-drafts.md), not approved), `features.md` and the README, release notes.

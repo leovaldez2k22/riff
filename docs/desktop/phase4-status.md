@@ -1,7 +1,7 @@
 # Phase 4 status (recovery R4)
 
 Built from [the design vision](design-vision-2026-11-16.md) with [the Phase 4 briefs](phase4-briefs/README.md), starting at
-`desktop/foundation` `f93ac22` on 16 November 2026. One section per step: files, tests, gallery images and the lane result.
+`desktop/foundation` `5a3d4d5` on 16 November 2026. One section per step: files, tests, gallery images and the lane result.
 
 ## Step 1 – R4.1 – Motion kit: pace, press, hover, rise-in, transitions
 

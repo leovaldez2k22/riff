@@ -2,7 +2,7 @@
 
 What is measured, with what, on which build, and what has and has not been measured so far.
 
-**Riff 1.0 beside 0.50.1, 27 December 2026.** The full Riff (`plus`), `benchmarkRelease`, on the owner's phone (vivo I2217, Android 16, 7.2 GiB) at 120 Hz, charging, battery 31 to 36 °C, thermal status 0, made-up content only. 1.0 is commit `1d2a9fcb`, with a Baseline Profile recorded that night (Listen, and for the first time Watch) and merged with the rules from before (94,777). 0.50.1 is the tag, built and measured the same night with its own test app. Evidence for 1.0: `artifacts/quality/lanes/benchmark-20261226T224111Z` (local).
+**Riff 1.0 beside 0.50.1, 27 December 2026.** The full Riff (`plus`), `benchmarkRelease`, on the owner's phone (vivo I2217, Android 16, 7.2 GiB) at 120 Hz, charging, battery 31 to 36 °C, thermal status 0, made-up content only. 1.0 is commit `cef66315`, with a Baseline Profile recorded that night (Listen, and for the first time Watch) and merged with the rules from before (94,777). 0.50.1 is the tag, built and measured the same night with its own test app. Evidence for 1.0: `artifacts/quality/lanes/benchmark-20261226T224111Z` (local).
 
 | Measured (P50 · P95) | 0.50.1 | 1.0 |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ Kyant glass adds about +3.6 ms CPU median on Home (+2.7 ms vs E2), +1.8 ms on Co
 - **API 33 (Android 13 headless emulator `riff-glass-33`):** Riff `KyantSurfacesDeviceTest` PASS (1/1), `EditionJourneysDeviceTest` PASS (2/2 on Riff & Plus), `WifiSyncDeviceTest` PASS (2/2).
 - **API 36 (physical I2217 phone):** full phone-night & daytime suites (Kyant 21/21, ShellLook 31/31, Cache Stages 0–6 & 4b, WifiSync Riff & Plus 2/2, Automix 60-blend release longrun + live listen, Tier R benchmarks) PASS.
 
-**E2 glass baseline, 12 November 2026 (before Kyant).** Riff `benchmarkRelease` built from d0a8e95 (Batch E), owner's
+**E2 glass baseline, 12 November 2026 (before Kyant).** Riff `benchmarkRelease` built from 3a5b397 (Batch E), owner's
 phone (vivo I2217, Android 16) at the panel's 120 Hz, `FrameBenchmark`, 5 iterations a test, each run with glass as
 installed and with `-e riff.glass off` (Solid controls). Not in aeroplane mode: changing it is a phone setting, left to
 the owner, so the notification's cover request and a mood photo may have reached the network. Charging, battery
@@ -83,7 +83,7 @@ treat differences under about 1 ms as noise. This is the baseline Kyant (Phase 6
 **29 October 2026, feat/next-features: unsolved.** A benchmark lane on the same phone measured frames 2–4× worse than the table below and cold start at 1,990 ms p95. rc10's code, rebuilt and run on the phone that day, measured about as badly (Home 18.9 %, collection 20.6 %, player and queue 25.9 %), so the table below is not reproducible on the phone as it is now; the cause was not found and the owner stopped the investigation. The table stays as rc10's record. Details and evidence: the plan's implementation log, "Phone benchmark (29 Oct)".
 
 **Status on 24 October 2026 (0.10.0, measured on rc10).** Tier R is measured on the owner's phone (vivo I2217,
-Android 16, 7.2 GiB) with the benchmark lane on rc10's code (8adb2d1); rc11 and 0.10.0 change only colours (the
+Android 16, 7.2 GiB) with the benchmark lane on rc10's code (089fe54); rc11 and 0.10.0 change only colours (the
 artwork tone and the collection title block), which no budget measures. Evidence:
 `Riff\artifacts\quality\lanes\benchmark-20261024T102331Z` (local, not committed).
 
@@ -302,7 +302,7 @@ The Java heap swings between 15 and 36 MB depending on when the runtime last col
 and nothing here rules one out: the reading is noisier than the allowance. The budget is decided by the soaks.
 
 **D8, playback RAM on the owner's phone, 12–13 November 2026.** Riff+ debug side by side
-(`com.musicglass.personal.debug`, d0a8e95), signed in, autoplay, media volume 0. `dumpsys meminfo` every 30 s;
+(`com.musicglass.personal.debug`, 3a5b397), signed in, autoplay, media volume 0. `dumpsys meminfo` every 30 s;
 evidence in `artifacts/quality/d8-ram-2026-11-12` (`samples.csv`, `heapalloc-skips.csv`, `meminfo-player-open.txt`).
 
 - Total PSS while playing was 716–840 MB, open player or not. Java heap 25–70 MB, graphics 90–170 MB

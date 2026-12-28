@@ -5,7 +5,7 @@ This note lets another account carry on the Windows app work where it stopped. R
 ## Where things are
 
 - **Plan:** [PLAN.md](../../PLAN.md) at the repo root has 11 phases and 122 tasks. Each finished task is ticked and has a "Done" note saying what happened and what was measured. A PDF copy from 5 November is in the owner's Downloads folder.
-- **Branch:** `desktop/foundation`, pushed to `origin` (`https://github.com/leovaldez2k22/riff`). The last commit, `84d77e4` (Task 1.4 ticked in PLAN.md), is **local only** unless it has been pushed since. Check with `git status -sb`.
+- **Branch:** `desktop/foundation`, pushed to `origin` (`https://github.com/leovaldez2k22/riff`). The last commit, `44d2d66` (Task 1.4 ticked in PLAN.md), is **local only** unless it has been pushed since. Check with `git status -sb`.
 - **Working folder:** a git worktree at `C:\Volume D\Riff\.claude\worktrees\desktop`. The main checkout `C:\Volume D\Riff` belongs to a separate Android session (the Android 11 compatibility effort, branch `android-11`). Don't switch its branch or edit files there.
 - **CI:** `.github/workflows/desktop.yml` is green on GitHub ([run 42229679516](https://github.com/leovaldez2k22/riff/actions/runs/42229679516)): compile, 300 unit tests, provider check.
 
@@ -13,11 +13,11 @@ This note lets another account carry on the Windows app work where it stopped. R
 
 | Task | State | Commit |
 |---|---|---|
-| 1.1 Put the desktop tree under version control | Done | `a010fd9`, `92bc87b` |
-| 1.2 Evidence manifest (`scripts/desktop/evidence-manifest.py`) | Done | `74a2d43` |
-| 1.3 Desktop lane, `verify.py --lane desktop` | Done | `3c147a9` |
-| 1.4 Desktop CI job | Done, green on GitHub | `0e40bfd`, `6612f97`, `68e7d8d`, `84d77e4` |
-| 1.5 Tokens generated from Android's `DesignTokens.kt` | Done | `c4bdc94` |
+| 1.1 Put the desktop tree under version control | Done | `9b0f8be`, `c922156` |
+| 1.2 Evidence manifest (`scripts/desktop/evidence-manifest.py`) | Done | `78278b4` |
+| 1.3 Desktop lane, `verify.py --lane desktop` | Done | `3d8d4bd` |
+| 1.4 Desktop CI job | Done, green on GitHub | `49448d2`, `2215514`, `95a650e`, `44d2d66` |
+| 1.5 Tokens generated from Android's `DesignTokens.kt` | Done | `28a8e74` |
 | **1.6 Honest soak status** | **Next, not started** | |
 | 1.7 Settle the provider version | Not started | |
 

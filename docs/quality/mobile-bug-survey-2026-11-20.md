@@ -1,6 +1,6 @@
 # Riff / Riff+ Mobile App Codebase Bug & Glitch Survey
 
-Surveyed across `app/src/main`, `app/src/plus`, `app/src/riff`, and build/manifest configuration (~315 Kotlin files). The initial audit was performed on commit `0258ae56` (20 Nov 2026, 45 commits behind `work/desktop`) and subsequently cross-checked against current `work/desktop`. Line numbers and `file:///` links below reference the surveyed worktree and may differ slightly on `work/desktop`.
+Surveyed across `app/src/main`, `app/src/plus`, `app/src/riff`, and build/manifest configuration (~315 Kotlin files). The initial audit was performed on commit `62d362b5` (20 Nov 2026, 45 commits behind `work/desktop`) and subsequently cross-checked against current `work/desktop`. Line numbers and `file:///` links below reference the surveyed worktree and may differ slightly on `work/desktop`.
 
 ## Overview
 

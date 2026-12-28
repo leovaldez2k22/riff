@@ -15,7 +15,7 @@
 
 ## Source and plan correction
 
-Android `NeverPlay.kt` at `60786c935060f8bc491a386bd250d20e6275f2fc`, its tests at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`, `QueueCoordinator.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d` and `LocalDataTransfer.kt` at `60786c935060f8bc491a386bd250d20e6275f2fc` supply the reference rules. The watch map records the adapted files.
+Android `NeverPlay.kt` at `a323711dca8534057f5d8339a596370e66a56d9d`, its tests at `dc552d2612d76b0a925863d062de8eeb2d0c5d2e`, `QueueCoordinator.kt` at `dc552d2612d76b0a925863d062de8eeb2d0c5d2e` and `LocalDataTransfer.kt` at `a323711dca8534057f5d8339a596370e66a56d9d` supply the reference rules. The watch map records the adapted files.
 
 The brief quotes the 8 November local-only implementation log. Android’s later 9 November song menu also calls `neverPlayEverywhere` to send YouTube feedback; artists remain local-only there. The owner’s hard no-account-write instruction and existing Step 20 / D8 gate take precedence. PLAN 12.7 now states that distinction. Only `NeverPlay.kt` is closed as a desktop adaptation; `NotInterested.kt` remains unfinished account work. No Android source, runtime library, network host or native mixer code changed.
 

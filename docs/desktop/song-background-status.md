@@ -12,7 +12,7 @@ The isolated client reuses JDK HTTP and BoundedMediaBody: exact HTTPS hosts/path
 
 ## Source and plan correction
 
-Read Android SongBackground.kt, SongBackgroundDialog.kt and EncoreGenres.kt at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`; all six Android test cases are copied into desktop tests. PLAN's alternative `ui/shell/InspectorPane.kt` does not exist: the implemented path is `$D/InspectorPane.kt`. The brief describes a per-instance genre timer, but this checkout already shared it between genre-client instances through a companion object. R2.24 extracts that existing timer so background also uses it. Both adaptations are recorded in PLAN; the watched-port map records the source commits.
+Read Android SongBackground.kt, SongBackgroundDialog.kt and EncoreGenres.kt at `dc552d2612d76b0a925863d062de8eeb2d0c5d2e`; all six Android test cases are copied into desktop tests. PLAN's alternative `ui/shell/InspectorPane.kt` does not exist: the implemented path is `$D/InspectorPane.kt`. The brief describes a per-instance genre timer, but this checkout already shared it between genre-client instances through a companion object. R2.24 extracts that existing timer so background also uses it. Both adaptations are recorded in PLAN; the watched-port map records the source commits.
 
 ## Verification
 

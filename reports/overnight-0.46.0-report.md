@@ -2,7 +2,7 @@
 
 Plan: [docs/implementation-plan-0.46.0-2026-12-04.md](../docs/implementation-plan-0.46.0-2026-12-04.md). Its section 15 has the log (what each commit did, what was checked and what was not) and 83 numbered decisions. This page is the short version.
 
-Work ran from 01:28 on 4 December to about 10:15 on 5 December, on the local branch `phone-0.46.0` (from 5ab66979, 43 commits). Nothing was pushed, tagged, merged or signed with the release key. Nothing was written to the YouTube Music account. Riff for Windows was not touched.
+Work ran from 01:28 on 4 December to about 10:15 on 5 December, on the local branch `phone-0.46.0` (from bca78307, 43 commits). Nothing was pushed, tagged, merged or signed with the release key. Nothing was written to the YouTube Music account. Riff for Windows was not touched.
 
 ## Finished
 
@@ -38,7 +38,7 @@ Checks: the full PR lane (`python scripts/quality/verify.py --lane pr`) passes (
 
 ## What to look at on the phone, in order
 
-The phone has **Riff+ Debug** (package `com.musicglass.personal.debug`), signed out, with the **sample year switched on**. It is the build from 05:25 (commit e149604e). The fixes after it change only tests, lint findings and the docs, except one: the calendar's weekday letters now follow a language change while Encore is open. The phone was unplugged before I could install the very last build. It is ready, and this one command installs it while keeping its data:
+The phone has **Riff+ Debug** (package `com.musicglass.personal.debug`), signed out, with the **sample year switched on**. It is the build from 05:25 (commit 824b393e). The fixes after it change only tests, lint findings and the docs, except one: the calendar's weekday letters now follow a language change while Encore is open. The phone was unplugged before I could install the very last build. It is ready, and this one command installs it while keeping its data:
 
 ```powershell
 & "C:\Volume D\Riff\.toolchain\sdk\platform-tools\adb.exe" install -r "C:\Volume D\Riff\app\build\outputs\apk\plus\debug\app-plus-debug.apk"

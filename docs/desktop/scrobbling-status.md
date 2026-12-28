@@ -1,6 +1,6 @@
 # Scrobbling — R2.17 / Step 13
 
-Implemented 13 November 2026 on desktop/foundation. Android references: Scrobble.kt and ScrobbleScreen.kt at 4504aac256e4a5608f0629e606a5add5220e8ffe; all seven ScrobbleTest cases at e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d. Owner phase-4 Q2 decisions and the shipped implementation log were read. No Android source changed.
+Implemented 13 November 2026 on desktop/foundation. Android references: Scrobble.kt and ScrobbleScreen.kt at 7695aaedf96720a0b33e0624c5f76c1bb7352985; all seven ScrobbleTest cases at dc552d2612d76b0a925863d062de8eeb2d0c5d2e. Owner phase-4 Q2 decisions and the shipped implementation log were read. No Android source changed.
 
 PlaybackClock anchors and presented occurrence cycles feed the listening meter. Seeking replaces the baseline without earning the jump; repeats start new plays. No second-by-second timer is added. The shipped 5,000 ms credit cap and 1,500 ms positional slack are preserved; PLAN's strict positional-bound prose was corrected. History-off cancels sends and resets counting. Short tracks, live/episode/unsupported items are excluded, and local files require their separate opt-in. Downloaded public songs retain their public identity.
 

@@ -65,7 +65,7 @@ The app and instrumentation APK must have identical embedded build identity. Pre
 
 ## Latest execution
 
-Completed 11 October 2026 on source digest bac26f301045 (revision b99865fe, dirty). Fresh run: 318 JVM tests in 58 suites with zero failures, errors or skips; debug and release lint with zero errors; debug, instrumentation, shrunk unsigned release and stress APKs assembled. `FixturePlaybackTest` passed in 2.523 s on the disposable API 31 emulator against the paired final-source APKs, and the packaging audit passed on the same three APKs.
+Completed 11 October 2026 on source digest bac26f301045 (revision e204a3da, dirty). Fresh run: 318 JVM tests in 58 suites with zero failures, errors or skips; debug and release lint with zero errors; debug, instrumentation, shrunk unsigned release and stress APKs assembled. `FixturePlaybackTest` passed in 2.523 s on the disposable API 31 emulator against the paired final-source APKs, and the packaging audit passed on the same three APKs.
 
 Evidence is under `artifacts/quality/b99865fe84b1d83d7495bb98fbd07b6e3abb7b20-dirty-bac26f301045/`: `q02-debug-fixture-03/manifest.json` binds the JVM, lint and instrumentation results to the app and test APK hashes; `q02-release-01/manifest.json` covers the release build. Hashes, failed attempts and limits are recorded in execution-ledger.md.
 

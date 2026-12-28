@@ -1402,7 +1402,7 @@ Agree a comparative regression tolerance before performance sign-off; do not inv
 2. **Navigation fidelity:** may Kyant’s lens appearance differ from the approved outward-reading Riff lens?
 3. **Compose alignment:** which stable BOM satisfies the inspected artifacts and Riff’s test stack?
 4. **Performance acceptance:** what comparative regression, if any, is acceptable given existing frame-budget misses?
-5. **Git checkpoint:** ordinary status commands reported that the environment was not operating as a worktree. HEAD was readable as `caef2e947ec485988ac01a7cd01f434f9a494b0e`, but I cannot certify a clean working tree. Resolve that before edits.
+5. **Git checkpoint:** ordinary status commands reported that the environment was not operating as a worktree. HEAD was readable as `a78a65b5cf7a7aa5f8efc7c61120e94ac8cfeaa0`, but I cannot certify a clean working tree. Resolve that before edits.
 
 ### Decisions that can wait for evidence
 

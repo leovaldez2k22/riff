@@ -188,7 +188,7 @@ class LiveHlsTest {
         }
     }
 
-    /** Ported from the phone (ae64d0ef): a challenge one player does not solve is asked of the next. */
+    /** Ported from the phone (9cdbfe44): a challenge one player does not solve is asked of the next. */
     @Test fun aChallengeThatOnePlayerDoesNotSolveIsAskedOfTheNext() = kotlinx.coroutines.runBlocking {
         val asked = mutableListOf<String>()
         kotlin.test.assertEquals("n", solveWithPlayers(listOf({ "a" }, { error("no page") }, { "b" }, { "c" })) { asked += it; if (it == "b") "n" else null })

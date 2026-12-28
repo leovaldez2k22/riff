@@ -5,8 +5,8 @@ Current Android development is the unreleased [0.30.0 plan](feature-implementati
 
 Written when the owner moved the release work to another laptop, mid-way through. A new Claude session should read this
 first, then `CLAUDE.md`. The branch is `feat/next-features`, at the commit that added this file, and it is pushed to
-`origin`. `main` was last fast-forwarded to the branch at 5262220 (the README refresh). It is behind by the 0.20.0
-commits. On 31 October the new laptop added 13 commits after 63f6dbf (the pushed handover); none of them is pushed yet.
+`origin`. `main` was last fast-forwarded to the branch at 5887454 (the README refresh). It is behind by the 0.20.0
+commits. On 31 October the new laptop added 13 commits after ccd258b (the pushed handover); none of them is pushed yet.
 
 ## What the owner decided (all on 30 October)
 
@@ -55,19 +55,19 @@ commits. On 31 October the new laptop added 13 commits after 63f6dbf (the pushed
 
 | Commit | What |
 |---|---|
-| 61b8922 | Version 0.20.0 (34); update feed on; Encore's user agent names leovaldez2k22 |
-| 8e87588, 73a4213, 55c207e, 85a136e | The new signing key and its records; the release script's zero-password bug fixed (PowerShell 5.1 has no `RandomNumberGenerator::Fill`); the backup script uses WinRAR when 7-Zip is missing, and the project's own JDK |
-| 47ca757 | Device-lane bug fixed: sliding the mini player up drew a bright outline over its glass, and with solid controls an opaque fill. `PlayerFixesDeviceTest` passes on the phone |
-| 18593cc | Model and runtime in the release (see the plan's row "20 Automix, stage 4"); the benchmarks' clean start closes the release "What's new" sheet (from code 34 a cleared install counts as an update) |
+| 8d496bb | Version 0.20.0 (34); update feed on; Encore's user agent names leovaldez2k22 |
+| 90b2d70, 045b317, b96e6fc, 0e9bb7f | The new signing key and its records; the release script's zero-password bug fixed (PowerShell 5.1 has no `RandomNumberGenerator::Fill`); the backup script uses WinRAR when 7-Zip is missing, and the project's own JDK |
+| 4f7f459 | Device-lane bug fixed: sliding the mini player up drew a bright outline over its glass, and with solid controls an opaque fill. `PlayerFixesDeviceTest` passes on the phone |
+| c7fe9c6 | Model and runtime in the release (see the plan's row "20 Automix, stage 4"); the benchmarks' clean start closes the release "What's new" sheet (from code 34 a cleared install counts as an update) |
 
 Lanes so far:
-- **PR lane:** PASS_LOCAL on 07dac97 (31 Oct, after the owner's 31 Oct fixes), all nine gates.
-- **Device lane** (3160f9d, 31 Oct evening): **PASS_LOCAL, 64 of 64, none skipped**, Riff Debug cleared and the phone
+- **PR lane:** PASS_LOCAL on f86f679 (31 Oct, after the owner's 31 Oct fixes), all nine gates.
+- **Device lane** (76ac177, 31 Oct evening): **PASS_LOCAL, 64 of 64, none skipped**, Riff Debug cleared and the phone
   in airplane mode (the fixture suite needs the network off; online, three offline-only tests skip and the lane fails
-  them). Earlier: 47ca757, 64 run, 45 skipped (Riff Debug signed in).
+  them). Earlier: 4f7f459, 64 run, 45 skipped (Riff Debug signed in).
   - Fixed for it: `OwnerFeaturesDeviceTest` expected the old 20 % frost default; two `DownloadLifecycleDeviceTest`
     tests asserted the network was off and now skip online, like `RecoveryDeviceTest`.
-- **Benchmark lane** (3160f9d, 31 Oct evening, thermal 0 at the start, 2 during): **FAIL on four budgets**, the rest
+- **Benchmark lane** (76ac177, 31 Oct evening, thermal 0 at the start, 2 during): **FAIL on four budgets**, the rest
   pass. Evidence: `artifacts/quality/lanes/benchmark-20261031T132205Z`.
   - Cold start to a usable shell, p95 **2,132 ms** (budget 2,000; 29 Oct 1,990; rc10 1,788). First frame 682 ms.
   - Missed frames at 60 Hz: Home **13.4 %**, collection **15.6 %**, player and queue **14.8 %** (budget 2 %;
@@ -76,7 +76,7 @@ Lanes so far:
     and 371 ms online.
   - Not measured by the lane: the beat model's CPU and thermal cost with Automix on (step 6 still asks for it).
   - **The owner's call (31 Oct): accepted as is; move on.** Riff Preview's lag check (step 8) still decides.
-- **Benchmark lane:** stopped by the owner after 4 tests on 18593cc.
+- **Benchmark lane:** stopped by the owner after 4 tests on c7fe9c6.
   - Passed: `queueOfTwoThousand`, `firstAudioLocalBundle`, `firstAudioUnthrottled`.
   - **Failed, then fixed (31 Oct):** `playerAndQueueActions` with `"player_queue_bottom" did not appear`. Seen in
     screenshots every second on the phone: `closePlayer()` returned when the navigation showed, while the player was
@@ -93,7 +93,7 @@ Lanes so far:
     18.9, queue open 72.1, close 40.0, play/pause 46.5, **skip 77.0 ms**: all PASS. Not a cause of the owner's lag.
     Offered, not done: greying out Next on a queue's last song.
   - The benchmark apps and Riff Debug were reinstalled with this laptop's debug key (owner's choice, 31 Oct).
-- **Release candidate built and signed at 392a5b3 (31 Oct evening): PASS_LOCAL.**
+- **Release candidate built and signed at e9e569f (31 Oct evening): PASS_LOCAL.**
   - `artifacts/release/riff-0.20.0.apk`, 45.1 MiB, SHA-256 `0ea0e07e…`; R8 mapping beside it. Certificate
     `e45ac43b…` (matches `docs/release-signing.md`).
   - `artifacts/release/riff-0.20.0-preview.apk` (`com.musicglass.personal.preview`, same key), SHA-256 `ce0e53b7…`.
@@ -101,9 +101,9 @@ Lanes so far:
     (ignored by git), and the old laptop's `password.dpapi` is kept as `password.dpapi.old-laptop`. The key in the
     backup is byte-for-byte the one here. Not yet re-encrypted for this Windows user (the owner's step, if wanted).
   - The first attempt failed its evidence check: the build regenerated the licence audit (ONNX Runtime added), which
-    dirtied the tree mid-build. Committed as 392a5b3 (237 dependencies, none unresolved), then rebuilt clean.
+    dirtied the tree mid-build. Committed as e9e569f (237 dependencies, none unresolved), then rebuilt clean.
   - **Step 8 done (31 Oct evening):** Riff Preview installed on the phone (package checked first); **the owner: "Smooth, no lag".**
-- **Step 9 (31 Oct evening, at 86b5fb7):**
+- **Step 9 (31 Oct evening, at a08ffbb):**
   - **Emulator lane, API 33: PASS_LOCAL, 70 of 70.**
   - **API 31: 70 run, 1 failed.** `DownloadLifecycleDeviceTest#aDownloadThatBeginsRightButCannotBePlayedFailsAsADownloadAndIsNotRetried`:
     rerun alone, 1 pass, 1 fail. When it passes the player hits `EOFException` on the half-length file at once and
@@ -116,27 +116,27 @@ Lanes so far:
     (`downloadUnreadable`, with a JVM test). The test passed 8 of 8 alone; the API 31 lane rerun then passed it, with
     one other failure, `CrossfadeFixtureDeviceTest#aOneSecondBlendIsGradualAndPutsTheLevelBack` ("did not align in four
     attempts"), 3 of 3 alone and once in today's four emulator lanes: a timing flake.
-  - **GitHub, 31 Oct night (owner's OK):** `feat/next-features` and `main` pushed (main fast-forwarded 5262220..0712a03),
-    tag `v0.20.0` on 0712a03, and a **draft** release "Riff 0.20.0" with `riff-0.20.0.apk` (SHA-256 `bdab6ef0…`),
+  - **GitHub, 31 Oct night (owner's OK):** `feat/next-features` and `main` pushed (main fast-forwarded 5887454..a805d9f),
+    tag `v0.20.0` on a805d9f, and a **draft** release "Riff 0.20.0" with `riff-0.20.0.apk` (SHA-256 `bdab6ef0…`),
     `riff-0.20.0-source.zip` (`dc83c1c9…`) and `SHA256SUMS.txt`. **No Preview APK, at the owner's request.** The body
     is the release notes with links pinned to the tag. **Published by the owner on 31 Oct (17:57 UTC); now Latest.** README's Availability updated
     (it had said nothing was published, which was already wrong: 0.10.0 was published on GitHub on 24 October).
-  - The final candidate was rebuilt at **0712a03** (PASS_LOCAL, certificate `e45ac43b…`, 45.1 MiB) after the notes
-    were corrected; it supersedes the 9922536 build below.
-  - **The release candidate to publish: built at 9922536 (the release-notes commit), PASS_LOCAL, clean.**
+  - The final candidate was rebuilt at **a805d9f** (PASS_LOCAL, certificate `e45ac43b…`, 45.1 MiB) after the notes
+    were corrected; it supersedes the d448258 build below.
+  - **The release candidate to publish: built at d448258 (the release-notes commit), PASS_LOCAL, clean.**
     `artifacts/release/riff-0.20.0.apk` 45.1 MiB, SHA-256 `b0729fb0…`, certificate `e45ac43b…`; Preview SHA-256
-    `d223e2cb…`. **Tag `v0.20.0` on 9922536**, not on a later handover commit, so the tag, the source archive and the
-    APK's recorded commit agree. It replaces the b859a40 and 392a5b3 candidates below.
-  - **Rebuilt at b859a40 (31 Oct evening): PASS_LOCAL, clean.** `artifacts/release/riff-0.20.0.apk` 45.1 MiB, SHA-256
-    `36c2a58c…`, certificate `e45ac43b…`; Preview SHA-256 `0294b848…`. This replaces the 392a5b3 candidate. The owner's
-    lag check was on the 392a5b3 Preview; the fix since only changes how a failed download is marked.
+    `d223e2cb…`. **Tag `v0.20.0` on d448258**, not on a later handover commit, so the tag, the source archive and the
+    APK's recorded commit agree. It replaces the cd189ab and e9e569f candidates below.
+  - **Rebuilt at cd189ab (31 Oct evening): PASS_LOCAL, clean.** `artifacts/release/riff-0.20.0.apk` 45.1 MiB, SHA-256
+    `36c2a58c…`, certificate `e45ac43b…`; Preview SHA-256 `0294b848…`. This replaces the e9e569f candidate. The owner's
+    lag check was on the e9e569f Preview; the fix since only changes how a failed download is marked.
   - **API 36: 71 run, 1 failed.** `PlayerFixesDeviceTest#aSlowSlideUpShowsOneTitle` (3,367 pixels differed at p=0.002);
     rerun alone, 3 of 3 pass: a timing flake. The API 36 emulator booted and stayed up this time (cold boot,
     `-no-snapshot -no-window`).
   - **Packaging lane:** source archive, release identity and checksums PASS. **Upgrade FAIL, as expected:** 0.20.0
     does not install over 0.10.0 (new key). Not uninstalled to get past it. (A stale 0.10.0 on the API 36 emulator, from
     29 Oct and signed with another key, was removed first, so the check could install the real 0.10.0.)
-- **A signed 0.20.0 was built at 8e87588** (`artifacts/release/riff-0.20.0.apk`, 10.3 MiB). It is stale: it has no
+- **A signed 0.20.0 was built at 90b2d70** (`artifacts/release/riff-0.20.0.apk`, 10.3 MiB). It is stale: it has no
   slide-up fix and no model. Rebuild.
 
 ## Bugs the owner found on 31 October
@@ -234,9 +234,9 @@ owner's listening checks.
 
 All passed the PR lane and are committed; the phone checks are noted for each.
 
-- **Glass defaults** (e266fdd): glass at 125 % and frosted glass at 25 % on a phone where they were never set
+- **Glass defaults** (2a4b17c): glass at 125 % and frosted glass at 25 % on a phone where they were never set
   (`GLASS_INTENSITY_DEFAULT`, `FROSTED_INTENSITY_DEFAULT`); a choice made in Settings is kept.
-- **Widgets in the glass design** (1424fd1, ff6b0ef), the seven existing ones redesigned, none added (owner):
+- **Widgets in the glass design** (f89b2c0, 3edbcc5), the seven existing ones redesigned, none added (owner):
   - A widget cannot blur what is under it, so the glass is the cover, shrunk and grown back and darkened
     (`glassBackdrop`), under a sheen and a hairline rim, clipped by `clipToOutline`.
   - Compact and Wide are pills with a round cover; Artwork is the cover with a glass bar; Player and Large have Like,
@@ -249,7 +249,7 @@ All passed the PR lane and are committed; the phone checks are noted for each.
   - Seen on the phone: all six player widgets, their clipping and blur, the cover and Pause following a station, and
     Pause from a widget. Not seen: the bar and elapsed time moving through a song, Like and Shuffle, and Encore (not
     placed). Off-screen renders cannot show the clip (corners look square there); the launcher does.
-- **Radio starts again** (0b8c083). A tap on a station did nothing. The live manifest's n challenge took 56–58 s:
+- **Radio starts again** (e2906e0). A tap on a station did nothing. The live manifest's n challenge took 56–58 s:
   the library's `processNParameter` tries its old solver before EJS, and on YouTube's player `11a45ffb` (no faraday
   config on GitHub) that ran about 56 s, against a 60 s deadline. Songs were fine: `processFormats` goes to EJS
   directly. The challenge is now sent as a format's address (`hlsChallengeFormat`) through `processFormats`, with
@@ -325,7 +325,7 @@ All passed the PR lane and are committed; the phone checks are noted for each.
 
 ## Phone state when work stopped
 
-- Riff Debug (0.20.0-debug, built from d829bba's code on 31 Oct) is installed and **signed out** (for the
+- Riff Debug (0.20.0-debug, built from 0f1b3cb's code on 31 Oct) is installed and **signed out** (for the
   signed-out check, with the owner's OK); the owner signs it back in. Its six player widgets are on the launcher's pages. The benchmark apps are installed too. The
   owner's own Riff (signed with the old key) is untouched.
 - Thermal status 1–2 during the benchmarks.

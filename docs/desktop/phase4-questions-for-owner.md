@@ -49,7 +49,7 @@ does not match the requested patterns.
 
 ### Commits and verification
 
-- **Last code commit:** `49b7732`; this report is committed immediately after it.
+- **Last code commit:** `7096a8f`; this report is committed immediately after it.
 - **Lane:** PASS_LOCAL — **1,430 tests / 288 suites**, zero failures, one deliberate skip (`KyantSpikeTimingTest`),
   provider-jvm PASS, source-drift PASS.
 - **Nothing was pushed.**
@@ -147,30 +147,30 @@ Claude reviewed the gallery images for Steps 5b–9 with the owner. **Do these f
 
 **Done, 16 November 2026 (evening):**
 
-1. **Glow strength - done `e54eeb4`.** The drawing alphas are now `GlowAlpha` top 1.0 / middle 0.9 / accent 1.0 / right
+1. **Glow strength - done `5fbe71f`.** The drawing alphas are now `GlowAlpha` top 1.0 / middle 0.9 / accent 1.0 / right
    0.95 / veil 0.75 (up from 0.74 / 0.42 / 0.62 / 0.58 / 0.36), the vertical glow reaches 68 % of the height, and the
    artwork mesh fell from 0.42 to 0.14 so it no longer washes the colour out. The 4.6:1 guard uses the same alphas and
    still darkens only the palettes that fail; `LivingGlow` keeps the chosen palette as `source` so the tests and the mood
    rules compare the unguarded choice. `05b-glow` and the comparison are re-rendered: the top third is now plum-to-violet
    and the sidebar carries the tint, though the reference's sidebar is a flat purple panel rather than glass, so ours
    stays darker there by design.
-2. **Sidebar highlight - done `8bf327d`.** The real cause was `boundsInParent()` on rows inside the lazy list: each row's
+2. **Sidebar highlight - done `8158388`.** The real cause was `boundsInParent()` on rows inside the lazy list: each row's
    parent is its own item slot, so every row reported a rect at the top and the lens always sat on Home. Rows now report
    window bounds and the lens translates them into the list's own space. `SidebarTest.theLensIsOnLibrary...` asserts the
    lens sits on the Library row for Library and for Downloads, Encore and Import.
-3. **Sing's icon - done `295918f`.** `RiffIcons.Sing` is Material rounded's microphone; the bar keeps volume, lyrics,
+3. **Sing's icon - done `c848ddd`.** `RiffIcons.Sing` is Material rounded's microphone; the bar keeps volume, lyrics,
    repeat, shuffle, Sing in that order.
-4. **The player's round buttons - done `0628e19`.** The overlay now records its own colour and artwork as a Kyant backdrop
+4. **The player's round buttons - done `168b4ed`.** The overlay now records its own colour and artwork as a Kyant backdrop
    source and re-provides the backdrop to its controls, so the `Pill` glass bends the player instead of the dark page
    underneath (the close circle's navy was the page's blue showing through). `08-full-player/Player-Glass-Check.png`
    renders the player over a warm-to-violet gradient: the circles are clear tinted glass and This PC/Cast too.
-5. **The seek lyric - done `1912c06`.** A drag reports the cursor's window position; the bar floats the line above the
+5. **The seek lyric - done `1188744`.** A drag reports the cursor's window position; the bar floats the line above the
    bar itself, following the cursor and clamped to its ends, so it clears the play circle. The in-place line is used only
    when no external reporter is given (the full player keeps it). `07-player-bar/Bar-Seek-Lyric` re-rendered.
-6. **The account picture - done `764d64d`.** `ArtworkRepository.cachedKeyForUrl` reads only the existing art-url reference
+6. **The account picture - done `0ce2a6a`.** `ArtworkRepository.cachedKeyForUrl` reads only the existing art-url reference
    and metadata (no request); the sidebar draws that cached bitmap and the initial otherwise. `AccountAvatarTest` proves a
    cached avatar is found and an uncached one makes no fetch.
-7. **The volume pill - done `8c83ae7`.** The anchor is now widened to the pill's 52 dp around the speaker icon's centre
+7. **The volume pill - done `02d2d28`.** The anchor is now widened to the pill's 52 dp around the speaker icon's centre
    (the pop-up aligns to the anchor's left, so a 36 dp anchor put the pill 8 px right). The pill's column also fills its
    width so its contents centre. `VolumePillTest` asserts the pill's centre equals the icon's and the slider's equals the
    pill's within 1 px; `Volume-Open-Dark` re-rendered.

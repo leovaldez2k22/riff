@@ -82,7 +82,7 @@ internal class DesktopProvider(
     }
     private val store = RemotePlayerConfigStore(client, config)
     private val cipher = YouTubeCipherService(client, store)
-    /** ae64d0ef: the `_tcl` player build is read as the plain one, so a live station does not fail at random. */
+    /** 9cdbfe44: the `_tcl` player build is read as the plain one, so a live station does not fail at random. */
     private val configParser: YtConfigParser = PlainPlayers(YtConfigParserImpl(client, tube, store))
     private val extractor = InnerTubeExtractor(configParser, cipher, tube)
     private fun quality(download:Boolean):AudioQuality{
@@ -745,7 +745,7 @@ internal class DesktopProvider(
             prepareCipher()
             val challengeUrl="https://manifest.googlevideo.com/videoplayback?n=$challenge"
             fun n(url:String?)=url?.let{u->java.net.URI(u).rawQuery?.split('&')?.firstOrNull{it.startsWith("n=")}?.removePrefix("n=")}
-            // The phone's tcl fix, part 2 (ae64d0ef): the page's player first, then the embedded page's.
+            // The phone's tcl fix, part 2 (9cdbfe44): the page's player first, then the embedded page's.
             solveWithPlayers(listOf({configAhead.await().getOrThrow().playerUrl},{configParser.fetchEmbeddedConfig(videoId,false).playerUrl})){player->
                 n(cipher.processFormats(player,listOf(com.metrolist.innertubex.models.response.PlayerResponse.StreamingData.Format(itag=0,url=challengeUrl,mimeType="application/x-mpegURL"))).firstOrNull()?.url)
                     ?.takeIf{it!=challenge}?:n(cipher.processNParameter(player,challengeUrl))?.takeIf{it!=challenge}

@@ -69,9 +69,9 @@ The excellence plan (docs/RIFF_EXCELLENCE_IMPLEMENTATION_PLAN.md, sections 18 an
 | Q18-041 config host refused | Closed by the owner (Q19D) | none |
 | Q18-042 to Q18-047 | Fixed in Q19G G1 and passed on the emulators and phone | none, beyond the rc4 lanes |
 | Q18-048 share sheet showed an older card | Fixed in code; LyricShareDeviceTest checks it | B3 row |
-| Q18-049 glass let words show through | Not a bug (owner); frosted glass by default at 20 %, bending at the rim (d6a9ace), accepted by the owner on the emulator picture | B3 row, A3 |
-| Q18-050 benchmark lane needed untrusted artifacts | Fixed by option (b) (10b96ac); not yet run on the phone | B6 |
-| Q18-051 start-up crash (snapshot read) | Fixed (e900710); seen once on the emulator | B3 row (cold starts) |
+| Q18-049 glass let words show through | Not a bug (owner); frosted glass by default at 20 %, bending at the rim (1488c4e), accepted by the owner on the emulator picture | B3 row, A3 |
+| Q18-050 benchmark lane needed untrusted artifacts | Fixed by option (b) (8a25e5d); not yet run on the phone | B6 |
+| Q18-051 start-up crash (snapshot read) | Fixed (5865470); seen once on the emulator | B3 row (cold starts) |
 | Q18-001 to Q18-035, the rest | Fixed in Q18F; waiting for their phone checks | B3 (B13 rows), A1 (A9 rows) |
 
 ### 3.2 Built but not checked on a device
@@ -147,9 +147,9 @@ Rough times are in brackets.
 
 | No. | Work | C10 | Status |
 |---|---|---|---|
-| F1 | Q18-037 clip removed; Q18-036 the fourth (Aurora) card look | LyricsShareTest | Done (6c31a74) |
-| F2 | Q18-038 real counts; Q18-039 the sign-in timeline | Count fixtures; timeline tests | Done (f463a14) |
-| F3 | LyricShareDeviceTest; settings compartments test | Device tests run in C2 | Done (9713908) |
+| F1 | Q18-037 clip removed; Q18-036 the fourth (Aurora) card look | LyricsShareTest | Done (3419cc3) |
+| F2 | Q18-038 real counts; Q18-039 the sign-in timeline | Count fixtures; timeline tests | Done (0ef31cb) |
+| F3 | LyricShareDeviceTest; settings compartments test | Device tests run in C2 | Done (1289bda) |
 | F4 | Lint triage of the new warnings; security review section 9 | lint 0 errors | Done |
 | F5 | Plan 2 supplement work (D9): S00, S02 (PC01 to PC03), S03 (hashes; source archive with the owner's approval), S04 recorded with D1 | Ledger entries S00 to S07 | Done |
 
@@ -157,14 +157,14 @@ Rough times are in brackets.
 
 | No. | Work | Exit | Status |
 |---|---|---|---|
-| C1 | The pr lane (`verify.py --lane pr`), static checks, script tests | 0 failures, 0 findings [30 min] | Done on rc2; **done on rc4** (aa4fde0, every check PASS, 20 Oct) |
-| C2 | Emulator lanes on API 31, 33 and 36 (disposable AVDs; network off): every instrumented test, including C7's new tests | All pass, or each failure logged [2 to 3 h] | **Done with C7's tests** (3c94f48, 20 Oct): API 33 65 of 65, API 31 65 of 65, API 36 66 of 66 |
+| C1 | The pr lane (`verify.py --lane pr`), static checks, script tests | 0 failures, 0 findings [30 min] | Done on rc2; **done on rc4** (5072183, every check PASS, 20 Oct) |
+| C2 | Emulator lanes on API 31, 33 and 36 (disposable AVDs; network off): every instrumented test, including C7's new tests | All pass, or each failure logged [2 to 3 h] | **Done with C7's tests** (e4f91c1, 20 Oct): API 33 65 of 65, API 31 65 of 65, API 36 66 of 66 |
 | C3 | Sign-in screens on the emulator without an account (SignInScreensDeviceTest) | A device test per screen; screenshots [2 h] | Done (6 of 6 on API 33 and 36) |
 | C4 | rc2 candidates, signed by the owner; certificate, ABI, size, version checked | A signed Riff Preview with a recorded digest | Done on rc2; replaced by C8 |
 | C5 | Case map second pass: no TODO; add rows as runs report | case-map.md with no TODO | Done (20 Oct): F6 to F10, F3b, Q18-052 to Q18-054 added, rc3 rows moved to rc4; section 7 PASS 15, BLOCKED 17, DECLINED 2 |
 | C6 | Upgrade from rc20 on the emulator; packaging lane | Both PASS or BLOCKED | Done on rc2. **Done on rc4** (20 Oct): packaging lane PASS, rc20's data kept; found Q18-054 (restore offered after an update), fixed in code; checked again on the next candidate |
 | C7 | **New: device tests for F6 to F10**, written on this computer and run in C2: **(a)** F6 a fixture episode over an hour shows hours in the player clock and seek bar, under an hour stays m:ss; **(b)** F7 pin a song, an episode and an album from the long-press menu; force-stop; Home shows them first in pin order with the badge; the 28th pin is refused with its notice; unpin; **(c)** F8 Settings shows frosted at 20 % on a fresh install, a chosen value survives a restart; pictures of the bar over Home and Settings, liquid and frosted; **(d)** F9 on the emulator, fixture data for the phone, signed-out and a fixture account: Back up now writes three files in `Documents/Riff Backup (debug)`; uninstall and reinstall; the restore offer shows on first start; the folder picker is driven by UiAutomator to the folder and "Use this folder"; the data is back and the account's file waits; Not now leaves the offer gone for good; turning the backup off removes the files; nothing is left in Documents afterwards; **(e)** F10 has no device part: there is no fixture server on the device, and the JVM tests already drive the real repository against recorded endpoints (`like/dislike`, `like/removelike`, nothing for another account); the live check is B7. Tests (a) to (d) are OwnerFeaturesDeviceTest in the fixture lane, except the reinstall and the picker, which are a scripted adb run on the emulator (an instrumented test cannot uninstall its own app) | Each test passes on API 33 and 31 (and 36 unless BLOCKED by its crash) [half a day] | **Done** (20 Oct): OwnerFeaturesDeviceTest; the reinstall by hand on API 33; found Q18-052 and Q18-053, both fixed |
-| C8 | **New: rc4.** Version 0.10.0-rc4, code 25, from the commit after C7 and Q19G's computer fixes; a clean worktree (as for rc3); side-by-side debug and test APKs, benchmark builds; the owner runs the release script; I check certificate, ABI, size, version and the release-content check | A signed rc4 Preview with a recorded digest [owner 5 min; checks 15 min] | Prepared (1ffce77, ..\Riff-rc4, side-by-side builds in artifacts/quality/q19/c8; re-cut before signing to take the swipe change). **Done**: signed by the owner 20 Oct; both APKs checked, release content 20 of 20 each |
+| C8 | **New: rc4.** Version 0.10.0-rc4, code 25, from the commit after C7 and Q19G's computer fixes; a clean worktree (as for rc3); side-by-side debug and test APKs, benchmark builds; the owner runs the release script; I check certificate, ABI, size, version and the release-content check | A signed rc4 Preview with a recorded digest [owner 5 min; checks 15 min] | Prepared (8df9196, ..\Riff-rc4, side-by-side builds in artifacts/quality/q19/c8; re-cut before signing to take the swipe change). **Done**: signed by the owner 20 Oct; both APKs checked, release content 20 of 20 each |
 
 ### Q19B: the phone, without the owner
 
@@ -173,7 +173,7 @@ Each step that changes the phone (install, uninstall, reboot, airplane mode, set
 
 | No. | Work | Exit | Status |
 |---|---|---|---|
-| B1 | Device lane on the phone with the side-by-side debug build: every instrumented test, now including C7's (F9's reinstall test runs on the debug build, not on Riff Preview) | All pass or logged [1 h] | Done on 6bcce26 (54 of 54). **Redo on rc4** |
+| B1 | Device lane on the phone with the side-by-side debug build: every instrumented test, now including C7's (F9's reinstall test runs on the debug build, not on Riff Preview) | All pass or logged [1 h] | Done on 9012924 (54 of 54). **Redo on rc4** |
 | B2 | The signed candidate on the phone: uninstall the old Riff Preview (asked: deletes its data), install rc4 Preview, check version and certificate on the device, smoke run (Home, search, a downloaded song, queue, lyrics, settings, the sign-in welcome) | PASS with screenshots [30 min] | Done on rc2. **Redo on rc4** |
 | B3 | Fix checks: every row of the B13 table in q18-split.md, plus the new rows below; the timing measurements for Q18-015 and Q18-005; A11Y02 (largest font, landscape) | Each row PASS, FAIL (logged) or BLOCKED [3 to 4 h] | Open (needs the dummy account) |
 | B4 | F1 to F5 on the phone | Each PASS or logged [1.5 h] | Partly done (F2 and F5 without an account, 20 Oct). Open: F1, F3, F4, and F2's share preview again after Q18-048 |
@@ -230,8 +230,8 @@ limitations (owner agrees).
 
 | No. | Work | Exit | Status |
 |---|---|---|---|
-| R1 | Docs against the final code: README, features (F1 to F10, the sign-in), privacy (saved accounts; D2, D4; **the backup and its D11 default; Not interested sending a dislike**), performance (B6 numbers, the frosted default's cost), provider compatibility (the dislike), dependency inventory, release notes | Every doc dated and true to the code [2 h] | **Done** 24 Oct 2026 (d0cd9f9) |
-| R2 | The final candidate (0.10.0) from the final commit: the owner runs the release script; I check certificate, ABI, size, version, source archive and checksums; install as Riff Preview (asked) and a last smoke run | G10 evidence [owner 5 min; 30 min] | **Done** 24 Oct 2026 (a9b1299, signed; smoke run on the phone) |
+| R1 | Docs against the final code: README, features (F1 to F10, the sign-in), privacy (saved accounts; D2, D4; **the backup and its D11 default; Not interested sending a dislike**), performance (B6 numbers, the frosted default's cost), provider compatibility (the dislike), dependency inventory, release notes | Every doc dated and true to the code [2 h] | **Done** 24 Oct 2026 (b944158) |
+| R2 | The final candidate (0.10.0) from the final commit: the owner runs the release script; I check certificate, ABI, size, version, source archive and checksums; install as Riff Preview (asked) and a last smoke run | G10 evidence [owner 5 min; 30 min] | **Done** 24 Oct 2026 (db7166d, signed; smoke run on the phone) |
 | R3 | A7: the owner decides whether to install the candidate over the main app (rc20 with real history). If yes: an export first (kept on the computer), the upgrade, then history, queue, downloads, saved songs and pins checked present; **the backup on (D11), its first write checked (files listed by name only; contents never opened)**; privacy actions only row by row as the owner approves | PASS, or DEFERRED/DECLINED by the owner [35 min] | Done 24 Oct: the owner chose a fresh start (no export, all rc20 data cleared); 0.10.0 installed over it, backup's first write checked |
 | R4 | Restore and record: settings back, test packages removed as the owner says (asked, listed), Riff Preview kept or removed, device state recorded; testing files removed, **including any `Documents/Riff Backup (preview)` and `(debug)` files testing made** | G12 evidence [20 min] | Done 24 Oct: every test app and testing file removed; only the main Riff (0.10.0) remains |
 | R5 | Closing gates: rebuild from the final commit; full collector runs; the emulator lane; G01 to G12 each PASS, FAIL or BLOCKED with evidence; the 100-point scorecard; final-report.md | Final report and scorecard committed [3 h] | **Done** 24 Oct 2026: gates G01-G12 (10 PASS, G05 FAIL, G06 DECLINED/BLOCKED), scorecard 78 |

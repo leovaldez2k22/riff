@@ -1,6 +1,6 @@
 # Riff Desktop Overnight Execution Plan — 23 November 2026 (7 hours, until 08:00)
 
-Prepared 23 November 2026 at 00:25 (+05:30) against `desktop/foundation` HEAD `88b3416a` in `C:\Volume D\Riff\.claude\worktrees\desktop`.
+Prepared 23 November 2026 at 00:25 (+05:30) against `desktop/foundation` HEAD `4b00b0e1` in `C:\Volume D\Riff\.claude\worktrees\desktop`.
 
 ## Mission & Clock Rule
 
@@ -56,7 +56,7 @@ Before running Gradle or Python commands in a shell session:
 
 ## Stage 0 — Preflight & Live Night Report (00:25–00:40)
 
-1. Commit this plan file (`docs/desktop/night-plan-2026-11-23.md`) as the night's first local commit, then verify `git status` is clean on `desktop/foundation` (base `88b3416a`).
+1. Commit this plan file (`docs/desktop/night-plan-2026-11-23.md`) as the night's first local commit, then verify `git status` is clean on `desktop/foundation` (base `4b00b0e1`).
 2. Record exact baseline counts:
    - `python scripts/desktop/parity-register.py --coverage-only`
    - `python scripts/desktop/drift-report.py`
@@ -240,7 +240,7 @@ At **07:45**, stop starting new features/edits (only fix a break if the final sw
    - `.\gradlew.bat -PriffDesktop=true :desktop:createDistributable :desktop:packageRiffMsi --offline` + `python -I scripts/desktop/audit-phase1-package.py`
 2. Verify `git status` is clean, no child processes you spawned are still running (do **not** run `.\gradlew.bat --stop` or kill global `java`/`python`/`bash`/`adb` processes in case phone night is still active), and **nothing was pushed**.
 3. Finalize `docs/desktop/night-report-2026-11-23.md` with:
-   - Start time, end time, and commit list (`88b3416a..HEAD`).
+   - Start time, end time, and commit list (`4b00b0e1..HEAD`).
    - Parity register delta (starting `to do` count → ending `to do` count, with exact breakdown of what closed and what remains).
    - Exact receipts for every check run (pass/fail/skip counts, any isolated flake reruns).
    - Defects found and fixed during Stage 6.

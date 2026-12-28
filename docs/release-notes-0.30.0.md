@@ -65,7 +65,7 @@ Riff now comes in two free editions, built from the same source:
 
 ## Candidate
 
-Built on 9 November 2026 from commit 996d4e2 (the app's source is unchanged since), signed with the certificate above.
+Built on 9 November 2026 from commit 2ae9c9d (the app's source is unchanged since), signed with the certificate above.
 
 | File | Package, version | Size | SHA-256 |
 |---|---|---:|---|

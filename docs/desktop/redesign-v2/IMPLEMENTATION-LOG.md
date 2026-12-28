@@ -1,6 +1,6 @@
 # Riff for Windows redesign v2: implementation log
 
-Branch: `desktop/redesign-v2-impl` (cut from `desktop/0.50.0` at `b20018ec`).
+Branch: `desktop/redesign-v2-impl` (cut from `desktop/0.50.0` at `26629388`).
 Owner decisions G1–G8: defaults accepted (7 December 2026).
 
 ### T0.1 Mockup render verification (2026-12-07)
@@ -38,44 +38,44 @@ Ran both required verification lanes cleanly with `JAVA_TOOL_OPTIONS` unset and 
 
 | Task | Title | State | Commit | Date |
 |---|---|---|---|---|
-| T0.1 | Branch, log, and mockup render check | Done | `6cb65838` | 2026-12-07 |
-| T0.2 | Redesign gallery, fixtures, and comparison script | Done | `b105f0f7` | 2026-12-07 |
-| T0.3 | Codebase inventory (19 sections) | Done | `a76c9a58` | 2026-12-07 |
-| T1.1 | Font (SF Pro Display) | Done | `f3b4b6d2` | 2026-12-07 |
-| T1.2 | Tokens and helpers (`mockSp`, colours, `RiffRedesignShell`) | Done | `381ae2c1` | 2026-12-07 |
-| T1.3 | Routes and navigation (`Charts`, `ThisPc`, `History`, `Browse`, `SeeAll`, `WifiSync`, `VideoPlayer`, origin, G7) | Done | `13ec6836` | 2026-12-07 |
-| T1.4 | The rail and the Search button | Done | `7b814554` | 2026-12-07 |
-| T1.5 | The title bar (G2) | Done | `3eed28c9` | 2026-12-07 |
-| T1.6 | Page frame, grounds, and fades | Done | `c995a4a1` | 2026-12-07 |
-| T1.7 | Building blocks and `00-kit.png` | Done | `7844ac37` | 2026-12-07 |
-| T1.8 | Shell check (`01-home-top`) | Done | `6096618a` | 2026-12-07 |
-| T2.1 | Home (`01-home-top`, `01-home-scroll`, `01-home-mood`) | Done | `1cd72d75` | 2026-12-07 |
-| T3.1 | Search, before typing (`02-search-empty`) | Done | `35869117` | 2026-12-07 |
-| T3.2 | Search, typing (`02-search-typing`) | Done | `90a331ec` | 2026-12-07 |
-| T3.3 | Search, results (`02-search-results`) | Done | `fe28e4f1` | 2026-12-07 |
-| T3.4 | Charts shelf on Search (`02-search-charts`) | Done | `ca5b7848` | 2026-12-07 |
-| T3.5 | Charts page (`11-charts-top`, `11-charts-scroll`, `11-charts-country`) | Done | `4e65adc5` | 2026-12-08 |
-| T4.1 | Library (`05-library-*`) | Done | `213e5fa8` | 2026-12-08 |
-| T4.2 | On this PC (`14-this-pc-*`) | Done | `9d6f7b56` | 2026-12-08 |
-| T4.3 | Downloads (`13-downloads-*`) | Done | `e02e3be3` | 2026-12-08 |
-| T4.4 | History (`15-history-*`) | Done | `e09e9cc1` | 2026-12-08 |
-| T5.1 | Album (`06-album-*`) | Done | `227279b1` | 2026-12-08 |
-| T5.2 | Playlist (`07-playlist-*`) | Done | `2b534cf7` | 2026-12-08 |
-| T5.3 | See all (`18-see-all-*`) | Done | `ef0181c9` | 2026-12-08 |
-| T5.4 | Mood and genre (`17-mood-*`) | Done | `577cb285` | 2026-12-08 |
-| T6.1 | Artist (`08-artist-*`) | Done | `b8753610` | 2026-12-08 |
-| T7.1 | Podcasts (`03-podcasts-*`) | Done | `4d8ab1f5` | 2026-12-08 |
-| T7.2 | Radio (`04-radio-*`) | Done | `d0b9ab0a` | 2026-12-08 |
-| T8.1 | Full player: player & menu (`10-player-player`, `10-player-menu`) | Done | `0ee0333e` | 2026-12-08 |
-| T8.2 | Full player: lyrics & queue (`10-player-lyrics`, `10-player-queue`) | Done | `f4da8a6f` | 2026-12-08 |
-| T8.3 | Wi-Fi sync in the player (`10-player-phone*`, `-devices`, `-handoff`) | Done | `bdc54e15` | 2026-12-08 |
-| T9.1 | Settings (`09-settings-*`) | Done | `6bab3f68` | 2026-12-08 |
-| T9.2 | Wi-Fi sync page & remote player bar (`19-wifi-sync-*`) | Done | `1db81a4f` | 2026-12-08 |
-| T10.1 | Encore (`12-encore-*`) | Done | `f075fbc3` | 2026-12-08 |
-| T11.1 | Video player (`16-video-*`) | Done | `ebfcde56` | 2026-12-08 |
-| T12.1 | Clean-up unused code & shrink lint budgets | Done | `553d51cb` | 2026-12-08 |
-| T12.2 | Full redesign-v2 gallery & comparison close-out | Done | `319c8c78` | 2026-12-08 |
-| T12.3 | Verification lanes (`--lane desktop`, `--lane pr`) | Done | `f2f0a39e` | 2026-12-08 |
+| T0.1 | Branch, log, and mockup render check | Done | `d7ade796` | 2026-12-07 |
+| T0.2 | Redesign gallery, fixtures, and comparison script | Done | `02d1388f` | 2026-12-07 |
+| T0.3 | Codebase inventory (19 sections) | Done | `5f6da472` | 2026-12-07 |
+| T1.1 | Font (SF Pro Display) | Done | `ef5b7bb8` | 2026-12-07 |
+| T1.2 | Tokens and helpers (`mockSp`, colours, `RiffRedesignShell`) | Done | `1bcd8243` | 2026-12-07 |
+| T1.3 | Routes and navigation (`Charts`, `ThisPc`, `History`, `Browse`, `SeeAll`, `WifiSync`, `VideoPlayer`, origin, G7) | Done | `ce78a356` | 2026-12-07 |
+| T1.4 | The rail and the Search button | Done | `2d1d7e67` | 2026-12-07 |
+| T1.5 | The title bar (G2) | Done | `c28ccc25` | 2026-12-07 |
+| T1.6 | Page frame, grounds, and fades | Done | `aedd9c4a` | 2026-12-07 |
+| T1.7 | Building blocks and `00-kit.png` | Done | `58422a96` | 2026-12-07 |
+| T1.8 | Shell check (`01-home-top`) | Done | `3822ba90` | 2026-12-07 |
+| T2.1 | Home (`01-home-top`, `01-home-scroll`, `01-home-mood`) | Done | `f6ffab1c` | 2026-12-07 |
+| T3.1 | Search, before typing (`02-search-empty`) | Done | `c8e10a50` | 2026-12-07 |
+| T3.2 | Search, typing (`02-search-typing`) | Done | `49cdac59` | 2026-12-07 |
+| T3.3 | Search, results (`02-search-results`) | Done | `680ab7af` | 2026-12-07 |
+| T3.4 | Charts shelf on Search (`02-search-charts`) | Done | `b8ea2c4b` | 2026-12-07 |
+| T3.5 | Charts page (`11-charts-top`, `11-charts-scroll`, `11-charts-country`) | Done | `33d43c03` | 2026-12-08 |
+| T4.1 | Library (`05-library-*`) | Done | `350c7a3f` | 2026-12-08 |
+| T4.2 | On this PC (`14-this-pc-*`) | Done | `3ea4d5d4` | 2026-12-08 |
+| T4.3 | Downloads (`13-downloads-*`) | Done | `9d9fa802` | 2026-12-08 |
+| T4.4 | History (`15-history-*`) | Done | `11fd39b9` | 2026-12-08 |
+| T5.1 | Album (`06-album-*`) | Done | `28493ba9` | 2026-12-08 |
+| T5.2 | Playlist (`07-playlist-*`) | Done | `e539ae64` | 2026-12-08 |
+| T5.3 | See all (`18-see-all-*`) | Done | `c7affb7e` | 2026-12-08 |
+| T5.4 | Mood and genre (`17-mood-*`) | Done | `aa6b2a69` | 2026-12-08 |
+| T6.1 | Artist (`08-artist-*`) | Done | `49b969c1` | 2026-12-08 |
+| T7.1 | Podcasts (`03-podcasts-*`) | Done | `bd7515e2` | 2026-12-08 |
+| T7.2 | Radio (`04-radio-*`) | Done | `d4c73539` | 2026-12-08 |
+| T8.1 | Full player: player & menu (`10-player-player`, `10-player-menu`) | Done | `1d65b8db` | 2026-12-08 |
+| T8.2 | Full player: lyrics & queue (`10-player-lyrics`, `10-player-queue`) | Done | `97db3e5c` | 2026-12-08 |
+| T8.3 | Wi-Fi sync in the player (`10-player-phone*`, `-devices`, `-handoff`) | Done | `0b4bbcf2` | 2026-12-08 |
+| T9.1 | Settings (`09-settings-*`) | Done | `72846a10` | 2026-12-08 |
+| T9.2 | Wi-Fi sync page & remote player bar (`19-wifi-sync-*`) | Done | `cfadc41a` | 2026-12-08 |
+| T10.1 | Encore (`12-encore-*`) | Done | `6a84c1f8` | 2026-12-08 |
+| T11.1 | Video player (`16-video-*`) | Done | `283ab493` | 2026-12-08 |
+| T12.1 | Clean-up unused code & shrink lint budgets | Done | `43df9769` | 2026-12-08 |
+| T12.2 | Full redesign-v2 gallery & comparison close-out | Done | `52c77e96` | 2026-12-08 |
+| T12.3 | Verification lanes (`--lane desktop`, `--lane pr`) | Done | `b4282fca` | 2026-12-08 |
 | T12.4 | Hand-over summary | Done | — | 2026-12-08 |
 | T13 | Owner screen check (waits for owner to lift screen hold) | Not started | — | — |
 
@@ -210,7 +210,7 @@ Verified against disk on 7 December 2026 (`$D` = `desktop/src/main/kotlin/com/mu
 ## 8. Hand-over summary (T12.4)
 
 ### What was built (Tracks 0–12)
-- **Branch & verification harness (Track 0):** Local branch `desktop/redesign-v2-impl` cut from `desktop/0.50.0` (`b20018ec`); verified all 77 locked mockup renders (76/77 pixel-identical, 1/77 within blur rounding); built offscreen `RedesignGallery` (`-PriffGallerySection=redesign-v2`), deterministic `RedesignFixtures`, and `scripts/desktop/redesign/compare.py`.
+- **Branch & verification harness (Track 0):** Local branch `desktop/redesign-v2-impl` cut from `desktop/0.50.0` (`26629388`); verified all 77 locked mockup renders (76/77 pixel-identical, 1/77 within blur rounding); built offscreen `RedesignGallery` (`-PriffGallerySection=redesign-v2`), deterministic `RedesignFixtures`, and `scripts/desktop/redesign/compare.py`.
 - **Shell, typography & design kit (Track 1):** Switched desktop font to SF Pro Display (`sf_pro_display_{regular,medium,bold}.otf`); added `mockSp`, `RiffRedesignShell` tokens, and `RiffText(tracked = false)`; added 7 new routes (`Charts`, `ThisPc`, `History`, `Browse`, `SeeAll`, `WifiSync`, `VideoPlayer`) with origin-backed rail lighting and G7 `Discover` → `Search` redirect; replaced the sidebar with the floating glass `RiffRail` (`24, 346, 76×288`) + `RiffSearchButton` (`24, 658, 76×76`) (G6); replaced `TitleBar` with a single transparent 32 dp window-controls strip (G2); aligned `PageGround`, dark glow palette, and non-allocating edge fades; built all §10 building blocks and `00-kit.png`.
 - **Home & Search / Charts (Tracks 2–3):** Rebuilt Home (`01-home-top`, `scroll`, `mood`) with greeting, Moods sheet, 3×3 vertical-paged Speed dial, Mixed for you fan cards, 4-column Quick picks, and `N across` fixed-tile shelves; rebuilt Search (`02-search-empty`, `typing`, `results`, `charts`) with landing search bar, Moods & genres, New releases, live Charts shelf, typing dropdown, Best match + Songs split, 7 kind pills + `Lyrics in downloads`; built Charts (`11-charts-top`, `scroll`, `country`) with #1 cover-tinted hero, ranked songs, country switcher, and Artists/Albums/Videos shelves.
 - **Library, On this PC, Downloads & History (Track 4):** Rebuilt Library (`05-library-*`) with widened Drift honeycomb field, Field/List toggle + A–Z rail, shortcuts (`Downloads`, `On this PC`, `Encore`), History head action, and G8 `+ New playlist` pop-out (`New playlist`, `Import a playlist`, `Blend with a friend`); built `On this PC` (`14-this-pc-*`) with watched folder cards, Songs/Albums/Artists/Playlists views, row menu, and empty state; rebuilt Downloads (`13-downloads-*`) as a full-bleed teal mosaic split page with collapsible `Arriving` glass card, kind pills, search, song menu, undo toast, and empty state; built History (`15-history-*`) with listening-by-day strip, day-grouped list, source/search filters, and frosted clear dialog.
@@ -238,47 +238,47 @@ All 25 test updates preserving original functional intents under the locked layo
 ### Questions for the owner
 None blocking. All G1–G8 decisions used their approved defaults.
 
-### Commits on `desktop/redesign-v2-impl` (in order, after `b20018ec`)
-1. `6cb65838` — `desktop(redesign): T0.1 branch, implementation log, and mockup render check`
-2. `b105f0f7` — `desktop(redesign): T0.2 redesign gallery, fixtures, and comparison script`
-3. `a76c9a58` — `desktop(redesign): T0.3 codebase inventory and plan corrections`
-4. `f3b4b6d2` — `desktop(redesign): T1.1 switch desktop font to SF Pro Display`
-5. `381ae2c1` — `desktop(redesign): T1.2 add mockSp, redesign colors, and RiffRedesignShell tokens`
-6. `13ec6836` — `desktop(redesign): T1.3 add redesign routes, origin tracking, and Discover redirect`
-7. `7b814554` — `desktop(redesign): T1.4 replace sidebar with floating glass RiffRail and RiffSearchButton`
-8. `3eed28c9` — `desktop(redesign): T1.5 single-row transparent 32dp title bar (G2)`
-9. `c995a4a1` — `desktop(redesign): T1.6 page frame, PageGround, dark glow alignment, and edge fades`
-10. `7844ac37` — `desktop(redesign): T1.7 section 10 building blocks, bounds tests, and 00-kit sheet`
-11. `6096618a` — `desktop(redesign): T1.8 shell verification and dark glow alignment`
-12. `1cd72d75` — `desktop(redesign): T2.1 Home page (top, scroll, mood)`
-13. `35869117` — `desktop(redesign): T3.1 Search before typing (02-search-empty)`
-14. `90a331ec` — `desktop(redesign): T3.2 Search typing dropdown (02-search-typing)`
-15. `fe28e4f1` — `desktop(redesign): T3.3 Search results (02-search-results)`
-16. `ca5b7848` — `desktop(redesign): T3.4 Charts shelf on Search (02-search-charts)`
-17. `4e65adc5` — `desktop(redesign): T3.5 Charts page (11-charts-top, scroll, country)`
-18. `213e5fa8` — `desktop(redesign): T4.1 Library (05-library-field, playlists, podcasts, artists, list)`
-19. `9d6f7b56` — `desktop(redesign): T4.2 On this PC (14-this-pc-songs, albums, menu, empty)`
-20. `e02e3be3` — `desktop(redesign): T4.3 Downloads (13-downloads-songs, albums, menu, undo, empty)`
-21. `e09e9cc1` — `desktop(redesign): T4.4 History (15-history-list, pc, search, clear)`
-22. `227279b1` — `desktop(redesign): T5.1 Album (06-album-top, scroll, menu)`
-23. `2b534cf7` — `desktop(redesign): T5.2 Playlist (07-playlist-top, sort, menu)`
-24. `ef0181c9` — `desktop(redesign): T5.3 See all (18-see-all-albums, songs, videos, artist)`
-25. `577cb285` — `desktop(redesign): T5.4 Mood and genre (17-mood-mood, scroll, genre)`
-26. `b8753610` — `desktop(redesign): T6.1 Artist (08-artist-top, turned, scroll)`
-27. `4d8ab1f5` — `desktop(redesign): T7.1 Podcasts (03-podcasts-top, scroll, show)`
-28. `d0b9ab0a` — `desktop(redesign): T7.2 Radio (04-radio-building, scroll, room)`
-29. `0ee0333e` — `desktop(redesign): T8.1 Full player (10-player-player, menu)`
-30. `f4da8a6f` — `desktop(redesign): T8.2 Full player lyrics and queue (10-player-lyrics, queue)`
-31. `bdc54e15` — `desktop(redesign): T8.3 Wi-Fi sync in the full player (10-player-phone*, devices, handoff)`
-32. `746852ac` — `desktop(redesign): T8.3 fix Track 8 desktop lane regressions`
-33. `6bab3f68` — `desktop(redesign): T9.1 Settings (09-settings-sound, playback, search)`
-34. `1db81a4f` — `desktop(redesign): T9.2 Wi-Fi sync page and remote player bar (19-wifi-sync-*)`
-35. `12412db6` — `desktop(redesign): T9.2 fix Track 9 silence settings test regressions`
-36. `f075fbc3` — `desktop(redesign): T10.1 Encore (12-encore-top, close, middle, facts, list, end)`
-37. `ebfcde56` — `desktop(redesign): T11.1 Video player (16-video-watch, lyrics, theater, clean, settings)`
-38. `553d51cb` — `desktop(redesign): T12.1 clean up unused placeholder and verify zero lint budgets and auditWalk`
-39. `319c8c78` — `desktop(redesign): T12.2 full 77-state gallery and comparison close-out`
-40. `f2f0a39e` — `desktop(redesign): T12.3 desktop and pr verification lanes pass`
+### Commits on `desktop/redesign-v2-impl` (in order, after `26629388`)
+1. `d7ade796` — `desktop(redesign): T0.1 branch, implementation log, and mockup render check`
+2. `02d1388f` — `desktop(redesign): T0.2 redesign gallery, fixtures, and comparison script`
+3. `5f6da472` — `desktop(redesign): T0.3 codebase inventory and plan corrections`
+4. `ef5b7bb8` — `desktop(redesign): T1.1 switch desktop font to SF Pro Display`
+5. `1bcd8243` — `desktop(redesign): T1.2 add mockSp, redesign colors, and RiffRedesignShell tokens`
+6. `ce78a356` — `desktop(redesign): T1.3 add redesign routes, origin tracking, and Discover redirect`
+7. `2d1d7e67` — `desktop(redesign): T1.4 replace sidebar with floating glass RiffRail and RiffSearchButton`
+8. `c28ccc25` — `desktop(redesign): T1.5 single-row transparent 32dp title bar (G2)`
+9. `aedd9c4a` — `desktop(redesign): T1.6 page frame, PageGround, dark glow alignment, and edge fades`
+10. `58422a96` — `desktop(redesign): T1.7 section 10 building blocks, bounds tests, and 00-kit sheet`
+11. `3822ba90` — `desktop(redesign): T1.8 shell verification and dark glow alignment`
+12. `f6ffab1c` — `desktop(redesign): T2.1 Home page (top, scroll, mood)`
+13. `c8e10a50` — `desktop(redesign): T3.1 Search before typing (02-search-empty)`
+14. `49cdac59` — `desktop(redesign): T3.2 Search typing dropdown (02-search-typing)`
+15. `680ab7af` — `desktop(redesign): T3.3 Search results (02-search-results)`
+16. `b8ea2c4b` — `desktop(redesign): T3.4 Charts shelf on Search (02-search-charts)`
+17. `33d43c03` — `desktop(redesign): T3.5 Charts page (11-charts-top, scroll, country)`
+18. `350c7a3f` — `desktop(redesign): T4.1 Library (05-library-field, playlists, podcasts, artists, list)`
+19. `3ea4d5d4` — `desktop(redesign): T4.2 On this PC (14-this-pc-songs, albums, menu, empty)`
+20. `9d9fa802` — `desktop(redesign): T4.3 Downloads (13-downloads-songs, albums, menu, undo, empty)`
+21. `11fd39b9` — `desktop(redesign): T4.4 History (15-history-list, pc, search, clear)`
+22. `28493ba9` — `desktop(redesign): T5.1 Album (06-album-top, scroll, menu)`
+23. `e539ae64` — `desktop(redesign): T5.2 Playlist (07-playlist-top, sort, menu)`
+24. `c7affb7e` — `desktop(redesign): T5.3 See all (18-see-all-albums, songs, videos, artist)`
+25. `aa6b2a69` — `desktop(redesign): T5.4 Mood and genre (17-mood-mood, scroll, genre)`
+26. `49b969c1` — `desktop(redesign): T6.1 Artist (08-artist-top, turned, scroll)`
+27. `bd7515e2` — `desktop(redesign): T7.1 Podcasts (03-podcasts-top, scroll, show)`
+28. `d4c73539` — `desktop(redesign): T7.2 Radio (04-radio-building, scroll, room)`
+29. `1d65b8db` — `desktop(redesign): T8.1 Full player (10-player-player, menu)`
+30. `97db3e5c` — `desktop(redesign): T8.2 Full player lyrics and queue (10-player-lyrics, queue)`
+31. `0b4bbcf2` — `desktop(redesign): T8.3 Wi-Fi sync in the full player (10-player-phone*, devices, handoff)`
+32. `5c51bf7f` — `desktop(redesign): T8.3 fix Track 8 desktop lane regressions`
+33. `72846a10` — `desktop(redesign): T9.1 Settings (09-settings-sound, playback, search)`
+34. `cfadc41a` — `desktop(redesign): T9.2 Wi-Fi sync page and remote player bar (19-wifi-sync-*)`
+35. `1cb134bc` — `desktop(redesign): T9.2 fix Track 9 silence settings test regressions`
+36. `6a84c1f8` — `desktop(redesign): T10.1 Encore (12-encore-top, close, middle, facts, list, end)`
+37. `283ab493` — `desktop(redesign): T11.1 Video player (16-video-watch, lyrics, theater, clean, settings)`
+38. `43df9769` — `desktop(redesign): T12.1 clean up unused placeholder and verify zero lint budgets and auditWalk`
+39. `52c77e96` — `desktop(redesign): T12.2 full 77-state gallery and comparison close-out`
+40. `b4282fca` — `desktop(redesign): T12.3 desktop and pr verification lanes pass`
 41. *(HEAD)* — `desktop(redesign): T12.4 hand-over summary`
 
 ### Next: Track 13 (waits for the owner)
@@ -315,7 +315,7 @@ Owner ran the live app and walked through C1–C10 (video player C10 remains on 
 
 ## Track 13 — Pass 2: Performance, Smoothness & Phone Settings Parity (2026-12-09)
 
-Follow-up fixes from the owner's live walkthrough of `356480bf` (9 items, prioritizing UI smoothness and lyrics performance):
+Follow-up fixes from the owner's live walkthrough of `83e78339` (9 items, prioritizing UI smoothness and lyrics performance):
 
 - **Lyrics page smoothness (#1):**
   - `FullPlayerRedesignPanels.kt`: Removed the 60–144 Hz `frameNanos` composition loop and full-screen `CompositingStrategy.Offscreen` `DstIn` FBO from `FullPlayerRedesignLyricsPanel`. Active/focus indices now derive solely from the 10 Hz playback clock (re-evaluating only on line changes), and `RedesignActiveSweptLyric` performs smooth per-character / word-timed highlight sweeps exclusively inside `drawWithContent` on pre-measured `TextLayoutResult` (`clipPath` / `clipRect` + `drawText`), eliminating per-frame list recomposition and text re-layout.

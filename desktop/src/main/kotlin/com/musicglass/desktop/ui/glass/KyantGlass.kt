@@ -4,7 +4,7 @@ import androidx.compose.ui.Modifier
 import com.kyant.backdrop.backdrops.layerBackdrop
 
 /*
- * Recovery R3.22, ported from kyant-phase6 `RiffKyantGlass.kt` and `RiffKyantBackdrop.kt` (phone commits 840fe5d and
+ * Recovery R3.22, ported from kyant-phase6 `RiffKyantGlass.kt` and `RiffKyantBackdrop.kt` (phone commits 01583d0 and
  * the D18 owner decision of 14 November). Since R4.2 the surfaces draw through [riffGlass] and this file keeps only the
  * look, the lens fit and the recording helper.
  *

@@ -1,6 +1,6 @@
 # Riff Desktop overnight plan — 27–28 November 2026
 
-Prepared 27 November 2026 (+05:30) in `C:\Volume D\Riff\.claude\worktrees\desktop`, branch `work/desktop`, HEAD `7c58b746`. Owner asked for every remaining check Claude can run alone, segregated into one night. Results go to `docs/desktop/night-report-2026-11-28.md` and the ticks in `unfinished-acceptance.md` / `release-checklist.md`. Local commits only.
+Prepared 27 November 2026 (+05:30) in `C:\Volume D\Riff\.claude\worktrees\desktop`, branch `work/desktop`, HEAD `c96062ee`. Owner asked for every remaining check Claude can run alone, segregated into one night. Results go to `docs/desktop/night-report-2026-11-28.md` and the ticks in `unfinished-acceptance.md` / `release-checklist.md`. Local commits only.
 
 ## Before the owner leaves
 
@@ -25,7 +25,7 @@ Prepared 27 November 2026 (+05:30) in `C:\Volume D\Riff\.claude\worktrees\deskto
 Dev run with the FPS log (`run2.log`), driven by computer use at 150 %.
 
 1.1 **Songs table** (acceptance line 327): visible-row covers, sort arrow and header re-sort, "Added" wording, row hover with Play and More, and the rest of the item's list.
-1.2 **Account switch and return mid-song** (46abd89f, last untested part): play a Home song to about 0:40, switch to the other saved account with Switch (no sign-in), switch back; the position and dock time continue and the queue belongs to the right account. Stops if any sign-in page appears.
+1.2 **Account switch and return mid-song** (16b4cb0c, last untested part): play a Home song to about 0:40, switch to the other saved account with Switch (no sign-in), switch back; the position and dock time continue and the queue belongs to the right account. Stops if any sign-in page appears.
 1.3 **Keyboard-only journey** (Task 11.6): Tab/Shift+Tab, arrows, Enter, Escape, Shift+F10 through sidebar, Home, Search, Library, the full player, queue and Settings; focus is always visible and nothing traps it. Reduced motion on and off.
 1.4 **Downloaded lyrics** (lines 305–307), network on: download one public song with synced lyrics, check the lyrics without playing, run the disposable-cache cleanup in Settings, then check lyrics and Search → Lyrics phrase search still work. Export it as tagged M4A and read the lyrics tag with a small Python atom reader (no new library). The offline part of 305 is left for the morning.
 1.5 Two **station display** findings re-checked and screenshotted before the fixes: the full player's `0:00 / -0:00` on a station and the station menu's "Save on this PC".

@@ -16,7 +16,7 @@ Status: **plan only, nothing here has been deleted.** Sizes were measured on 3 D
 | A2 | Saved quick-start states of the two test emulators (`.toolchain\avd\*\snapshots`) | 6.4 GB | The emulators stay and start from cold instead. A saved state may be written again after the next run. |
 | A3 | `artifacts\release\0.45.0-rc2` | 0.5 GB | Its installer and source zip were replaced. Its APKs are identical to the published ones. |
 | A4 | In `artifacts\release\0.45.0-rc1`: the MSI, source zip and two APKs only | 0.5 GB | The same reasons as A3. **The two mapping files stay**: they decode 0.45.0 crash reports and are the saved copy. The dependency and licence lists stay too. |
-| A5 | Old test evidence in `artifacts\quality`: the 29 and 30 November folders (`349d08b3`, `72ca69eb`, `3495eb89`, `b59a9730`), and the copied `app.apk` and `test.apk` files in `455808ff` | about 1.5 GB | Those runs are finished and their results are in the docs. The `lanes` folder, the 81ae3627 release evidence and the reports in `455808ff` stay. |
+| A5 | Old test evidence in `artifacts\quality`: the 29 and 30 November folders (`b3b63447`, `eb9d75b3`, `d8ddb9af`, `e9d0b94e`), and the copied `app.apk` and `test.apk` files in `49f66f4d` | about 1.5 GB | Those runs are finished and their results are in the docs. The `lanes` folder, the c3156324 release evidence and the reports in `49f66f4d` stay. |
 | A6 | Build leftovers in Windows' Temp folder (`robolectric-*`, `riff-mix-host-*`, `riff-search-*`, `jpk`, `kotlin-*`) | 0.9 GB | Temporary files left by finished builds and tests. |
 | A7 | Local branches `phone-0.45.0-rc1`, `-rc2`, `-rc3` | none | All three are on GitHub, and stay there. Tidying only. |
 

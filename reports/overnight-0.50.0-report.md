@@ -1,8 +1,8 @@
 # Riff 0.50.0 Overnight Run — Morning Report (6 December 2026)
 
 **Branch:** `phone-0.46.0` (phone-only release `0.50.0`, version code `39`).  
-**RC Branch:** `phone-0.50.0-rc1` at `028cf048` (local only — nothing pushed, merged to `main`, tagged, drafted on GitHub, or published; owner's physical phone, `com.musicglass.personal`, real YouTube Music account, desktop `0.45.0`, and owner's uncommitted files untouched).  
-**Owner's three 5 Dec decisions honoured without change:** SF Pro Display fonts (`app/src/main/res/font/sf_pro_display_*.otf`) kept; Animated covers kept **on** by default (`18a800fb`, Apple Music & TIDAL, 04:00 daily cache clear `f9c2e208`, Living backdrop off, Wi-Fi-only off); 480p mobile video limit stays removed (`9af08b35`, 1080p default everywhere, documented in `review-fixes-plan`).
+**RC Branch:** `phone-0.50.0-rc1` at `6034e1df` (local only — nothing pushed, merged to `main`, tagged, drafted on GitHub, or published; owner's physical phone, `com.musicglass.personal`, real YouTube Music account, desktop `0.45.0`, and owner's uncommitted files untouched).  
+**Owner's three 5 Dec decisions honoured without change:** SF Pro Display fonts (`app/src/main/res/font/sf_pro_display_*.otf`) kept; Animated covers kept **on** by default (`2b0d7645`, Apple Music & TIDAL, 04:00 daily cache clear `da445f4f`, Living backdrop off, Wi-Fi-only off); 480p mobile video limit stays removed (`3d3b54bb`, 1080p default everywhere, documented in `review-fixes-plan`).
 
 ---
 
@@ -10,13 +10,13 @@
 
 | Commit | Step | Scope & What Changed |
 |---|---|---|
-| `436f267a` | Step 1 | `PageParts.kt`: enforced `48.dp` minimum touch width on `ChoiceChip` so `"All"` in signed-out Library does not overlap `"Playlists on this phone"`. Fixed `AccessibilitySweepTest.librarySignedOut` & `AccessibilitySweepLargeWindowTest.librarySignedOut` on both editions. |
-| `1a2e91be` | Step 1 | `NowPlaying.kt`: gated `panelPlaying` on `interactiveNow` inside `NowPlayingPanel` so non-interactive morph drag causes zero per-frame host state reads. Fixed `PlayerFixesTest.draggingTheMorphMovesTheCopiesWithoutRecomposingTheHost` on both editions. |
-| `69464188` | Step 1 | `ScreenBaselineTest`: visually inspected all 9 changed images (all caused by SF Pro Display `d0e363b9` and compact Search rows `2c9ebaf5`/`4eff5783`, zero clipping or overlap), recorded updated goldens in one commit, and saved 9 old-beside-new comparison PNGs in `output/baselines-0.50.0/`. |
-| `f9f381d9` | Step 1 | `FullScreenPlayer.kt`: added `commitOverlay` using `Snapshot.withMutableSnapshot` for overlay visibility, wake-lock tick, and lock updates so callback writes flush synchronously even when a prior non-Compose Robolectric teardown (`AccountScopeProviderTest`) leaves `AndroidUiDispatcher.Main` wedged. Fixed both `FullScreenPlayerTest` failures in the full suite (`controlsAutoHideAfterThreeSecondsOfPlayingAndReappearOnTap` and `lockHidesControlsAndRequiresHoldToUnlock`). |
-| `6052a7bd` | Step 2 | `ToyboxAudio.kt`: annotated `ExoToyboxAudioEngine.play` with `@OptIn(UnstableApi::class)` after the initial `pr` lane reported 4 `UnsafeOptInUsageError` lint errors. |
-| `028cf048` | Step 3 | Updated `docs/release-notes-0.50.0.md` (removed reverted Home cover-colour claim, added review fixes, Animated covers, Living Backdrop, SF Pro Display, 1080p video), `CHANGELOG.md`, `docs/review-fixes-plan-0.46.0-2026-12-05.md`, `docs/implementation-plan-0.46.0-2026-12-04.md`, and `docs/animated-artwork-plan.md` (including `6.4` face-crop removal `b3af9e32`, the owner's 3 decisions, and Step 1–2 results). **RC branch `phone-0.50.0-rc1` points here.** |
-| `cd20902b` | Step 4 | `docs/release-notes-0.50.0.md`: filled in the signed `0.50.0-rc1` Candidate table (`028cf048`, branch `phone-0.50.0-rc1`, exact APK sizes, and SHA-256 digests). |
+| `95cb7828` | Step 1 | `PageParts.kt`: enforced `48.dp` minimum touch width on `ChoiceChip` so `"All"` in signed-out Library does not overlap `"Playlists on this phone"`. Fixed `AccessibilitySweepTest.librarySignedOut` & `AccessibilitySweepLargeWindowTest.librarySignedOut` on both editions. |
+| `09c1f266` | Step 1 | `NowPlaying.kt`: gated `panelPlaying` on `interactiveNow` inside `NowPlayingPanel` so non-interactive morph drag causes zero per-frame host state reads. Fixed `PlayerFixesTest.draggingTheMorphMovesTheCopiesWithoutRecomposingTheHost` on both editions. |
+| `a6d902c5` | Step 1 | `ScreenBaselineTest`: visually inspected all 9 changed images (all caused by SF Pro Display `3d28bb1f` and compact Search rows `1427be9e`/`c6d29a0a`, zero clipping or overlap), recorded updated goldens in one commit, and saved 9 old-beside-new comparison PNGs in `output/baselines-0.50.0/`. |
+| `e39fc5e4` | Step 1 | `FullScreenPlayer.kt`: added `commitOverlay` using `Snapshot.withMutableSnapshot` for overlay visibility, wake-lock tick, and lock updates so callback writes flush synchronously even when a prior non-Compose Robolectric teardown (`AccountScopeProviderTest`) leaves `AndroidUiDispatcher.Main` wedged. Fixed both `FullScreenPlayerTest` failures in the full suite (`controlsAutoHideAfterThreeSecondsOfPlayingAndReappearOnTap` and `lockHidesControlsAndRequiresHoldToUnlock`). |
+| `672aa68a` | Step 2 | `ToyboxAudio.kt`: annotated `ExoToyboxAudioEngine.play` with `@OptIn(UnstableApi::class)` after the initial `pr` lane reported 4 `UnsafeOptInUsageError` lint errors. |
+| `6034e1df` | Step 3 | Updated `docs/release-notes-0.50.0.md` (removed reverted Home cover-colour claim, added review fixes, Animated covers, Living Backdrop, SF Pro Display, 1080p video), `CHANGELOG.md`, `docs/review-fixes-plan-0.46.0-2026-12-05.md`, `docs/implementation-plan-0.46.0-2026-12-04.md`, and `docs/animated-artwork-plan.md` (including `6.4` face-crop removal `d092ae51`, the owner's 3 decisions, and Step 1–2 results). **RC branch `phone-0.50.0-rc1` points here.** |
+| `a52de23b` | Step 4 | `docs/release-notes-0.50.0.md`: filled in the signed `0.50.0-rc1` Candidate table (`6034e1df`, branch `phone-0.50.0-rc1`, exact APK sizes, and SHA-256 digests). |
 | *(next commit)* | Step 5 | Added and committed this morning report at `reports/overnight-0.50.0-report.md`. |
 
 ---
@@ -26,11 +26,11 @@
 ### Unit Suites & PR Lane
 | Check | Scope / Revision | Result | Details |
 |---|---|---|---|
-| `testRiffDebugUnitTest` (standalone) | `f9f381d9` | **PASS** | `317` files, `2,374` tests, `0` failures, `0` errors, `0` skipped. |
-| `testPlusDebugUnitTest` (standalone) | `f9f381d9` | **PASS** | `364` files, `2,567` tests, `0` failures, `0` errors, `0` skipped. |
-| `python -u scripts/quality/verify.py --lane pr` | `6052a7bd` (`artifacts/quality/lanes/pr-20261205T205726Z`) | **PASS_LOCAL** | All 9 gates **PASS** on both editions: `script-tests`, `static`, `build`, `artifactIdentity`, `jvm` (`2,374` Riff / `2,567` Plus), `lint`, `release-content`, `apk`, `solver-seam`. *(First PR run failed only on `ToyboxAudio` opt-in lint, fixed in `6052a7bd`.)* |
-| Focused Step 1 regressions | `436f267a`–`f9f381d9` | **PASS** | `AccessibilitySweepTest.librarySignedOut`, `AccessibilitySweepLargeWindowTest.librarySignedOut`, `PlayerFixesTest.draggingTheMorphMovesTheCopiesWithoutRecomposingTheHost`, `AccessibilitySemanticsTest` (12) → `AccountScopeProviderTest` (6) → `FullScreenPlayerTest` (7), and `ScreenBaselineTest` (non-record) on both editions. |
-| `python scripts/quality/static_checks.py` | `028cf048`, `cd20902b` | **PASS** | `431` files, `72` reviewed sites, `409` raw measures in `32` screen files, `0` findings. |
+| `testRiffDebugUnitTest` (standalone) | `e39fc5e4` | **PASS** | `317` files, `2,374` tests, `0` failures, `0` errors, `0` skipped. |
+| `testPlusDebugUnitTest` (standalone) | `e39fc5e4` | **PASS** | `364` files, `2,567` tests, `0` failures, `0` errors, `0` skipped. |
+| `python -u scripts/quality/verify.py --lane pr` | `672aa68a` (`artifacts/quality/lanes/pr-20261205T205726Z`) | **PASS_LOCAL** | All 9 gates **PASS** on both editions: `script-tests`, `static`, `build`, `artifactIdentity`, `jvm` (`2,374` Riff / `2,567` Plus), `lint`, `release-content`, `apk`, `solver-seam`. *(First PR run failed only on `ToyboxAudio` opt-in lint, fixed in `672aa68a`.)* |
+| Focused Step 1 regressions | `95cb7828`–`e39fc5e4` | **PASS** | `AccessibilitySweepTest.librarySignedOut`, `AccessibilitySweepLargeWindowTest.librarySignedOut`, `PlayerFixesTest.draggingTheMorphMovesTheCopiesWithoutRecomposingTheHost`, `AccessibilitySemanticsTest` (12) → `AccountScopeProviderTest` (6) → `FullScreenPlayerTest` (7), and `ScreenBaselineTest` (non-record) on both editions. |
+| `python scripts/quality/static_checks.py` | `6034e1df`, `a52de23b` | **PASS** | `431` files, `72` reviewed sites, `409` raw measures in `32` screen files, `0` findings. |
 
 ### Toybox Checks
 | Check | Scope | Result | Details |
@@ -38,7 +38,7 @@
 | `node scripts/quality/test_toybox.mjs` | `assets/toybox` | **PASS** | Tap-to-advance verified across all `212` scenes + Share asset readiness gate + hold-to-pause. |
 | `python -u scripts/toybox/check_scenes.py` | all sizes (`9:20`, `360x640`, tablet, wide) | **PASS** | `188` scenes run across all 4 sizes, `0` BAD, exit `0`. |
 
-### Emulator Instrumentation Lanes (at `6052a7bd`, Gradle daemons stopped after each)
+### Emulator Instrumentation Lanes (at `672aa68a`, Gradle daemons stopped after each)
 | Edition / API | AVD | Result | Details |
 |---|---|---|---|
 | Riff — API 31 (Android 12) | `riff-glass-31` | **PASS_LOCAL** | `80/80` tests (`artifacts/quality/lanes/emulator-20261205T230355Z`). |
@@ -50,9 +50,9 @@
 ### Release Candidate Build, Signing, Upgrade & Size Check
 | Check | Result | Details |
 |---|---|---|
-| Clean worktree RC build (`build-release-candidate.ps1 -Offline`, `028cf048`) | **PASS_LOCAL** | Built both release APKs (`C:\Volume D\Riff-0.50.0-rc1`, worktree removed afterwards). Included `--rerun-tasks` of `testRiffDebugUnitTest` (`317` files, `2,374` tests, 0 fail), `testPlusDebugUnitTest` (`364` files, `2,567` tests, 0 fail), `lintRiffRelease`, `lintPlusRelease`, `check_release_content.py`, `audit_dependency_licenses.py` (`257` / `267` deps), and `collect_results.py`. |
+| Clean worktree RC build (`build-release-candidate.ps1 -Offline`, `6034e1df`) | **PASS_LOCAL** | Built both release APKs (`C:\Volume D\Riff-0.50.0-rc1`, worktree removed afterwards). Included `--rerun-tasks` of `testRiffDebugUnitTest` (`317` files, `2,374` tests, 0 fail), `testPlusDebugUnitTest` (`364` files, `2,567` tests, 0 fail), `lintRiffRelease`, `lintPlusRelease`, `check_release_content.py`, `audit_dependency_licenses.py` (`257` / `267` deps), and `collect_results.py`. |
 | Certificate & Badging (`apksigner verify`, `aapt2 dump badging`) | **PASS** | Both `0.50.0-rc1` APKs report `com.musicglass.personal`, `versionCode='39'`, `versionName='0.50.0'`, `minSdkVersion:'30'`, v2 signature with pinned SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798` (`CN=Riff, OU=Personal Build`) — identical to `0.45.0-rc3`. |
-| In-place upgrade `0.45.0 -> 0.50.0` (`riff-glass-31`) | **PASS** (with notes) | **Data & defaults (`6052a7bd` build over `0.45.0`):** `EditionSwitchProbe` verified `preferences`, `history`, `totals`, `hourly`, `download` (`pinned=1`, `audio.media`, `ready`), `queue`, `analysis`, `widgetId=11` & `widgetRenderedFixture=true` preserved across `0.45.0 Riff → 0.50.0 Riff → 0.50.0 Plus`; Settings UI inspection on upgraded `0.50.0` confirmed `Living player background` **off**, `Animated covers` **on**, `Animated covers on Wi-Fi only` **off**, `Video quality` **1080p**. `SpeedDialPins.kt` is byte-for-byte unchanged since `0.45.0` (`75da2a91`). **Signed `0.50.0-rc1` APKs over `0.45.0-rc3` (`install -r`):** both `riff-0.45.0.apk → riff-0.50.0.apk` and `riff-plus-0.45.0.apk → riff-plus-0.50.0.apk` updated in place preserving `firstInstallTime`, upgrading `38 (0.45.0) → 39 (0.50.0)`, matching on-device `base.apk` SHA-256 digests, and launching Riff `MainActivity` cleanly (`1,837 ms`, pid `3058`). *(Plus release APKs for both `0.45.0` and `0.50.0` carry `arm64-v8a` native libs only and segfault on `x86_64` API 31 emulator launch under `libndk_translation`; see Open items.)* |
+| In-place upgrade `0.45.0 -> 0.50.0` (`riff-glass-31`) | **PASS** (with notes) | **Data & defaults (`672aa68a` build over `0.45.0`):** `EditionSwitchProbe` verified `preferences`, `history`, `totals`, `hourly`, `download` (`pinned=1`, `audio.media`, `ready`), `queue`, `analysis`, `widgetId=11` & `widgetRenderedFixture=true` preserved across `0.45.0 Riff → 0.50.0 Riff → 0.50.0 Plus`; Settings UI inspection on upgraded `0.50.0` confirmed `Living player background` **off**, `Animated covers` **on**, `Animated covers on Wi-Fi only` **off**, `Video quality` **1080p**. `SpeedDialPins.kt` is byte-for-byte unchanged since `0.45.0` (`cf7ee75e`). **Signed `0.50.0-rc1` APKs over `0.45.0-rc3` (`install -r`):** both `riff-0.45.0.apk → riff-0.50.0.apk` and `riff-plus-0.45.0.apk → riff-plus-0.50.0.apk` updated in place preserving `firstInstallTime`, upgrading `38 (0.45.0) → 39 (0.50.0)`, matching on-device `base.apk` SHA-256 digests, and launching Riff `MainActivity` cleanly (`1,837 ms`, pid `3058`). *(Plus release APKs for both `0.45.0` and `0.50.0` carry `arm64-v8a` native libs only and segfault on `x86_64` API 31 emulator launch under `libndk_translation`; see Open items.)* |
 | APK Size vs Phase 0 (`10.40 MiB` Riff / `128.83 MiB` Plus) | **PASS** (`+1.77 MiB` vs `+2 MiB` goal) | **`riff-0.50.0.apk`:** `12,764,263 B` (**`12.17 MiB`**, `+1,858,935 B` / `+1.77 MiB` vs `0.45.0`'s `10,905,328 B`, well under `30 MiB` cap). Breakdown: `classes*.dex` `+1,014,912 B` (new pages, full-screen video player, Toybox, Encore, 8 widgets, Animated Covers/Living Backdrop, `PlayCountEnricher`), `res/` `+579,382 B` (4 bundled SF Pro `.otf` fonts = `487,478 B` compressed), `assets/` `+190,171 B` (Toybox JS/HTML/fonts), `resources.arsc` `+69,612 B`, `AndroidManifest.xml` `+125 B`. **`riff-plus-0.50.0.apk`:** `136,947,743 B` (**`130.60 MiB`**, `+1,858,869 B` / `+1.77 MiB` vs `0.45.0`'s `135,088,874 B`). |
 
 ---
@@ -75,14 +75,14 @@
 
 | # | Decision & Commit | Why | How to Undo |
 |---|---|---|---|
-| 1 | `ChoiceChip` `48.dp` min width (`436f267a`, `PageParts.kt`) | Stopped `"All"` filter touch target from overlapping `"Playlists on this phone"` without enlarging visible pill padding. | `git revert 436f267a` |
-| 2 | Gate `panelPlaying` on `interactiveNow` (`1a2e91be`, `NowPlaying.kt`) | Removed per-frame `playback.state` read inside non-interactive morph drag copy. | `git revert 1a2e91be` |
-| 3 | `Snapshot.withMutableSnapshot` `commitOverlay` (`f9f381d9`, `FullScreenPlayer.kt`) | Flushed overlay state writes synchronously to Compose when prior non-Compose Robolectric teardown left `AndroidUiDispatcher.Main` trampoline wedged. | `git revert f9f381d9` |
-| 4 | Record updated `ScreenBaselineTest` goldens & export comparisons (`69464188`) | Visual check confirmed all 9 diffs are solely from SF Pro Display (`d0e363b9`) and compact Search rows (`2c9ebaf5`, `4eff5783`). | `git revert 69464188` and remove `output/baselines-0.50.0/` |
-| 5 | `@OptIn(UnstableApi::class)` on `ExoToyboxAudioEngine.play` (`6052a7bd`, `ToyboxAudio.kt`) | Fixed 4 release-lint `UnsafeOptInUsageError` failures without changing behavior. | `git revert 6052a7bd` |
+| 1 | `ChoiceChip` `48.dp` min width (`95cb7828`, `PageParts.kt`) | Stopped `"All"` filter touch target from overlapping `"Playlists on this phone"` without enlarging visible pill padding. | `git revert 95cb7828` |
+| 2 | Gate `panelPlaying` on `interactiveNow` (`09c1f266`, `NowPlaying.kt`) | Removed per-frame `playback.state` read inside non-interactive morph drag copy. | `git revert 09c1f266` |
+| 3 | `Snapshot.withMutableSnapshot` `commitOverlay` (`e39fc5e4`, `FullScreenPlayer.kt`) | Flushed overlay state writes synchronously to Compose when prior non-Compose Robolectric teardown left `AndroidUiDispatcher.Main` trampoline wedged. | `git revert e39fc5e4` |
+| 4 | Record updated `ScreenBaselineTest` goldens & export comparisons (`a6d902c5`) | Visual check confirmed all 9 diffs are solely from SF Pro Display (`3d28bb1f`) and compact Search rows (`1427be9e`, `c6d29a0a`). | `git revert a6d902c5` and remove `output/baselines-0.50.0/` |
+| 5 | `@OptIn(UnstableApi::class)` on `ExoToyboxAudioEngine.play` (`672aa68a`, `ToyboxAudio.kt`) | Fixed 4 release-lint `UnsafeOptInUsageError` failures without changing behavior. | `git revert 672aa68a` |
 | 6 | Boot API 31/36 emulators with `-no-snapshot -feature "-WiFiPacketStream,-Uwb"`, and API 36 without `-gpu host` | Worked around local `netsimd` gRPC proxy hang and API 36 headless `takeScreenshot()` black-frame EGL bug; no repository files altered. | N/A (emulator runtime flags only) |
-| 7 | Keep `phone-0.50.0-rc1` at `028cf048` and commit filled candidate table afterwards on `phone-0.46.0` (`cd20902b`) | Preserves exact commit traceability between `phone-0.50.0-rc1` and the signed APK metadata (matching `0.45.0`'s `81ae3627` / `bbd147ea`). | `git branch -D phone-0.50.0-rc1` & `git revert cd20902b` (plus delete `artifacts/release/0.50.0-rc1/`) |
-| 8 | Replace `reports/overnight-0.50.0-report.md` content for Step 5 | Existing file held the 29 Nov desktop draft report (already preserved in git history at `aec890c4`). | `git checkout aec890c4~1 -- reports/overnight-0.50.0-report.md` |
+| 7 | Keep `phone-0.50.0-rc1` at `6034e1df` and commit filled candidate table afterwards on `phone-0.46.0` (`a52de23b`) | Preserves exact commit traceability between `phone-0.50.0-rc1` and the signed APK metadata (matching `0.45.0`'s `c3156324` / `f5f0766a`). | `git branch -D phone-0.50.0-rc1` & `git revert a52de23b` (plus delete `artifacts/release/0.50.0-rc1/`) |
+| 8 | Replace `reports/overnight-0.50.0-report.md` content for Step 5 | Existing file held the 29 Nov desktop draft report (already preserved in git history at `b99765f9`). | `git checkout b99765f9~1 -- reports/overnight-0.50.0-report.md` |
 
 ---
 

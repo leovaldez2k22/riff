@@ -29,7 +29,7 @@ No dependency, model download, network destination, account write or audible acc
 
 `artifacts/desktop/phase7/configuration-tests.log` and `configuration-tests.json`: **seven desktop suites / 41 tests PASS**, zero failures, under competing Android build load. Suites: BlendConfiguration, TransitionTile, PhaseOneProtocolSafety, SettingsStore, DesignLint, AsyncControllerContract and TransitionFactsContract. Zero style-lint allowance remains enforced. `transitions/` contains the six test-only PNGs; no native window was created.
 
-The package/gallery receipt in the Phase 6 ledger belongs to checkpoint `9a51397`. The newer Phase 7 source has not yet been accepted by the full desktop/PR lanes, standalone benchmarks, Native recorded tests or owner listening.
+The package/gallery receipt in the Phase 6 ledger belongs to checkpoint `61c62c1`. The newer Phase 7 source has not yet been accepted by the full desktop/PR lanes, standalone benchmarks, Native recorded tests or owner listening.
 
 ## Timeline allocation correction, 9 November
 
@@ -49,7 +49,7 @@ The source audit for Task 7.8 confirms that parity needs both Android paths: acq
 
 ## Final packaged checkpoint, 9 November
 
-The production source checkpoint is `273a86d`, following `9a51397` (Phase 6) and `4f05f93` (transition configuration). `final-gallery.log` / `gallery/phase7-thread-confined/verification.json` records **140 PNGs PASS**, zero windows and stable source SHA-256 `b71fd63221e1729296bb4364b4646c6e2122d8bfec71274088f2b5231f736337`. Raster median 205.54 ms / p95 937.29 ms under concurrent Android release work are not display-performance acceptance.
+The production source checkpoint is `81c094c`, following `61c62c1` (Phase 6) and `0720f2d` (transition configuration). `final-gallery.log` / `gallery/phase7-thread-confined/verification.json` records **140 PNGs PASS**, zero windows and stable source SHA-256 `b71fd63221e1729296bb4364b4646c6e2122d8bfec71274088f2b5231f736337`. Raster median 205.54 ms / p95 937.29 ms under concurrent Android release work are not display-performance acceptance.
 
 `package.log` / `package-audit.json` records a successful rebuilt distributable without launching it. Main JAR SHA-256: `32b03e09c5195d5aa9f5188508c66ab36058bb9207f18448cbbaaa68cee113a6`; Windows bridge SHA-256: `9b47efe62b8902921ba018c3ee87d0d98bb99284a88919bd8f56b48e3822b8ad`. The reusable `python -X utf8 scripts/desktop/audit-package.py --report artifacts/desktop/phase7/package-audit.json` verifies notices/changelog/licenses/provenance/launcher, exact built bridge bytes, test/probe exclusion, current transition classes and packaged `riff-audio/2.12` against the source protocol. It passed against this distribution.
 
@@ -72,7 +72,7 @@ Session schema 4 adds `presented_id` and `presented_secondary` to the small posi
 
 `repeated-deck-tests-fixed.log` / `.json`: **nine suites / 48 tests PASS**, no failures or skips, including the explicit repeat-one deck marker and incoming-zero load. The repeat-one test waits for the hardware position/deck marker, since its queue ID is deliberately unchanged; checking the ID alone had allowed it to inspect the outgoing clock before the target anchor arrived. Production timing and assertions were retained.
 
-The full desktop lane passed at source checkpoint `d573267` (**101 suites / 526 tests**, zero failed/skipped): `artifacts/desktop/phase7-presentation/full-desktop-lane/lane-summary.md` and `desktop-unit.json` record compile, all normal desktop/data unit tests and provider JVM verification PASS. The run started with no competing Gradle wrapper and used normal task membership, including LargeLibraryBenchmarkTest. The separate 100k Library/Encore acceptance tasks, recorded/Native exclusions and full repository PR lane remain open.
+The full desktop lane passed at source checkpoint `8ba0042` (**101 suites / 526 tests**, zero failed/skipped): `artifacts/desktop/phase7-presentation/full-desktop-lane/lane-summary.md` and `desktop-unit.json` record compile, all normal desktop/data unit tests and provider JVM verification PASS. The run started with no competing Gradle wrapper and used normal task membership, including LargeLibraryBenchmarkTest. The separate 100k Library/Encore acceptance tasks, recorded/Native exclusions and full repository PR lane remain open.
 
 
 ## End-silence implementation, 9 November
@@ -120,18 +120,18 @@ Sound now exposes Android's 100–300% boost range through the existing canonica
 
 ## Quota-stop checkpoint, 9 November
 
-Production source `03a4d92` passes the final desktop-only broad regression: **97 suites / 517 tests**, zero failures/skips, plus provider JVM verification (`artifacts/desktop/phase7-streaming/broad-unit.log` / `.json`). This uses the local LargeLibrary timing exclusion and the normal Native/recorded exclusions; it is not a new full desktop/PR lane receipt. The prior full desktop lane at `d573267` remains historical evidence.
+Production source `79aa3a1` passes the final desktop-only broad regression: **97 suites / 517 tests**, zero failures/skips, plus provider JVM verification (`artifacts/desktop/phase7-streaming/broad-unit.log` / `.json`). This uses the local LargeLibrary timing exclusion and the normal Native/recorded exclusions; it is not a new full desktop/PR lane receipt. The prior full desktop lane at `8ba0042` remains historical evidence.
 
 The latest quota read reached 93% used (7% remaining), beyond the owner's requested 90%-used stop threshold. Implementation stopped and the current handoff was written. Final gallery/package/audit and the corrected live metadata probe were still running at handoff creation; their eventual result must be read from the logs, not assumed. The initial live attempt rejected an accidentally truncated ten-character test ID before network resolution; the corrected artifact task uses `dQw4w9WgXcQ`. The old sanitized report is not evidence for that corrected run until it is overwritten. See [the quota handoff](handoff-2026-11-09-presentation-streaming.md) for exact processes, receipts and remaining work.
 
 
 ### Final streaming receipts recovered after the quota reset
 
-All final checkpoint `03a4d92` checks that were pending when handoff `3f3910d` was written finished successfully. `artifacts/desktop/phase7-streaming/broad-unit.log` / `.json` records **97 suites / 517 tests PASS**, zero failures or skips, plus provider JVM PASS. This used the documented local LargeLibrary timing exclusion and normal Native/recorded exclusions; it is not a full desktop or PR lane receipt.
+All final checkpoint `79aa3a1` checks that were pending when handoff `56a862d` was written finished successfully. `artifacts/desktop/phase7-streaming/broad-unit.log` / `.json` records **97 suites / 517 tests PASS**, zero failures or skips, plus provider JVM PASS. This used the documented local LargeLibrary timing exclusion and normal Native/recorded exclusions; it is not a full desktop or PR lane receipt.
 
 The corrected, explicitly invoked current-provider probe passed (`live-probe-fixed.log`, `live/report.json`). High requested HIGH and selected Opus itag 251 at 136544 bit/s; Medium requested AUTO and selected the same format; Low requested LOW and selected AAC itag 139 at 50152 bit/s. The first attempt used a truncated ten-character video ID; fixing that artifact input required no production change. No native backend, captured media or window was used. No DRC format appeared in these live responses, so live DRC filtering remains unproven; HTTP-engine fixture evidence covers that policy.
 
-The final gallery passed all **140 images**, fingerprint `05626a25f7d7c4365ce44dd19ad88b9e560dbfd01462f4f4fa09950530ee1a93` (`artifacts/desktop/gallery/phase7-streaming/verification.json`). Median/p95 raster times were 189.95/848.63 ms; these are offscreen timings, not display FPS. The unlaunched distributable passed the package audit (`phase7-streaming/package-audit.json`), protocol `riff-audio/2.15`, current-class, test-harness exclusion, notice, license and native bridge checks. Main JAR SHA-256: `08c75a532ec46ba44a8eaa1de63ea005b7b8be7acc335842da2fdc63013c548b`; Windows bridge: `9b47efe62b8902921ba018c3ee87d0d98bb99284a88919bd8f56b48e3822b8ad`. The earlier full desktop lane remains scoped to `d573267`. All physical, recorded, listening, screen and full PR holds remain open.
+The final gallery passed all **140 images**, fingerprint `05626a25f7d7c4365ce44dd19ad88b9e560dbfd01462f4f4fa09950530ee1a93` (`artifacts/desktop/gallery/phase7-streaming/verification.json`). Median/p95 raster times were 189.95/848.63 ms; these are offscreen timings, not display FPS. The unlaunched distributable passed the package audit (`phase7-streaming/package-audit.json`), protocol `riff-audio/2.15`, current-class, test-harness exclusion, notice, license and native bridge checks. Main JAR SHA-256: `08c75a532ec46ba44a8eaa1de63ea005b7b8be7acc335842da2fdc63013c548b`; Windows bridge: `9b47efe62b8902921ba018c3ee87d0d98bb99284a88919bd8f56b48e3822b8ad`. The earlier full desktop lane remains scoped to `8ba0042`. All physical, recorded, listening, screen and full PR holds remain open.
 
 
 ## Output-device implementation, 9 November

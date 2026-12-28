@@ -3,7 +3,7 @@
 **Technical research dossier, UI/UX translation specification and implementation blueprint**  
 **Status:** M1 implementation and verification in progress; see [desktop acceptance evidence](../docs/desktop/m1-acceptance.md).  
 **Date:** 1 November 2026  
-**Inspected source:** `04aabff5c088d2e91786923b6ef047ad6ed4ef15`  
+**Inspected source:** `d615730099450f65f60aed39e38338225bdb3da2`  
 **Initial release:** Windows 11 only; macOS and Linux remain future targets  
 **Owner priorities:** Faithful appearance and reliable playback; measure memory rather than impose a 100 MB limit
 
@@ -15,7 +15,7 @@ The placeholders in the request are replaced by inspected facts. Riff uses Kotli
 
 The audit inspected the actual [Home](</C:/Volume D/Riff/docs/images/home.png>), [player](</C:/Volume D/Riff/docs/images/player.png>), [lyrics](</C:/Volume D/Riff/docs/images/lyrics.png>), [Settings](</C:/Volume D/Riff/docs/images/settings.png>), [Library](</C:/Volume D/Riff/docs/images/library.png>), [Encore](</C:/Volume D/Riff/docs/images/encore.png>) and [Look and feel](</C:/Volume D/Riff/docs/images/settings-look.png>) screenshots. Their visual identity is a near-black canvas, restrained blue/purple/teal ambient light, tightly tracked Inter, artwork-first surfaces, floating refractive capsule controls, white primary text, cool muted secondary text and pink selected states. The player melts sharp sleeve artwork into a derived color deck. Lyrics use large left-aligned text, defocused surrounding lines and measured word sweeps. Settings and Encore share the glass, type, curves and spacing rather than introduce separate visual systems.
 
-The screenshots date from 30 October; current source and the handover include later refinements. The older feature plan references commit `9ea71f4` and is historical evidence, not a set of values to copy blindly. Current player title/artist sizes are **20sp/17sp**, superseding the plan’s 26sp/22sp. Full-player open/close are **700ms/600ms**, distinct from the 520ms internal-player transition. Glass defaults are now **125% glass / 25% frost**, while existing user preferences remain authoritative. Artwork motion was dropped by the owner; this desktop plan does not reintroduce animated covers. The handover also preserves deferred Automix CPU/model-policy decisions. ([Plan usage instructions](</C:/Volume D/Riff/docs/feasibility-glass-font-lyrics-artwork-2026-10-27.md:18>), [handover](</C:/Volume D/Riff/docs/handover-0.20.0.md>), [current settings](</C:/Volume D/Riff/app/src/main/java/com/musicglass/personal/AccessibilitySettings.kt:96>))
+The screenshots date from 30 October; current source and the handover include later refinements. The older feature plan references commit `cc494dc` and is historical evidence, not a set of values to copy blindly. Current player title/artist sizes are **20sp/17sp**, superseding the plan’s 26sp/22sp. Full-player open/close are **700ms/600ms**, distinct from the 520ms internal-player transition. Glass defaults are now **125% glass / 25% frost**, while existing user preferences remain authoritative. Artwork motion was dropped by the owner; this desktop plan does not reintroduce animated covers. The handover also preserves deferred Automix CPU/model-policy decisions. ([Plan usage instructions](</C:/Volume D/Riff/docs/feasibility-glass-font-lyrics-artwork-2026-10-27.md:18>), [handover](</C:/Volume D/Riff/docs/handover-0.20.0.md>), [current settings](</C:/Volume D/Riff/app/src/main/java/com/musicglass/personal/AccessibilitySettings.kt:96>))
 
 ### 1.1 Freeze the design contract
 

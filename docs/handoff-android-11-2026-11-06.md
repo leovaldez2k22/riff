@@ -5,7 +5,7 @@ experiment on a branch; nothing is committed, pushed or released.
 
 ## Where it stands
 
-- **Branch:** `android-11`, made from `origin/main` at 2409a1d (0.21.0 plus docs). Local `main` is stale (behind
+- **Branch:** `android-11`, made from `origin/main` at 4ebce44 (0.21.0 plus docs). Local `main` is stale (behind
   `origin/main`), so don't branch from it.
 - **All changes are uncommitted** in the working tree of `C:\Volume D\Riff`. If you continue on another machine, the
   owner must commit (and push) them first; until then they exist only on this laptop.

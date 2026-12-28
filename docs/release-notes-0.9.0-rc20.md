@@ -38,7 +38,7 @@ Lyrics order: **Better Lyrics TTML → QQ → NetEase Cloud Music → Kugou → 
 - Queue removal and Data saver persistence checked on the signed release.
 - A real SABR attestation failure recovered automatically by refreshing attestation and switching stream profile.
 - Release lint: zero errors; 90 existing warnings and five hints remain.
-- GitHub CI passed for the app-code commit [8408e18](https://github.com/leovaldez2k20/riff/actions/runs/37199936181).
+- GitHub CI passed for the app-code commit [47d3daf](https://github.com/leovaldez2k20/riff/actions/runs/37199936181).
 - Original signing certificate verified; 233 resolved dependency licenses audited.
 
 The release tag includes documentation and download-page improvements on top of the tested app-code commit. See the [verification record](https://github.com/leovaldez2k20/riff/blob/v0.9.0-rc20/docs/app-revamp-rc20.md).

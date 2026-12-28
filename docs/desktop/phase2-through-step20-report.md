@@ -154,12 +154,12 @@ Final passing focused and lane counts are recorded per step below. Focused total
 
 | Step | Focused | Final desktop lane | Local commit |
 |---|---|---|---|
-| 14 / R2.19 | 26 passed | 866 passed / 0 failed / 0 skipped | `c5e5ee20e6c34611712190a2ebabe173ce508963` |
-| 15 / R2.2 | 28 passed | 875 passed / 0 failed / 0 skipped | `32019996966233d84e1e74b44b3d826971800305` |
-| 16 / R2.3 | 36 passed | 885 passed / 0 failed / 0 skipped | `387b591d5d8dbb7fa214b95ab9ec47e5503a3b2b` |
-| 17 / R2.4 | 51 passed | 894 passed / 0 failed / 0 skipped | `ea8424877ee8b028edd509090365c31cb80260da` |
-| 18 / R2.5 | 116 passed | 909 passed / 0 failed / 0 skipped | `c191af9c459e6734ee7999db09d66c30168a758a` |
-| 19 / R2.6 | 79 passed | 922 passed / 0 failed / 0 skipped | `0cec9e04e4b75e3c779cf5985e9897dd94fc2e57` |
+| 14 / R2.19 | 26 passed | 866 passed / 0 failed / 0 skipped | `b68ecac56fc93be03410a2d9c419602ca848adc1` |
+| 15 / R2.2 | 28 passed | 875 passed / 0 failed / 0 skipped | `7f76b3368ebf4ec53468b80c84f69f523b8d85f5` |
+| 16 / R2.3 | 36 passed | 885 passed / 0 failed / 0 skipped | `88c0cd7f75cacaa3e7cb5f5e88ad5724fb15e626` |
+| 17 / R2.4 | 51 passed | 894 passed / 0 failed / 0 skipped | `032d998b533f0934575f457b23a176505f849b95` |
+| 18 / R2.5 | 116 passed | 909 passed / 0 failed / 0 skipped | `95e1b38196d45217fbd77b7cb93c3f027283112c` |
+| 19 / R2.6 | 79 passed | 922 passed / 0 failed / 0 skipped | `8dd2c44888171234e8b9ad3445b90659fdc0ea08` |
 | 20 / R2.7 | 135 passed; 20 final-subset rechecks passed | 951 passed / 1 known flake / 0 skipped; flake passed alone | This commit |
 
 Earlier failures were corrected and rerun: Step 16 navigation/viewport cases; Step 17 lazy-feed/fake HTTP context and refusal handling; Step 18 song-row interaction/captured request authority; Step 19 descriptor compatibility, off-actor inventory, playing-clock assertion and expiry event/reply ordering. Step 20 initially needed constructor/test typing/scene-harness compile fixes; no new test library was added. Per-step status ledgers keep the detailed evidence and failures.

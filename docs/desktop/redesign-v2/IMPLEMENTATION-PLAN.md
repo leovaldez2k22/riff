@@ -1,6 +1,6 @@
 # Riff for Windows redesign v2: implementation plan
 
-Written 7 December 2026 for the agent that builds the redesign (Gemini). The designs were drawn and locked with the owner, one section at a time, between 7 December 2026 and the commit `12e18827` on branch `desktop/0.50.0`. This plan turns them into the app.
+Written 7 December 2026 for the agent that builds the redesign (Gemini). The designs were drawn and locked with the owner, one section at a time, between 7 December 2026 and the commit `01634e27` on branch `desktop/0.50.0`. This plan turns them into the app.
 
 Read this whole file once before you change anything. Then work the tracks in order. Every task tells you what to read, what to change, what to render and when it is done.
 
@@ -65,7 +65,7 @@ The owner answers these when handing the work over. If the owner says "use the d
 
 | # | Decision | Default |
 |---|---|---|
-| G1 | Commits | Work on a new local branch `desktop/redesign-v2-impl`, cut from the tip of `desktop/0.50.0` (at least `10506cbf`, the commit that adds this plan). Commit locally at the end of every task, with the message `desktop(redesign): T<n.m> <what>`. **Never push.** Never commit `docs/desktop/revamp-2026-12-07/`. |
+| G1 | Commits | Work on a new local branch `desktop/redesign-v2-impl`, cut from the tip of `desktop/0.50.0` (at least `2297a03b`, the commit that adds this plan). Commit locally at the end of every task, with the message `desktop(redesign): T<n.m> <what>`. **Never push.** Never commit `docs/desktop/revamp-2026-12-07/`. |
 | G2 | The window's title bar | The two-row title bar goes. What stays is a transparent strip 32 high across the top, holding only Windows' minimize, maximize and close buttons at the top right (46 wide each, so 138 together). Its empty part drags the window. Back and Forward move into the pages (each deeper page has its back button). The Riff mark, the search field and the account picture leave the bar: Search is the rail's button, and the account picture is on each page. Alt+Left, Alt+Right, the mouse's back and forward buttons and F5 keep working. |
 | G3 | Music videos with a picture (the video player, section 16) | No. The Watch and Theater layouts are built for everything that already plays with a picture (episodes, live stations; `takesPicture` in `ui/player/PlaybackMode.kt`). The Song / Video switch is hidden for music until the owner says yes. The gallery still renders all five locked states from fixtures. |
 | G4 | 1440p in the video quality list | No. The list shows what `VideoQuality` supports, in the locked order: Auto, 1080p, 720p, 480p, then Sound only. |
@@ -92,7 +92,7 @@ The owner answers these when handing the work over. If the owner says "use the d
    - Keyboard: Tab reaches every main control, and Shift+Tab walks back (`KeyboardAndMotionAuditTest`).
    - Recomposition and allocation budgets (`ShellRecompositionTest`, `HostStateSliceRecompositionTest`, `SteadyRenderAllocationTest`).
 7. **When a test asserts the old layout** (for example a sidebar, a two-row title bar, or text the lock changed), change the test to assert the new design's equivalent. Keep its intent: what it protected (a control is reachable, a name is announced, a command is sent) must still be protected. Record every changed test in the log with the reason.
-8. **If the code disagrees with this plan, update the plan in the same change and say why** (log, section 11). Line numbers here describe `12e18827` and will move.
+8. **If the code disagrees with this plan, update the plan in the same change and say why** (log, section 11). Line numbers here describe `01634e27` and will move.
 9. **One task, one commit** (G1). Each commit compiles and passes its focused tests.
 
 ---

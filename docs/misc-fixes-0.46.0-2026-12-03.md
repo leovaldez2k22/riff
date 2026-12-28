@@ -30,7 +30,7 @@ Also in 0.46.0, approved apart from this list: the year-end story "Toybox" (212 
 
 **Cause (decoded with the 0.45.0 Riff+ mapping):** `IndexOutOfBoundsException: Index 0 out of bounds for length 0` at `ArtistShelfScreen.kt:90`, `key = { index, _ -> keys[index] }`. `cards` is Compose state, which the grid reads again as soon as it changes; `keys` is a plain value from the last composition. When the first page arrives, the grid is rebuilt with the new cards and the old, empty keys. A later page can fail the same way.
 
-**Since:** d0a8e956 (12 November, item 5.3.2), so 0.40.0 and 0.45.0. The file is shared code, so both Riff and Riff+ have it.
+**Since:** 3a5b3973 (12 November, item 5.3.2), so 0.40.0 and 0.45.0. The file is shared code, so both Riff and Riff+ have it.
 
 **Reach:** every "See all" that opens the grid. Shelves whose link is a song list ("VL…") open as an ordinary collection, not this screen. Home's shelves use the same key helper but capture their list and keys together, so they are not affected. The Windows artist page takes each key from the card itself, so it does not have this pattern (read, not run).
 
@@ -132,7 +132,7 @@ Also in 0.46.0, approved apart from this list: the year-end story "Toybox" (212 
 
 - **Checked on 60 episodes of 10 shows (metadata and stored frames, 3 December):** 55 have a moving picture. The other 5 are all from Against the Rules, where the video is one still picture. A separate check of 20 episodes of 10 shows found 720p or better on every one.
 - **What Riff already has:** `provider.resolve(videoId, video = true)` (up to 720p, 360p on Low), the video surface (`NativeSongVideo`), and the `video` argument of `playRealTrack`. Only live radio uses them now.
-- **Why there is no button today:** "Play video" was removed on 15 October (98d20502, Q17A), at the owner's wish, for songs. `PlayerFixesTest.thePlayerHasNoVideoButton` and `PlayerFixesDeviceTest` guard it. The proposal is episodes only; songs stay as they are, and those tests narrow to songs.
+- **Why there is no button today:** "Play video" was removed on 15 October (769a6e36, Q17A), at the owner's wish, for songs. `PlayerFixesTest.thePlayerHasNoVideoButton` and `PlayerFixesDeviceTest` guard it. The proposal is episodes only; songs stay as they are, and those tests narrow to songs.
 - **Data, median of 20 episodes, estimated from the stream bitrates plus about 130 kbps of sound:** sound only about 60 MB an hour, 360p about 105 MB, 720p about 165 MB (the busiest episode about 440 MB).
 - **Not tested:** playing an episode's video inside Riff itself. Do this first when work starts: start, seek, switch Listen and Watch in both directions, screen off, background, Cast, Bluetooth.
 

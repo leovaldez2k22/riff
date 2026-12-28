@@ -18,22 +18,22 @@ For the next agent continuing this work. It follows [the 11 December start-up ha
 | Item | State |
 |---|---|
 | First play of a new song | **Done**, accepted by the owner ("song is great now") |
-| First player open | **In progress.** The latest change (9dfb7960) is not measured yet; the owner said "Not now" to the test launch. |
+| First player open | **In progress.** The latest change (6bba69be) is not measured yet; the owner said "Not now" to the test launch. |
 | First close's missing animation | The owner reported it once; it played normally in the next run. |
 | Cold first launch (no class archive) | Not worked on. It needs an installer decision; see Open items. |
 
 ## Commits for this task
 
-The earlier commits on the branch (96f23f00, 817a6238 and 40a0aba9: Theater, title strip, skip numbers, stall hold) are approved player work.
+The earlier commits on the branch (7c6e4c0f, 576d73eb and 84e9bd45: Theater, title strip, skip numbers, stall hold) are approved player work.
 
 | Commit | What it does |
 |---|---|
-| 225015d2 | Start-up look-ahead of the restored song. The player warm-up comes first in `ScreenWarmup`. Adds the logs `RIFF_FIRST_PLAY`, `RIFF_FIRST_OPEN` and `RIFF_SONG_OPEN`. Audio protocol 2.27 adds the `LookAhead` command (tag `0x31`). The account shortcut's signed-out hold is kept on disk for 12 h. |
-| f08ddb19 | An account song already on disk opens from there, before any account lookup. Before, a cached song waited 9 s on the account's failing lookup. |
-| 634481f7 | The start-up look-ahead runs even when the restored song is on disk, so the session's first lookup (the player script, cold code: 8.7 s) is paid at start-up. `RIFF_STREAM_LOOKUP` logs `cipher_ms` and `total_ms`. |
-| 11c60c5b | A faint (1/255 opacity) start-up draw of the player. **Superseded by 9dfb7960.** |
-| f3587bbe | A song the pointer rests on for 250 ms, or presses, is looked up ahead, once per song per 10 minutes. A look-ahead also asks the media server for one byte, so the open finds the connection pooled (`RIFF_MEDIA_PRECONNECT`). The start-up draw also flies back out. Adds the `player-close` log. `ActorNonBlockingTest` allows the worker's 5th `runBlocking`. |
-| 9dfb7960 | The start-up draw (`RiffPlayerGhost`, in `ui/screens/FullPlayer.kt`) runs at full opacity, **under** the shell's opaque black fill. `RiffShellSurface(under = …)` draws it first, then the black fill, which also swallows stray pointers, then the backdrop. It also adds the `ghost` and `player-2` logs and the lock-holder and drawing-thread capture. **Not yet measured.** |
+| c43703c9 | Start-up look-ahead of the restored song. The player warm-up comes first in `ScreenWarmup`. Adds the logs `RIFF_FIRST_PLAY`, `RIFF_FIRST_OPEN` and `RIFF_SONG_OPEN`. Audio protocol 2.27 adds the `LookAhead` command (tag `0x31`). The account shortcut's signed-out hold is kept on disk for 12 h. |
+| 6c59cf4e | An account song already on disk opens from there, before any account lookup. Before, a cached song waited 9 s on the account's failing lookup. |
+| b901a288 | The start-up look-ahead runs even when the restored song is on disk, so the session's first lookup (the player script, cold code: 8.7 s) is paid at start-up. `RIFF_STREAM_LOOKUP` logs `cipher_ms` and `total_ms`. |
+| 59c811ab | A faint (1/255 opacity) start-up draw of the player. **Superseded by 6bba69be.** |
+| 6f4cc0b8 | A song the pointer rests on for 250 ms, or presses, is looked up ahead, once per song per 10 minutes. A look-ahead also asks the media server for one byte, so the open finds the connection pooled (`RIFF_MEDIA_PRECONNECT`). The start-up draw also flies back out. Adds the `player-close` log. `ActorNonBlockingTest` allows the worker's 5th `runBlocking`. |
+| 6bba69be | The start-up draw (`RiffPlayerGhost`, in `ui/screens/FullPlayer.kt`) runs at full opacity, **under** the shell's opaque black fill. `RiffShellSurface(under = …)` draws it first, then the black fill, which also swallows stray pointers, then the backdrop. It also adds the `ghost` and `player-2` logs and the lock-holder and drawing-thread capture. **Not yet measured.** |
 
 ### Main files
 
@@ -53,8 +53,8 @@ The machine was busy throughout: other programs used 60–90% of the processor. 
 | Run | First play | Where the time went |
 |---|---|---|
 | Before | 9.8 s | 9.0 s on a failing account lookup, for a song already on disk |
-| After f08ddb19 and 634481f7 | 2.1 s | lookup 0.44 s, then the first 32 KB 1.1 s |
-| After f3587bbe | **1.34 s** | A click after the hover's lookup and connection finished started in about 0.2 s. A click before they finished took 0.9–1.4 s. |
+| After 6c59cf4e and b901a288 | 2.1 s | lookup 0.44 s, then the first 32 KB 1.1 s |
+| After 6f4cc0b8 | **1.34 s** | A click after the hover's lookup and connection finished started in about 0.2 s. A click before they finished took 0.9–1.4 s. |
 
 ### First player open
 
@@ -63,7 +63,7 @@ Log lines have the form `RIFF_FIRST_OPEN <name> n= max= gaps=`. A gap over 50 ms
 | Run | First open | Notes |
 |---|---|---|
 | Before | frames 56–112 ms, one 586 ms at the end | |
-| With the faint draw (11c60c5b) | similar | 427–842 ms at the settle in several runs |
+| With the faint draw (59c811ab) | similar | 427–842 ms at the settle in several runs |
 | Last run, faint draw | first open: 105, 223, 182 and 842 ms frames | The faint draw itself ran at 90–470 ms a frame. |
 | Last run, second open | **20–40 ms a frame**, slowest 136 ms | |
 | Last run, first close | smooth, slowest 159 ms | |
@@ -73,13 +73,13 @@ Log lines have the form `RIFF_FIRST_OPEN <name> n= max= gaps=`. A gap over 50 ms
 - **The graphics card is the cost.** In every slow frame the UI thread is idle or nearly so. The drawing thread `skiko-dispatcher-to-block-on` is in `Direct3DContextHandler.flush`, meaning the GPU is executing.
 - **Two frames are the worst:** the settle at the end of the open (`settled` turns true) and the start of the close (`settled` turns false).
 - **It is a first-time cost:** the second open has none of it.
-- **Why the faint draw missed (my reasoning, not proven):** an `alpha < 1` `graphicsLayer` renders into an offscreen layer, so the first-time GPU work, most likely Direct3D pipeline creation, was done for that target and not for the window. 9dfb7960 tests this.
+- **Why the faint draw missed (my reasoning, not proven):** an `alpha < 1` `graphicsLayer` renders into an offscreen layer, so the first-time GPU work, most likely Direct3D pipeline creation, was done for that target and not for the window. 6bba69be tests this.
 - **Minor:** `EventQueueMonitor-ComponentEvtDispatch` (Java Access Bridge accessibility) sometimes holds the AWT tree lock on mouse moves, which blocks `getLocationOnScreen`. It is a few samples per slow frame. Don't disable accessibility for it.
 - **Overlap with the page warm-up:** the start-up draw overlapped `RiffScreenWarmup`, which held `TurntableBitmapCache` and snapshot locks briefly. Consider starting the draw after the warm-up's pages.
 
 ## Next steps
 
-1. **Measure 9dfb7960. Ask the owner first: every visible launch needs a yes.**
+1. **Measure 6bba69be. Ask the owner first: every visible launch needs a yes.**
    1. Run [`scripts/timed-launch.sh`](scripts/timed-launch.sh) once with a name, for example `cache7`. It closes itself and rebuilds the class archive; it's needed whenever the jars changed.
    2. Open the app with `RIFF_STARTUP_SAMPLER=1`. It's the same `:desktop:run` command as in the script, run in the background without the close step.
    3. Wait for `RIFF_PLAYER_GHOST done` in the log, then ask the owner to open and close the player twice and close the app.
@@ -115,4 +115,4 @@ Log lines have the form `RIFF_FIRST_OPEN <name> n= max= gaps=`. A gap over 50 ms
 
 ### Tests that cover this work
 
-`AccountAudioShortcutTest`, `AccountAudioTest`, `ActorNonBlockingTest`, `AudioEngineContractTest`, `PhaseOneProtocolSafetyTest`, `PlaybackStartupSpeedTest`, `StreamingPolicyTest`, `WaveDAudioWorkerHardeningTest`, `ScreenWarmupTest`, `StartupSpeedPiecesTest`, `PlayerMorphTest`, `AccountWriteUiTest`, `AuditBatchOneTest`, `ScreenAcceptanceRound2Test`, `DesignLintTest` and `DesktopStartupAndArtworkTest`. All passed at 9dfb7960.
+`AccountAudioShortcutTest`, `AccountAudioTest`, `ActorNonBlockingTest`, `AudioEngineContractTest`, `PhaseOneProtocolSafetyTest`, `PlaybackStartupSpeedTest`, `StreamingPolicyTest`, `WaveDAudioWorkerHardeningTest`, `ScreenWarmupTest`, `StartupSpeedPiecesTest`, `PlayerMorphTest`, `AccountWriteUiTest`, `AuditBatchOneTest`, `ScreenAcceptanceRound2Test`, `DesignLintTest` and `DesktopStartupAndArtworkTest`. All passed at 6bba69be.

@@ -70,7 +70,7 @@ Your job is to finish every step in this list, one after another, without waitin
 ```bash
 git show kyant-phase6:app/src/main/java/com/musicglass/personal/QueueTime.kt
 git grep -n "fun enqueueOutcome" kyant-phase6 -- app/src/main
-git show a7d85de          # one phone commit, with its diff
+git show 7b23a01          # one phone commit, with its diff
 ```
 
   Never `git checkout`, `git merge` or `git cherry-pick` that branch.
@@ -133,7 +133,7 @@ If one fails, rerun it alone. If it then passes, write "flake, passed alone" in 
    - **The fields:**
      - `desktop`: the repository path
      - `android`: `app/src/main/java/...`
-     - `portedFrom`: the **full 40-character** hash of the phone commit you read. For `kyant-phase6` at the time of writing that is `840fe5dfe7e922f7c1800eddc75c2022620f8e4c`; get the current one with `git rev-parse kyant-phase6`.
+     - `portedFrom`: the **full 40-character** hash of the phone commit you read. For `kyant-phase6` at the time of writing that is `01583d0079690b55725be644d70ffdb310c1b6a1`; get the current one with `git rev-parse kyant-phase6`.
      - `note`: one sentence
    - **What happens later.** Step 7 explains how the entries move into `ported-files.json` once `kyant-phase6` reaches `main` and `main` is merged here. That merge is an owner action and not part of this run.
 

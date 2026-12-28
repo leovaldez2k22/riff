@@ -54,7 +54,7 @@ Owner report: playback "sketchy, sometimes saying handshake required". The worke
 and from the Music session's sign-in checks. Two faults followed, both fixed in `DesktopAudioBridge`:
 
 - A command could reach a new worker before its handshake and be refused. Commands now go only to a connection whose
-  handshake succeeded; otherwise the bridge shakes hands first (commit bc438f9).
+  handshake succeeded; otherwise the bridge shakes hands first (commit b7706f7).
 - A command waiting for its answer when another thread restarted the worker was never failed, because the old
   connection's reader only failed requests while it was still the current connection. It sat out its whole timeout,
   120 s (180 s for a queue load). Each request now records its connection; a restart fails that connection's requests

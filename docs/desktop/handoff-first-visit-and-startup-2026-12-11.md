@@ -6,7 +6,7 @@ This note says what state the work is in and what is left.
 
 ## State
 
-- Worktree `C:\Volume D\Riff-desktop`, branch `desktop/redesign-v2-impl` (HEAD 7f607f23, from another session).
+- Worktree `C:\Volume D\Riff-desktop`, branch `desktop/redesign-v2-impl` (HEAD 38d988f8, from another session).
 - **Nothing is committed.** My changes are in the working tree only. Another session works in this worktree at the same time:
   commit only the files listed below, and never stage `desktop/src/test/kotlin/com/musicglass/desktop/SettleProbeScratch.kt` (theirs).
 - Nothing pushed, no visible window opened, no account writes, no sound, audio worker and its launcher untouched (so no soak re-run needed).
@@ -54,7 +54,7 @@ New:
      moved an early exit out of the block); focused re-run PASS.
   2. `SyncBackupsAndSettingsTest.datedBackupSchedulePrunesToDailyWeekAndWeeklyMonthAndRestoresClearedPhone`: `restoreBackup` returned 0,
      expected 4 (line 187). Fails on its own too. None of my changes reach that path (it builds `DesktopWifiSyncController` +
-     `SyncBackups` directly). **Proven pre-existing (11 December, later)**: on a clean checkout of 7f607f23 (worktree
+     `SyncBackups` directly). **Proven pre-existing (11 December, later)**: on a clean checkout of 38d988f8 (worktree
      `riff-windows-perf-bottlenecks-9bd3ce`, before these changes were applied there) it fails the same way, `expected:<4> but was:<0>`
      at line 187.
 - Focused after the fixes: `ActorNonBlockingTest` 5/5, `StartupSpeedPiecesTest` 10/10, `ScreenWarmupTest` 4/4, `AccountWriteHostTest` 8/8.

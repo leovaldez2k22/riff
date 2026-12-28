@@ -2,7 +2,7 @@
 
 27 October 2026. A report and plan only: nothing in the app has changed.
 
-Based on Riff's source at 9ea71f4 (0.10.0, version code 33) and the published metadata of the libraries in the project's Gradle cache (`.toolchain/gradle-user-home`). File references are to `app/src/main/java/com/musicglass/personal/` unless a path is given.
+Based on Riff's source at cc494dc (0.10.0, version code 33) and the published metadata of the libraries in the project's Gradle cache (`.toolchain/gradle-user-home`). File references are to `app/src/main/java/com/musicglass/personal/` unless a path is given.
 
 ## Contents
 

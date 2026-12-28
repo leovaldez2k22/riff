@@ -10,7 +10,7 @@ The "other miscellaneous updates" of 0.40.0's order (owner, 14 November): after 
 
 **Rule:** a screen says what a thing is and what happened; it does not explain how a thing works, why, or what it does not do. Setting rows keep their title and current value, with no description line under them. Confirmations keep one sentence: what will be lost, and "This cannot be undone" where that is true. Errors keep what failed and the one action that helps, without the reason.
 
-**Audit (20 November, at d65c3ba):** every string of 45 characters or more in `app/src/main/res/values/strings.xml` (240 of 1,330), `app/src/plus/res/values/edition.xml` and `app/src/riff/res/values/edition.xml`, plus every shorter string whose name marks it as a description (`_detail`, `_help`, `_hint`, `_note`, `_body`, `_footnote`). No long user-visible text is hard-coded in Kotlin. Not yet checked: which of these strings are still referenced (an unreferenced one is deleted, not edited), and screens that build a description out of several short strings.
+**Audit (20 November, at dedc978):** every string of 45 characters or more in `app/src/main/res/values/strings.xml` (240 of 1,330), `app/src/plus/res/values/edition.xml` and `app/src/riff/res/values/edition.xml`, plus every shorter string whose name marks it as a description (`_detail`, `_help`, `_hint`, `_note`, `_body`, `_footnote`). No long user-visible text is hard-coded in Kotlin. Not yet checked: which of these strings are still referenced (an unreferenced one is deleted, not edited), and screens that build a description out of several short strings.
 
 ### Remove (the line and its space go)
 
@@ -80,7 +80,7 @@ These say what leaves the phone or who can read a file. Removing them is the own
 
 ## M3. Bug survey (owner, 22 November)
 
-**Source:** an outside code survey of `app/src/main`, `app/src/plus` and `app/src/riff`, made at `0258ae56` (20 November) and cross-checked against `work/desktop`. The report is kept as [docs/quality/mobile-bug-survey-2026-11-20.md](quality/mobile-bug-survey-2026-11-20.md); its links point to the surveyor's worktree, so line numbers can be off. It lists 1 critical, 16 high, 27 medium and 18 low items, plus the ones it disproved itself (not listed here).
+**Source:** an outside code survey of `app/src/main`, `app/src/plus` and `app/src/riff`, made at `62d362b5` (20 November) and cross-checked against `work/desktop`. The report is kept as [docs/quality/mobile-bug-survey-2026-11-20.md](quality/mobile-bug-survey-2026-11-20.md); its links point to the surveyor's worktree, so line numbers can be off. It lists 1 critical, 16 high, 27 medium and 18 low items, plus the ones it disproved itself (not listed here).
 
 **Rule for every item:** confirm it in the current code first. Write a test that fails on today's code, then fix it, and keep the test. An item that does not reproduce is marked "not a bug" here with the reason. A fix that changes what the user sees or hears, beyond removing the fault, is asked first. The IDs below are the report's (C critical, H high, M medium, L low).
 

@@ -4,27 +4,27 @@ The owner asked at night on 12 December to put the day's work into rc4, run the 
 
 ## What went into rc4
 
-Local branch `phone-0.50.0-rc4` was fast-forwarded from `186b510c` to the pinch-zoom batch (no merge commit). The morning rc4 stays reachable as the local branch `phone-0.50.0-rc4-morning`. rc4 is now built from `bae0fa82`.
+Local branch `phone-0.50.0-rc4` was fast-forwarded from `0431ee37` to the pinch-zoom batch (no merge commit). The morning rc4 stays reachable as the local branch `phone-0.50.0-rc4-morning`. rc4 is now built from `754f1132`.
 
 | Change | Commits | Checked on the phone (12 Dec, debug build) |
 |---|---|---|
-| Pinch to zoom in the full-screen video player: fit size up to 3×, snap and lock at full screen until the fingers spread about 2 cm further, one-finger move, zoom pill | `db79c76d`, `4866ae7e`, `011ab568` | Yes |
-| Full-screen vibration: two 51 ms full-amplitude thuds | `22658cbe` | Yes ("feels right") |
-| Smooth record background on artist pages (`TinyCover` softened before stretching) | `4866ae7e` | Yes |
-| Listen / Watch player: a music video's channel name opens the artist | `da0021cc` | Yes |
-| Home live shelf: only a shelf of stations on air is moved to the 6th–10th place; Home reads three pages again | `d77d9787`, `b1aabd8a`, `ba32c31e` | Nothing to see on the owner's feed (no such shelf) |
-| Release notes for the above | `383151a8` | — |
-| Lint fix found by the PR lane | `bae0fa82` | — |
+| Pinch to zoom in the full-screen video player: fit size up to 3×, snap and lock at full screen until the fingers spread about 2 cm further, one-finger move, zoom pill | `cf6b98d2`, `a554d160`, `6b23a773` | Yes |
+| Full-screen vibration: two 51 ms full-amplitude thuds | `95f8ea42` | Yes ("feels right") |
+| Smooth record background on artist pages (`TinyCover` softened before stretching) | `a554d160` | Yes |
+| Listen / Watch player: a music video's channel name opens the artist | `ba19a540` | Yes |
+| Home live shelf: only a shelf of stations on air is moved to the 6th–10th place; Home reads three pages again | `dd0f6eab`, `9ec626b4`, `1eb7f68f` | Nothing to see on the owner's feed (no such shelf) |
+| Release notes for the above | `d2054a35` | — |
+| Lint fix found by the PR lane | `754f1132` | — |
 
 ## Checks
 
 | Check | Result | Evidence |
 |---|---|---|
-| PR lane on `383151a8` | **FAIL**: release lint `NonObservableLocale` in both editions (the zoom pill used `Locale.getDefault()` in a composable); the build gate failed with it; every other gate passed | `artifacts/quality/lanes/pr-20261212T182024Z` |
-| PR lane on `bae0fa82` (fix: the pill reads `LocalConfiguration`'s locale) | **PASS_LOCAL**, all 9 gates, both editions; unsigned Riff 12.69 MiB | `pr-20261212T185508Z` |
+| PR lane on `d2054a35` | **FAIL**: release lint `NonObservableLocale` in both editions (the zoom pill used `Locale.getDefault()` in a composable); the build gate failed with it; every other gate passed | `artifacts/quality/lanes/pr-20261212T182024Z` |
+| PR lane on `754f1132` (fix: the pill reads `LocalConfiguration`'s locale) | **PASS_LOCAL**, all 9 gates, both editions; unsigned Riff 12.69 MiB | `pr-20261212T185508Z` |
 | Emulator lane API 36, Riff / Riff+ | **PASS_LOCAL** 82/82 / 82/82 (includes the new `ZoomedSurfaceDeviceTest`) | `emulator-20261212T193027Z`, `emulator-20261212T194532Z` |
 | Emulator lane API 31, Riff / Riff+ | **PASS_LOCAL** 81/81 / 81/81 (`DownloadTimeLimitDeviceTest` starts at API 35) | `emulator-20261212T200031Z`, `emulator-20261212T201114Z` |
-| Candidate build, clean worktree of `bae0fa82`, `-Offline` | Riff 2,420 and Riff+ 2,609 unit tests, 0 failures; release lint, content check and licence audits pass; both APKs carry the pinned certificate | `artifacts/quality/rc4-rebuild-20261213/` |
+| Candidate build, clean worktree of `754f1132`, `-Offline` | Riff 2,420 and Riff+ 2,609 unit tests, 0 failures; release lint, content check and licence audits pass; both APKs carry the pinned certificate | `artifacts/quality/rc4-rebuild-20261213/` |
 
 The morning build's crossfade emulator flake did not recur. Not run: the 0.45.0 upgrade trial (no manifest, packaging or data format change; rc3's trial stands), a benchmark or any phone timing.
 

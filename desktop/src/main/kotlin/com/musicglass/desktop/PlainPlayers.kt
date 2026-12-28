@@ -4,7 +4,7 @@ import com.metrolist.innertubex.extraction.PlayerConfig
 import com.metrolist.innertubex.extraction.YtConfigParser
 
 /**
- * Ported from Android `PlainPlayers` (`ae64d0ef`). YouTube hands out each version of its player in two builds, at
+ * Ported from Android `PlainPlayers` (`9cdbfe44`). YouTube hands out each version of its player in two builds, at
  * random: player_ias and player_ias_tcl (seen on 5 December 2026, half and half). The library cannot read the
  * challenges of the second, so a station was "not reached" on every other start and a song's lookup had to go on to
  * another client. Every config therefore names the first, with its timestamp: the second's is the same number with

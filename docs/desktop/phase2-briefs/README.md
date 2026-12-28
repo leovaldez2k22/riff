@@ -1,6 +1,6 @@
 # Phase 2 task briefs (recovery R2)
 
-Written 11 November 2026, against `desktop/foundation` at `6b531f8`. One brief per task of Phase 2 in [the recovery audit](../recovery-audit-2026-11-11.md), numbered in the order they should be done. Each brief is meant to be handed to a model on its own, together with this page.
+Written 11 November 2026, against `desktop/foundation` at `d569ce2`. One brief per task of Phase 2 in [the recovery audit](../recovery-audit-2026-11-11.md), numbered in the order they should be done. Each brief is meant to be handed to a model on its own, together with this page.
 
 **Read this page first, every time.** It holds the rules every brief relies on and doesn't repeat.
 

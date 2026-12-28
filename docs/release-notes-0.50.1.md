@@ -32,10 +32,10 @@ This release also carries the unchanged `Riff-0.50.0.msi` (Windows 10 22H2 / Win
 
 ## Candidate
 
-**0.50.1** for Android (Riff and Riff+, version code 40), built from commit `34577476` (`sourceState = clean`).
+**0.50.1** for Android (Riff and Riff+, version code 40), built from commit `e8db0523` (`sourceState = clean`).
 
 - **Unit suites:** Riff 2,453 tests (330 suites) and Riff+ 2,642 tests (376 suites), 0 failures, 0 errors, 0 skipped.
-- **PR lane** (`pr-20261217T104418Z` on `f680f251`): **PASS_LOCAL** on all 9 gates for both editions (script tests, static checks, build, artifact identity, JVM tests, release lint, release content, APK checks and solver seam).
+- **PR lane** (`pr-20261217T104418Z` on `84e7c232`): **PASS_LOCAL** on all 9 gates for both editions (script tests, static checks, build, artifact identity, JVM tests, release lint, release content, APK checks and solver seam).
 - **Emulator lanes** (headless x86_64 emulators, network off):
   - **API 31:** Riff 81/81 **PASS_LOCAL** (`emulator-20261217T115305Z`); Riff+ 81/81 **PASS_LOCAL** (`emulator-20261217T120658Z`).
   - **API 33:** Riff 81/81 **PASS_LOCAL** (`emulator-20261217T122159Z`); Riff+ 81/81 **PASS_LOCAL** (`emulator-20261217T123406Z`).

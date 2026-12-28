@@ -7,7 +7,7 @@
 
 **Starting Baseline (Observed & Measured Read-Only on 6 December 2026):**
 - Desktop version: `0.45.0` ([`desktop/build.gradle.kts:88`](../../desktop/build.gradle.kts))
-- Mobile reference: `0.50.0` (`versionCode = 39`, 116 non-merge commits `5ab66979..5bab9481`, none modifying desktop)
+- Mobile reference: `0.50.0` (`versionCode = 39`, 116 non-merge commits `bca78307..2a680866`, none modifying desktop)
 - `desktop-data` SQLite `user_version`: **18** ([`SqliteLibraryRepository.kt:59`](../../desktop-data/src/main/kotlin/com/musicglass/data/SqliteLibraryRepository.kt))
 - Audio IPC protocol: **`riff-audio/2.25`** (`MAJOR = 2`, `MINOR = 25`, [`AudioContract.kt:8-11`](../../desktop/src/main/kotlin/com/musicglass/desktop/AudioContract.kt))
 - Packaged image (`desktop/build/compose/binaries/main/app/Riff`): **`337,540,557 B` (321.90 MiB)** across 280 files (`app/`: 272.77 MiB incl. `app/native/`: 112.56 MiB and 90 unshrunk JARs: 136.74 MiB; `runtime/`: 48.28 MiB, zero CDS `*.jsa`)
@@ -181,9 +181,9 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
 - [x] **T1.6 — Critical `0.50.0` Provider & Classification Fixes (`0.50.0 Phase 1.1, 1.2, 1.3`)**
   - **Files:** new `desktop/src/main/kotlin/com/musicglass/desktop/PlainPlayers.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/DesktopProvider.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/DesktopCatalogParser.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/DesktopSessionRepository.kt`, `docs/desktop/ported-files.json`
   - **Exact Spec:**
-    - **`PlainPlayers` (`ae64d0ef`):** Port `app/src/main/java/com/musicglass/personal/PlainPlayers.kt` and wrap `YtConfigParserImpl` in `DesktopProvider.kt` so `player_ias_tcl` URLs resolve as plain `player_ias` (`signatureTimestamp / 1000`), fixing ~50% random live-station cold-start failures.
-    - **Song-in-Podcast Fix (`c273fcb3`):** Update `DesktopCatalogParser.kt` so `MUSIC_VIDEO_TYPE_PODCAST_EPISODE` items that name an artist and have no podcast show (`albumId` not starting with `MPSP`) remain `CatalogKind.Song` (counted in Encore, played as music); normalize restored saved queues in `DesktopSessionRepository`.
-    - **Music Video Flags (`e2d95348`):** Preserve `musicVideo` and `isMusic` flags across catalog, queue entries, and playback handoff, exposing `Play as a song` action on music-video items.
+    - **`PlainPlayers` (`9cdbfe44`):** Port `app/src/main/java/com/musicglass/personal/PlainPlayers.kt` and wrap `YtConfigParserImpl` in `DesktopProvider.kt` so `player_ias_tcl` URLs resolve as plain `player_ias` (`signatureTimestamp / 1000`), fixing ~50% random live-station cold-start failures.
+    - **Song-in-Podcast Fix (`e123c7be`):** Update `DesktopCatalogParser.kt` so `MUSIC_VIDEO_TYPE_PODCAST_EPISODE` items that name an artist and have no podcast show (`albumId` not starting with `MPSP`) remain `CatalogKind.Song` (counted in Encore, played as music); normalize restored saved queues in `DesktopSessionRepository`.
+    - **Music Video Flags (`0d2477ba`):** Preserve `musicVideo` and `isMusic` flags across catalog, queue entries, and playback handoff, exposing `Play as a song` action on music-video items.
     - Register ported commit hashes in `docs/desktop/ported-files.json`.
   - **Verification:** Port/add unit tests for `PlainPlayersTest`, song-in-podcast classification + saved-queue normalization, and `musicVideo`/`isMusic` round-trip in `:desktop:test`.
 
@@ -287,7 +287,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
   - **Files:** `ui/screens/LibraryTables.kt:54, 68-74`, `ui/screens/LibraryStage.kt:106`, `ui/screens/ImmersiveCollection.kt:26, 37`, `ui/screens/CollectionPage.kt`, `ui/screens/CatalogBrowserStage.kt`, `ui/screens/ArtistPage.kt`
   - **Exact Spec:**
     - **`UI-12`:** Remove the outer `AnimatedContent(targetState = sorted)` in `LibraryTables.kt:54` that mounts two simultaneous `RiffLazyColumn`s on one `listState`; use `Modifier.animateItem()` per row (matching `QueuePanel.kt:339`).
-    - **`UI-17` + `0.50.0 Phase 1.5` (`36f9baf2`):** Add stable composite keys & `contentType` to every `LazyColumn`/`RiffAdaptiveGrid` (`LibraryStage`, `ImmersiveCollection`, `CollectionPage`, `CatalogBrowserStage`, `ArtistPage`) so duplicate YouTube `browseId`s never collide and row hover/menu state follows items; auto-fetch page 2 whenever page 1 fails to fill the viewport.
+    - **`UI-17` + `0.50.0 Phase 1.5` (`f62a5e22`):** Add stable composite keys & `contentType` to every `LazyColumn`/`RiffAdaptiveGrid` (`LibraryStage`, `ImmersiveCollection`, `CollectionPage`, `CatalogBrowserStage`, `ArtistPage`) so duplicate YouTube `browseId`s never collide and row hover/menu state follows items; auto-fetch page 2 whenever page 1 fails to fill the viewport.
   - **Verification:** Add `ImageComposeScene` list-rotation + 40-row sort tests + duplicate-`browseId` key safety test in `:desktop:test`.
 
 - [x] **T3.5 — Deduplicate Artwork Cache Sizes, Eliminate EDT Rasterization & Add SMTC Artwork Preload (`UI-14`, `UI-15`, `UI-19`, `0.50.0 Phase 1.6`)**
@@ -296,7 +296,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
     - **`UI-14`:** Replace unbounded `"$key@$pixels"` cache variants with at most 3 canonical size buckets (`128`, `512`, `1200`) or single largest-size reuse per `key`, preventing one 1200² cover from consuming 23 MB of the 64 MB cap across 4 surfaces.
     - **`UI-15`:** Validate opacity via `BufferedImage.TYPE_INT_RGB` in `ArtworkBitmap.kt` and install pixels directly without allocating an extra 5.76 MB intermediate `ByteArray` and running 1.44M per-pixel `require` checks.
     - **`UI-19`:** Generate `likedMusicArt` off the EDT via `produceState(..., Dispatchers.Default)` in `TrackArtwork.kt:40`, caching one cap-sized bitmap instead of retaining every clamped size forever.
-    - **`0.50.0 Phase 1.6` (`9064f0b8`):** Pre-resolve & cache the next queue entry's artwork in `ArtworkRepository` / `DesktopOSCoordinator` so Windows SMTC updates title + cover atomically on track change without late thumbnail lag.
+    - **`0.50.0 Phase 1.6` (`0cbbaed3`):** Pre-resolve & cache the next queue entry's artwork in `ArtworkRepository` / `DesktopOSCoordinator` so Windows SMTC updates title + cover atomically on track change without late thumbnail lag.
   - **Verification:** Unit tests asserting single decode/entry across 96→512 px requests, `!SwingUtilities.isEventDispatchThread()` for `likedMusicArt`, and next-track SMTC artwork pre-warm; JFR `ObjectAllocationInNewTLAB` over 50 `ingest()` calls.
 
 ---
@@ -370,7 +370,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
   - **Exact Spec:**
     - Port progressive row sizing (current track largest, next 3 stepping down, remainder compact) while keeping `LazyColumn` smooth for 1,000+ rows with stable keys and `Modifier.animateItem()`.
     - Update drag-target hit-testing math for unequal row heights; support hold-anywhere-to-drag alongside handle drag.
-    - Port `QueueTime` real-time start times (accounting for playback speed; hidden when paused, duration unknown, or repeat-one), footer remaining/end-time summary, `"Autoplay"` section grouping, song-tinted backdrop (`LocalPageTint`), and matched shuffle/repeat icons (`f57d8628`).
+    - Port `QueueTime` real-time start times (accounting for playback speed; hidden when paused, duration unknown, or repeat-one), footer remaining/end-time summary, `"Autoplay"` section grouping, song-tinted backdrop (`LocalPageTint`), and matched shuffle/repeat icons (`62e19d6c`).
   - **Verification:** Unit tests for `QueueTime` speed/repeat/paused edge cases, unequal-height drag reorder math, and 1,000-row compose smoke; `:desktop:renderGallery :desktop:auditSweep`.
 
 - [x] **T6.2 — Artist Page Rebuild (`0.50.0 Phase 5.1`)**
@@ -406,7 +406,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
   - **Files:** `ui/screens/SearchStage.kt`, `ui/screens/LibraryStage.kt`
   - **Exact Spec:**
     - **Search:** Default to **Dark glow**; category pills smoothly `animateScrollToItem` to matching shelf headings in `"All"` mode; compact song rows & smaller recent artist cards; growing **Best Match** hero card + `"Also called …"` disambiguation; clickable artist names on every result/recent card navigating to `ArtistPage`; persist recent finds via `RecentSearchRepository` (`T2.1`, max 30 per account, excluded from `riff-sync` & portable export).
-    - **Library:** Add **Drift Field** view toggle beside desktop's `List` / `LibraryTable` view (preserving 50k-row table sorting, multi-select, and `D32` substring search); keep `History`, `Downloads`, `On this PC`, `Encore` shortcuts always visible; deduplicate `Liked songs`, keep `Playlists on this PC` separated from YouTube playlists, and enforce ≥48 dp separation on signed-out `All` pills (`436f267a`).
+    - **Library:** Add **Drift Field** view toggle beside desktop's `List` / `LibraryTable` view (preserving 50k-row table sorting, multi-select, and `D32` substring search); keep `History`, `Downloads`, `On this PC`, `Encore` shortcuts always visible; deduplicate `Liked songs`, keep `Playlists on this PC` separated from YouTube playlists, and enforce ≥48 dp separation on signed-out `All` pills (`95cb7828`).
   - **Verification:** `:desktop:test`, `:desktop:largeLibraryTimingTest`, `:desktop:renderGallery`, `:desktop:auditSweep`, `:desktop:auditWalk`.
 
 ---
@@ -535,7 +535,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
 - [x] **T9.6 — Live Station Sound-Only Default, Live Edge (`seekToLive`) & SABR Look-Ahead (`0.50.0 Phase 1.4`, `AUDIO-23`, `G6a`)**
   - **Files:** `DesktopProvider.kt:110-122, 343-348`, `StreamHints.kt:24-28`, `AudioContract.kt`, `DesktopAudioRuntime.kt`, live HLS reader
   - **Exact Spec:**
-    - **`0.50.0 Phase 1.4` (`e1107291`, `4ff77aad`, `fb718116`):** Port `LiveSound` / `YouTubeHlsManifest` live-edge rules so live stations start at live edge (not `position 0`), track DVR window + `behindLiveMs`, support `AudioCommand.SeekToLive`, default signed-in stations to audio-only (remembering 403 refusal for 7 days), and pick lowest-overhead stream signed out.
+    - **`0.50.0 Phase 1.4` (`c3f1e2a2`, `268c3fe3`, `fbb348e8`):** Port `LiveSound` / `YouTubeHlsManifest` live-edge rules so live stations start at live edge (not `position 0`), track DVR window + `behindLiveMs`, support `AudioCommand.SeekToLive`, default signed-in stations to audio-only (remembering 403 refusal for 7 days), and pick lowest-overhead stream signed out.
     - **`AUDIO-23` (if G6a = Yes):** Cache resolved signed-out SABR stream parameters (with expiry, in-memory only, account-scoped) to recreate one-shot bootstrap on open without a second `/player` call, and optionally persist completed SABR streams through `PersistentAudioBlocks`.
   - **Verification:** Unit tests for HLS live-edge start, 7-day 403 refusal memory, `SeekToLive`, and `:desktop:probeDesktopProvider` signed out (1 lookup instead of 2).
 

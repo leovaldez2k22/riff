@@ -6,7 +6,7 @@ matrix (section 16, 62 cases), the UX01-UX10 journeys (section Q12), the invaria
 package's acceptance in `execution-ledger.md`. Bugs are in `q18-bugs.md`. The second pass, after the fix package,
 updates every row the fixes touch and is the input to C9.
 
-Second pass, 19 October 2026 (Q19C5), on the source at 6328a8d after Q18F and Q19F: every row the fixes touched is
+Second pass, 19 October 2026 (Q19C5), on the source at 1a09526 after Q18F and Q19F: every row the fixes touched is
 updated, every TODO is resolved, and the new cases are in section 7. A row whose bug is fixed but whose device check has
 not run is BLOCKED (the phone and the accounts are not attached in Q19C), never PASS. "Q19C2" means the emulator lane on
 API 31, 33 and 36 with the network off (51 tests each).
@@ -25,7 +25,7 @@ Status words, and only these:
 
 A row's status is its weakest part, in the order FAIL, BLOCKED, DEFERRED, TODO, PASS. DECLINED rows are counted apart. "JVM" means JVM or
 Robolectric tests in the pull-request lane (1006 tests at C6, 0 failures); "emulator" means the fixture lane on
-API 31, 33 and 36 (51 tests each, C2); "phone" means the owner's I2217, Android 16, Riff Preview 7f7ab8e unless
+API 31, 33 and 36 (51 tests each, C2); "phone" means the owner's I2217, Android 16, Riff Preview 9783bdf unless
 stated; "B1" means the same 51 instrumented tests on that phone (Riff Debug, 51 of 51).
 
 All evidence below was taken on builds before the fix package. Code changes invalidate the affected rows (plan
@@ -64,12 +64,12 @@ section 18); C9 reruns them on the final candidate.
 | PLY01 pause before resolution | PlaybackStateTest pause while reading; PlaybackOrderDeviceTest (emulator, B1) | B3 step 2: paused 0.3 s after choosing, nothing in 20 s | PASS | |
 | PLY02 rapid skips, replacement | PlaybackStateTest, QueueCoordinatorTest; PlaybackOrderDeviceTest (emulator, B1) | B3 step 1: three tiles in 0.66 s, only the last plays | PASS | |
 | PLY03 Wi-Fi/mobile handover | PlaybackRecoveryTest (JVM) | B3 step 5: Wi-Fi off 33 s on mobile data, continuous | PASS | |
-| PLY04 offline 60 s then online | PlaybackRecoveryTest (virtual time); RecoveryDeviceTest (emulator, B1 with VPN off) | B3 6a and 6b PASS with the VPN off. Q19B (22 Oct, Riff Debug 1880301): offline 40 s, the session BUFFERING throughout and PLAYING again on reconnect, never ERROR (Q18-020, artifacts/quality/q19/day22/b3b/q18-020-states-2.txt); while waiting the button reads Play (Q18-076, Low) | PASS | the VPN case on the phone DECLINED by the owner (22 Oct, Q18-017); Q18-076 |
+| PLY04 offline 60 s then online | PlaybackRecoveryTest (virtual time); RecoveryDeviceTest (emulator, B1 with VPN off) | B3 6a and 6b PASS with the VPN off. Q19B (22 Oct, Riff Debug 98b6a92): offline 40 s, the session BUFFERING throughout and PLAYING again on reconnect, never ERROR (Q18-020, artifacts/quality/q19/day22/b3b/q18-020-states-2.txt); while waiting the button reads Play (Q18-076, Low) | PASS | the VPN case on the phone DECLINED by the owner (22 Oct, Q18-017); Q18-076 |
 | PLY05 rejected or expired stream | PlaybackRecoveryTest (AttestationExpired, 403/410 refreshed once), SabrRecoveryPolicyTest (JVM) | Retired as a device case (owner, 19 Oct 2026): ordinary playback never uses the SABR transport where the fault hook sits | PASS (JVM only) | Q18-029 closed |
-| PLY06 solver death | SolverFailClosedTest, PlaybackRecoveryTest (JVM, fake solver) | B4: one crash recovers. Q19B (22 Oct, Riff Debug 1880301): solver kept down, "Online playback resolver unavailable" with Retry, class solver, exactly three attempts (Q18-022, artifacts/quality/q19/day22/b3a) | PASS | |
+| PLY06 solver death | SolverFailClosedTest, PlaybackRecoveryTest (JVM, fake solver) | B4: one crash recovers. Q19B (22 Oct, Riff Debug 98b6a92): solver kept down, "Online playback resolver unavailable" with Retry, class solver, exactly three attempts (Q18-022, artifacts/quality/q19/day22/b3a) | PASS | |
 | PLY07 main-process death | PlaybackOrderDeviceTest process-death steps (emulator: 3,082 ms lost, bound 6,500) | B3 step 4: queue back paused, resumes from 22.2 s; shows 0:00 until Play | PASS | Q18-019 (Low, display) |
 | PLY08 focus, call, noisy route | Q08 focus tests (emulator, another focus request) | A3: notification duck, real call, earbud pause and next, earbuds into the case and Bluetooth off, all during a blend. Car head unit BLOCKED (none) | PASS | car: BLOCKED, optional in the split |
-| PLY09 unknown outcome mutation | ProviderMutationTest (eight unreadable answers, reconcile before retry) (JVM) | Q19B owner session (22 Oct, dummy account): like and Not interested reach YouTube; the unlike reports success but the song stays in Liked songs (Q18-080); no playlist edit possible (Q18-081) | BLOCKED | Q18-080 and Q18-081 fixed in Q19G (44bd38a); the unlike and a playlist edit on the dummy account again on rc7 |
+| PLY09 unknown outcome mutation | ProviderMutationTest (eight unreadable answers, reconcile before retry) (JVM) | Q19B owner session (22 Oct, dummy account): like and Not interested reach YouTube; the unlike reports success but the song stays in Liked songs (Q18-080); no playlist edit possible (Q18-081) | BLOCKED | Q18-080 and Q18-081 fixed in Q19G (03fa8d2); the unlike and a playlist edit on the dummy account again on rc7 |
 | QUE01 authored duplicates | PlaybackStateTest, QueueRegressionTest; PlaybackOrderDeviceTest (emulator, B1) | B3 step 3: menus cannot make two copies; Add to queue says "Added" when it adds nothing | PASS | Q18-018 (Low) |
 | QUE02 filter or sort then play | CollectionToolsTest.alphabeticalSortingAndFilteringDoNotLoseNativeQueuePosition, CollectionSortMenuTest, QueueRegressionTest | A4 UX03 | PASS | |
 | QUE03 remove final item | PlaybackStateTest (only entry: empty paused queue); emulator through the gateway | Widgets after an emptied queue not looked at | PASS | |
@@ -83,14 +83,14 @@ section 18); C9 reruns them on the final candidate.
 | XFD02 buffer, late start, early end | CrossfadeOwnerTest; CrossfadeFixtureDeviceTest two-player cases | none needed beyond A2 | PASS | |
 | XFD03 pause, seek, skip, off, switch | CrossfadeFixtureDeviceTest (created and released counts equal) | A2 step 3; A3 steps 2-5 (fading-out song released in 9-54 ms) | PASS | |
 | XFD04 boost and sleep | VolumeBoostTest, CrossfadeOwnerTest; CrossfadeFixtureDeviceTest boost at maximum, sleep timer in a blend | A2 steps 3 and 4 (200 and 300 %) | PASS | |
-| AUD01 normalization on | LoudnessNormalizationTest (20, JVM); NormalizationDeviceTest (9, emulator, B1) | A2 step 5 by ear. Q19B B7 (22 Oct, Riff Debug signed out): Normalize volume on, three streamed songs, no gain logged (artifacts/quality/q19/day22/b7/loudness.txt) | BLOCKED | Q18-077 fixed as far as code can (90822b3: each track logs its loudness); by ear and loudness_track on rc7 |
+| AUD01 normalization on | LoudnessNormalizationTest (20, JVM); NormalizationDeviceTest (9, emulator, B1) | A2 step 5 by ear. Q19B B7 (22 Oct, Riff Debug signed out): Normalize volume on, three streamed songs, no gain logged (artifacts/quality/q19/day22/b7/loudness.txt) | BLOCKED | Q18-077 fixed as far as code can (c7bac38: each track logs its loudness); by ear and loudness_track on rc7 |
 | AUD02 normalization off or missing | LoudnessNormalizationTest, NormalizationDeviceTest | none needed | PASS | |
 
 ### Downloads
 
 | Case | Tests | Device and manual | Status | Open |
 |---|---|---|---|---|
-| DLD01 kill each transfer phase | DownloadEngineTest six stop points, DownloadReconcileTest each stored state (JVM) | Q19B B3b (22 Oct, Riff Debug 1880301): killed while Downloading, killed while Saving artwork and lyrics, and through a reboot; each time requeued and finished soon after Riff was opened (Q18-021, artifacts/quality/q19/day22/b3b) | PASS | |
+| DLD01 kill each transfer phase | DownloadEngineTest six stop points, DownloadReconcileTest each stored state (JVM) | Q19B B3b (22 Oct, Riff Debug 98b6a92): killed while Downloading, killed while Saving artwork and lyrics, and through a reboot; each time requeued and finished soon after Riff was opened (Q18-021, artifacts/quality/q19/day22/b3b) | PASS | |
 | DLD02 bad range, 403, truncate, full disk | DownloadEngineTest; DownloadLifecycleDeviceTest truncated and wrong duration (emulator, B1) | none needed | PASS | |
 | DLD03 offline bundle restart and seek | DownloadLifecycleDeviceTest (emulator; B1 offline with the VPN off) | B8: 2 h offline soak, every song from its download, no stream lookup | PASS | |
 | DLD04 clear playback cache | DownloadControlsTest (JVM) | Not tapped on the phone (destructive, owner's data) | PASS | |
@@ -102,7 +102,7 @@ section 18); C9 reruns them on the final candidate.
 | Case | Tests | Device and manual | Status | Open |
 |---|---|---|---|---|
 | CAT01 unknown or malformed renderer | ProviderFixtureTest unknown-renderers.json, emptyAndBareAnswersParseToNothing, ProviderContractTest | Live answers in B10 | PASS | |
-| CAT02 continuation loop and cap | ProviderContractTest (repeated token, cycles, page limit), CollectionTruncationUiTest | Playlists over 100 and 2,000 songs in B10; Q19B 23 Oct, Riff Preview rc6, dummy account: The Hits: '90s queued all 120 songs (YouTube: 120); THE LONGEST MIXTAPE (YouTube: 940 tracks, about 910 playable) queued 815 with no notice (Q18-095); no public playlist over 2,000 found, so the cap is checked by the JVM tests only | BLOCKED | Q18-095 fixed in Q19G (bb311b3); THE LONGEST MIXTAPE again on rc7; the 2,000 cap on a live list when one is found |
+| CAT02 continuation loop and cap | ProviderContractTest (repeated token, cycles, page limit), CollectionTruncationUiTest | Playlists over 100 and 2,000 songs in B10; Q19B 23 Oct, Riff Preview rc6, dummy account: The Hits: '90s queued all 120 songs (YouTube: 120); THE LONGEST MIXTAPE (YouTube: 940 tracks, about 910 playable) queued 815 with no notice (Q18-095); no public playlist over 2,000 found, so the cap is checked by the JVM tests only | BLOCKED | Q18-095 fixed in Q19G (a811c92); THE LONGEST MIXTAPE again on rc7; the 2,000 cap on a live list when one is found |
 | CAT03 HTTP 200 rejected edit | ProviderMutationTest, ProviderContractTest errors inside 200 | Q19B owner session (22 Oct): the dummy account has no playlist and Riff cannot create one (Q18-081) | BLOCKED | Q18-081, then a live playlist edit on the dummy account |
 | CAT04 provider native sort | ProviderCatalogTest.playlistSortsUseOnlyProviderCommands (JVM); PlaylistSortDeviceTest.nativeSortPreferencesReloadEveryTrackAndRestoreOriginalSelection is a live test in no lane | PlaylistSortDeviceTest or the same steps on the test account in B10, preference restored; Q19B 23 Oct, Riff Preview rc6: the dummy account owns no playlist (Q18-081); Liked Music shows no sort; a public playlist (The Hits: '90s) offers only Riff's own sorts (Newest and Oldest disabled, no YouTube sort) | BLOCKED | Q18-081, then the sorts on a playlist the dummy account owns, preference restored |
 | LYR01 word, line, plain, none | ProviderFixtureTest.timedAndPlainLyricsAreToldApart, LyricsTest, LyricsPreloadTest, LyricsKaraokeTest | Q19B B3a (22 Oct, Riff Preview rc6): "Delicate" still read Line synced, Better Lyrics · Kugou; the owner, 23 Oct: Delicate now has word-synced lyrics (Q18-075 closed) | PASS | none |
@@ -113,7 +113,7 @@ section 18); C9 reruns them on the final candidate.
 | Case | Tests | Device and manual | Status | Open |
 |---|---|---|---|---|
 | A11Y01 TalkBack and keyboard | AccessibilitySemanticsTest, PlayerControlSemanticsTest, the three sweeps (JVM) | A4 TalkBack: UX01-06, 08-10 and widgets PASS; download phases never announced; four Settings sliders unnamed; "Back to Back". Keyboard: BLOCKED, no keyboard (A5) | BLOCKED | TalkBack DECLINED for Q19 by the owner (19 Oct 2026: no TalkBack checks); Q18-031, Q18-033, Q18-011, Q18-032 fixed in Q18F (JVM sweeps); keyboard BLOCKED, no keyboard; download announcements and slider names by ear are not rerun |
-| A11Y02 200 % text, RTL, narrow, landscape | AccessibilitySweepTest, ...LargeWindowTest, ...LandscapeTest, PseudoLocaleSweepTest; q13-screens (90 pictures) | Q19B B3c (22 Oct, Riff Preview rc6, screen trees): Home, Settings, player, queue and lyrics at 200 % text and in landscape, no text past the edge, no crash. The owner by eye (22 Oct): landscape Settings reaches About, nothing cut off; the queue at 200 % is squeezed with Close queue cut off (upright) or not shown (landscape), and the player stops scrolling (artifacts/quality/q19/day22/owner) | BLOCKED | Q18-079 fixed in Q19G (46b8484); G3 on rc7 at the largest font, upright and landscape |
+| A11Y02 200 % text, RTL, narrow, landscape | AccessibilitySweepTest, ...LargeWindowTest, ...LandscapeTest, PseudoLocaleSweepTest; q13-screens (90 pictures) | Q19B B3c (22 Oct, Riff Preview rc6, screen trees): Home, Settings, player, queue and lyrics at 200 % text and in landscape, no text past the edge, no crash. The owner by eye (22 Oct): landscape Settings reaches About, nothing cut off; the queue at 200 % is squeezed with Close queue cut off (upright) or not shown (landscape), and the player stops scrolling (artifacts/quality/q19/day22/owner) | BLOCKED | Q18-079 fixed in Q19G (99d43dc); G3 on rc7 at the largest font, upright and landscape |
 | A11Y03 motion and contrast | AccessibilitySemanticsTest reduced motion, ContrastTest (arithmetic) | A1 step 6: Remove animations, nothing moves, glow kept | PASS | owner decision on darker scrims open (split, owner decisions) |
 
 ### Security, release and diagnostics
@@ -123,7 +123,7 @@ section 18); C9 reruns them on the final candidate.
 | SEC01 host lookalike, intent, TLS | WebBoundariesTest (JVM) | B11 sign-in browser; one blocked host during a sign-in that succeeded | PASS | Q18-027, Q18-028 (Low) |
 | SEC02 foreign custom command | WebBoundariesTest | C3 emulator and B11 phone with test.riff.foreign: queue edits refused, transport allowed | PASS | |
 | SEC03 adversarial diagnostics | DiagnosticEventTest, ExitDiagnosticsTest, ServiceStopDiagnosticsTest | Q15A ring read back; C7 sweep of repo, APK, archive | PASS | |
-| REL01 candidate APK | check_release_content.py (18 checks), test_check_release_content.py | Q17: 0.10.0-rc1 signed, certificate equal to rc20, non-debuggable, no fixtures. Must be repeated on the final candidate | PASS | on the signed 0.10.0-rc2 and rc2-preview with Q18-043 and Q18-047 fixed (6bcce26): every check including the pinned certificate; again on the signed 0.10.0-rc4 and rc4-preview (C8, 20 Oct): 20 of 20 each; repeat on the final candidate (R2) |
+| REL01 candidate APK | check_release_content.py (18 checks), test_check_release_content.py | Q17: 0.10.0-rc1 signed, certificate equal to rc20, non-debuggable, no fixtures. Must be repeated on the final candidate | PASS | on the signed 0.10.0-rc2 and rc2-preview with Q18-043 and Q18-047 fixed (9012924): every check including the pinned certificate; again on the signed 0.10.0-rc4 and rc4-preview (C8, 20 Oct): 20 of 20 each; repeat on the final candidate (R2) |
 | REL02 in-place upgrade | LegacyUpgradeDeviceTest (emulator, B1) | Q17 packaging lane: rc20 to rc1 on the emulator, data kept. Over the owner's real rc20: A7 | DEFERRED | emulator half PASS (Q19C6: rc20 with its data, then the signed rc2 over it on a fresh API 36 emulator: first-install time kept, no file lost, the retired-content migration ran, Home opens; again with the signed rc4 (C6, 20 Oct): packaging lane PASS, all 18 of rc20's files kept, Q18-054 found); over the owner's real rc20: R3 |
 | REL03 evidence mismatch | test_collect_results.py (stale, mismatched, incomplete rejected), test_verify.py | Seen working: q04-debug-04/05, q07 fixture, q16a, q17a runs refused | PASS | |
 | REL04 interim release R1 | none | Q05R declined by the owner on 19 October 2026: no interim release; only the final candidate is prepared | DECLINED | none |
@@ -133,7 +133,7 @@ section 18); C9 reruns them on the final candidate.
 | UPD01 update feed | UpdateNoticeTest (12, scripted feed) | No public release feed exists; D1 (19 Oct): personal use only, nothing published, so no feed will exist | DECLINED | none; publishing later reopens it (Q12A rerun steps) |
 | UPD02 update check off | UpdateNoticeTest (zero requests) | none needed | PASS | |
 | DIAG01 exit diagnostics | ExitDiagnosticsTest, DiagnosticsScreenTest; Q15A on the emulator (crash in each process, force-stop, SIGKILL) | ANR and low memory by scripted records only; Diagnostics screen not looked at on the phone | PASS | |
-| PERF01 Baseline Profile | release-content check (profile packaged), Q14 baseline-prof.txt | Q19B6 (22 Oct, rc6): the Macrobenchmark lane runs now, but its cold-start test reports the app "did not open" (Q18-074). By hand, 15 cold starts each: about 1.5 s to fully drawn with the profile, 1.6 s without (artifacts/quality/q19/day22/b6-hand) | BLOCKED | Q18-074 harness fixed in Q19G (46b8484); the benchmark lane on rc7, then the Macrobenchmark comparison |
+| PERF01 Baseline Profile | release-content check (profile packaged), Q14 baseline-prof.txt | Q19B6 (22 Oct, rc6): the Macrobenchmark lane runs now, but its cold-start test reports the app "did not open" (Q18-074). By hand, 15 cold starts each: about 1.5 s to fully drawn with the profile, 1.6 s without (artifacts/quality/q19/day22/b6-hand) | BLOCKED | Q18-074 harness fixed in Q19G (99d43dc); the benchmark lane on rc7, then the Macrobenchmark comparison |
 
 ## 2. Journeys UX01-UX10 (plan Q12 and Q13)
 
@@ -164,7 +164,7 @@ Tests per journey are listed in `core-journeys.md`. The phone walk-through is A4
 | I06 cache clearing keeps downloads; deletion in owned paths | DLD04; OfflineMusicStore.deleteScope canonical parent tests | PASS |
 | I07 one crossfade gain owner | XFD04, AUD01 | PASS |
 | I08 states truthful and actionable | UX09; Q19B (22 Oct, Riff Debug): the kept-down solver shows "Online playback resolver unavailable" with Retry (Q18-022) | PASS |
-| I09 release has no stress or fixture entry points | REL01 release-content check | PASS on rc1, on the unsigned build of 6328a8d (Q19C1) on the signed 0.10.0-rc2 and rc2-preview (Q19C6), and on the signed rc4 and rc4-preview (C8): no test, stress, fixture or benchmark entry, file or class |
+| I09 release has no stress or fixture entry points | REL01 release-content check | PASS on rc1, on the unsigned build of 1a09526 (Q19C1) on the signed 0.10.0-rc2 and rc2-preview (Q19C6), and on the signed rc4 and rc4-preview (C8): no test, stress, fixture or benchmark entry, file or class |
 | I10 ambiguous legacy data preserved | DAT04 | PASS |
 | I11 complete offline bundles need no provider | DLD03, B8 | PASS |
 | I12 local deletion never changes the provider | Q05 by construction (no provider dependency); Q05A import has no network client | PASS (by construction) |
@@ -219,10 +219,10 @@ Each is read as follows; none is counted as PASS.
 |---|---|---|---|---|
 | F1 lyric lines not clipped; the Aurora look (Q18-037, Q18-036) | LyricsShareTest (the clip, the tint behind the line, four looks), artifacts/quality/q19/f1/aurora-card.png | B4 on the phone (signed rc2 Preview, signed out): hold picks a line with the tint, a second line added, the four looks readable (artifacts/quality/q19/b4/06-looks-strip.png). The owner names the look: A3; Q19A A3 (21 Oct, rc6): all four looks right; the owner names the fourth look Aurora, as built | PASS |  |
 | F2 real counts on screen 6; Checking plays in full (Q18-038, Q18-039) | SignInCountsTest, LikedSongsCountTest, SignInDesignTest (JVM) | Real numbers need a signed-in account: A2, A3; Q19A A2 (21 Oct, rc6): the owner signed in for real; sign-in animation fine; Q18-038 and Q18-039 accepted by the owner (21 Oct). The counts were not compared number by number with YouTube | PASS |  |
-| F3 lyric card share and save on a device | LyricShareDeviceTest: API 33 3 of 3; API 36 3 of 3; API 31 2 of 3 (Q18-045, a test fault); not in the lane's list (Q18-044) | B4 on the phone: Save wrote Pictures/Riff, pulled then deleted; the share sheet opened and was cancelled, but its preview was an older card (Q18-048, fixed in code in ec0f53c). LyricShareDeviceTest 3 of 3 on the phone (B1 lane) and on API 33; Q18-048 PASS (Q19A A3 by the owner; Q19B 23 Oct, a new address for each card) | PASS |  |
+| F3 lyric card share and save on a device | LyricShareDeviceTest: API 33 3 of 3; API 36 3 of 3; API 31 2 of 3 (Q18-045, a test fault); not in the lane's list (Q18-044) | B4 on the phone: Save wrote Pictures/Riff, pulled then deleted; the share sheet opened and was cancelled, but its preview was an older card (Q18-048, fixed in code in 39bd2e2). LyricShareDeviceTest 3 of 3 on the phone (B1 lane) and on API 33; Q18-048 PASS (Q19A A3 by the owner; Q19B 23 Oct, a new address for each card) | PASS |  |
 | F3 settings compartments | SettingsCompartmentsTest (JVM) | B1 device lane PASS on the phone; B4: all six sections open with their content (artifacts/quality/q19/b4/settings-strip.png) | PASS |  |
 | F4 lint and the new surfaces | lint 0 errors (Q19C1); lint-triage.md Q19F4; security-review.md section 9 | none needed | PASS | |
-| F5 plan 2 supplement (S00, S02, S03) | PlayerConfigBoundaryTest (PC01 to PC03, JVM); S00 in the ledger | S03 fetched and recorded with the owner's approval (8de0f4e); Q18-041 left as it is by the owner's decision | PASS |  |
+| F5 plan 2 supplement (S00, S02, S03) | PlayerConfigBoundaryTest (PC01 to PC03, JVM); S00 in the ledger | S03 fetched and recorded with the owner's approval (0da88d8); Q18-041 left as it is by the owner's decision | PASS |  |
 
 ### Sign-in screens without an account (Q19C3, SignInScreensDeviceTest)
 
@@ -247,7 +247,7 @@ artifacts/quality/q19/c3 (no personal data).
 | F6 the player's clock in hours | NowPlaying clock tests (JVM); OwnerFeaturesDeviceTest: 1:02:05 and -57:55 on a 2-hour episode, m:ss under an hour (API 31, 33, 36) | A long episode on the phone: player, mini player, notification (B11); the look (A3); Q19A A3 (21 Oct, rc6): an episode over an hour seeked past 1:00:00, hours in the player, mini player and notification (owner) | PASS |  |
 | F7 pins on speed dial | SpeedDialPinsTest, LocalDataTransferTest round trip (JVM); OwnerFeaturesDeviceTest: kept by a new store, drawn first with one badge each, the 28th refused (API 31, 33, 36) | Q19B B11 (22 Oct, Riff Preview rc6): a pin drawn first with its badge on Home in airplane mode, then removed (artifacts/quality/q19/day22/b11/f7.txt); the look in A3 | PASS | |
 | F8 frosted glass by default at 20 % | AccessibilitySettings default and kept choice: OwnerFeaturesDeviceTest (API 31, 33, 36); bar pictures on API 36 (artifacts/quality/q19/glass) | Q19B B11 (22 Oct): a cleared Riff Debug reads frosted glass on at 20 % (artifacts/quality/q19/day22/b11/f8.txt); B6: Home scroll 1.67 % janky frames at 20 %, 1.33 % off; the look in A3 | PASS | |
-| F9 backup on this phone | LocalBackupTest (9, JVM); OwnerFeaturesDeviceTest: MediaStore write, rewrite, read, Off removes (API 31, 33, 36) | Q19B B11 (22 Oct, Riff Debug 1880301, no account): Back up now, uninstall and reinstall, the restore offer, the folder picker, the setting back (shown only after a restart), Off removed this install's files (artifacts/quality/q19/day22/b11/f9.txt); Q18-078 | BLOCKED | Q18-078; the account's waiting file after its sign-in (A2) |
+| F9 backup on this phone | LocalBackupTest (9, JVM); OwnerFeaturesDeviceTest: MediaStore write, rewrite, read, Off removes (API 31, 33, 36) | Q19B B11 (22 Oct, Riff Debug 98b6a92, no account): Back up now, uninstall and reinstall, the restore offer, the folder picker, the setting back (shown only after a restart), Off removed this install's files (artifacts/quality/q19/day22/b11/f9.txt); Q18-078 | BLOCKED | Q18-078; the account's waiting file after its sign-in (A2) |
 | F10 Not interested reaches YouTube Music | ProviderMutationTest (3), NotInterestedUndoTest (4), JVM against recorded endpoints | Q19B owner session (22 Oct, Riff Preview rc6, dummy account): Not interested on a Home card, "Disliked on YouTube Music too", gone from Home, listed in Settings; Undo empties the list and the song is back on Home (artifacts/quality/q19/day22/owner/session.txt) | PASS | |
 | F3b a swipe back always goes to the song before | PlaybackToggleTest.theButtonRestartsAfterTenSecondsButASwipeAlwaysGoesToTheSongBefore (JVM, a recording player) | Swipe at 3 s and past 10 s, and the button past 10 s, on the phone (B4); Q19B 23 Oct, Riff Preview rc6: a swipe right on the cover at 3 s (No Scrubs to Killing Me Softly) and past 10 s (Killing Me Softly to Everybody) went to the song before; Previous past 10 s restarted the song (position 0) | PASS |  |
 
@@ -257,19 +257,19 @@ artifacts/quality/q19/c3 (no personal data).
 |---|---|---|---|---|
 | Q18-040 | see q18-bugs.md | accepted by the owner (21 Oct); the B5 capture is a screen capture, which the phone rule forbids, so covered by A2 as the Q19B plan set out; the missing email carries on in Q18-085 and Q18-088 | PASS | none (Q18-085, Q18-088) |
 | Q18-041 player config never fetched | PlayerConfigBoundaryTest | Owner's choice of (a), (b) or (c); timing in B3 | DECLINED | owner's decision 19 Oct 2026: left as it is |
-| Q18-042 static check | test_static_checks | none | PASS | fixed in Q19G (6bcce26) |
-| Q18-043 release-content check and the share provider | check_release_content.py | none | PASS | fixed in Q19G (6bcce26) |
-| Q18-044 lane omits LyricShareDeviceTest | verify.py | none | PASS | fixed in Q19G (6bcce26) |
-| Q18-045 LyricShareDeviceTest on API 31 | LyricShareDeviceTest | none | PASS | fixed in Q19G (6bcce26) |
-| Q18-046 Accounts screen looks | SignInScreensDeviceTest pictures | none | PASS | fixed in Q19G (6bcce26) |
-| Q18-047 release-content check skips the certificate of a v2-signed APK | check_release_content.py | none | PASS | fixed in Q19G (6bcce26) |
+| Q18-042 static check | test_static_checks | none | PASS | fixed in Q19G (9012924) |
+| Q18-043 release-content check and the share provider | check_release_content.py | none | PASS | fixed in Q19G (9012924) |
+| Q18-044 lane omits LyricShareDeviceTest | verify.py | none | PASS | fixed in Q19G (9012924) |
+| Q18-045 LyricShareDeviceTest on API 31 | LyricShareDeviceTest | none | PASS | fixed in Q19G (9012924) |
+| Q18-046 Accounts screen looks | SignInScreensDeviceTest pictures | none | PASS | fixed in Q19G (9012924) |
+| Q18-047 release-content check skips the certificate of a v2-signed APK | check_release_content.py | none | PASS | fixed in Q19G (9012924) |
 | Q18-048 share sheet shows an older card | LyricShareDeviceTest (the next card's address differs, one file kept) | Q19A A3 (21 Oct, rc6): the preview matched a second, different card (owner); Q19B 23 Oct, Riff Preview rc6: two different cards shared one after the other went out under two addresses (riff-lyrics-<time>.png, read from the share intent), nothing sent | PASS |  |
 | Q18-049 glass bars too clear over text | none yet | Home and Settings pictures (artifacts/quality/q19/b5) | DECLINED | not a bug (owner); remedy: frosted by default at 20 %, frost to the edges and bending at the rim; the look by eye in A3 |
-| Q18-050 benchmark lane stops on dependency verification | verify.py --lane benchmark | Q19B6 (22 Oct): the lane built, installed and ran on the phone | PASS | fixed in 10b96ac; its test failures are Q18-073 and Q18-074 |
+| Q18-050 benchmark lane stops on dependency verification | verify.py --lane benchmark | Q19B6 (22 Oct): the lane built, installed and ran on the phone | PASS | fixed in 8a25e5d; its test failures are Q18-073 and Q18-074 |
 | Q18-051 start-up crash reading the provider's state | HomePrefetchTest.theProviderIsBuiltOnTheCallersThreadBeforeAnyScreenReadsIt (JVM) | Q19B B3a (22 Oct, Riff Preview rc6): ten cold starts, five offline, no crash (artifacts/quality/q19/day22/b3a/coldstarts.txt) | PASS | |
-| Q18-052 a backup removed a waiting import's working copy | LocalBackupTest.aBackupWrittenWhileAnImportWaitsLeavesTheImportsCopyAlone; LocalDataTransferDeviceTest | Found by the C7 lane on API 33 (2 cases); after the fix the lanes pass on API 31, 33 and 36 | PASS | fixed in bb37685; on the phone with B1 |
-| Q18-053 the restore after a reinstall brought nothing back | LocalBackupTest.anEmptyNewInstallNeverOutrunsTheRealBackup | The reinstall by hand on API 33 (artifacts/quality/q19/c7/reinstall2): restored with its notice, the pin on Home offline; Not now kept the offer away and later backups wrote over one file | PASS | fixed in 47bcb8b; on the phone: B11 |
-| Q18-054 a restore offered after an update | LocalBackupTest.anUpdateIsNeverOfferedARestore | Found in C6 on the signed rc4 over rc20 (artifacts/quality/q19/c8/c6) | BLOCKED | fixed in code (9117a18) after rc4 was signed; C6 on the next candidate |
+| Q18-052 a backup removed a waiting import's working copy | LocalBackupTest.aBackupWrittenWhileAnImportWaitsLeavesTheImportsCopyAlone; LocalDataTransferDeviceTest | Found by the C7 lane on API 33 (2 cases); after the fix the lanes pass on API 31, 33 and 36 | PASS | fixed in 4949fcc; on the phone with B1 |
+| Q18-053 the restore after a reinstall brought nothing back | LocalBackupTest.anEmptyNewInstallNeverOutrunsTheRealBackup | The reinstall by hand on API 33 (artifacts/quality/q19/c7/reinstall2): restored with its notice, the pin on Home offline; Not now kept the offer away and later backups wrote over one file | PASS | fixed in afd1d5c; on the phone: B11 |
+| Q18-054 a restore offered after an update | LocalBackupTest.anUpdateIsNeverOfferedARestore | Found in C6 on the signed rc4 over rc20 (artifacts/quality/q19/c8/c6) | BLOCKED | fixed in code (ac4329f) after rc4 was signed; C6 on the next candidate |
 | Q18-067 first song slow after more than 10 minutes away | StreamStageEventTest (secondPlayerToPreload, cipher_step source) (JVM) | Q19A with the owner, A4 second try (21 Oct): about 6.7 s by the owner's count | BLOCKED | A4 on rc7 (phone) |
 | Q18-068 a slow slide-up shows two titles | MorphBorderTest (JVM); PlayerFixesDeviceTest slide-up, solid controls off and on (device) | Emulator API 33, 1080 x 2400 at 420 dpi (23 Oct): 0 pixels differ off and on; before the fix 6,523 with solid controls | BLOCKED | device lane on rc7 (phone) |
 | Q18-069 backup test wants an unnumbered file | OwnerFeaturesDeviceTest (device, base-name check) | B1 on the phone (21 Oct): the backup wrote a numbered file | BLOCKED | Q19G emulator lane |
@@ -321,7 +321,7 @@ now on the signed rc4 and rc4-preview), FAIL 0, BLOCKED 21, DEFERRED 6, DECLINED
 Q18-052, Q18-053), FAIL 0, BLOCKED 17 (adds F6 to F10, F3b, Q18-054; Q18-048 now waits for rc4 in B4), DECLINED 2.
 Q18-054 is fixed in code after rc4 was signed, so it passes only with C6 on the next candidate.
 
-Q19B by day, 22 October (Riff Preview rc6 and Riff Debug 1880301; evidence in artifacts/quality/q19/day22): the 72
+Q19B by day, 22 October (Riff Preview rc6 and Riff Debug 98b6a92; evidence in artifacts/quality/q19/day22): the 72
 rows PASS 47 (adds PLY04, PLY06, DLD01), FAIL 5 (AUD01 Q18-077; LYR01 Q18-075; LYR02 and UX06 Q18-072; PERF01
 Q18-074), BLOCKED 13, DEFERRED 6, DECLINED 1. Invariants: I08 now PASS. Section 7, 41 rows: PASS 19 (adds F7, F8,
 Q18-050, Q18-051), FAIL 7 (Q18-072 to Q18-078, new), BLOCKED 13, DECLINED 2. The BLOCKED rows wait for the owner (the
@@ -359,7 +359,7 @@ rows keep the status G3 left them in (LYR02 DECLINED with Q18-101, UX06 PASS).
 
 ## 8. Final pass (Q19R R5, 24 October 2026)
 
-On the final code (0.10.0, a9b1299; bc69f02 changes only documents). Each row below replaces the status above it; rows not listed keep theirs. Q18-030 and Q18-097 to Q18-110 are added (Q18-107 was the phone's, not Riff's, and has no case). PASS (JVM only) for PLY05 counts as PASS.
+On the final code (0.10.0, db7166d; ffe6eb5 changes only documents). Each row below replaces the status above it; rows not listed keep theirs. Q18-030 and Q18-097 to Q18-110 are added (Q18-107 was the phone's, not Riff's, and has no case). PASS (JVM only) for PLY05 counts as PASS.
 
 | Case | Final | Evidence |
 |---|---|---|

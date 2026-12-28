@@ -4,7 +4,7 @@ Date: 2 November 2026. Implementer: another assistant. Status: READY_FOR_REVIEW.
 
 ## Source identity and scope
 
-Starting HEAD: `e4748bf6a59aa4d56575ef1c97215f2a58b05c92`. Existing shared checkout has extensive tracked Android changes and untracked desktop/documentation trees. No commit, reset, cleanup or unrelated source replacement was performed. A sandboxed Git status failed to identify a worktree; access-authorized Git confirmed the actual HEAD and dirty tree. The eventual evidence inventory records hashes of this module's files because HEAD alone cannot identify untracked desktop source.
+Starting HEAD: `d2777e31c1c1e2a1f1aef15dfe4980a03880c9a7`. Existing shared checkout has extensive tracked Android changes and untracked desktop/documentation trees. No commit, reset, cleanup or unrelated source replacement was performed. A sandboxed Git status failed to identify a worktree; access-authorized Git confirmed the actual HEAD and dirty tree. The eventual evidence inventory records hashes of this module's files because HEAD alone cannot identify untracked desktop source.
 
 This implements update module UPDATE-03, not desktop milestone M3. The existing unsigned `DesktopUpdateClient` is unchanged. No live updater integration, eligibility, freshness storage, feed access, download, installation, production keys or account/device actions are included. No new dependencies were requested or downloaded. Existing fixed Module 2 vectors were not modified.
 

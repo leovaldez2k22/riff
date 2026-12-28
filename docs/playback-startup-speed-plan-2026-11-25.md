@@ -111,7 +111,7 @@ Irreducible floor for a brand-new uncached song: YouTube `/player` RTT (~310–3
 
 **Problem.**
 1. `PlaybackSources.readySelected()` (`PlaybackSources.kt:96–125`) resolves an uncached restored song's URL into RAM, and `lookUpNext()` (`PlaybackSources.kt:71–90`) resolves the next song's URL — but neither warms DNS or the TLS/QUIC connection to the resolved `googlevideo.com` host. Pressing Play or Next still pays ~190 ms DNS + ~380 ms TCP/TLS (~570 ms).
-2. `CrossfadeSettings.kt:83–88` (`nextSongPreloadUs`) still returns `0L` on mobile data (`metered == true`) when Crossfade is off, even though Phase 1b (`d4601109`) removed the mobile-data loading cap whenever Data Saver is off. The 4-second preload (`NEXT_SONG_PRELOAD_US`) is ~80 KB and cuts mobile-data skip latency by ~800–1,000 ms.
+2. `CrossfadeSettings.kt:83–88` (`nextSongPreloadUs`) still returns `0L` on mobile data (`metered == true`) when Crossfade is off, even though Phase 1b (`c0e9ae07`) removed the mobile-data loading cap whenever Data Saver is off. The 4-second preload (`NEXT_SONG_PRELOAD_US`) is ~80 KB and cuts mobile-data skip latency by ~800–1,000 ms.
 
 **Changes.**
 1. **Zero-audio-byte connection pre-warm helper:** add a small helper (on `PlaybackMediaTransport` / `PlaybackSources`) that, given a resolved direct `https://*.googlevideo.com/...` URL:
@@ -253,10 +253,10 @@ In `ProviderStreamResolver.kt:113–116`, `init` sets `warmedAtMs = now` and lau
 
 | Phase | State | Commit | Checks | Phone result |
 |---|---|---|---|---|
-| 1 | Done | `477bb3c1` | `QueueRequestTest`, `OriginalAudioPolicyTest`, `OriginalAudioEngineTest`, `StreamInvalidationTest` (Riff + Riff+ PASS) | Owner: start-up improved on the phone (25 November) |
-| 2 | Done | `cba89b55` | `QueueCoordinatorTest`, `PlaybackToggleTest` (Riff + Riff+ PASS) | Owner: start-up improved on the phone (25 November) |
-| 3 | Done | `f1142736` | `NextSongPreloadTest`, `OkHttpStreamDataSourceTest` (Riff + Riff+ PASS) | Owner: start-up improved on the phone (25 November) |
-| 4 | Done | `5bd8edec` | `StreamStageEventTest`, `SolverGateTest`, `PlayerFixesTest` (Riff + Riff+ PASS) | Owner: start-up improved on the phone (25 November) |
-| 5 | Done | `61a3fcb4` | `MediaHttpTransportTest`, `ChunkedStreamDataSourceTest`, `StreamUrlDataSourceTest`, `OkHttpStreamDataSourceTest`, `PlaybackHttpTest`, `DiagnosticEventSourceTest` (Riff + Riff+ PASS) | Owner: start-up improved on the phone (25 November) |
+| 1 | Done | `aa1169c2` | `QueueRequestTest`, `OriginalAudioPolicyTest`, `OriginalAudioEngineTest`, `StreamInvalidationTest` (Riff + Riff+ PASS) | Owner: start-up improved on the phone (25 November) |
+| 2 | Done | `2de0d0cf` | `QueueCoordinatorTest`, `PlaybackToggleTest` (Riff + Riff+ PASS) | Owner: start-up improved on the phone (25 November) |
+| 3 | Done | `a91109d8` | `NextSongPreloadTest`, `OkHttpStreamDataSourceTest` (Riff + Riff+ PASS) | Owner: start-up improved on the phone (25 November) |
+| 4 | Done | `617e5d53` | `StreamStageEventTest`, `SolverGateTest`, `PlayerFixesTest` (Riff + Riff+ PASS) | Owner: start-up improved on the phone (25 November) |
+| 5 | Done | `9ed32c33` | `MediaHttpTransportTest`, `ChunkedStreamDataSourceTest`, `StreamUrlDataSourceTest`, `OkHttpStreamDataSourceTest`, `PlaybackHttpTest`, `DiagnosticEventSourceTest` (Riff + Riff+ PASS) | Owner: start-up improved on the phone (25 November) |
 | 6 | Skipped (optional) | — | Kept `bufferForPlaybackMs = 500` ms pending separate cellular stall trial | — |
-| 7 | Done | `24fc4006` | `verify.py --lane pr --offline`: Riff+ 9/9 PASS; Riff lint/static/apk/release-content/solver-seam/artifactIdentity PASS, 1989/1990 JVM + `HistoryScreensTest` & `ExitDiagnosticsTest` PASS on re-run. Release APKs: Riff 10.19 MiB (10,685,544 B), Riff+ 128.62 MiB (134,862,858 B). | Owner: start-up improved on the phone (25 November); no timed trial run |
+| 7 | Done | `a6641eab` | `verify.py --lane pr --offline`: Riff+ 9/9 PASS; Riff lint/static/apk/release-content/solver-seam/artifactIdentity PASS, 1989/1990 JVM + `HistoryScreensTest` & `ExitDiagnosticsTest` PASS on re-run. Release APKs: Riff 10.19 MiB (10,685,544 B), Riff+ 128.62 MiB (134,862,858 B). | Owner: start-up improved on the phone (25 November); no timed trial run |

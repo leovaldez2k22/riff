@@ -14,7 +14,7 @@
 
 ## Source and plan corrections
 
-Android `SongSelection.kt` at `60786c935060f8bc491a386bd250d20e6275f2fc` and `SongSelectionTest.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d` were read, along with the 8 November owner decision and 10 November popup/check polish. Both Android unit cases are ported, with desktop range/sort, account, paging and transactional tests added. The watched map records the files adapted from these sources. No Android file, runtime library or network host changed.
+Android `SongSelection.kt` at `a323711dca8534057f5d8339a596370e66a56d9d` and `SongSelectionTest.kt` at `dc552d2612d76b0a925863d062de8eeb2d0c5d2e` were read, along with the 8 November owner decision and 10 November popup/check polish. Both Android unit cases are ported, with desktop range/sort, account, paging and transactional tests added. The watched map records the files adapted from these sources. No Android file, runtime library or network host changed.
 
 PLAN 12.8’s visible-order proposal and immediate-after-current insertion were superseded by the owner’s tap-order choice and Android’s shipped added-next-run behavior. The plan now says so and distinguishes working local playlist writes from gated account writes. Recovery audit, parity register, capability matrix and unfinished acceptance reflect the same scope. The existing numbered Feature 22 register row refers to the older predictive-back feature numbering; only the `SongSelection.kt` source row is closed here.
 

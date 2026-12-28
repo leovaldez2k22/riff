@@ -2,7 +2,7 @@
 
 Implementation 14 November 2026 under the owner's explicit request to continue the remaining steps headlessly while R1.13 stays on hold. This waives only Steps 27–28's start prerequisite; no real screen, speaker, endpoint, listening or long-soak acceptance is claimed. No Android file, native audio code, dependency, network host or account operation changed.
 
-Read the shared briefs README, Step 27, PLAN 12.12, shipped Android Visualizer.kt, the two visualizer cases in PhaseFiveTest.kt and Phase 5a/Q10 implementation rules. All named desktop files existed except the already-documented DesktopFFT.kt: reuse automix/BeatTracker.kt's fft instead. Android's later Appearance placement is also available in desktop Settings → Appearance, alongside a direct Now Playing Show/Hide menu item. The Android snapshot is 406ddf2c7f2777e6805cdebc6b28b4aefe4b89aa; five file-pair watches were added.
+Read the shared briefs README, Step 27, PLAN 12.12, shipped Android Visualizer.kt, the two visualizer cases in PhaseFiveTest.kt and Phase 5a/Q10 implementation rules. All named desktop files existed except the already-documented DesktopFFT.kt: reuse automix/BeatTracker.kt's fft instead. Android's later Appearance placement is also available in desktop Settings → Appearance, alongside a direct Now Playing Show/Hide menu item. The Android snapshot is f7caa4f17bcf6616e9c0bf818f2debc68f0e5338; five file-pair watches were added.
 
 ## Audio and lifecycle
 
