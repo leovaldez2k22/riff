@@ -31,6 +31,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -115,7 +116,7 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
     val begun = remember(places) { places.filter { !it.finished && it.lengthMs > SHORT_MS }.map { it.video }.take(CONTINUE_SHOWN) }
     val sieve = model.choices.sieve(WatchIn.Home); val goesOn = begun.isNotEmpty() && model.choices.on(WatchSwitch.Continue); val goesFirst = model.choices.on(WatchSwitch.ContinueFirst)
     val page = remember(feed.page, hidden, sieve) { feed.page?.without(hidden)?.sifted(sieve) }
-    val videos = remember(page) { page?.videos.orEmpty() }; val given = remember(page) { page?.items.orEmpty().filterIsInstance<WatchShort>() }
+    val news = model.choices.on(WatchSwitch.HomeNews); val rows = model.choices.on(WatchSwitch.HomeRows); val parts = remember(page, news, rows) { page.homeParts(news, rows) }; val videos = parts.videos; val given = remember(page) { page?.items.orEmpty().filterIsInstance<WatchShort>() }
     // YouTube's own Home brings Shorts only now and then, and a Home made from subjects none: then those of the Shorts tab stand here.
     val picked = remember(model) { model.shorts() }; val fills = topic == null && !choosing && page != null && given.isEmpty() && model.choices.shortsIn(WatchIn.Home); LaunchedEffect(picked, fills) { if (fills) picked.start() }
     val shorts = remember(given, fills, picked.page, hidden, sieve) { given.ifEmpty { picked.page?.takeIf { fills }?.without(hidden)?.sifted(sieve)?.items.orEmpty().filterIsInstance<WatchShort>().take(SHORTS_SHOWN) } }
@@ -138,7 +139,7 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
                 if (rests) { item("rests") { Column(Modifier.fillMaxWidth().padding(WatchLook.edge).testTag("watch_rests"), verticalArrangement = Arrangement.spacedBy(WatchLook.edge)) { Text(string(R.string.watch_rests, quantity(R.plurals.watch_videos, model.choices.opened())), color = White, style = WatchLook.heading); Text(string(R.string.watch_rests_help), color = WatchLook.dim, style = WatchLook.body)
                     PillAction(WatchSigns.Tick, string(R.string.watch_rests_anyway), "watch_rests_anyway") { anyway = true } } }; return@LazyColumn }
                 if (watchFirst(feed)) { if (feed.failure != null && here.isNotEmpty()) { item("kept") { WatchHeading(string(R.string.watch_downloads), "watch_home_kept") { nav.open(WatchRoute.Server("kept")) } }; items(here, { "kept:${it.id}" }) { WatchRow(it, model::play, onMenu) } }; return@LazyColumn }
-                if (videos.isEmpty() && shorts.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
+                if (videos.isEmpty() && shorts.isEmpty() && parts.rows.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
                 @Composable fun card(video: WatchVideo) = WatchCard(video, { nav.show(it, model, preview?.placeOf(it.id, begun.any { old -> old.id == video.id }) ?: 0L) }, onMenu)
                 cards(videos.take(beside), beside) { card(it) }
                 fun shortsRow() { if (shorts.isNotEmpty()) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_home_shorts", WatchSigns.ShortsOn) { nav.choose(WatchRoot.Shorts) }
@@ -146,12 +147,27 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
                 fun continueRow() { if (topic == null && goesOn) item("continue") { WatchHeading(string(R.string.watch_continue), "watch_home_continue") { nav.open(WatchRoute.History) }
                     LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.under)) { items(begun, { it.key }) { WatchContinueCard(it, model::play, onMenu) } } } }
                 if (goesFirst) { continueRow(); shortsRow() } else { shortsRow(); continueRow() }
-                cards(videos.drop(beside), beside) { card(it) }
+                var done = minOf(beside, videos.size)
+                parts.rows.forEach { row -> val to = ((row.after + beside - 1) / beside * beside).coerceIn(done, videos.size); cards(videos.subList(done, to), beside) { card(it) }; done = to
+                    item("row:${row.key}") { WatchHeading(row.title.ifBlank { string(if (row.kind == ShelfKind.News) R.string.watch_home_news else R.string.watch_home_row) }, "watch_home_row:${row.kind}", onAll = if (row.kind == ShelfKind.News) ({ nav.open(PlaceKind.News.route()) }) else null)
+                        LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.under)) { items(row.videos, { it.key }) { WatchContinueCard(it, model::play, onMenu) } } } }
+                cards(videos.drop(done), beside) { card(it) }
                 watchTail(feed)
             }
         }
     } }
 }
+/** A row YouTube puts between the videos of Home, as "Breaking news"; it stands [after] so many of them. */
+@Immutable internal data class HomeRow(val title: String, val kind: ShelfKind, val videos: List<WatchVideo>, val after: Int) { val key get() = "$kind:$title:${videos.first().id}" }
+@Immutable internal data class HomeParts(val videos: List<WatchVideo>, val rows: List<HomeRow>)
+/**
+ * Home's videos, and apart from them what YouTube sends in rows with a name: among the others nothing would say that these are
+ * the news of the hour (owner, 28 December). What is switched off is left out altogether.
+ */
+internal fun WatchPage?.homeParts(news: Boolean, others: Boolean): HomeParts { val videos = mutableListOf<WatchVideo>(); val rows = mutableListOf<HomeRow>()
+    this?.shelves.orEmpty().forEach { shelf -> val own = shelf.items.filterIsInstance<WatchVideo>(); val kind = shelf.section
+        if (kind == null) videos += own else if (own.isNotEmpty() && (if (kind == ShelfKind.News) news else others)) rows += HomeRow(shelf.title, kind, own, videos.size) }
+    return HomeParts(videos, rows) }
 /** A Short is not something to come back to. */
 internal const val SHORT_MS = 180_000L
 private const val SHORTS_SHOWN = 14; private const val CONTINUE_LOOKED = 40; private const val CONTINUE_SHOWN = 12

@@ -62,10 +62,20 @@ private val HASHTAG = Regex("(?<![\\p{L}\\p{M}\\p{N}_&/#])#[\\p{L}\\p{M}\\p{N}_]
 /** Where hashtags stand in [text], each with its sign. A number alone, as in "#1", is none. */
 internal fun hashtagsIn(text: String): List<IntRange> = HASHTAG.findAll(text).filter { it.value.any(Char::isLetter) }.map { it.range }.toList()
 internal fun hashtagUrl(word: String): String = "https://www.youtube.com/hashtag/${URLEncoder.encode(word, "UTF-8")}"
-private val MENTION = Regex("(?<![\\p{L}\\p{M}\\p{N}_@./])@[\\p{L}\\p{N}][\\p{L}\\p{N}._-]{0,29}")
+private val MENTION = Regex("(?<![\\p{L}\\p{M}\\p{N}_@./])@[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._\u00b7-]{0,59}")
 /** Where a channel is named by its handle, "@name", in a title; a mail address is none. A handle is 3 to 30 long and holds a letter. */
 internal fun mentionsIn(text: String): List<IntRange> = MENTION.findAll(text).mapNotNull { found ->
-    val body = found.value.drop(1).trimEnd('.', '-'); if (body.length !in 3..30 || body.none(Char::isLetter)) null else found.range.first..(found.range.first + body.length) }.toList()
+    val body = found.value.drop(1).trimEnd('.', '-'); if (body.codePointCount(0, body.length) !in 3..HANDLE_LONGEST || body.none(Char::isLetter)) null else found.range.first..(found.range.first + body.length) }.toList()
+private const val HANDLE_LONGEST = 30
+/** Whose the handles are that YouTube itself made links of, in a title or a description: nothing has to be asked for those. */
+internal object KnownHandles { private const val MOST = 500; private val known = LinkedHashMap<String, String>()
+    private fun plain(name: String) = name.filter { it.isLetterOrDigit() || it.category == CharCategory.NON_SPACING_MARK || it.category == CharCategory.COMBINING_SPACING_MARK || it in "._-\u00b7" }.lowercase()
+    fun of(name: String): String? = synchronized(known) { known[plain(name)] }
+    fun learn(root: JsonElement?) { root.first("videoPrimaryInfoRenderer")["title"]["runs"].list.forEach { note(it["text"].string, it["navigationEndpoint"]["browseEndpoint"]["browseId"].string) }
+        val about = root.first("videoSecondaryInfoRenderer")["attributedDescription"]; val text = about["content"].string ?: return
+        linksIn(about).forEach { link -> if (link.from < link.to && link.to <= text.length) note(text.substring(link.from, link.to), link.url.substringAfter("/channel/", "")) } }
+    private fun note(text: String?, id: String?) { if (text == null || id == null || !id.startsWith("UC") || '@' !in text) return; val name = plain(text.substringAfter('@')); if (name.isEmpty()) return
+        synchronized(known) { if (known.size > MOST) known.clear(); known[name] = id } } }
 internal fun mentionUrl(name: String): String = "https://www.youtube.com/@$name"
 /** [title] with its hashtags and the handles it names as ways to their pages, in [ink] or the blue of links. */
 internal fun tagged(title: String, ink: Color, onLink: (String) -> Unit): AnnotatedString = buildAnnotatedString { append(title)

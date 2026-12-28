@@ -111,5 +111,15 @@ class WatchShortsTest {
         repeat(5) { until { true } }; val then = asked(); compose.onNodeWithTag("watch_shorts").performTouchInput { swipeDown(startY = height * .3f, endY = height * .9f) }; until { asked() > then }
         assertTrue(compose.onAllNodes(SemanticsMatcher("a Short") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("watch_short_page:") == true }).fetchSemanticsNodes().isNotEmpty())
     }
+    @Test fun aTapOnTheTitleOpensItsPageAndLeavesOnlyThePicture() {
+        openShorts(); until { count("watch_short_title") > 0 }; tap("watch_short_title"); until { count("watch_short_info_text") == 1 }
+        until { count("watch_short_down") == 0 }; listOf("watch_short_share", "watch_short_search").forEach { assertEquals(it, 0, count(it)) }
+        tap("watch_short_info_close"); until { count("watch_short_info_text") == 0 && count("watch_short_down") > 0 }
+        tap("watch_short_title"); until { count("watch_short_info_text") == 1 }; compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }; until { count("watch_short_info_text") == 0 }; assertEquals("Back only closed the page", 1, count("watch_shorts"))
+    }
+    @Test fun theCardIsNearlyBlackAndTheWordsAreCutCleanly() {
+        val red = shortCardOf(0xFF2020); assertTrue(red.red > red.green && red.red < .15f); val grey = shortCardOf(0x808080); assertEquals(grey.red, grey.blue, .01f)
+        assertEquals(4, trimmed("Boat  school", 0, 6)); assertEquals("Never in the middle of a sign", 1, trimmed("a\uD83D\uDE00b", 0, 2)); assertEquals(3, trimmed("abc", 0, 9))
+    }
     private companion object { const val FIRST = "ToPuVvVi6Sg" }
 }

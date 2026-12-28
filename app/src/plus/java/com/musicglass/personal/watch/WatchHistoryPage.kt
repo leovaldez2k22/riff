@@ -134,3 +134,7 @@ private const val AHEAD = 6; private const val VAIN_PAGES = 5
     val zone = remember { ZoneId.systemDefault() }; val today = LocalDate.now(zone); val shorts = model.choices.shortsIn(WatchIn.History)
     return remember(feed.days, places, today, shorts, most) { (if (model.signedIn && feed.days.isNotEmpty()) mergedPast(feed.days, places, feed.since, today, zone) else pastOfPhone(places, today, zone)).fitting("", null, shorts).asSequence().flatMap { it.entries }.distinctBy { it.id }.take(most)
         .mapNotNull { one -> (one.item as? WatchVideo) ?: one.asShort()?.asVideo()?.copy(short = true) }.toList() } }
+
+/** [video] with the name of its channel, which YouTube leaves out for a Short in the history: asked for once it is to be seen. */
+@Composable internal fun withMaker(video: WatchVideo, extras: WatchExtras): WatchVideo { if (video.channel.isNotBlank() || !isVideoId(video.id)) return video
+    LaunchedEffect(video.id) { MakerNames.learn(video.id, extras) }; return MakerNames.of(video.id)?.let { video.copy(channel = it) } ?: video }

@@ -114,11 +114,12 @@ private const val FLICK = 900f
 
 /**
  * A sheet that comes up over the page and follows the finger back down: by its handle and its heading, or by its list once
- * that is at its top. [content] is given what makes its heading pull the sheet.
+ * that is at its top. [content] is given what makes its heading pull the sheet. [bare]: the page of a Short, which comes as in
+ * YouTube's app: at once, on plain black and with its handle closer to the edge.
  */
-@Composable internal fun WatchRise(shown: Boolean, tag: String, onClose: () -> Unit, modifier: Modifier = Modifier, onHigh: ((Float) -> Unit)? = null, content: @Composable ColumnScope.(pulls: Modifier) -> Unit) {
+@Composable internal fun WatchRise(shown: Boolean, tag: String, onClose: () -> Unit, modifier: Modifier = Modifier, onHigh: ((Float) -> Unit)? = null, bare: Boolean = false, content: @Composable ColumnScope.(pulls: Modifier) -> Unit) {
     val motion = LocalMotionPolicy.current; val scope = rememberCoroutineScope(); val sheet = remember { Rising(scope) }; var here by remember { mutableStateOf(shown) }; val leave by rememberUpdatedState(onClose)
-    LaunchedEffect(shown) { if (shown) { here = true; sheet.to(0f, GlassMotion.timed(GlassMotion.sheetMs, motion)) } else if (here) sheet.to(1f, GlassMotion.exit(GlassMotion.sheetMs, motion)) { here = false } }
+    LaunchedEffect(shown) { if (shown) { here = true; sheet.to(0f, if (bare) GlassMotion.shortPage(true, motion) else GlassMotion.timed(GlassMotion.sheetMs, motion)) } else if (here) sheet.to(1f, if (bare) GlassMotion.shortPage(false, motion) else GlassMotion.exit(GlassMotion.sheetMs, motion)) { here = false } }
     if (!here && !shown) return
     // What stands above it makes room as it comes.
     if (onHigh != null) DisposableEffect(sheet) { val job = scope.launch { snapshotFlow { (1f - sheet.low) * sheet.high }.collect { onHigh(it) } }; onDispose { job.cancel(); onHigh(0f) } }
@@ -130,8 +131,8 @@ private const val FLICK = 900f
         override suspend fun onPreFling(available: Velocity): Velocity { if (sheet.low <= 0f) return Velocity.Zero; letGo(available.y); return available } } }
     val pulls = Modifier.draggable(rememberDraggableState { sheet.by(it) }, Orientation.Vertical, onDragStopped = { letGo(it) })
     val top = RoundedCornerShape(topStart = WatchLook.panelCorner, topEnd = WatchLook.panelCorner)
-    Column(modifier.onSizeChanged { sheet.high = it.height.coerceAtLeast(1) }.offset { IntOffset(0, ((sheet.low + back.progress.value * PEEK * (1 - sheet.low)) * sheet.high).roundToInt()) }.blockTouchesBelow().testTag(tag).clip(top).glows(LocalGlow.current, BEHIND_SHEET).nestedScroll(scrolls)) {
-        Box(Modifier.fillMaxWidth().then(pulls).padding(top = WatchLook.badgeRise, bottom = WatchLook.badgePadV), contentAlignment = Alignment.Center) { Box(Modifier.size(RiffSheet.handle).clip(CircleShape).background(WatchLook.handle)) }
+    Column(modifier.onSizeChanged { sheet.high = it.height.coerceAtLeast(1) }.offset { IntOffset(0, ((sheet.low + back.progress.value * PEEK * (1 - sheet.low)) * sheet.high).roundToInt()) }.blockTouchesBelow().testTag(tag).clip(top).glows(LocalGlow.current.takeIf { !bare }, BEHIND_SHEET).nestedScroll(scrolls)) {
+        Box(Modifier.fillMaxWidth().then(pulls).padding(top = if (bare) WatchLook.gap else WatchLook.badgeRise, bottom = WatchLook.badgePadV), contentAlignment = Alignment.Center) { Box(Modifier.size(if (bare) WatchLook.shortHandleSize else RiffSheet.handle).clip(CircleShape).background(if (bare) WatchLook.shortHandle else WatchLook.handle)) }
         content(pulls)
     }
 }

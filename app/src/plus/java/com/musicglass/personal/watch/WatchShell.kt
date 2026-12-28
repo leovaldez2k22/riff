@@ -189,7 +189,7 @@ private const val LAST_KEPT_MS = 6_000L
         is WatchLink.Search -> { model.open = false; nav.seek(link.words) }
         is WatchLink.List -> nav.open(WatchRoute.Playlist(link.id, string(R.string.watch_playlist), link.start))
         is WatchLink.Channel -> nav.open(WatchRoute.Channel(link.id, ""))
-        is WatchLink.Named -> model.extras.channelAt(link.path)?.let { nav.open(WatchRoute.Channel(it, link.path.substringAfter('/').removePrefix("@"))) } ?: model.notice(string(R.string.watch_link_no_channel))
+        is WatchLink.Named -> model.extras.channelAt(link.path)?.let { nav.open(WatchRoute.Channel(it, link.path.substringAfter('/').removePrefix("@"))) } ?: if (link.path.startsWith("@")) { model.open = false; nav.seek(link.path) } else model.notice(string(R.string.watch_link_no_channel))
         is WatchLink.Clip -> model.playClip(link.id, "")
         is WatchLink.Page -> nav.open(link.route) } } }
     LaunchedEffect(model) { snapshotFlow { model.video?.id != null && playback.state.mediaId == mediaIdOf(model.video?.id.orEmpty()) && playback.state.playback.status == PlaybackStatus.Ended }.collect { if (it) model.goOn() } }
@@ -244,7 +244,7 @@ private const val LAST_KEPT_MS = 6_000L
             // The Short's own page rises as its comments do: from the bottom of the screen, over the picture.
             val info = model.shortInfo; val lastInfo = remember { arrayOfNulls<WatchDetails>(1) }; if (info != null) lastInfo[0] = info
             if (info != null) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.close)) { model.shortInfo = null })
-            lastInfo[0]?.let { details -> Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(SHORT_INFO)) { ShortInfoSheet(details, info != null, model) { model.shortInfo = null } } }
+            lastInfo[0]?.let { details -> Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(SHORT_INFO)) { ShortInfoSheet(details, info != null, model, { model.shortInfoHigh = it }) { model.shortInfo = null } } }
             model.options?.let { page -> val video = model.video; if (video == null) SideEffect { model.options = null } else OptionsSheet(model, video, page) { model.options = null } }
             ToolSheets(model)
             WordSheet(model)
@@ -268,7 +268,7 @@ private const val LAST_KEPT_MS = 6_000L
 /** How much of the screen a Short's comments take. */
 private const val SHORT_TALK = .64f
 /** How much of the screen a Short's own page (its title tapped) takes. */
-private const val SHORT_INFO = .82f
+private const val SHORT_INFO = .66f
 /** Whether the bar is Listen's liquid one, which also folds; otherwise it is the plain row. */
 private fun liquidTabs(motion: MotionPolicy, accessibility: AccessibilitySettings, glass: GlassStyle) = !motion.reduced && !accessibility.solidControls && glass.quality != GlassQuality.Solid
 

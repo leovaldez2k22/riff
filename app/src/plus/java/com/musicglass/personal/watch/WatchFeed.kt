@@ -68,11 +68,11 @@ internal fun WatchPage.then(more: WatchPage): WatchPage {
     val fresh = more.shelves.map { it.copy(items = it.items.filter { item -> known.add(item.key) }) }.filter { it.items.isNotEmpty() }
     if (fresh.isEmpty()) return copy(next = more.next.takeIf { it != next })
     val joined = shelves.toMutableList()
-    fresh.forEach { shelf -> val last = joined.lastOrNull(); if (last != null && !last.large && last.title.isEmpty() && shelf.title.isEmpty()) joined[joined.lastIndex] = last.copy(items = last.items + shelf.items) else joined += shelf }
+    fresh.forEach { shelf -> val last = joined.lastOrNull(); if (last != null && !last.large && last.title.isEmpty() && shelf.title.isEmpty() && last.section == null && shelf.section == null) joined[joined.lastIndex] = last.copy(items = last.items + shelf.items) else joined += shelf }
     return copy(shelves = joined, next = more.next)
 }
 /** The same page with [stood] behind everything else, in the rows that have no name of their own. */
-internal fun WatchPage.behind(stood: Set<String>): WatchPage { fun open(shelf: WatchShelf) = shelf.title.isEmpty() && !shelf.large
+internal fun WatchPage.behind(stood: Set<String>): WatchPage { fun open(shelf: WatchShelf) = shelf.title.isEmpty() && !shelf.large && shelf.section == null
     val (old, new) = shelves.filter(::open).flatMap { it.items }.partition { it.key in stood }; if (old.isEmpty() || new.isEmpty()) return this
     val turned = (new + old).iterator(); return copy(shelves = shelves.map { shelf -> if (open(shelf)) shelf.copy(items = shelf.items.map { turned.next() }) else shelf }) }
 /** Without what the user hid: a video by its own id, or everything of a channel. */

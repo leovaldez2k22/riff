@@ -27,7 +27,8 @@ internal class FirstPages(private val folder: File, private val now: () -> Long 
     }.getOrNull()
 
     fun keep(owner: String, key: String, page: WatchPage) { runCatching {
-        val items = page.items.filter { it is WatchVideo && !it.live && !it.upcoming || it is WatchShort }.take(MOST); if (items.isEmpty()) return
+        // Rows with a name of their own are left out: kept in one list with the others they would come back without it.
+        val items = page.shelves.filter { it.section == null }.flatMap { it.items }.filter { it is WatchVideo && !it.live && !it.upcoming || it is WatchShort }.take(MOST); if (items.isEmpty()) return
         folder.mkdirs(); folder.listFiles()?.filter { now() - it.lastModified() > OLDEST_MS }?.forEach { it.delete() }
         // Written beside it first: a page that was cut short must not take the place of a whole one.
         val file = fileOf(owner, key); val beside = File(folder, "${file.name}.new"); beside.writeText(JsonArray(items.mapNotNull(::written)).toString()); if (!beside.renameTo(file)) { file.delete(); beside.renameTo(file) }

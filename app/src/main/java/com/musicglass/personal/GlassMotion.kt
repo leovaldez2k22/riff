@@ -97,6 +97,10 @@ internal object GlassMotion {
 
     fun exitMs(ms: Int): Int = ms * 3 / 4
 
+    /** The page of a Short in Watch, as measured on YouTube's app: off at full speed, landing softly, both ways alike. */
+    fun <T> shortPage(open: Boolean, policy: MotionPolicy): FiniteAnimationSpec<T> =
+        if (policy.reduced) snap() else tween(((if (open) 220 else 240) * policy.scale).toInt().coerceAtLeast(1), easing = { 1 - (1 - it) * (1 - it) * (1 - it) })
+
     fun <T> settle(policy: MotionPolicy): FiniteAnimationSpec<T> =
         if (policy.reduced) snap() else spring(
             dampingRatio = .9f,

@@ -108,10 +108,12 @@ private const val NOT_WANTED = "NOT_INTERESTED"
 private fun fact(part: JsonElement?): String { val text = words(part["text"]).trim(); val spoken = part["accessibilityLabel"].string.orEmpty()
     return if (text.isEmpty()) "" else if (spoken.endsWith(" views") && "view" !in text) "$text views" else if (spoken.endsWith(" ago")) spoken else text }
 
-private val AGO = Regex("\\d.* ago$")
+private val AGO = Regex("\\d.* ago$"); private val COUNTED = Regex("\\d.* (views|watching|waiting|ago)$")
 
 /** A playlist's kinds share one shape with videos; [WatchItem] says which it was. */
-private fun lockup(node: JsonElement): WatchItem? {
+private fun lockup(node: JsonElement): WatchItem? = lockup(node, false)
+/** [past]: in the history, where the maker's name and the views stand in one row; it never leaves the maker out as a channel's own page does. */
+private fun lockup(node: JsonElement, past: Boolean): WatchItem? {
     val id = node["contentId"].string ?: return null
     val meta = node.at("metadata", "lockupMetadataViewModel"); val title = words(meta["title"]).ifBlank { return null }
     val rows = meta.at("metadata", "contentMetadataViewModel", "metadataRows").list
@@ -126,8 +128,9 @@ private fun lockup(node: JsonElement): WatchItem? {
             val live = badges.any { it["badgeStyle"].string == "THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE" }
             // A channel's own page leaves out the channel, on its home beside its picture: then its only row is views and age, or for members the age alone.
             val head = meta.at("metadata", "contentMetadataViewModel", "metadataRows").list.firstOrNull()
-            val named = rows.size > 1 || channelIdIn(head) != null || meta["image"] != null && rows.firstOrNull()?.singleOrNull()?.let { !AGO.containsMatchIn(it) } == true
-            val facts = if (named) rows.drop(1).firstOrNull().orEmpty() else rows.firstOrNull().orEmpty(); val signs = meta["metadata"].every("badgeViewModel")
+            val beside = past && rows.firstOrNull()?.firstOrNull()?.let { !COUNTED.containsMatchIn(it) } == true
+            val named = beside || rows.size > 1 || channelIdIn(head) != null || meta["image"] != null && rows.firstOrNull()?.singleOrNull()?.let { !AGO.containsMatchIn(it) } == true
+            val facts = if (beside && rows[0].size > 1) rows[0].drop(1) else if (named) rows.drop(1).firstOrNull().orEmpty() else rows.firstOrNull().orEmpty(); val signs = meta["metadata"].every("badgeViewModel")
             // When it begins stands only among the words here, and no mark is sure to say that it has not begun.
             val starts = if (live) 0L else facts.firstNotNullOfOrNull { fact -> startIn(fact).takeIf { it > 0 } } ?: 0L
             val upcoming = !live && (starts > 0 || badges.any { it["badgeStyle"].string == "THUMBNAIL_OVERLAY_BADGE_STYLE_UPCOMING" || words(it["text"]) == "Upcoming" })
@@ -204,10 +207,11 @@ private val ON_CHANNEL: Map<String, (JsonElement) -> WatchItem?> = mapOf("postRe
 private const val FEATURED = "channelVideoPlayerRenderer"; private const val FEATURED_LIVE = "channelFeaturedContentRenderer"
 /** A single thing of the kind [name], for lists that are read elsewhere; and the way on behind what stands at the end of one. */
 internal fun readSeenItem(name: String, node: JsonElement): WatchItem? = ITEMS[name]?.invoke(node)
+internal fun readPastItem(name: String, node: JsonElement): WatchItem? = if (name == "lockupViewModel") lockup(node, true) else readSeenItem(name, node)
 internal fun tokenAfter(more: JsonElement?): String? = tokenOf(more)
 private val SHELVES = setOf("shelfRenderer", "richShelfRenderer", "reelShelfRenderer", "gridShelfViewModel", "horizontalCardListRenderer", "horizontalShelfViewModel")
 /** Never looked into: paid places, menus, and the parts of an answer that are not the page. */
-private val PASSED = setOf("adSlotRenderer", "promotedVideoRenderer", "promotedSparklesWebRenderer", "statementBannerRenderer", "brandVideoShelfRenderer", "brandVideoSingletonRenderer",
+private val PASSED = setOf("inlineSurveyRenderer", "expandableSurveyResponseRenderer", "adSlotRenderer", "promotedVideoRenderer", "promotedSparklesWebRenderer", "statementBannerRenderer", "brandVideoShelfRenderer", "brandVideoSingletonRenderer",
     "menu", "topbar", "header", "frameworkUpdates", "responseContext", "engagementPanels", "overlay", "searchSubMenuRenderer", "chipCloudChipRenderer",
     // The card over a search has a reader of its own ([readAround]).
     "officialCardViewModel", "universalWatchCardRenderer")
@@ -218,11 +222,11 @@ private val PASSED = setOf("adSlotRenderer", "promotedVideoRenderer", "promotedS
 internal fun readPage(root: JsonElement?): WatchPage = readPageWith(root, emptyMap())
 /** The same, with things of [also] that only some pages have, such as games. */
 internal fun readPageWith(root: JsonElement?, also: Map<String, (JsonElement) -> WatchItem?>): WatchPage {
-    class Part(val title: String, val large: Boolean) { val items = mutableListOf<WatchItem>() }
+    class Part(val title: String, val large: Boolean, val section: ShelfKind?) { val items = mutableListOf<WatchItem>() }
     val shelves = mutableListOf<Part>(); var next: String? = null
     // A playlist's page also leads to videos YouTube proposes for it: they are kept apart, or they would look and play as part of it.
     val isList = root["metadata"].at("playlistMetadataRenderer") != null; var proposedOn: String? = null; val placed = HashSet<String>()
-    fun open(title: String, large: Boolean = false) = Part(title, large).also { shelves += it }.items
+    fun open(title: String, large: Boolean = false, section: ShelfKind? = null) = Part(title, large, section).also { shelves += it }.items
     fun visit(node: JsonElement?, into: MutableList<WatchItem>?) {
         when (node) {
             is JsonArray -> node.forEach { visit(it, into) }
@@ -236,7 +240,7 @@ internal fun readPageWith(root: JsonElement?, also: Map<String, (JsonElement) ->
                     }
                     name == FEATURED -> readFeatured(value)?.let { open("", large = true) += it }
                     name == FEATURED_LIVE -> visit(value.withoutTitle(), open(words(value["title"]), large = true))
-                    name in SHELVES -> visit(value.withoutTitle(), open(words(value["title"] ?: value.at("header").first("title") ?: value.at("header").first("headline")).ifBlank { if (name == "reelShelfRenderer") "Shorts" else " " }))
+                    name in SHELVES -> visit(value.withoutTitle(), open(words(value["title"] ?: value.at("header").first("title") ?: value.at("header").first("headline")).ifBlank { if (name == "reelShelfRenderer") "Shorts" else " " }, section = kindOf(value)))
                     name == "continuationItemRenderer" -> if (into == null) continuationIn(value)?.let { next = it }
                     // The newer shape. Straight in the page, and not after the items, it leads to something else than more of them.
                     name == "continuationItemViewModel" -> if (into == null) value.at("continuationCommand", "innertubeCommand", "continuationCommand", "token").string?.let { next = it }
@@ -248,12 +252,16 @@ internal fun readPageWith(root: JsonElement?, also: Map<String, (JsonElement) ->
         }
     }
     visit(root, null)
-    val seen = HashSet<String>(); val found = shelves.map { part -> WatchShelf(part.title.trim(), part.items.filter { seen.add(it.key) }, part.large) }
+    val seen = HashSet<String>(); val found = shelves.map { part -> WatchShelf(part.title.trim(), part.items.filter { seen.add(it.key) }, part.large, part.section.takeIf { part.items.any { it is WatchVideo && !it.short } }) }
     // Where the videos of a list say which place they have in it, one without a place is a proposal; elsewhere what stands under a title of its own is.
     fun belongs(shelf: WatchShelf, one: WatchItem) = !isList || (if (placed.isEmpty()) shelf.title.isEmpty() else one.key in placed)
     return WatchPage(found.map { shelf -> shelf.copy(items = shelf.items.filter { belongs(shelf, it) }) }.filter { it.items.isNotEmpty() }, next, readTopics(root), root["metadata"].at("playlistMetadataRenderer")["title"].string.orEmpty(), readListHead(root), readListFacts(root),
         found.flatMap { shelf -> shelf.items.filterNot { belongs(shelf, it) } }.filterIsInstance<WatchVideo>(), proposedOn)
 }
+/** What a row stands for: the news are known by their sign, by where the row leads, or by its name. */
+private fun kindOf(shelf: JsonElement): ShelfKind { val head = JsonObject((shelf as? JsonObject).orEmpty() - setOf("contents", "content", "items"))
+    return if (head.every("iconType").any { "NEWS" in it.string.orEmpty() } || head.every("browseId").any { it.string in NEWS_PAGES } || words(head["title"]).contains("news", ignoreCase = true)) ShelfKind.News else ShelfKind.Other }
+private val NEWS_PAGES = setOf("FEnews_destination", "UCYfdidRxbB8Qhf0Nx7ioOYw")
 /** Straight among the sections of a page, and not after its items: the newer shape always leads to something else than more of them, the older one does so on a playlist's page. */
 private fun JsonElement.withoutOther(list: Boolean): JsonElement = (this as? JsonObject)?.let { all -> JsonObject(all + ("contents" to JsonArray(all["contents"].list.filter { it["continuationItemViewModel"] == null && !(list && it["continuationItemRenderer"] != null) }))) } ?: this
 private fun besideIn(section: JsonElement): String? = continuationIn(section["continuationItemRenderer"]) ?: section["continuationItemViewModel"].at("continuationCommand", "innertubeCommand", "continuationCommand", "token").string

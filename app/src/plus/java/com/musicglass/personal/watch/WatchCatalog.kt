@@ -125,7 +125,7 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
 
     /** Everything under a playing video. */
     suspend fun details(videoId: String): Result<WatchDetails> =
-        ask({ session.innerTube.next(client, videoId = videoId) }) { root -> if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", partsOf(root)); checkNotNull(readDetails(root, videoId)) { string(R.string.youtube_music_could_not_load_this_content) } }
+        ask({ session.innerTube.next(client, videoId = videoId) }) { root -> if (BuildConfig.DEBUG) android.util.Log.i("RiffWatch", partsOf(root)); KnownHandles.learn(root); checkNotNull(readDetails(root, videoId)) { string(R.string.youtube_music_could_not_load_this_content) } }
 
     suspend fun moreRelated(token: String): Result<WatchPage> = ask({ session.innerTube.next(client, videoId = null, continuation = token) }, ::readPage)
 

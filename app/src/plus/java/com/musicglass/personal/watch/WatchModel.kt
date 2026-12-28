@@ -262,6 +262,8 @@ internal interface WatchOver {
     var shortInfo by mutableStateOf<WatchDetails?>(null)
     /** How much of the screen a Short's comments cover now, in pixels. */
     var shortTalkHigh by mutableFloatStateOf(0f)
+    /** How many pixels of the screen the page of the Short covers right now. */
+    var shortInfoHigh by mutableFloatStateOf(0f)
     var starting by mutableStateOf(false); private set
     /** Why the video did not start; the play button tries again. */
     var failed by mutableStateOf(false); private set

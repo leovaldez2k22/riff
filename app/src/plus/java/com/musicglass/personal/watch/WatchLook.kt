@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicglass.personal.InterDisplayFamily
@@ -70,6 +71,11 @@ internal object WatchLook {
     val over = Color(0xF0101010)
     /** The short bar a sheet is pulled by. */
     val handle = Color(0xFF5C5C5C)
+    /** The same on the page of a Short, and the card there until the Short's picture gave it a colour. */
+    val shortHandle = Color(0xFF333333)
+    val shortHandleSize = DpSize(40.dp, 4.dp)
+    val shortCard = Color(0xFF1C1C1C)
+    val shortFade = 24.dp
     /** The two slides of full screen: daylight for brightness, blue for sound, fire past 100 %. */
     val sun = Color(0xFFFFE27A)
     val sunLow = Color(0xFFFF9F43)
@@ -265,6 +271,9 @@ internal object WatchLook {
     val rowName = TextStyle(fontFamily = font, fontSize = 14.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
     val small = TextStyle(fontFamily = font, fontSize = 12.sp, lineHeight = 16.sp)
     val body = TextStyle(fontFamily = font, fontSize = 14.sp, lineHeight = 20.sp)
+    /** The title and the words on the page of a Short. */
+    val shortTitle = heading.copy(lineHeight = 28.sp)
+    val shortWords = body.copy(lineHeight = 17.5.sp)
     /** What somebody wrote under a video. */
     val talk = TextStyle(fontFamily = font, fontSize = 15.sp, lineHeight = 20.sp)
     val button = TextStyle(fontFamily = font, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)

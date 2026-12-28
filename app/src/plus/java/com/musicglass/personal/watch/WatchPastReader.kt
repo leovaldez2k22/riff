@@ -46,7 +46,7 @@ internal fun readPast(root: JsonElement?): PastPage {
             is JsonArray -> node.forEach { visit(it, into) }
             is JsonObject -> node.forEach { (name, value) -> when (name) {
                 in BESIDE -> Unit
-                in SEEN_KINDS -> readSeenItem(name, value)?.takeIf { it is WatchVideo || it is WatchShort }?.let { (into ?: days.lastOrNull()?.second ?: open("")).add(PastEntry(it, forgets(value))) }
+                in SEEN_KINDS -> readPastItem(name, value)?.takeIf { it is WatchVideo || it is WatchShort }?.let { (into ?: days.lastOrNull()?.second ?: open("")).add(PastEntry(it, forgets(value))) }
                 "itemSectionRenderer" -> visit(value["contents"], open(words(value["header"].first("title")).trim())).also { value["continuations"]?.let { more -> visit(more, null) } }
                 "continuationItemRenderer" -> tokenAfter(value)?.let { next = it }
                 "nextContinuationData" -> value["continuation"].string?.let { next = it }
@@ -88,7 +88,7 @@ internal fun PastPage.then(more: PastPage): PastPage {
 internal fun pastShape(root: JsonElement?, page: PastPage): String { val all = page.days.flatMap { it.entries }
     val kinds = (SEEN_KINDS + listOf("itemSectionRenderer", "reelShelfRenderer", "messageRenderer")).map { it to root.every(it).size }.filter { it.second > 0 }.joinToString(",") { "${it.first}:${it.second}" }
     val logged = root["responseContext"].every("params").flatMap { it.list }.firstOrNull { it["key"].string == "logged_in" }.let { it["value"].string }?.take(1) ?: "?"
-    return "days=${page.days.size} named=${page.days.count { it.title.isNotEmpty() }} videos=${all.count { !it.brief }} shorts=${all.count { it.brief }} forgets=${all.count { it.forget != null }} next=${page.next != null} clear=${page.clear != null} pause=${page.pause != null} paused=${page.resume != null} seek=${page.seek != null} logged=$logged signin=${root["contents"].first("signInEndpoint") != null} kinds=$kinds" }
+    return "days=${page.days.size} named=${page.days.count { it.title.isNotEmpty() }} videos=${all.count { !it.brief }} shorts=${all.count { it.brief }} nameless=${all.count { (it.item as? WatchVideo)?.channel?.isBlank() == true }} forgets=${all.count { it.forget != null }} next=${page.next != null} clear=${page.clear != null} pause=${page.pause != null} paused=${page.resume != null} seek=${page.seek != null} logged=$logged signin=${root["contents"].first("signInEndpoint") != null} kinds=$kinds" }
 
 /** The date behind a day's name: "Today", "Monday", "Dec 20", "20 December 2024". Null for one that is not understood. */
 internal fun dayOf(title: String, today: LocalDate, here: Locale = Locale.getDefault()): LocalDate? {

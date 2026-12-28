@@ -69,7 +69,7 @@ private fun pageLinkOf(text: String): WatchLink? { clipIdOf(PLAIN_CLIP.find(text
     return route?.let { WatchLink.Page(it) }
 }
 /** "@name", "c/name" and "user/name", whatever page of the channel comes after it. */
-private fun channelPath(parts: List<String>): String? { fun plain(name: String) = name.length in 1..100 && name.all { it.isLetterOrDigit() || it in "._-\u00b7" }
+private fun channelPath(parts: List<String>): String? { fun plain(name: String) = name.length in 1..100 && name.all { it.isLetterOrDigit() || it.category == CharCategory.NON_SPACING_MARK || it.category == CharCategory.COMBINING_SPACING_MARK || it in "._-\u00b7" }
     val first = parts.firstOrNull() ?: return null; if (first.startsWith("@")) return first.takeIf { plain(it.drop(1)) }
     return if (first.lowercase() in setOf("c", "user")) parts.getOrNull(1)?.takeIf(::plain)?.let { "${first.lowercase()}/$it" } else null }
 internal const val WATCH_ICON = "com.musicglass.personal.LauncherWatch"

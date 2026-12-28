@@ -144,6 +144,11 @@
     <string name="watch_set_double_tap">Double-tap skips</string>
     <string name="watch_set_continue_help">A row of videos you haven\'t finished</string>
     <string name="watch_set_continue_first">Continue watching above Shorts</string>
+    <string name="watch_home_news">Breaking news</string>
+    <string name="watch_set_home_news_help">The row of news YouTube puts on Home</string>
+    <string name="watch_set_home_rows">Other rows from YouTube</string>
+    <string name="watch_set_home_rows_help">Rows YouTube puts between the videos on Home, each under its name</string>
+    <string name="watch_home_row">Picked by YouTube</string>
     <string name="watch_set_places">Show how far you got</string>
     <string name="watch_set_places_help">A line under the picture</string>
     <string name="watch_set_dim_seen">Dim videos you\'ve watched</string>

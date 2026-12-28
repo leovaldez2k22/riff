@@ -108,7 +108,7 @@ internal fun library(found: List<WatchPlaylist>, liked: WatchPlaylist, later: Wa
             Wide(string(if (private) R.string.watch_you_private_off else R.string.watch_you_private), "watch_you_private", false, Modifier.weight(1f)) { model.choices.set(WatchSwitch.Private, !private) } } }
         item("recent") { Headed(string(R.string.history), "watch_open_history") { nav.open(WatchRoute.History) }
             if (recent.isEmpty()) Text(string(R.string.watch_history_empty), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge))
-            else LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.badgeEdge)) { items(recent, { it.key }) { WatchContinueCard(it, { one -> if (one.short) nav.openShort(WatchShort(one.id, one.title, one.views, one.channelId)) else model.play(one) }, onMenu, dots = true) } }
+            else LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.badgeEdge)) { items(recent, { it.key }) { WatchContinueCard(withMaker(it, model.extras), { one -> if (one.short) nav.openShort(WatchShort(one.id, one.title, one.views, one.channelId)) else model.play(one) }, onMenu, dots = true) } }
             TimeRow { nav.open(WatchRoute.More(WatchPageKind.Time)) } }
         item("last_line") { LastLineRow(model) }
         item("lists") { if (signedIn) Headed(string(R.string.watch_you_library), "watch_you_playlists:all") { nav.open(WatchRoute.Playlists) } else WatchHeading(string(R.string.watch_you_library), "watch_you_playlists") }
@@ -153,8 +153,8 @@ private suspend fun WatchModel.ownVideos(handle: String): String? { val channel 
 /** What YouTube calls the lists that hold songs. */
 private const val MUSIC = "Music"
 
-/** A name with an arrow right behind it: the whole of it opens. */
-@Composable private fun Headed(title: String, tag: String, onOpen: () -> Unit) = Row(Modifier.padding(start = WatchLook.gap).heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(horizontal = WatchLook.gap).testTag(tag), Arrangement.spacedBy(WatchLook.badgePadH), Alignment.CenterVertically) {
+/** A name with an arrow right behind it: the whole line opens (owner, 28 December). */
+@Composable private fun Headed(title: String, tag: String, onOpen: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(horizontal = WatchLook.inset).testTag(tag), Arrangement.spacedBy(WatchLook.badgePadH), Alignment.CenterVertically) {
     Text(title, color = White, style = WatchLook.heading, modifier = Modifier.semantics { heading() }); Icon(WatchSigns.Right, null, tint = WatchLook.dim) }
 @Composable private fun Edged(label: String, tag: String, icon: ImageVector, onClick: () -> Unit) = Row(Modifier.height(WatchLook.chip).clip(CircleShape).border(WatchLook.thinLine, Color.White.copy(alpha = .24f), CircleShape).clickable(role = Role.Button) { uiHaptic(); onClick() }.padding(horizontal = WatchLook.badgeEdge).testTag(tag), Arrangement.spacedBy(WatchLook.headingTop), Alignment.CenterVertically) {
     Text(label, color = White, style = WatchLook.button); Icon(icon, null, tint = White, modifier = Modifier.size(WatchLook.card)) }

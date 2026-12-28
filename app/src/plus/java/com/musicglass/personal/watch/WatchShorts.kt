@@ -19,6 +19,7 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.GlassMotion
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.core.animateFloatAsState
@@ -106,11 +107,11 @@ import kotlinx.coroutines.delay
     val at = shorts.getOrNull(landed)
     LaunchedEffect(at?.id) { if (at != null) { model.readyShorts(at, shorts.drop(landed + 1).take(READY_AHEAD)); delay(SETTLE_MS); model.playShort(at) } }
     // Scrolled on: what was fast was the Short before.
-    LaunchedEffect(landed) { model.shortTalk = null; model.fast.end() }
+    LaunchedEffect(landed) { model.shortTalk = null; model.shortInfo = null; model.fast.end() }
     // The silence is that of Shorts alone: it ends with them, and with whatever takes the player from them.
     LaunchedEffect(model) { snapshotFlow { model.shortMuted && model.shortPlays }.collect { screenMute.value = it } }
     BackHandler(model.shortClear && !model.open) { model.shortClear = false }
-    DisposableEffect(model) { onDispose { model.shortTalk = null; model.shortClear = false; model.fast.end(); screenMute.value = false; model.leaveShorts() } }
+    DisposableEffect(model) { onDispose { model.shortTalk = null; model.shortInfo = null; model.shortClear = false; model.fast.end(); screenMute.value = false; model.leaveShorts() } }
     LaunchedEffect(at?.id, shorts.size) { snapshotFlow { at != null && playback.state.mediaId == "yt:${at.id}" && playback.state.playback.status == PlaybackStatus.Ended }.collect { ended ->
         if (ended && PlaybackModes.seen && model.choices.on(WatchSwitch.ShortsGoOn) && landed < shorts.lastIndex) pager.animateScrollToPage(landed + 1) } }
     // With the screen off pages do not move; the next one plays all the same, and the page follows when it is looked at again.
@@ -125,7 +126,7 @@ import kotlinx.coroutines.delay
                 PullToRefreshBox(fresh, ::anew, Modifier.fillMaxSize(), pulled, indicator = { PullToRefreshDefaults.Indicator(pulled, fresh, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()), containerColor = WatchLook.raised, color = WatchLook.accent) }) { pages() } } }
         // Both stay where they are while the pages move below them; the way back stands in one row with what each page has at its top.
         if (model.shortClear) WatchRound(WatchSigns.Narrow, string(R.string.watch_clear_screen_off), "watch_short_uncover", Modifier.align(Alignment.TopEnd).padding(top = padding.calculateTopPadding(), end = WatchLook.badgePadV).overPicture()) { model.shortClear = false }
-        else if (!tab) WatchRound(WatchSigns.Back, string(R.string.back), "watch_back", Modifier.padding(top = padding.calculateTopPadding(), start = WatchLook.headingTop), onClick = nav::back)
+        else if (!tab && model.shortInfo == null) WatchRound(WatchSigns.Back, string(R.string.back), "watch_back", Modifier.padding(top = padding.calculateTopPadding(), start = WatchLook.headingTop), onClick = nav::back)
     }
 }
 private const val SETTLE_MS = 40L
@@ -156,13 +157,15 @@ private const val UPRIGHT_HIGH = 16f / 9f
         // All of the picture, down to its line; behind the tabs it stays black (owner, 24 December). Comments that come up push it into what they leave free.
         val line = padding.calculateBottomPadding() - WatchLook.gap - WatchLook.badgePadH; val top = padding.calculateTopPadding()
         BoxWithConstraints(Modifier.fillMaxSize()) { val high = minOf(maxHeight - line - WatchLook.seekDot, maxWidth * UPRIGHT_HIGH); val whole = maxHeight; val from = whole - line - WatchLook.seekDot - high
-            Box(Modifier.align(Alignment.TopCenter).offset(y = from).size(maxWidth, high).graphicsLayer { val at = shortPlace(whole.toPx(), from.toPx(), high.toPx(), top.toPx(), if (here) model.shortTalkHigh else 0f); transformOrigin = TransformOrigin(.5f, 0f); scaleX = at.scale; scaleY = at.scale; translationY = at.top - from.toPx() }) {
+            Box(Modifier.align(Alignment.TopCenter).offset(y = from).size(maxWidth, high).graphicsLayer { val info = if (here) model.shortInfoHigh else 0f; val at = shortPlace(whole.toPx(), from.toPx(), high.toPx(), if (info > 0f) 0f else top.toPx(), if (here) maxOf(info, model.shortTalkHigh) else 0f); transformOrigin = TransformOrigin(.5f, 0f); scaleX = at.scale; scaleY = at.scale; translationY = at.top - from.toPx() }) {
                 // The tabs' glass lies over it, so it is drawn into the window with everything else.
                 if (here && mine) NativeSongVideo(playback, Modifier.fillMaxSize(), blends = true)
                 if (!came) ShortPicture(short, Modifier.fillMaxSize()) } }
         val stands = here && mine && !wants
+        // While its page is open nothing lies over the Short. All of it is back as the page goes, and what stands low comes down on the picture's foot.
+        val opened = here && model.shortInfo != null; val rides: GraphicsLayerScope.() -> Float = { if (here) minOf(0f, (line + WatchLook.seekDot).toPx() - model.shortInfoHigh) else 0f }
         // "Clear screen" leaves only the picture, and what a finger on it does.
-        AnimatedVisibility(!model.shortClear, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.pressMs, motion))) { Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(!model.shortClear, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.pressMs, motion))) { Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (opened) 0f else 1f }.then(if (opened) Modifier.clearAndSetSemantics {} else Modifier)) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .35f), .18f to Color.Transparent, .6f to Color.Transparent, 1f to Color.Black.copy(alpha = .8f))))
             Row(Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = clear }.fillMaxWidth().padding(top = padding.calculateTopPadding()).padding(start = if (back) WatchLook.headingTop + WatchLook.touch + WatchLook.gap else WatchLook.edge, end = WatchLook.badgePadV), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (stands) string(R.string.watch_shorts) else "", color = Color.White, style = WatchLook.heading, modifier = Modifier.weight(1f))
@@ -170,7 +173,7 @@ private const val UPRIGHT_HIGH = 16f / 9f
                 if (stands) WatchRound(if (model.shortMuted) WatchSigns.Quiet else WatchSigns.Loud, string(if (model.shortMuted) R.string.watch_unmute else R.string.watch_mute), "watch_short_mute") { model.shortMuted = !model.shortMuted }
                 WatchRound(WatchSigns.Seek, string(R.string.search), "watch_short_search") { nav.choose(WatchRoot.Search) }
                 WatchRound(WatchSigns.Dots, string(R.string.watch_options), "watch_short_more") { onMenu((details?.video ?: short.asVideo()).copy(short = true)) } }
-            Row(Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = clear }.fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.gap, bottom = padding.calculateBottomPadding()), verticalAlignment = Alignment.Bottom) {
+            Row(Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = clear; translationY = rides() }.fillMaxWidth().padding(start = WatchLook.edge, end = WatchLook.gap, bottom = padding.calculateBottomPadding()), verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f).padding(bottom = WatchLook.gap), verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
                     details?.channel?.let { channel -> Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); nav.open(WatchRoute.Channel(channel.id, channel.name)) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
                         WatchFace(channel.avatar, channel.name, WatchLook.chip); Text(channel.handle.ifBlank { channel.name }, color = Color.White, style = WatchLook.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)); if (!choices.on(WatchSwitch.ShortsNoSubscribe)) FollowButton(channel, model) } }
@@ -191,7 +194,7 @@ private const val UPRIGHT_HIGH = 16f / 9f
             }
             if (here && mine) ShortLine(playback, { moving = it }, Modifier.align(Alignment.BottomStart).padding(bottom = padding.calculateBottomPadding() - WatchLook.gap - WatchLook.badgePadH))
         } }
-        if (stands) Box(Modifier.align(Alignment.Center).size(WatchLook.standsDisc).overPicture(), contentAlignment = Alignment.Center) { Icon(WatchSigns.Pause, null, tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) }
+        if (stands && !opened) Box(Modifier.align(Alignment.Center).size(WatchLook.standsDisc).overPicture(), contentAlignment = Alignment.Center) { Icon(WatchSigns.Pause, null, tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) }
         if (here) FastPill(hold, choices.pick(WatchPick.Fast), "watch_short_fast", Modifier.align(Alignment.TopCenter))
         burst?.let { at -> HeartBurst(at, cheer.show) { if (burst == at) burst = null } }
     }

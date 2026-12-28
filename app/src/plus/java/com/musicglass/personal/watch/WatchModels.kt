@@ -171,7 +171,8 @@ internal data class WatchPlaylist(
 
 /** A run of items; [title] is empty for the main list. [large]: what a channel puts on top of its Home, which stands there as big cards. */
 @Immutable
-internal data class WatchShelf(val title: String, val items: List<WatchItem>, val large: Boolean = false)
+internal data class WatchShelf(val title: String, val items: List<WatchItem>, val large: Boolean = false, /** A row of its own between the videos of a page; null for the main list. */ val section: ShelfKind? = null)
+internal enum class ShelfKind { News, Other }
 
 /** One of the topic buttons over a feed. */
 @Immutable

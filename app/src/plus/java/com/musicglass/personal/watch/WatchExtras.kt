@@ -63,6 +63,11 @@ internal class ViewerTitles(private val extras: WatchExtras) {
     companion object { private const val MOST = 2_000; val shared by lazy { ViewerTitles(WatchExtras.shared) } }
 }
 
+/** Whose the videos of a list are that came without it, as Shorts do in the history; asked for once each while Riff runs. */
+internal object MakerNames { private val known = mutableStateMapOf<String, String>(); private val few = Semaphore(2); private const val MOST = 500
+    fun of(id: String): String? = known[id]?.ifEmpty { null }
+    suspend fun learn(id: String, extras: WatchExtras) { if (id in known) return; few.withPermit { if (id in known) return; extras.maker(id)?.let { if (known.size > MOST) known.clear(); known[id] = it } } } }
+
 /** An answer of another shape than these services give counts as none. */
 private inline fun <T> orNull(read: () -> T): T? = try { read() } catch (_: IllegalArgumentException) { null }
 
@@ -119,10 +124,17 @@ internal class WatchExtras(private val sponsorBlock: HttpUrl = "https://sponsor.
     /** Whether a video is still there for everyone; null when nobody answered. One that may not be shown elsewhere (401) is there. */
     suspend fun there(videoId: String): Boolean? = try { runInterruptible(Dispatchers.IO) { client.newCall(Request.Builder().url(youTube.newBuilder().addPathSegment("oembed").addQueryParameter("url", "https://www.youtube.com/watch?v=$videoId").addQueryParameter("format", "json").build()).header("User-Agent", YouTubeClient.WEB.userAgent).build()).execute().use { when (it.code) { in 200..299, 401 -> true; 400, 403, 404 -> false; else -> null } } } }
         catch (e: CancellationException) { throw e } catch (_: IOException) { null }
+    /** What the channel of a video is called; null when nobody answered. */
+    suspend fun maker(videoId: String): String? = ask(youTube.newBuilder().addPathSegment("oembed").addQueryParameter("url", "https://www.youtube.com/watch?v=$videoId").addQueryParameter("format", "json").build())?.let { it["author_name"].string.orEmpty() }
     /** The channel a handle belongs to. */
     suspend fun channelOf(handle: String): String? = channelAt("@" + handle.removePrefix("@"))
     /** The channel whose page is at [path] of YouTube. */
-    suspend fun channelAt(path: String): String? = YouTubeClient.WEB.let { web -> post("navigation/resolve_url", web.clientName, web.clientVersion, web.userAgent) { put("url", "https://www.youtube.com/$path") } }?.first("browseEndpoint")["browseId"].string?.takeIf { it.startsWith("UC") }
+    suspend fun channelAt(path: String): String? { if (path.startsWith("@")) KnownHandles.of(path)?.let { return it }
+        // A handle can stand for an address with a name of its own: YouTube then answers with that address, which has to be asked in turn (owner, 28 December: "couldn't be found").
+        var at = "https://www.youtube.com/$path"; repeat(WAYS_MOST) { val said = web("navigation/resolve_url") { put("url", at) } ?: return null
+            said.first("browseEndpoint")["browseId"].string?.takeIf { it.startsWith("UC") }?.let { return it }
+            val next = said.first("urlEndpoint")["url"].string?.toHttpUrlOrNull()?.takeIf { it.isHttps && (it.host == "youtube.com" || it.host.endsWith(".youtube.com")) }?.toString(); if (next == null || next == at) return null; at = next }
+        return null }
     /** One of YouTube's drawings that move, as text; from its own place for them and nowhere else. */
     suspend fun drawing(address: String): String? { val url = address.toHttpUrlOrNull()?.takeIf { it.isHttps && it.host == DRAWINGS && it.encodedPath.endsWith(".json") } ?: return null
         return try { runInterruptible(Dispatchers.IO) { client.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.peekBody(DRAWING_LARGEST).string() else null } } } catch (e: CancellationException) { throw e } catch (_: IOException) { null } }
@@ -140,6 +152,6 @@ internal class WatchExtras(private val sponsorBlock: HttpUrl = "https://sponsor.
     private suspend fun ask(url: HttpUrl): JsonElement? = try { runInterruptible(Dispatchers.IO) { client.newCall(Request.Builder().url(url).build()).execute().use { answer ->
         if (answer.isSuccessful) Json.parseToJsonElement(answer.peekBody(LARGEST).string()) else null } } }
         catch (e: CancellationException) { throw e } catch (_: IOException) { null } catch (_: IllegalArgumentException) { null }
-    companion object { private const val LARGEST = 4L * 1024 * 1024; private const val PHONE_LARGEST = 16L * 1024 * 1024; private const val DRAWING_LARGEST = 1024L * 1024; private const val LISTED = 15; private const val DRAWINGS = "www.gstatic.com"; private const val IOS_VERSION = "20.51.3"; private const val IOS_AGENT = "com.google.ios.youtube/20.51.3 (iPhone16,2; U; CPU iOS 18_1 like Mac OS X;)"; val shared by lazy { WatchExtras() } }
+    companion object { private const val LARGEST = 4L * 1024 * 1024; private const val PHONE_LARGEST = 16L * 1024 * 1024; private const val DRAWING_LARGEST = 1024L * 1024; private const val LISTED = 15; private const val WAYS_MOST = 3; private const val DRAWINGS = "www.gstatic.com"; private const val IOS_VERSION = "20.51.3"; private const val IOS_AGENT = "com.google.ios.youtube/20.51.3 (iPhone16,2; U; CPU iOS 18_1 like Mac OS X;)"; val shared by lazy { WatchExtras() } }
 }
 internal fun prefixOf(videoId: String) = MessageDigest.getInstance("SHA-256").digest(videoId.toByteArray()).take(2).joinToString("") { "%02x".format(it) }

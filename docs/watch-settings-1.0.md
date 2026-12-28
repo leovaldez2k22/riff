@@ -74,6 +74,8 @@ Approved by the owner on 22 December 2026 (page 10 of the Watch review). Generat
 | Home: Moving previews | Always, Only on Wi-Fi, Never | Only on Wi-Fi |  | The video in the middle plays; its sound is a tap away |
 | Home: Continue watching | On, Off | On |  | A row of videos you haven’t finished |
 | Home: Continue watching above Shorts | On, Off | Off | ctn |  |
+| Home: Breaking news | On, Off | On |  | The row of news YouTube puts on Home |
+| Home: Other rows from YouTube | On, Off | On |  | Rows YouTube puts between the videos on Home, each under its name |
 | Every list: Show how far you got | On, Off | On |  | A line under the picture |
 | Every list: Dim videos you’ve watched | On, Off | Off (owner, 24 December) |  |  |
 | Channels and search: Open channels on Videos | On, Off | Off |  | Instead of their Home |
