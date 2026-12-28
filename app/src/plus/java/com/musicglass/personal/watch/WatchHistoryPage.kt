@@ -130,7 +130,7 @@ internal fun PastEntry.asShort(): WatchShort? = when (item) { is WatchShort -> i
 private const val AHEAD = 6; private const val VAIN_PAGES = 5
 
 /** The newest of the same history, for the row on the user's own page. */
-@Composable internal fun recentPast(model: WatchModel, most: Int): List<WatchVideo> { val feed = model.past; val places = model.kept(emptyList()) { places(model.owner, most) }; if (model.signedIn) LaunchedEffect(feed) { feed.fresh() }
+@Composable internal fun recentPast(model: WatchModel, most: Int): List<WatchVideo> { val feed = model.past; val places = model.kept(emptyList()) { places(model.owner, most) }; if (model.signedIn) LaunchedEffect(feed) { feed.newest() }
     val zone = remember { ZoneId.systemDefault() }; val today = LocalDate.now(zone); val shorts = model.choices.shortsIn(WatchIn.History)
     return remember(feed.days, places, today, shorts, most) { (if (model.signedIn && feed.days.isNotEmpty()) mergedPast(feed.days, places, feed.since, today, zone) else pastOfPhone(places, today, zone)).fitting("", null, shorts).asSequence().flatMap { it.entries }.distinctBy { it.id }.take(most)
         .mapNotNull { one -> (one.item as? WatchVideo) ?: one.asShort()?.asVideo()?.copy(short = true) }.toList() } }

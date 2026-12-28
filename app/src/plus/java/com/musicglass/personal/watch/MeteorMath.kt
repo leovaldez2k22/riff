@@ -66,7 +66,9 @@ internal class MeteorPiece(val left: Float, val top: Float, val width: Float, va
 }
 
 /** The approved mockup's meteor shower, as numbers. [back]: from Watch to Listen, the other way across. */
-internal class MeteorShow(private val back: Boolean, private val high: Float, private val few: Boolean = false) {
+internal class MeteorShow(private val back: Boolean, private val high: Float, few: Boolean = false) {
+    /** Fewer meteors, sparks and bits: set when a frame takes too long. */
+    internal var few = few
     private val side = if (back) -1f else 1f; private val fromX = if (back) 340f else 20f
     private class Lane(val angle: Float, val delay: Float, val color: Int)
     private val lanes = listOf(.1f, .02f, .17f, .06f, .2f, 0f, .13f, .04f, .16f, .09f).mapIndexed { i, d -> Lane(.5f + i * .128f, d * .6f, i * 7 % 10) }

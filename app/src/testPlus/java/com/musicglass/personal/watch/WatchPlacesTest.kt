@@ -53,6 +53,14 @@ class WatchPlacesTest {
         links.forEach { link -> (link.item as LinkAnnotation.Clickable).let { it.linkInteractionListener!!.onClick(it) } }; assertEquals(listOf<Any>(10, "https://www.youtube.com/hashtag/tea", "https://a.b/#c"), went)
         val title = tagged("Boil water #tea", Color.White) { went += it }; assertEquals("Boil water #tea", title.text); assertEquals(1, title.getLinkAnnotations(0, title.length).size)
     }
+    @Test fun aChannelNamedInATitleByItsHandleIsAWayToIt() {
+        fun found(text: String) = mentionsIn(text).map { text.substring(it) }
+        assertEquals(listOf("@boats", "@Boats.and-Knots"), found("Remastered @boats and (@Boats.and-Knots)!")); assertEquals(emptyList<String>(), found("write to me@boats.co, @ab or @"))
+        val went = ArrayList<Any>(); val title = tagged("Retold by @boats #tea", Color.White) { went += it }
+        assertEquals("Retold by @boats #tea", title.text); val links = title.getLinkAnnotations(0, title.length); assertEquals(2, links.size)
+        links.forEach { link -> (link.item as LinkAnnotation.Clickable).let { it.linkInteractionListener!!.onClick(it) } }
+        assertEquals(listOf<Any>("https://www.youtube.com/@boats", "https://www.youtube.com/hashtag/tea"), went)
+    }
     @Test fun aHashtagTheSiteMadeALinkOfKeepsItsAddress() {
         val links = linksIn(json("""{"content":"#tea","commandRuns":[{"startIndex":0,"length":4,"onTap":{"innertubeCommand":{"commandMetadata":{"webCommandMetadata":{"url":"/hashtag/tea"}},"browseEndpoint":{"browseId":"FEhashtag"}}}}]}"""))
         assertEquals(listOf(WatchTextLink(0, 4, "https://www.youtube.com/hashtag/tea")), links); assertEquals(1, written("#tea", links, {}, {}).getLinkAnnotations(0, 4).size)

@@ -458,7 +458,7 @@ internal interface WatchOver {
             val stream = found { provider.resolve(short.id, false, video = true, maxVideoHeight = shortLines()) }
             if (shortId != short.id) return@launch
             clock.at("resolved"); if (stream.isFailure) PlaybackModes.leaving = null else scope.launch { clock.follow(playback, "yt:${short.id}") }
-            stream.fold({ playback.playProvider(watchTrack(short.asVideo()), it, 0L)
+            stream.fold({ playback.playProvider(watchTrack(short.asVideo(), short = true), it, 0L)
                 if (!choices.on(WatchSwitch.ShortsGoOn)) { rounds = true; keepsRound(short.id, short = true) } else rounding?.cancel() }, { notice(it.message ?: string(R.string.watch_could_not_play)) })
         }
     }
@@ -472,11 +472,14 @@ internal interface WatchOver {
     private val shortPages = LinkedHashMap<String, Deferred<WatchDetails?>>()
     suspend fun shortPage(id: String): WatchDetails? { val asked = shortPages.getOrPut(id) { scope.async { catalog.details(id).getOrNull() } }; while (shortPages.size > PAGES_KEPT) shortPages.remove(shortPages.keys.first())
         return asked.await().also { if (it == null) shortPages.remove(id) } }
-    /** [next] are made ready, one after the other, as soon as [now] has its own stream: then each begins when the finger lets go of it. */
-    fun readyShorts(now: WatchShort?, next: List<WatchShort>) { val before = ahead; ahead = scope.launch {
-        if (now != null) { launch { shortPage(now.id) }; provider.resolve(now.id, false, video = true, maxVideoHeight = shortLines()) }; before?.cancel()
+    /**
+     * [next] are made ready, one after the other, as soon as [now] has its own stream: then each begins when the finger lets go of it.
+     * What an earlier landing set going is left to finish: the lookups join the same flight, and a preview cancelled mid-way would
+     * only have to be fetched again when the finger reaches it (owner, 28 December 2026: Shorts took long to begin).
+     */
+    fun readyShorts(now: WatchShort?, next: List<WatchShort>) { scope.launch {
+        if (now != null) { launch { shortPage(now.id) }; provider.resolve(now.id, false, video = true, maxVideoHeight = shortLines()) }
         next.forEach { one -> launch { shortPage(one.id) }; provider.resolve(one.id, false, video = true, maxVideoHeight = shortLines()) } } }
-    private var ahead: Job? = null
     private fun shortLines() = qualityOf(choices.lines(MeteredNetwork.metered(context), short = true)).maxHeight
     /** With the screen off the next Short plays instead of this one again. */
     fun circles(on: Boolean) { if (shortId == null || on == rounds || choices.on(WatchSwitch.ShortsGoOn)) return; rounds = on; if (on) shortId?.let { keepsRound(it, short = true) } else endsRound() }
@@ -637,8 +640,8 @@ internal const val ON_PHONE = "phone:"
 /** What SponsorBlock said, beside a kept video. */
 internal const val PARTS_FILE = "parts.json"
 
-internal fun watchTrack(video: WatchVideo) = ProviderTrack(video.id, video.title, video.channel, watchPicture(video.id, large = false), video.channelId, isLive = video.live, isMusic = false,
-    durationMs = (video.seconds * 1000L).takeIf { it > 0 }, watch = true)
+internal fun watchTrack(video: WatchVideo, short: Boolean = false) = ProviderTrack(video.id, video.title, video.channel, watchPicture(video.id, large = false), video.channelId, isLive = video.live, isMusic = false,
+    durationMs = (video.seconds * 1000L).takeIf { it > 0 }, watch = true, short = short)
 
 /** What someone signed out can start from; [words] are what YouTube is asked for. */
 internal enum class WatchSubject(val label: Int, val words: String) {

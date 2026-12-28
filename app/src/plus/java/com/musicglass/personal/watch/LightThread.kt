@@ -92,6 +92,7 @@ internal class LightView(context: Context, private val wide: Int, private val fi
     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean { val now = painter?.takeIf { it.isAlive } ?: return true; now.stopped = true; return false }
     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = first()
 }
-internal const val LIGHTS_FULL = 900
+/** The sky is soft light and fast pieces; a smaller surface is a smoother crossing (owner, 28 December 2026: it lagged). */
+internal const val LIGHTS_FULL = 600
 /** On a phone with light effects. */
-internal const val LIGHTS_FEW = 540
+internal const val LIGHTS_FEW = 400

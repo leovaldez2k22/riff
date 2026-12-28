@@ -32,6 +32,8 @@ import kotlinx.coroutines.launch
     fun start(again: Boolean = false) { if (again || (page == null && !loading)) ask(null) }
     /** On opening: what is a few minutes old is asked for anew, but not while more than its beginning is there, or the place in the list were lost. */
     fun fresh(now: Long = System.currentTimeMillis()) { if (page == null) start() else if (!loading && now - since > if (pages > 1) OLD_MS else STALE_MS) ask(null) }
+    /** As [fresh], for a page that shows only the newest of it (the row on You): what lies deeper is not being looked at, so more of it having been read holds nothing (owner, 28 December 2026: the row did not update). */
+    fun newest(now: Long = System.currentTimeMillis()) { if (page == null) start() else if (!loading && now - since > STALE_MS) ask(null) }
     fun more() { val next = page?.next ?: return; if (!loading && failure == null) ask(next) }
     fun retry() { val next = page?.next; failure = null; if (page == null || next == null) ask(null) else ask(next) }
     private fun ask(token: String?) { val mine = ++turn; loading = true; failure = null

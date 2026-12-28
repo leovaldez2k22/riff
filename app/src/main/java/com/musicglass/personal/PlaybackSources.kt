@@ -220,11 +220,14 @@ internal class PlaybackSources(private val context: Context, private val scope: 
         }
         item.mediaMetadata.extras?.getString("videoUri")?.let { videoUri ->
             val videoMime = item.mediaMetadata.extras?.getString("videoMimeType")
+            // A Short's picture is kept by the short video cache, under a key that outlasts its signed address.
+            val short = item.mediaMetadata.extras?.getBoolean("short") == true
             val extra = Bundle(item.mediaMetadata.extras).apply { remove("videoUri") }
             val sound = item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extra).build()).build()
-            val videoExtra = Bundle().apply { putBoolean("video", true); putBoolean("live", extra.getBoolean("live")) }
+            val videoExtra = Bundle().apply { putBoolean("video", true); putBoolean("live", extra.getBoolean("live")); if (short) putBoolean("short", true) }
             val video = MediaItem.Builder().setMediaId("${item.mediaId}:video").setUri(videoUri)
                 .apply { if (!videoMime.isNullOrBlank()) setMimeType(videoMime) }
+                .apply { if (short) setCustomCacheKey("short-video:${item.mediaId}") }
                 .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder().setExtras(videoExtra).build()).build()
             return MergingMediaSource(true, createMediaSource(sound), createMediaSource(video))
         }
@@ -273,7 +276,10 @@ internal class PlaybackSources(private val context: Context, private val scope: 
         val dataSource = if (item.localConfiguration?.uri?.scheme in setOf("https", "sabr") && item.mediaMetadata.extras?.getBoolean("live") != true && item.mediaMetadata.extras?.getBoolean("video") != true)
             longSongs.reads(item, MusicDiskCache.audioFactory(context, default), stream?.contentLength?.takeIf { directAudio })
             else default
-        val factory = if (item.localConfiguration?.uri?.scheme in SABR_SCHEMES) SabrJumps.sources(dataSource) else DefaultMediaSourceFactory(dataSource)
+        // What was watched as a Short is kept on the phone for a while: met again, it starts from there.
+        val shortPicture = item.mediaMetadata.extras?.getBoolean("short") == true && item.mediaMetadata.extras?.getBoolean("video") == true
+        val loaded = if (shortPicture) ShortVideoCache.caching(context, dataSource) else dataSource
+        val factory = if (item.localConfiguration?.uri?.scheme in SABR_SCHEMES) SabrJumps.sources(loaded) else DefaultMediaSourceFactory(loaded)
         // Only a direct address can be replaced. A live playlist or segment may 404 for a moment and keeps Media3's retries.
         if (directAudio || item.localConfiguration?.uri?.scheme in SABR_SCHEMES) factory.setLoadErrorHandlingPolicy(StreamLoadErrorPolicy())
         return factory.createMediaSource(item)

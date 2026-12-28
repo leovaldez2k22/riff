@@ -62,9 +62,16 @@ private val HASHTAG = Regex("(?<![\\p{L}\\p{M}\\p{N}_&/#])#[\\p{L}\\p{M}\\p{N}_]
 /** Where hashtags stand in [text], each with its sign. A number alone, as in "#1", is none. */
 internal fun hashtagsIn(text: String): List<IntRange> = HASHTAG.findAll(text).filter { it.value.any(Char::isLetter) }.map { it.range }.toList()
 internal fun hashtagUrl(word: String): String = "https://www.youtube.com/hashtag/${URLEncoder.encode(word, "UTF-8")}"
-/** [title] with its hashtags as ways to their pages, in [ink] or the blue of links. */
+private val MENTION = Regex("(?<![\\p{L}\\p{M}\\p{N}_@./])@[\\p{L}\\p{N}][\\p{L}\\p{N}._-]{0,29}")
+/** Where a channel is named by its handle, "@name", in a title; a mail address is none. A handle is 3 to 30 long and holds a letter. */
+internal fun mentionsIn(text: String): List<IntRange> = MENTION.findAll(text).mapNotNull { found ->
+    val body = found.value.drop(1).trimEnd('.', '-'); if (body.length !in 3..30 || body.none(Char::isLetter)) null else found.range.first..(found.range.first + body.length) }.toList()
+internal fun mentionUrl(name: String): String = "https://www.youtube.com/@$name"
+/** [title] with its hashtags and the handles it names as ways to their pages, in [ink] or the blue of links. */
 internal fun tagged(title: String, ink: Color, onLink: (String) -> Unit): AnnotatedString = buildAnnotatedString { append(title)
-    hashtagsIn(title).forEach { addLink(LinkAnnotation.Clickable("tag:${it.first}", TextLinkStyles(SpanStyle(color = ink))) { _ -> onLink(hashtagUrl(title.substring(it.first + 1, it.last + 1))) }, it.first, it.last + 1) } }
+    val tags = hashtagsIn(title).map { it to hashtagUrl(title.substring(it.first + 1, it.last + 1)) }
+    val people = mentionsIn(title).map { it to mentionUrl(title.substring(it.first + 1, it.last + 1)) }
+    (tags + people).sortedBy { it.first.first }.forEach { (at, url) -> addLink(LinkAnnotation.Clickable("tag:${at.first}", TextLinkStyles(SpanStyle(color = ink))) { _ -> onLink(url) }, at.first, at.last + 1) } }
 @Composable internal fun taggedTitle(title: String, ink: Color = WatchLook.accent): AnnotatedString { val context = LocalContext.current; return remember(title, ink) { tagged(title, ink) { uiHaptic(); openWritten(context, it, false) } } }
 private val ADDRESS = Regex("https?://[^\\s<>\"]+[^\\s<>\".,;:!?)\\]]")
 internal fun openWritten(context: Context, url: String, straight: Boolean) {

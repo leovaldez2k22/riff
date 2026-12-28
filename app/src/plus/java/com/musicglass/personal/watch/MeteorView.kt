@@ -67,7 +67,7 @@ private class MeteorPainter(surface: Surface, width: Int, height: Int, private v
         val sky = texture(); val frame = IntArray(1); GLES20.glGenFramebuffers(1, frame, 0); var skyWide = 0; var skyHigh = 0
         val started = System.nanoTime(); var last = started; var slow = 0
         while (!stopped) {
-            val now = System.nanoTime(); if (now - last > SLOW_NS && ++slow == 6) fine = .18f; last = now
+            val now = System.nanoTime(); if (now - last > SLOW_NS && ++slow == 6) { fine = .18f; show.few = true }; last = now
             if (after == 0) crossing.new?.let { after = picture(it) }
             val from = if (before == 0) (METEOR_HOLD - .05f) * crossing.lengthMs else 0f; val passed = (now - started) / 1e6f
             if (released == null && meteorReleased(passed + from, crossing.ready, crossing.built, crossing.lengthMs)) released = passed + from

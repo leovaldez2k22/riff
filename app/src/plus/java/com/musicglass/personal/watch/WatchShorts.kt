@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.GlassMotion
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.core.animateFloatAsState
 import com.musicglass.personal.PlaybackGateway
 import androidx.compose.ui.semantics.setProgress
@@ -103,7 +104,7 @@ import kotlinx.coroutines.delay
     val dragged by pager.interactionSource.collectIsDraggedAsState(); var landed by remember { mutableIntStateOf(0) }
     LaunchedEffect(pager) { snapshotFlow { if (dragged) null else pager.targetPage }.collect { if (it != null) landed = it } }
     val at = shorts.getOrNull(landed)
-    LaunchedEffect(at?.id) { if (at != null) { delay(SETTLE_MS); model.playShort(at); model.readyShorts(at, shorts.drop(landed + 1).take(READY_AHEAD)) } }
+    LaunchedEffect(at?.id) { if (at != null) { model.readyShorts(at, shorts.drop(landed + 1).take(READY_AHEAD)); delay(SETTLE_MS); model.playShort(at) } }
     // Scrolled on: what was fast was the Short before.
     LaunchedEffect(landed) { model.shortTalk = null; model.fast.end() }
     // The silence is that of Shorts alone: it ends with them, and with whatever takes the player from them.
@@ -128,6 +129,8 @@ import kotlinx.coroutines.delay
     }
 }
 private const val SETTLE_MS = 40L
+/** The part of a Short's width, at either side, from which a finger holds it fast; the middle opens its options. */
+private const val FAST_EDGE = .18f
 /** A Short makes way once it is pulled this part of its height; the usual half made a short flick fall back. */
 private const val GIVES_WAY = .12f
 /** So many Shorts after the one that plays are looked up before they are reached. */
@@ -145,7 +148,11 @@ private const val UPRIGHT_HIGH = 16f / 9f
     LaunchedEffect(here, details) { if (here) model.shortNow = details }
     var burst by remember(short.id) { mutableStateOf<Offset?>(null) }; val cheer = rememberCheer(short.id, address = details?.cheer); val rating = model.mine.rating(details); val counts = ratedCounts(details, votes, rating); val doubles = watchActs && choices.on(WatchSwitch.ShortsDouble)
     fun rate(to: Rating, quiet: Boolean = false) { val known = details; if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else if (known != null) { if (!quiet && to == Rating.Up && model.mine.rating(known) != to) cheer.go(); model.mine.rate(known, to) } }
-    Box(Modifier.fillMaxSize().locksFast(hold).pointerInput(short.id, doubles, details != null) { detectTapGestures(onDoubleTap = if (!doubles) null else { at -> uiHaptic(HapticCue.Confirm); if (model.signedIn && details != null) burst = at; if (model.mine.rating(details) != Rating.Up) rate(Rating.Up, quiet = true) }, onLongPress = { if (playback.state.playing && choices.on(WatchSwitch.HoldsFast)) { hold.press(); uiHaptic(HapticCue.Threshold) } }, onTap = { uiHaptic(if (playback.state.wantsPlayback) HapticCue.Pause else HapticCue.Play); playback.toggle() }) }.testTag("watch_short_page:${short.id}")) {
+    var pageWidth by remember(short.id) { mutableIntStateOf(0) }
+    Box(Modifier.fillMaxSize().onSizeChanged { pageWidth = it.width }.locksFast(hold).pointerInput(short.id, doubles, details != null) { detectTapGestures(onDoubleTap = if (!doubles) null else { at -> uiHaptic(HapticCue.Confirm); if (model.signedIn && details != null) burst = at; if (model.mine.rating(details) != Rating.Up) rate(Rating.Up, quiet = true) }, onLongPress = { at ->
+            // Twice the speed is held from the edges of the screen only; a finger that rests in the middle asks for the options.
+            val edge = pageWidth > 0 && (at.x < pageWidth * FAST_EDGE || at.x > pageWidth * (1 - FAST_EDGE))
+            if (!edge) { uiHaptic(); onMenu((details?.video ?: short.asVideo()).copy(short = true)) } else if (playback.state.playing && choices.on(WatchSwitch.HoldsFast)) { hold.press(); uiHaptic(HapticCue.Threshold) } }, onTap = { uiHaptic(if (playback.state.wantsPlayback) HapticCue.Pause else HapticCue.Play); playback.toggle() }) }.testTag("watch_short_page:${short.id}")) {
         // All of the picture, down to its line; behind the tabs it stays black (owner, 24 December). Comments that come up push it into what they leave free.
         val line = padding.calculateBottomPadding() - WatchLook.gap - WatchLook.badgePadH; val top = padding.calculateTopPadding()
         BoxWithConstraints(Modifier.fillMaxSize()) { val high = minOf(maxHeight - line - WatchLook.seekDot, maxWidth * UPRIGHT_HIGH); val whole = maxHeight; val from = whole - line - WatchLook.seekDot - high

@@ -21,7 +21,9 @@ internal data class ProviderTrack(val videoId: String, val title: String, val ar
     /** The row's stated length, when YouTube Music shows one (the queue's time left, 13 Nov). */
     val durationMs: Long? = null,
     /** 1.0: played in Watch. It stays out of Listen's saved queue, history, Encore and episode places. */
-    val watch: Boolean = false)
+    val watch: Boolean = false,
+    /** A Short: its picture is kept in the short video cache, so one met again does not load from the start. */
+    val short: Boolean = false)
 @androidx.compose.runtime.Immutable
 internal data class ProviderSearchPage(val tracks: List<ProviderTrack>, val nextToken: String?)
 @androidx.compose.runtime.Immutable
