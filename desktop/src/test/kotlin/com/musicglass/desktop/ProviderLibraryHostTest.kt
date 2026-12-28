@@ -51,6 +51,17 @@ class ProviderLibraryHostTest {
         f.signIn("B");val b=musicScopeFor("B");f.complete(b);release.complete(Unit);delay(100);assertEquals(b,f.host.snapshot.accountLibrary.owner);assertNull(f.saved(a));assertEquals(AccountLibraryKind.entries.size,f.saved(b)!!.rows.size)
     }
  }
+ /** 29 December 2026: the account settles while the first load is under way, so a second one takes over half-way. */
+ @Test fun aLoadThatTakesOverFillsWhatIsStillBlank():Unit=runBlocking {
+    val asked=AtomicInteger();val release=CompletableDeferred<Unit>()
+    Fixture{request->val k=kind(request);if(k==AccountLibraryKind.Favorites){
+        if(request.cursor==null){if(asked.getAndIncrement()==0)release.await();DesktopCatalogPage(listOf(libraryCard(k,"First")),"next")}else{release.await();DesktopCatalogPage(listOf(libraryCard(k,"Late").copy(videoId="fx000000002")),null)}
+    }else DesktopCatalogPage(listOf(libraryCard(k,"Item")),null)}.use{f->
+        f.signIn("A");f.host.dispatch(DesktopCommand.LoadAccountLibrary);waitFor{asked.get()>0&&f.page(AccountLibraryKind.Artists)!=null};if(asked.get()==1)assertNull(f.page(AccountLibraryKind.Favorites))
+        f.host.dispatch(DesktopCommand.RefreshAccountLibrary);waitFor{f.page(AccountLibraryKind.Favorites)?.items?.singleOrNull()?.title=="First"};assertTrue(f.host.snapshot.accountLibrary.refreshing)
+        release.complete(Unit);f.complete(musicScopeFor("A"));assertEquals(2,f.page(AccountLibraryKind.Favorites)!!.items.size)
+    }
+ }
  @Test fun failedRefreshKeepsTheLastCompleteSnapshot():Unit=runBlocking {
     val fail=AtomicReference(false);val title=AtomicReference("before")
     Fixture{request->if(fail.get()&&kind(request)==AccountLibraryKind.Artists)throw java.io.IOException("fixture")

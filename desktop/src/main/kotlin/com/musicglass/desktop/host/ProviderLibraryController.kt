@@ -36,6 +36,8 @@ internal class ProviderLibraryController(private val host:HostContext):AutoClose
         job?.cancel();val ticket=++generation
         val keepExisting=lease!=null&&snapshot.accountLibrary.owner==token.scope&&snapshot.accountLibrary.pages.values.any{it is PageState.Ready||it is PageState.Empty}
         mutableState.value=snapshot.copy(accountLibrary=if(keepExisting)snapshot.accountLibrary.copy(refreshing=true,connected=lease!=null)else AccountLibraryView(token.scope,AccountLibraryKind.entries.associateWith{PageState.Loading},true,connected=lease!=null))
+        // 29 December 2026: a load that takes over from an unfinished one keeps what is shown, but what is still blank fills as it comes.
+        val blank=if(keepExisting)snapshot.accountLibrary.pages.filterValues{it==PageState.Loading}.keys else emptySet()
         job=scope.launch(Dispatchers.IO){
             fun current()=snapshot.running&&ticket==generation&&accounts.isCurrent(token)&&(lease==null||musicSessions.accepts(lease))
             fun publish(action:(AccountLibraryView)->AccountLibraryView){enqueue{if(current())mutableState.value=snapshot.copy(accountLibrary=action(snapshot.accountLibrary))}}
@@ -52,7 +54,7 @@ internal class ProviderLibraryController(private val host:HostContext):AutoClose
                     // Owner, 11 December 2026 (start-up lag): a kind with a saved copy keeps it until its refresh is complete,
                     // instead of swapping the whole list for its first page and then growing it page by page. Each of those
                     // steps was an app-state change that rebuilt the window, about fifteen in the first seconds after launch.
-                    val partial=!keepExisting&&cached?.get(kind).isNullOrEmpty()
+                    val partial=if(keepExisting)kind in blank else cached?.get(kind).isNullOrEmpty()
                     kind to service.all(kind){cards,next->if(partial)publish{view->view.copy(pages=view.pages+(kind to if(cards.isEmpty())PageState.Empty else PageState.Ready(cards,next)))}}
                 }}.awaitAll().toMap()}
                 if(!current())return@launch
