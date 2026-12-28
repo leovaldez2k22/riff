@@ -2,6 +2,35 @@
 
 This guide describes Riff 0.40.0 (version code 37), published on 28 November 2026 together with the first Riff for Windows; see the [README](../README.md) for downloads, the [0.40.0 release notes](release-notes-0.40.0.md) for what changed since 0.30.0, and the [0.30.0 release notes](release-notes-0.30.0.md) for the release before.
 
+## Names since 1.0.0
+
+Riff+ is now called **Riff**, and the small Riff is now **Riff Lite**. In everything below that was written before 1.0.0, "Riff+" means today's Riff, and "Riff" or "both editions" includes Riff Lite.
+
+- **Riff** has everything: Listen, Watch, Jellyfin, Automix, Sing, the equalizer and the rest of what Riff+ had.
+- **Riff Lite** is the small one, for music, podcasts and radio.
+
+## New in 1.0.0
+
+### Watch (only in Riff)
+
+- **Home** follows your account, or subjects you pick when you are signed out. It can hide Shorts, live streams, endless mixes and channels.
+- **A video's page** has the description, comments with their replies, chapters, live chat and what comes next. Pull the video down and it plays on in a bar.
+- **Full screen** has its comments beside the video. Slide on the left for brightness, on the right for volume, and sideways to move through the video.
+- **Lists.** Playlists play in order or shuffled, and the list stays at hand under the video. Autoplay, off at first, names the next video eight seconds before it starts.
+- **History** stands by day, can be searched, and can be paused.
+- **Private mode** keeps nothing.
+- **The player's tools.** Loop a part, step by frame, bookmarks with notes, clips and GIFs, mirror, turn and zoom, colours, sound only, and what each channel remembers.
+- **Captions** in two languages, a transcript that can be searched, and the look you like.
+- **Subscriptions** in groups with a bell for each channel, and videos that download by themselves.
+- **Playlists** that fill themselves, copies and merges, and a queue that can be dragged and saved.
+- **Listen and Watch together.** Play a music video in Listen, watch a song's video, and one place for podcasts.
+- **Outside the app.** Widgets, a tile, shortcuts on the icon, keyboard and gamepad, two panes on tablets, the sound of videos in Android Auto.
+- **Yours.** Lock Watch, kids mode, time limits, statistics, data used, a simple mode, options for colours and screen readers, and Year in Watch.
+
+### Your own Jellyfin server (only in Riff)
+
+Its music is in Listen, its films, shows and live TV are in Watch. Administrators can manage the server too. It needs version 10.10 or newer.
+
 ## Editions
 
 Both editions are free. Browsing, lyrics, downloads, local audio, queue features, Encore (including stories, genres and the widget), Crossfade, Smart, boost and normalization are in both. **Riff+** adds Automix and its beat model/runtime, the in-app equalizer, Stats for nerds, and the features under [Only in Riff+](#only-in-riff). Riff offers the phone's equalizer when available.
