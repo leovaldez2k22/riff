@@ -5,14 +5,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * COORD-VERSION-01: the working source is 1.0.0's first release candidate (version code 41), after 0.50.1 (40).
+ * COORD-VERSION-01: the working source is 1.0.0 (version code 41), after 0.50.1 (40).
  * A stale literal here names the release artifacts `riff-0.50.1.apk`, reuses version code 40, and makes the in-app
  * updater reject the download as `WrongVersion` (UpdateInstaller), so a release cut from this tree could not
  * install over 0.50.1. Bump both numbers together whenever starting a new release.
  */
 class ReleaseVersionTest {
     @Test fun theWorkingSourceIsTheVersionBeingReleased() {
-        assertEquals("1.0.0-rc1", BuildConfig.VERSION_NAME)
+        assertEquals("1.0.0", BuildConfig.VERSION_NAME)
         assertEquals(41, BuildConfig.VERSION_CODE)
     }
 

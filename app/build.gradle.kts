@@ -20,7 +20,7 @@ android {
         minSdk = 30
         targetSdk = 36
         versionCode = 41
-        versionName = "1.0.0-rc1"
+        versionName = "1.0.0"
         // Likes, subscribing, comments and the like in Watch: on in releases (owner, 27 December 2026); -PriffWatchActs=false leaves them out.
         buildConfigField("boolean", "WATCH_ACTS", (providers.gradleProperty("riffWatchActs").orNull != "false").toString())
         buildConfigField("boolean", "STARTUP_TRACE_FILE", (providers.gradleProperty("riffStartupTraceFile").orNull == "true").toString())
