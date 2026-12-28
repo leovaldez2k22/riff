@@ -1,6 +1,6 @@
 # Riff for Windows 0.51.0
 
-**Draft, 27 December 2026. Not published.** Windows 10 (22H2) or Windows 11, 64-bit. The installer, `Riff-0.51.0.msi`, is not signed, so Windows shows "Windows protected your PC": choose **More info**, then **Run anyway**. It installs over 0.50.0. Songs, playlists, history, downloads and settings stay in `%LOCALAPPDATA%\Riff\stable\`.
+**Draft, 28 December 2026. Not published.** Windows 10 (22H2) or Windows 11, 64-bit. The installer, `Riff-0.51.0.msi`, is not signed, so Windows shows "Windows protected your PC": choose **More info**, then **Run anyway**. It installs over 0.50.0. Songs, playlists, history, downloads and settings stay in `%LOCALAPPDATA%\Riff\stable\`.
 
 **Coming from 0.50.0 or older:** those versions never look for updates, so this one has to be downloaded by hand. From 0.51.0 on, Riff tells you about new versions itself.
 
@@ -78,17 +78,17 @@
 
 ## Checks
 
-Release candidate, built on 27 December 2026 from `8ccde585`. It replaces two earlier ones: `b7322e4a` opened many songs as videos, `28f033db` still played the videos' sound in Speed dial and filled only its first page.
+Release candidate, built on 28 December 2026 from `84dfeb4b`. It replaces the candidates of 27 December (`8ccde585`, `b7322e4a` and `28f033db`): `b7322e4a` opened many songs as videos, `28f033db` still played the videos' sound in Speed dial and filled only its first page.
 
 | File | Size | SHA-256 |
 |---|---:|---|
-| `Riff-0.51.0.msi` (unsigned) | 110.11 MiB (`115,462,416 B`) | `0be693c2d6500b220ebdf8f67eff3b3ed0e717abf4b1dc136fc1cf2377676d47` |
+| `Riff-0.51.0.msi` (unsigned) | 110.29 MiB (`115,642,640 B`) | `c4d4c119816e41f61ebdd4f6b1834fa4236a6d0c256f9a4fbbe0be7f25644367` |
 
-- **Windows tests:** 2,297 of the app and 146 of the library, 0 failures, 3 skipped by design. An earlier run found the Wi-Fi sync fault above.
+- **Windows tests:** 2,345 of the app and 146 of the library, 0 failures, 4 skipped by design. Earlier runs found the Wi-Fi sync fault above.
 - **Carried over from the first candidate:** the sound, format and timed tests below. The sound code and the sound library have not changed since.
 - **Sound:** `riff_audio.dll` is rebuilt so that it passes on the disc number. 17 samples decode bit for bit as with the 0.50.0 library, 34 native tests pass, and the disc number is read from MP3, FLAC and M4A.
 - **Formats:** 12 of 13 tests pass. The last sample of the 13th was made with FFmpeg 9 on this laptop, whose reference ends 131 frames earlier; the old library gives the same result. HE-AAC samples were not available.
 - **Timed tests:** all six pass (prepared Next at most 14 ms).
 - **Package:** both audits, the QR test on the shrunk app, and an unpacking of the installer without installing it.
 - **How the sound library was built:** Zig 0.15.2 with the pinned checksum; headers from FFmpeg commit `760d10603e`, fetched with git; link files made from the FFmpeg DLLs of 0.50.0, which are shipped unchanged. `riff_windows.dll` and `riff_webview.dll` are those of 0.50.0; their source has not changed.
-- **Not done:** installing over 0.50.0, the installed app in use, Windows 10, the eight-hour sound run, and the phone editions' check for this branch.
+- **Not done:** installing over 0.50.0, Windows 10, the eight-hour sound run, and the phone editions' check for this branch.
