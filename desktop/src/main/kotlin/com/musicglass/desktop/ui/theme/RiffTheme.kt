@@ -53,7 +53,7 @@ internal object RiffRedesignColors {
 /** Android RiffApp.kt semantic colors; source parity is checked by ThemeContractTest. */
 internal object RiffColors {
     val ink=Color.Black
-    val raised=Color(0xFF181A22)
+    val raised=Color(0xFF161616)
     val muted=Color(0xFFADB0BF)
     val pink=Color(0xFFFF5EAC)
     /** Original launcher ribbon colour; branding does not follow the selected control accent. */

@@ -59,8 +59,9 @@ class RiffGlassKitTest {
         assertEquals(22.dp, RiffGlassRoles.menuBlur); assertEquals(230.dp, RiffMenu.minWidth); assertEquals(290.dp, RiffMenu.maxWidth)
         assertEquals(48.dp, RiffMenu.row); assertEquals(24.dp, RiffMenu.icon); assertEquals(20.dp, RiffMenu.edge)
         assertEquals(16.dp, RiffMenu.iconGap); assertEquals(16.dp, RiffMenu.dividerInset)
-        assertEquals(0xFF2A2C31.toInt(), RiffMenu.tint.toArgb())
-        assertEquals(.72f, RiffMenu.tintAlpha); assertEquals(.10f, RiffMenu.rim.alpha, 5e-3f)
+        // The phone's 1.0 menu is tinted black with a .16 rim (owner, 24 December 2026).
+        assertEquals(0xFF000000.toInt(), RiffMenu.tint.toArgb())
+        assertEquals(.72f, RiffMenu.tintAlpha); assertEquals(.16f, RiffMenu.rim.alpha, 5e-3f)
         assertEquals(1.dp, RiffMenu.rimWidth)
     }
 

@@ -11,7 +11,7 @@ import org.junit.rules.TemporaryFolder
 import kotlin.test.*
 
 /** The model in this project; the app itself fetches it. */
-internal fun projectSingModel() = listOf(File("../app/src/plus/assets/sing/spleeter-2stems.onnx"), File("app/src/plus/assets/sing/spleeter-2stems.onnx")).first { it.isFile }
+internal fun projectSingModel() = listOf(File("../app/src/plusDebug/assets/sing/spleeter-2stems.onnx"), File("app/src/plusDebug/assets/sing/spleeter-2stems.onnx")).first { it.isFile }
 
 class SingModelStoreTest {
     @get:Rule val folder = TemporaryFolder()
