@@ -7,9 +7,11 @@ import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
 import android.opengl.EGLDisplay
+import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.opengl.GLES20
 import android.opengl.GLUtils
+import android.os.Process
 import android.util.Log
 import android.view.Surface
 import android.view.TextureView
@@ -29,10 +31,16 @@ internal abstract class LightThread(name: String, private val window: Surface, p
     protected open fun ended() = Unit
 
     final override fun run() {
+        // While the other side is built, many threads want to run: this one goes before all that are not seen.
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY) }
         try { begin(window); paint() } catch (error: RuntimeException) { Log.w("RiffLights", "$name not drawn: ${error.message}") }
         finally { end(); ended() }
     }
     protected fun swap(): Boolean = EGL14.eglSwapBuffers(display, target)
+    /** The same for a picture that is to be seen at [nanos] and not before. */
+    protected fun swapFor(nanos: Long): Boolean { EGLExt.eglPresentationTimeANDROID(display, target, nanos); return swap() }
+    private val spots = HashMap<Pair<Int, String>, Int>()
+    protected fun spot(program: Int, name: String): Int = spots.getOrPut(program to name) { GLES20.glGetUniformLocation(program, name) }
     protected fun floats(count: Int): FloatBuffer = ByteBuffer.allocateDirect(count * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     /** [program] over all of what is drawn on. */
     protected inline fun full(program: Int, w: Int, h: Int, set: (Int) -> Unit) { GLES20.glViewport(0, 0, w, h); GLES20.glUseProgram(program); set(program); triangle() }
@@ -55,9 +63,15 @@ internal abstract class LightThread(name: String, private val window: Surface, p
         val configs = arrayOfNulls<EGLConfig>(1); val found = IntArray(1)
         EGL14.eglChooseConfig(display, intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_NONE), 0, configs, 0, 1, found, 0)
         val config = checkNotNull(configs[0].takeIf { found[0] > 0 }) { "no config" }
-        context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0); target = EGL14.eglCreateWindowSurface(display, config, window, intArrayOf(EGL14.EGL_NONE), 0)
+        context = context(config); target = EGL14.eglCreateWindowSurface(display, config, window, intArrayOf(EGL14.EGL_NONE), 0)
         check(EGL14.eglMakeCurrent(display, target, target, context)) { "no context" }; EGL14.eglSwapInterval(display, 1)
     }
+    /** Goes first on the graphics chip where the phone allows it: while a page is built, the app's own drawing would otherwise hold it up. */
+    private fun context(config: EGLConfig): EGLContext { val plain = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
+        if (EGL14.eglQueryString(display, EGL14.EGL_EXTENSIONS).orEmpty().contains("EGL_IMG_context_priority")) {
+            val first = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, PRIORITY_LEVEL, PRIORITY_HIGH, EGL14.EGL_NONE), 0)
+            if (first != null && first != EGL14.EGL_NO_CONTEXT) return first; EGL14.eglGetError() }
+        return EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, plain, 0) }
     private fun end() {
         if (display == EGL14.EGL_NO_DISPLAY) return
         EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
@@ -76,7 +90,24 @@ internal abstract class LightThread(name: String, private val window: Surface, p
         }
     }
 
-    protected companion object { const val SLOW_NS = 30_000_000L; private const val COMET_WIDE = 64; private const val COMET_HIGH = 256 }
+    protected companion object { private const val PRIORITY_LEVEL = 0x3100; private const val PRIORITY_HIGH = 0x3101; const val SLOW_NS = 30_000_000L; private const val COMET_WIDE = 64; private const val COMET_HIGH = 256 }
+}
+
+/**
+ * Gives every picture its own moment, always the same step after the one before: a picture that was done a little sooner or later
+ * than another is then still seen in time, and what moves goes evenly also on a screen that shows 120 a second.
+ */
+internal class FramePace(private val step: Long = STEP_NS) {
+    private var last = 0L
+    /** Pictures that came too late for their moment. */
+    var missed = 0; private set
+    /** The moment of the next picture, which is begun at [now]. */
+    fun next(now: Long): Long { if (last == 0L) { last = now + step; return last }
+        val soonest = now + LEAST_NS; var at = last + step; if (at < soonest) { val behind = (soonest - at + step - 1) / step; missed++; at += behind * step }
+        last = at; return at }
+    /** How long the drawing for the moment after this one rests at [now], so that it is not done too far ahead. */
+    fun rests(now: Long): Long = (last + step - now - AHEAD_NS).coerceAtLeast(0L)
+    companion object { const val STEP_NS = 16_666_667L; private const val LEAST_NS = 4_000_000L; /** Nearly three pictures lie ready: so long the drawing can be held up without anyone seeing it. */ private const val AHEAD_NS = 46_000_000L }
 }
 
 /** Shows what [thread] draws, at most [wide] dots across: moving light needs no more. [first] says that a picture stands on the screen. */

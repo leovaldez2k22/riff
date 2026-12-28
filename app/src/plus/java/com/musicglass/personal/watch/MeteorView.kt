@@ -54,8 +54,9 @@ private class MeteorPainter(surface: Surface, width: Int, height: Int, private v
     private val old = show.pieces(); private val new = show.pieces(); private val lights = MeteorLights().also { it.high = high }
     private val planet = FloatArray(3)
     private val corners = floats(4 * 8)
-    /** How sharp the sky's soft light is; lowered when a frame takes too long. */
-    private var fine = .3f
+    private companion object { val PIECE_SPOTS = arrayOf("z", "r", "o", "h"); /** So many pictures too late in one crossing, and the next ones are drawn with less in them. */ const val MISSES = 6; @Volatile var spares = false }
+    /** How sharp the sky's soft light is. It never changes on the way: that was seen as a stumble of its own (owner, 29 December). */
+    private val fine = if (spares) .18f else .22f
 
     override fun ended() { crossing.begun.complete(false); crossing.over.complete(Unit) }
 
@@ -65,9 +66,11 @@ private class MeteorPainter(surface: Surface, width: Int, height: Int, private v
         val piece = program(MeteorShaders.PIECE_VERTEX, MeteorShaders.PIECE, "a", "u", "l"); val glow = GlowPainter()
         var released: Float? = null; val before = crossing.old?.let(::picture) ?: 0; var after = 0
         val sky = texture(); val frame = IntArray(1); GLES20.glGenFramebuffers(1, frame, 0); var skyWide = 0; var skyHigh = 0
-        val started = System.nanoTime(); var last = started; var slow = 0
+        val pace = FramePace(); var started = 0L; var frames = 0; var worst = 0L; show.few = show.few || spares
         while (!stopped) {
-            val now = System.nanoTime(); if (now - last > SLOW_NS && ++slow == 6) { fine = .18f; show.few = true }; last = now
+            pace.rests(System.nanoTime()).let { if (it > 0) sleep(it / 1_000_000, (it % 1_000_000).toInt()) }
+            // Everything stands where it belongs at the moment it will be seen, not at the one it is drawn.
+            val begun = System.nanoTime(); val now = pace.next(begun); if (started == 0L) started = now
             if (after == 0) crossing.new?.let { after = picture(it) }
             val from = if (before == 0) (METEOR_HOLD - .05f) * crossing.lengthMs else 0f; val passed = (now - started) / 1e6f
             if (released == null && meteorReleased(passed + from, crossing.ready, crossing.built, crossing.lengthMs)) released = passed + from
@@ -89,17 +92,19 @@ private class MeteorPainter(surface: Surface, width: Int, height: Int, private v
             // Over the chooser it comes in softly.
             val come = if (before == 0) MeteorShow.seg(passed, 0f, METEOR_COMES_MS) else 1f; val left = come * (1 - if (after != 0) MeteorShow.seg(t, .92f, 1f) else MeteorShow.seg(t, .62f, .95f))
             if (left < 1f) { GLES20.glBlendFunc(GLES20.GL_ZERO, GLES20.GL_SRC_ALPHA); full(fade, width, height) { GLES20.glUniform1f(GLES20.glGetUniformLocation(it, "o"), left) } }
-            if (!swap()) break; if (crossing.begun.complete(true)) Log.i("RiffLights", "meteors began after ${(System.nanoTime() - born) / 1_000_000} ms")
+            frames++; if (frames > 1) worst = maxOf(worst, System.nanoTime() - begun)
+            if (!swapFor(now)) break; if (crossing.begun.complete(true)) Log.i("RiffLights", "meteors began after ${(System.nanoTime() - born) / 1_000_000} ms")
         }
+        Log.i("RiffLights", "meteors frames=$frames missed=${pace.missed} worst=${worst / 1_000_000}ms fewer=${show.few}"); if (pace.missed >= MISSES) spares = true
     }
 
     private fun sky(program: Int, w: Int, h: Int, moment: MeteorMoment) {
-        fun at(name: String) = GLES20.glGetUniformLocation(program, name)
+        fun at(name: String) = spot(program, name)
         GLES20.glUniform2f(at("R"), w.toFloat(), h.toFloat()); GLES20.glUniform1f(at("T"), (moment.t + moment.held) * 2.6f + 1.4f); GLES20.glUniform1f(at("m"), if (crossing.back) -1f else 1f)
         GLES20.glUniform1f(at("au"), MeteorShow.seg(moment.t, .02f, .3f)); GLES20.glUniform1f(at("pl"), 1f); GLES20.glUniform3f(at("C"), planet[0], planet[1], planet[2]); GLES20.glUniform1i(at("S"), 0)
     }
     private fun pieces(program: Int, page: Int, all: List<MeteorPiece>) {
-        GLES20.glUseProgram(program); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, page); val spot = IntArray(4) { GLES20.glGetUniformLocation(program, "zroh"[it].toString()) }
+        GLES20.glUseProgram(program); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, page); val spot = IntArray(4) { spot(program, PIECE_SPOTS[it]) }
         for (p in all) { val turned = p.round > 0f; corners.position(0)
             for (n in 0 until 4) { corners.put(p.corners, n * 4, 4); val x = n % 2; val y = n / 2; corners.put((p.left + p.width * x) / 360f); corners.put((p.top + p.height * y) / high); corners.put(x * 2f - 1); corners.put(y * 2f - 1) }
             for (n in 0..2) { corners.position(n * 4 - if (n == 2) 2 else 0); GLES20.glEnableVertexAttribArray(n); GLES20.glVertexAttribPointer(n, if (n == 0) 4 else 2, GLES20.GL_FLOAT, false, 32, corners) }

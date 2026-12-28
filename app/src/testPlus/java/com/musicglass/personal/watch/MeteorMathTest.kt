@@ -34,4 +34,14 @@ class MeteorMathTest {
         for (i in 0..100) { lights.clear(); show.lights(lights, MeteorMoment(i / 100f, if (i > 40) .2f else 0f), pieces, pieces); most = maxOf(most, lights.count) }
         assertTrue("$most", most in 200 until MeteorLights.MOST); lights.clear(); assertEquals(0, lights.count)
     }
+    @Test fun everyPictureHasItsMomentAndTheyStandEvenly() {
+        val pace = FramePace(); val step = FramePace.STEP_NS; val first = pace.next(0L); assertEquals(step, first)
+        val moments = (1..20).map { n -> pace.next(first + (n - 1) * step + n % 3 * 2_000_000L) }; assertEquals("However long each took", (1..20).map { first + it * step }, moments); assertEquals(0, pace.missed)
+        val late = pace.next(moments.last() + 3 * step); assertEquals("Still on the same beat", 0L, (late - first) % step); assertTrue(late > moments.last() + 3 * step); assertEquals(1, pace.missed)
+        assertEquals("Not done far ahead", 0L, pace.rests(late)); assertTrue(pace.rests(late - 3 * step) > 0)
+    }
+    @Test fun aScreenIsCalmOnlyAfterSeveralPicturesInTime() {
+        val calm = Calm(); var at = 1L; fun after(ms: Int): Boolean { at += ms * 1_000_000L; return calm.even(at) }
+        assertEquals(false, calm.even(at)); assertEquals(List(5) { false } + true, List(6) { after(16) }); assertEquals("One long wait begins it anew", false, after(300)); assertEquals(false, after(8)); repeat(4) { after(8) }; assertEquals(true, after(8))
+    }
 }

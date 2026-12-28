@@ -5,6 +5,8 @@ import com.musicglass.personal.QuietStart
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
 import com.musicglass.personal.AppShortcut
 import kotlinx.coroutines.flow.first
@@ -105,7 +107,7 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     val settings = remember(side) { AccessibilitySettings(context) }; val policy = rememberMotionPolicy(settings.reduceMotion, settings.motionPace)
     var shown by remember { mutableStateOf(side) }
     var window by remember { mutableStateOf(IntSize.Zero) }; val seen = remember { Animatable(1f) }; val kept = rememberSaveableStateHolder()
-    val page = rememberGraphicsLayer(); var taking by remember { mutableStateOf(false) }; var crossing by remember { mutableStateOf<MeteorCrossing?>(null) }
+    val page = rememberGraphicsLayer(); val lesser = rememberGraphicsLayer(); var taking by remember { mutableStateOf(false) }; var crossing by remember { mutableStateOf<MeteorCrossing?>(null) }
     /** What became of the chosen side: true under the meteors, false when it simply stands there. */
     var covered by remember { mutableStateOf<Boolean?>(null) }
     var asked by rememberSaveable { mutableStateOf(false) }; var last by rememberSaveable { mutableStateOf(true) }
@@ -117,7 +119,8 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     /** On the very first start the app is put together only once a side is chosen and covers the screen: nothing is to make the film, or the way it opens on the chooser, stumble. */
     val begins = remember { side }; var built by remember { mutableStateOf(false) }
     val held by remember { derivedStateOf { asking?.let { it.cross == null && it.intro && !built && shown == begins } == true } }
-    DisposableEffect(held) { QuietStart.hold(held); onDispose { QuietStart.hold(false) } }
+    // The same for a crossing: what only warms up for later can wait until the new page has landed.
+    val calm = held || crossing != null; DisposableEffect(calm) { QuietStart.hold(calm); onDispose { QuietStart.hold(false) } }
     /** One tap on the icon: there at once, with the page that is left going off to its own side. */
     var swiftly by remember { mutableStateOf(false) }; var note by rememberSaveable { mutableStateOf(false) }
     fun go(to: AppSide) { if (to == AppSide.Listen && KidsMode.on(context)) { SharedLinkInbox.pending.value = null; SharedLinkInbox.shortcut.value = null; SharedLinkInbox.syncPair.value = null; return }; if (to != side) door.leaves?.invoke(); side = to; if (choices.onlySide.let { it == null || it == to }) saveSide(context, to); if (quietly && to == AppSide.Listen) SharedLinkInbox.shortcut.value = AppShortcut.Settings }
@@ -130,23 +133,26 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     val intro: ((() -> Unit) -> Unit)? = if (!upright || policy.reduced) null else { cross -> if (asking == null && crossing == null) asking = SideQuestion(cross, false, true) }
     /** The page as it stands on the screen. Null when this phone will not say. */
     suspend fun picture(): Bitmap? { taking = true; repeat(2) { withFrameNanos {} }
-        return try { runCatching { page.toImageBitmap().asAndroidBitmap() }.getOrNull()?.let { withContext(Dispatchers.Default) { it.copy(Bitmap.Config.ARGB_8888, false) } } } finally { taking = false } }
+        return try { runCatching { page.toImageBitmap().asAndroidBitmap() }.getOrNull() } finally { taking = false } }
+    /** The same for the meteors, no larger than they are drawn: a whole one is ten million bytes, handed over in the middle of the flight. */
+    suspend fun pieces(): Bitmap? { taking = true; repeat(2) { withFrameNanos {} }
+        return try { runCatching { lesser.toImageBitmap().asAndroidBitmap() }.getOrNull()?.let { withContext(Dispatchers.Default) { it.copy(Bitmap.Config.ARGB_8888, false) } } } finally { taking = false } }
     LaunchedEffect(side) {
         if (shown == side) { door.stays?.invoke(); if (seen.value < 1f) seen.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, policy)); return@LaunchedEffect }
         note = false
         // The shower is made for a screen held upright, and leaves out who asked for less motion.
         val chosen = asking?.motion?.won != null; val quick = swiftly && !chosen; val showers = !quietly && !quick && !policy.reduced && choices.on(WatchSwitch.Meteors) && window.height > window.width
-        val old = if (chosen || !showers) null else picture()
+        val old = if (chosen || !showers) null else pieces()
         val shower = if (!showers || (old == null && !chosen)) null else MeteorCrossing(old, back = side == AppSide.Listen, meteorLength(context, choices), settings.lightEffects)
         crossing = shower
         try {
-            if (quietly || quick) picture()?.let { left -> veiled.snapTo(1f); veil = left; shown = side; repeat(2) { withFrameNanos {} }; delay(if (quick) SWIFT_SETTLES_MS else SETTLES_MS); if (!policy.reduced) veiled.animateTo(0f, GlassMotion.timed(GlassMotion.screenMs, policy)); return@LaunchedEffect }
+            if (quietly || quick) picture()?.let { left -> veiled.snapTo(1f); veil = left; shown = side; repeat(2) { withFrameNanos {} }; if (quick) calms(SWIFT_SETTLES_MS, SWIFT_MOST_MS) else calms(SETTLES_MS, SETTLES_MOST_MS); if (!policy.reduced) veiled.animateTo(0f, GlassMotion.timed(GlassMotion.screenMs, policy)); return@LaunchedEffect }
             if (shower == null || withTimeoutOrNull(if (chosen) BEGINS_COVERED_MS else BEGINS_MS) { shower.begun.await() } != true) {
                 crossing = null; if (chosen) { shown = side; repeat(2) { withFrameNanos {} }; covered = false; return@LaunchedEffect }; if (!policy.reduced) seen.animateTo(0f, GlassMotion.timed(GlassMotion.selectionMs, policy)); shown = side
                 seen.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, policy)); return@LaunchedEffect
             }
             if (chosen) { delay(METEOR_COMES_MS.toLong()); covered = true }
-            shown = side; repeat(2) { withFrameNanos {} }; shower.built = true; delay(SETTLES_MS); shower.land(picture()); shower.over.await()
+            shown = side; repeat(2) { withFrameNanos {} }; shower.built = true; calms(SETTLES_MS, SETTLES_MOST_MS); shower.land(pieces()); shower.over.await()
         } finally { crossing = null; quietly = false; swiftly = false; veil = null }
     }
     // Once, after the chooser has been used from the icon, and never over it or a crossing.
@@ -157,7 +163,7 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     }
     LaunchedEffect(Unit) { WatchInbox.collect { if (it != null && side == AppSide.Listen) go(AppSide.Watch) } }
     Box(Modifier.fillMaxSize().background(Ink).onSizeChanged { window = it }) {
-        Box(Modifier.fillMaxSize().graphicsLayer { val behind = asking?.motion?.takeIf { it.won == null }?.open ?: 0f; alpha = seen.value * (1 - .55f * behind); val far = if (policy.reduced) 0f else 1 - seen.value; val near = 1 - PLAIN_SHRINKS * far; scaleX = (1 - .16f * behind) * near; scaleY = scaleX; translationX = size.width * PLAIN_MOVES * far * (if (shown == AppSide.Watch) 1 else -1) }.drawWithContent { if (asking?.motion?.let { it.intro < Intro.LANDED && it.open == 1f } == true) return@drawWithContent; if (taking) { page.record { this@drawWithContent.drawContent() }; drawLayer(page) } else drawContent() }) {
+        Box(Modifier.fillMaxSize().graphicsLayer { val behind = asking?.motion?.takeIf { it.won == null }?.open ?: 0f; alpha = seen.value * (1 - .55f * behind); val far = if (policy.reduced) 0f else 1 - seen.value; val near = 1 - PLAIN_SHRINKS * far; scaleX = (1 - .16f * behind) * near; scaleY = scaleX; translationX = size.width * PLAIN_MOVES * far * (if (shown == AppSide.Watch) 1 else -1) }.drawWithContent { if (asking?.motion?.let { it.intro < Intro.LANDED && it.open == 1f } == true) return@drawWithContent; if (taking) { page.record { this@drawWithContent.drawContent() }; val part = (LIGHTS_FULL / size.width).coerceAtMost(1f); lesser.record(size = IntSize((size.width * part).toInt().coerceAtLeast(1), (size.height * part).toInt().coerceAtLeast(1))) { scale(part, part, Offset.Zero) { drawLayer(page) } }; drawLayer(page) } else drawContent() }) {
             CompositionLocalProvider(LocalSideDoor provides door, LocalStartCovered provides (asking != null || crossing != null)) { if (!held) kept.SaveableStateProvider(shown.name) {
                 if (shown == AppSide.Listen) CompositionLocalProvider(LocalOtherSide provides if (choices.onlySide == AppSide.Listen) null else OtherSide(ask, swift, atOnce) { go(AppSide.Watch) }) { listen() } else CompositionLocalProvider(LocalOtherSide provides OtherSide(ask, swift, atOnce) { go(AppSide.Listen) }, LocalIntro provides intro, LocalQuietly provides quiet) { watch { go(AppSide.Listen) } }
             } }
@@ -179,5 +185,13 @@ private const val BEGINS_MS = 700L
 private const val BEGINS_COVERED_MS = 2_500L
 /** What the new page gets to put itself together before its picture is taken; the sky covers it meanwhile. */
 private const val SETTLES_MS = 320L
+/** Where it needs longer, the sky or the page that is left waits so long at most: landing on a page that is still being built is what stumbled (owner, 28 December). */
+private const val SETTLES_MOST_MS = 750L
 /** One tap is to be felt at once, so the new page gets less. */
-private const val SWIFT_SETTLES_MS = 120L
+private const val SWIFT_SETTLES_MS = 120L; private const val SWIFT_MOST_MS = 320L
+/** Waits [least] and then until the screen is drawn in time again, [most] in all. */
+private suspend fun calms(least: Long, most: Long) { val began = withFrameNanos { it }; val calm = Calm(); while (true) { val now = withFrameNanos { it }; val even = calm.even(now); val passed = (now - began) / 1_000_000; if (passed >= most || even && passed >= least) return } }
+/** Tells when several pictures in a row came in time. */
+internal class Calm { private var last = 0L; private var row = 0
+    fun even(now: Long): Boolean { row = if (last != 0L && now - last < EVEN_NS) row + 1 else 0; last = now; return row >= EVEN_ROW }
+    private companion object { const val EVEN_NS = 25_000_000L; const val EVEN_ROW = 6 } }

@@ -43,17 +43,15 @@ internal class MeteorLights {
     /** Corners go round: [corners] is x, y four times; kind 1 (comet) has its own places in the picture. */
     fun add(x0: Float, y0: Float, x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float, kind: Float, color: Int, alpha: Float, second: Int = color, extra: Float = 0f) {
         if (count >= MOST || alpha <= .002f) return
-        val low = if (kind == 1f) 0f else -1f
-        corner(0, x0, y0, low, low, kind, color, alpha, second, extra); corner(1, x1, y1, 1f, low, kind, color, alpha, second, extra); corner(2, x2, y2, 1f, 1f, kind, color, alpha, second, extra)
-        corner(3, x0, y0, low, low, kind, color, alpha, second, extra); corner(4, x2, y2, 1f, 1f, kind, color, alpha, second, extra); corner(5, x3, y3, low, 1f, kind, color, alpha, second, extra)
+        // The colours are the same at every corner, and two corners stand twice: worked out once each, this runs a thousand times a frame.
+        val low = if (kind == 1f) 0f else -1f; val same = same; same[0] = kind; same[1] = part(color, 16); same[2] = part(color, 8); same[3] = part(color, 0); same[4] = min(1f, alpha)
+        if (kind == 2f) { same[5] = extra; same[6] = 0f; same[7] = 0f } else if (second == color) { same[5] = same[1]; same[6] = same[2]; same[7] = same[3] } else { same[5] = part(second, 16); same[6] = part(second, 8); same[7] = part(second, 0) }
+        val at = count * 6 * STRIDE; corner(at, x0, y0, low, low); corner(at + STRIDE, x1, y1, 1f, low); corner(at + 2 * STRIDE, x2, y2, 1f, 1f); corner(at + 5 * STRIDE, x3, y3, low, 1f)
+        System.arraycopy(data, at, data, at + 3 * STRIDE, STRIDE); System.arraycopy(data, at + 2 * STRIDE, data, at + 4 * STRIDE, STRIDE)
         count++
     }
-    private fun corner(n: Int, x: Float, y: Float, u: Float, v: Float, kind: Float, color: Int, alpha: Float, second: Int, extra: Float) {
-        var i = (count * 6 + n) * STRIDE
-        data[i++] = x / wide * 2 - 1; data[i++] = 1 - y / high * 2; data[i++] = u; data[i++] = v; data[i++] = kind
-        data[i++] = part(color, 16); data[i++] = part(color, 8); data[i++] = part(color, 0); data[i++] = min(1f, alpha)
-        if (kind == 2f) { data[i++] = extra; data[i++] = 0f; data[i] = 0f } else { data[i++] = part(second, 16); data[i++] = part(second, 8); data[i] = part(second, 0) }
-    }
+    private val same = FloatArray(STRIDE - 4)
+    private fun corner(at: Int, x: Float, y: Float, u: Float, v: Float) { data[at] = x / wide * 2 - 1; data[at + 1] = 1 - y / high * 2; data[at + 2] = u; data[at + 3] = v; System.arraycopy(same, 0, data, at + 4, STRIDE - 4) }
     private fun part(color: Int, by: Int) = (color shr by and 0xFF) / 255f
     companion object { const val MOST = 1_500; const val STRIDE = 12 }
 }
