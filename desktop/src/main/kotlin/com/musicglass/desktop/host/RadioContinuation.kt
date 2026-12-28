@@ -9,6 +9,8 @@ import kotlinx.coroutines.*
  */
 /** Said, unless the player is waiting for the connection: that notice stands until it is back (28 December 2026). */
 private fun HostContext.noMoreRecommendations() {
+    // Why the song did not start stays readable: these words had taken its place (29 December 2026, found by FailedLoadTest).
+    if (snapshot.notificationMessage == YOUTUBE_REFUSED && !snapshot.playWhenReady) return
     if (!streamRecovery.active) mutableState.value = snapshot.copy(noticeSerial = snapshot.noticeSerial + 1, notificationMessage = NO_MORE_RECOMMENDATIONS)
 }
 
