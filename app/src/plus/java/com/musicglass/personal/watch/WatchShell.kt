@@ -241,6 +241,8 @@ private const val LAST_KEPT_MS = 6_000L
             menu?.let { video -> WatchMenu(video, model, nav, context, { message, undo -> scope.launch { snackbar.currentSnackbarData?.dismiss()
                     if (snackbar.showSnackbar(message, string(R.string.undo), duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) undo() } }) { menu = null } }
             model.tuned?.let { OptionsSheet(model, it) { model.tuned = null } }
+            val info = model.shortInfo; val lastInfo = remember { arrayOfNulls<WatchDetails>(1) }; if (info != null) lastInfo[0] = info
+            lastInfo[0]?.let { details -> ShortInfoSheet(details, info != null, model) { model.shortInfo = null } }
             model.options?.let { page -> val video = model.video; if (video == null) SideEffect { model.options = null } else OptionsSheet(model, video, page) { model.options = null } }
             ToolSheets(model)
             WordSheet(model)

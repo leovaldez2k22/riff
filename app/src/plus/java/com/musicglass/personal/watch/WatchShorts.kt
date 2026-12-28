@@ -150,9 +150,9 @@ private const val UPRIGHT_HIGH = 16f / 9f
     fun rate(to: Rating, quiet: Boolean = false) { val known = details; if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else if (known != null) { if (!quiet && to == Rating.Up && model.mine.rating(known) != to) cheer.go(); model.mine.rate(known, to) } }
     var pageWidth by remember(short.id) { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize().onSizeChanged { pageWidth = it.width }.locksFast(hold).pointerInput(short.id, doubles, details != null) { detectTapGestures(onDoubleTap = if (!doubles) null else { at -> uiHaptic(HapticCue.Confirm); if (model.signedIn && details != null) burst = at; if (model.mine.rating(details) != Rating.Up) rate(Rating.Up, quiet = true) }, onLongPress = { at ->
-            // Twice the speed is held from the edges of the screen only; a finger that rests in the middle asks for the options.
+            // Twice the speed is held from the edges of the screen only; a finger that rests in the middle asks for the Short's own options.
             val edge = pageWidth > 0 && (at.x < pageWidth * FAST_EDGE || at.x > pageWidth * (1 - FAST_EDGE))
-            if (!edge) { uiHaptic(); onMenu((details?.video ?: short.asVideo()).copy(short = true)) } else if (playback.state.playing && choices.on(WatchSwitch.HoldsFast)) { hold.press(); uiHaptic(HapticCue.Threshold) } }, onTap = { uiHaptic(if (playback.state.wantsPlayback) HapticCue.Pause else HapticCue.Play); playback.toggle() }) }.testTag("watch_short_page:${short.id}")) {
+            if (!edge) { uiHaptic(); model.tuned = (details?.video ?: short.asVideo()).copy(short = true) } else if (playback.state.playing && choices.on(WatchSwitch.HoldsFast)) { hold.press(); uiHaptic(HapticCue.Threshold) } }, onTap = { uiHaptic(if (playback.state.wantsPlayback) HapticCue.Pause else HapticCue.Play); playback.toggle() }) }.testTag("watch_short_page:${short.id}")) {
         // All of the picture, down to its line; behind the tabs it stays black (owner, 24 December). Comments that come up push it into what they leave free.
         val line = padding.calculateBottomPadding() - WatchLook.gap - WatchLook.badgePadH; val top = padding.calculateTopPadding()
         BoxWithConstraints(Modifier.fillMaxSize()) { val high = minOf(maxHeight - line - WatchLook.seekDot, maxWidth * UPRIGHT_HIGH); val whole = maxHeight; val from = whole - line - WatchLook.seekDot - high
@@ -174,7 +174,9 @@ private const val UPRIGHT_HIGH = 16f / 9f
                 Column(Modifier.weight(1f).padding(bottom = WatchLook.gap), verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
                     details?.channel?.let { channel -> Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); nav.open(WatchRoute.Channel(channel.id, channel.name)) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
                         WatchFace(channel.avatar, channel.name, WatchLook.chip); Text(channel.handle.ifBlank { channel.name }, color = Color.White, style = WatchLook.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)); if (!choices.on(WatchSwitch.ShortsNoSubscribe)) FollowButton(channel, model) } }
-                    Text(taggedTitle(shownTitle(short.id, details?.video?.title ?: short.title), Color.White), color = Color.White, style = WatchLook.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // A tap on the words (not on a hashtag or a handle in them) opens what YouTube says of the Short.
+                    Text(taggedTitle(shownTitle(short.id, details?.video?.title ?: short.title), Color.White), color = Color.White, style = WatchLook.body, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable(enabled = details != null, onClickLabel = string(R.string.watch_description), role = Role.Button) { uiHaptic(); model.shortInfo = details }.testTag("watch_short_title"))
                     rememberSound(short.id, here, model)?.let { sound -> SoundLine(sound) { nav.open(WatchRoute.More(WatchPageKind.Sound, short.id, sound.name)) } }
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

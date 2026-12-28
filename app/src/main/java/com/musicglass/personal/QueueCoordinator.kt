@@ -152,12 +152,13 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         val slot = if (tail) "$entryId:tail" else entryId
         release(slot)
         val sabrKeys = ArrayList<String>(2); val headerUris = ArrayList<String>(2)
-        fun sabr(bootstrap: SabrBootstrap) = UUID.randomUUID().toString().also { sabrSelections[it] = bootstrap; sabrKeys += it }
+        fun sabr(bootstrap: SabrBootstrap, fixed: String? = null) = (fixed ?: UUID.randomUUID().toString()).also { sabrSelections[it] = bootstrap; sabrKeys += it }
         fun headers(uri: Uri) { val text = uri.toString(); streamHeaders[text] = stream.headers.filterKeys { it.lowercase() in STREAM_HEADERS }
             headerUses.merge(text, 1, Int::plus); headerUris += text }
         val uri = stream.sabrBootstrap?.let { Uri.parse("sabr://${sabr(it)}") } ?: Uri.parse(stream.url)
         headers(uri)
-        val videoUri = stream.sabrVideoBootstrap?.let { Uri.parse("sabrvideo://${sabr(it)}") } ?: stream.videoUrl?.let(Uri::parse)
+        // A Short's picture keeps one name, the one its warm-fetch (ShortVideoWarm) also knows it by: opening it reads what is already on its way.
+        val videoUri = stream.sabrVideoBootstrap?.let { b -> Uri.parse("sabrvideo://${sabr(b, if (track.short) ShortVideoWarm.key(track.videoId) else null)}") } ?: stream.videoUrl?.let(Uri::parse)
         videoUri?.let(::headers)
         held[slot] = Held(sabrKeys, headerUris)
         val extra = Bundle().apply { if (track.watch) putBoolean(WATCH_ITEM, true); if (track.short) putBoolean("short", true); putString(ENTRY_ID, entryId); putString("videoUri", videoUri?.toString()); putString("videoMimeType", stream.videoMimeType); putBoolean("video", videoUri != null || stream.includesVideo); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putString("profileId", stream.profileId); putString("sourceVideoId", stream.sourceVideoId ?: track.videoId); putBoolean("music", track.isMusic); putInt("itag", stream.itag); putInt("bitrate", stream.bitrate); putBoolean(AUTOMATIC, entryId in autoEntries) }

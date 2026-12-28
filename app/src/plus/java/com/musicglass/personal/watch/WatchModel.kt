@@ -1,6 +1,7 @@
 package com.musicglass.personal.watch
 
 import com.musicglass.personal.PictureStill
+import com.musicglass.personal.ShortVideoWarm
 import com.musicglass.personal.SoundTracks
 import com.musicglass.personal.FullScreenLock
 import androidx.compose.runtime.mutableIntStateOf
@@ -257,6 +258,8 @@ internal interface WatchOver {
     /** The Short whose comments are open. */
     var shortNow by mutableStateOf<WatchDetails?>(null)
     var shortAbout by mutableStateOf<WatchDetails?>(null)
+    /** The Short whose own page is open over it (a tap on its title): what YouTube says of it, its numbers and how it was made. */
+    var shortInfo by mutableStateOf<WatchDetails?>(null)
     /** How much of the screen a Short's comments cover now, in pixels. */
     var shortTalkHigh by mutableFloatStateOf(0f)
     var starting by mutableStateOf(false); private set
@@ -476,10 +479,14 @@ internal interface WatchOver {
      * [next] are made ready, one after the other, as soon as [now] has its own stream: then each begins when the finger lets go of it.
      * What an earlier landing set going is left to finish: the lookups join the same flight, and a preview cancelled mid-way would
      * only have to be fetched again when the finger reaches it (owner, 28 December 2026: Shorts took long to begin).
+     * Each of [next] is looked up as soon as [now] has its stream (not after the one before it), and its first bytes are fetched
+     * while the one before still plays, so that it begins from what the phone already has.
      */
     fun readyShorts(now: WatchShort?, next: List<WatchShort>) { scope.launch {
-        if (now != null) { launch { shortPage(now.id) }; provider.resolve(now.id, false, video = true, maxVideoHeight = shortLines()) }
-        next.forEach { one -> launch { shortPage(one.id) }; provider.resolve(one.id, false, video = true, maxVideoHeight = shortLines()) } } }
+        if (now != null) { launch { shortPage(now.id) }; warm(now) }
+        next.forEach { one -> launch { shortPage(one.id) }; launch { warm(one) } } } }
+    private suspend fun warm(one: WatchShort) { val stream = provider.resolve(one.id, false, video = true, maxVideoHeight = shortLines()).getOrNull() ?: return
+        ShortVideoWarm.start(stream, one.id) }
     private fun shortLines() = qualityOf(choices.lines(MeteredNetwork.metered(context), short = true)).maxHeight
     /** With the screen off the next Short plays instead of this one again. */
     fun circles(on: Boolean) { if (shortId == null || on == rounds || choices.on(WatchSwitch.ShortsGoOn)) return; rounds = on; if (on) shortId?.let { keepsRound(it, short = true) } else endsRound() }
