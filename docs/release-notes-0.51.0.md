@@ -78,13 +78,13 @@
 
 ## Checks
 
-Release candidate, built on 28 December 2026 from `84dfeb4b`. It replaces the candidates of 27 December (`8ccde585`, `b7322e4a` and `28f033db`): `b7322e4a` opened many songs as videos, `28f033db` still played the videos' sound in Speed dial and filled only its first page.
+Release candidate, built on 28 December 2026 from `1cfa1f4a`. It replaces the candidates of 27 December (`8ccde585`, `b7322e4a` and `28f033db`): `b7322e4a` opened many songs as videos, `28f033db` still played the videos' sound in Speed dial and filled only its first page.
 
 | File | Size | SHA-256 |
 |---|---:|---|
-| `Riff-0.51.0.msi` (unsigned) | 110.29 MiB (`115,642,640 B`) | `c4d4c119816e41f61ebdd4f6b1834fa4236a6d0c256f9a4fbbe0be7f25644367` |
+| `Riff-0.51.0.msi` (unsigned) | 110.29 MiB (`115,642,640 B`) | `05679db197432d95762da4e8074ed423f3cd710ffd393bc915542bf75a2cba4f` |
 
-- **Windows tests:** 2,345 of the app and 146 of the library, 0 failures, 4 skipped by design. Earlier runs found the Wi-Fi sync fault above.
+- **Windows tests:** 2,346 of the app and 146 of the library, 0 failures, 4 skipped by design. One host test timed out once in the parallel run and passed alone. Earlier runs found the Wi-Fi sync fault above.
 - **Carried over from the first candidate:** the sound, format and timed tests below. The sound code and the sound library have not changed since.
 - **Sound:** `riff_audio.dll` is rebuilt so that it passes on the disc number. 17 samples decode bit for bit as with the 0.50.0 library, 34 native tests pass, and the disc number is read from MP3, FLAC and M4A.
 - **Formats:** 12 of 13 tests pass. The last sample of the 13th was made with FFmpeg 9 on this laptop, whose reference ends 131 frames earlier; the old library gives the same result. HE-AAC samples were not available.
