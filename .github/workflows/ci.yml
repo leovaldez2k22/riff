@@ -43,6 +43,13 @@ jobs:
       # Caches Gradle and validates the wrapper; the build uses ./gradlew (Gradle 9.9.4).
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
 
+      # 29 December 2026: from nothing, both editions compile side by side, and the Kotlin compiler ran out of the 3 GB
+      # that gradle.properties allows for a laptop. The hosted machine has 16.
+      - name: Memory for the build
+        run: |
+          mkdir -p ~/.gradle
+          printf '\norg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8\nkotlin.daemon.jvmargs=-Xmx5g\norg.gradle.workers.max=3\n' >> ~/.gradle/gradle.properties
+
       # Robolectric downloads android-all jars into the Maven local repository.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
