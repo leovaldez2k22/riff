@@ -105,6 +105,7 @@ private class SabrAudioDataSource(
         openedUri = dataSpec.uri
         name = "${dataSpec.uri.scheme}:$key"; stream = bootstrap
         val near = SabrAcquisitions.near(name, readOffset)
+        if (video && BuildConfig.DEBUG) android.util.Log.i("RiffPlayback", "sabrvideo_open joined=${near != null}")
         val startMs = if (near == null && readOffset > 0) SabrJumps.startMs(name, readOffset) else null
         if (startMs != null) SabrAcquisitions.closeIdleJumps(name)
         acquisition = near ?: download(bootstrap, readOffset.takeIf { startMs != null } ?: 0, startMs ?: 0)

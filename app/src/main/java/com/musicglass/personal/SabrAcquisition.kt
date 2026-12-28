@@ -212,7 +212,8 @@ internal object SabrAcquisitions {
 
     /** The key was let go (4.2): the download stops and its bytes are freed. */
     fun close(key: String) { of(key).forEach(SabrAcquisition::close); SabrJumps.forget(key) }
-    fun closeAll() { live.values.toList().forEach(SabrAcquisition::close) }
+    /** Lets go of every download the queue holds. A Short's warm-fetch ([ShortVideoWarm]) is not the queue's until the player has opened it: it is left to the timer that lets it go if nobody comes. */
+    fun closeAll() { live.entries.toList().filterNot { ShortVideoWarm.isWarm(it.key) }.forEach { it.value.close() } }
     internal fun count() = live.size
 }
 

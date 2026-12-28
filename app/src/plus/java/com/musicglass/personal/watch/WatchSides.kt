@@ -145,9 +145,7 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
                 crossing = null; if (chosen) { shown = side; repeat(2) { withFrameNanos {} }; covered = false; return@LaunchedEffect }; if (!policy.reduced) seen.animateTo(0f, GlassMotion.timed(GlassMotion.selectionMs, policy)); shown = side
                 seen.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, policy)); return@LaunchedEffect
             }
-            // The shower is given its moment on its own first: the new side is put together in one long frame (39 frames were
-            // skipped there, the log said), and the sky, drawn on a thread of its own, holds while that is done beneath it.
-            delay(METEOR_COMES_MS.toLong()); if (chosen) covered = true
+            if (chosen) { delay(METEOR_COMES_MS.toLong()); covered = true }
             shown = side; repeat(2) { withFrameNanos {} }; shower.built = true; delay(SETTLES_MS); shower.land(picture()); shower.over.await()
         } finally { crossing = null; quietly = false; swiftly = false; veil = null }
     }

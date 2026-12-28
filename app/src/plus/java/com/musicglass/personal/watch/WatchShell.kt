@@ -241,8 +241,10 @@ private const val LAST_KEPT_MS = 6_000L
             menu?.let { video -> WatchMenu(video, model, nav, context, { message, undo -> scope.launch { snackbar.currentSnackbarData?.dismiss()
                     if (snackbar.showSnackbar(message, string(R.string.undo), duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) undo() } }) { menu = null } }
             model.tuned?.let { OptionsSheet(model, it) { model.tuned = null } }
+            // The Short's own page rises as its comments do: from the bottom of the screen, over the picture.
             val info = model.shortInfo; val lastInfo = remember { arrayOfNulls<WatchDetails>(1) }; if (info != null) lastInfo[0] = info
-            lastInfo[0]?.let { details -> ShortInfoSheet(details, info != null, model) { model.shortInfo = null } }
+            if (info != null) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.close)) { model.shortInfo = null })
+            lastInfo[0]?.let { details -> Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(SHORT_INFO)) { ShortInfoSheet(details, info != null, model) { model.shortInfo = null } } }
             model.options?.let { page -> val video = model.video; if (video == null) SideEffect { model.options = null } else OptionsSheet(model, video, page) { model.options = null } }
             ToolSheets(model)
             WordSheet(model)
@@ -265,6 +267,8 @@ private const val LAST_KEPT_MS = 6_000L
 
 /** How much of the screen a Short's comments take. */
 private const val SHORT_TALK = .64f
+/** How much of the screen a Short's own page (its title tapped) takes. */
+private const val SHORT_INFO = .82f
 /** Whether the bar is Listen's liquid one, which also folds; otherwise it is the plain row. */
 private fun liquidTabs(motion: MotionPolicy, accessibility: AccessibilitySettings, glass: GlassStyle) = !motion.reduced && !accessibility.solidControls && glass.quality != GlassQuality.Solid
 
