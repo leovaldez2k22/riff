@@ -1,105 +1,134 @@
 # Handoff: Riff for Windows 0.51.0 (28 December 2026)
 
-For whoever continues without the earlier conversation. Written at 07:00 IST. What 0.51.0 contains is in the [release notes](../release-notes-0.51.0.md); this note says where things stand and what is left.
+For whoever continues without the earlier conversation. Updated at 10:05 IST, after the second session of the day. What
+0.51.0 contains is in the [release notes](../release-notes-0.51.0.md); this note says where things stand and what is
+left. The owner said to conclude after this round; the GitHub release comes next, on their word.
 
 ## Where it stands
 
-- **Folder and branch:** worktree `.claude/worktrees/desktop-0.51`, branch `feature/desktop-0.51`, HEAD `40112ced`. The branch exists only on this laptop: not pushed, merged or tagged.
-- **Installed on the owner's laptop:** the build of `40112ced`. The installed `desktop.jar` was compared with that build and is the same.
-- **Not in that build:** batch 6, thirteen changed files, **uncommitted** in the worktree (see below).
+- **Folder and branch:** worktree `.claude/worktrees/desktop-0.51`, branch `feature/desktop-0.51`, HEAD `e2025964`
+  (build `1cfa1f4a` and its papers commits). The branch exists only on this laptop: not pushed, merged or tagged.
+- **Installed on the owner's laptop:** the build of `1cfa1f4a` (`desktop.jar` SHA-256 `28b67ce4…`). Signed in at 10:00;
+  open on Home, paused on "Bindaas" at 2:20.
 - **Released:** nothing. The latest Riff for Windows is 0.50.0.
 
 | File | Size | SHA-256 |
 |---|---:|---|
-| `artifacts/release/0.51.0/Riff-0.51.0.msi` (git ignores this folder) | 115,638,544 B | `59214cf396df80464252d7d9ac48d83d907c0255093bdfd7ea263c382377b5f5` |
-| `app/desktop.jar` in it | 66,135,757 B | `16e74a990fcdbb14afccd92e81cfe1cff73227aea6cc95646824884554b047b9` |
+| `artifacts/release/0.51.0/Riff-0.51.0.msi` (git ignores this folder) | 115,642,640 B | `05679db197432d95762da4e8074ed423f3cd710ffd393bc915542bf75a2cba4f` |
+| `app/desktop.jar` in it | 66,138,582 B | `28b67ce412b12e74d9afc1753318edba28a1fda0066a3cff0afe0662129f4e36` |
 
 ## What the owner asked for
 
-On 28 December, just after midnight, the owner asked for an exhaustive check of the installed app: click and play through everything on the dummy account they had signed in to, list what is wrong (also anything that looks off, loads slowly or stutters), fix it in batches rather than one at a time, and repeat for about seven hours. They wanted the latest build installed at the end. That go-ahead covered replacing the build, opening and closing Riff, and playing sound.
+On 28 December, just after midnight, the owner asked for an exhaustive check of the installed app: click and play through
+everything on the dummy account they had signed in to, list what is wrong (also anything that looks off, loads slowly or
+stutters), fix it in batches rather than one at a time, and repeat for about seven hours with the latest build installed
+at the end. From about 07:40 the owner asked to continue the same process; this session ended at their word after the
+round below.
 
-Five batches are committed: `2a855d68`, `e289811c`, `fe6ae02a`, `07b0793b`, `40112ced` (the last two carry the same title). The owner stopped the work at about 05:43, during batch 6, and then asked for this handoff.
+## What changed since the 07:00 handoff
 
-## Batch 6: written, not committed or installed
+Six commits on top of `40112ced`:
 
-It compiles, and its focused tests pass (200 tests, 0 failed). The full suite has not run on it, and none of it has been seen in the app.
+- `e950052e` — **fifth round**: the batch 6 the night left uncommitted (Podcasts reachable from the rail after a show
+  opened from Search; the show page's shared back arrow; episode menu rows with icons; no pitch note for podcasts; one
+  Encore month is not a wall, its heading may take two lines; "Playlist updated" / "Playlist deleted"; no focus ring on
+  Home at start).
+- `e63c981d` — **Watch video**: a song from a mixed Search row has no length (`durationMs` 0, no facts). With no length
+  the official match with the most views (`facts.number`) now plays: for Yellow by Coldplay the 4:33 video (1.4B views)
+  instead of the 4:51 cover (1M views) that YouTube lists first among matches. Real Videos search checked first.
+- `84dfeb4b` — **play counts of a billion**: YouTube's card count puts a non-breaking space before "plays"
+  ("3.6bn\u00a0plays"); `inRiffCounts` only knew a plain space, so an artist's Top songs still said "3.3bn" and Home's
+  Trending songs "3.6bn plays" (See all was right: it normalises first). The space is read as a space now.
+- `1cfa1f4a` — **a playlist in the Library shows its count**: a playlist not on screen brings one preview track for its
+  cover (`DesktopLibraryController`), and `playlistTiles` counted that track, so every playlist said "1 song"
+  ("Encore top 25" has 24). It uses `trackCount`; test added in `WaveCHomeSearchLibraryTest`.
+- `5f89e6ed`, `e2025964` — the papers: release notes Checks and the SBOM's 0.51.0 inventory name build `1cfa1f4a`, its
+  hashes, 2,346 app tests; "the installed app in use" came off "Not done".
 
-- **Podcasts could not be reached** after a show was opened from Search: the rail led back to that show. `PodcastsStage.kt`, `ShellCommands.kt`; test in `SecondClickThroughTest`.
-- The show page has the shared back arrow, podcast menu rows have icons, and the speed window no longer explains pitch for podcasts.
-- A single month in Encore's all-time chart is no longer one giant block, and its heading may take two lines.
-- Notices say "Playlist updated" and "Playlist deleted".
-- No focus ring around Home at start until a key is pressed (`RiffRail.kt`).
+## Verified in the installed app today
 
-## What is left, in suggested order
+- **Reconnect keeps the music playing**: one Reconnect at 07:52 restored sign-in while the song went on (0:06 → 0:16).
+  The sign-in ended again about 09:56; Reconnect this time showed Google's password page (filled) and **Next** finished it.
+- **Watch video on Yellow from Search**: the official 4:33 Coldplay video plays (official description; −4:20 at 0:13).
+- **Play counts**: artist page Top songs "3.3B / 2.5B / 2.4B", See all "3.3B plays", Home "1.1B views", the Speed dial
+  line "Coldplay · 2.5B plays".
+- **One Undo after removing a download**: notice "Download removed  Undo"; Undo → "Download kept" and the song is back.
+  (The notice lasts 6 s, shorter than a slow turn; scripted screen captures in the scratchpad's `shots/` caught it.)
+- **Lyrics**: between two lines the line just sung stands as bright as its neighbours (measured 114 vs 112/116), +2
+  dimmer (96), the rest 77–82.
+- **A live station shows its listeners and room** both from the Radio page and re-opened from the player bar: "58/59
+  tuned in · On air since October · Lofi & chill".
+- **Queue**: "Up next" + "Autoplay goes on from here"; in a small window (820×560) four rows above the player, spacing
+  even.
+- **Encore close-up**: Play started the album's first song; Open album opened Parachutes. All time: "December 2026 was
+  your biggest month" on two lines, the single "Dec" bar is a narrow bar.
+- **Library**: the A–Z rail jumps to V (rail V lights, list at Vivek).
+- **Start-up focus ring**: after launch Home has only the active pill; after Tab the ring appears on Podcasts.
+- **Batch 6**: Podcasts rail reached Podcasts home after a Lex Fridman show opened from Search; show page back arrow;
+  episode menu rows with icons (Sleep timer, Equalizer, Go to show); podcast speed window shows only the slider; notices
+  "Playlist updated  Undo" (removing a song from a local playlist) and "Playlist deleted  Undo"; Library card "24 songs".
 
-### 1. "Watch video" can play a cover
+## Tests and package (final build)
 
-In the installed build, **Watch video** on Coldplay's "Yellow", opened from Search, plays a 4:51 cover by Gigi Vibes. The release notes say this is fixed; **for this song it is not**.
+- **Full suite, 28 December:** 2,346 tests, 0 failed, 4 skipped; `:desktop-data:test` 146 tests, 0 failed. One run had
+  `ProviderLibraryHostTest.firstPageIsShownWhileContinuationLoadsAndSwitchCancelsItsCommit` time out at 20 s under the
+  parallel run; alone it passed. The build before it: 2,345 tests green.
+- **Package of `1cfa1f4a`:** both audits passed; installer hash above; `SHA256SUMS.txt` renewed.
+- **Not run:** Windows 10, installing over 0.50.0, the eight-hour sound run, a real Jellyfin server, saving a playlist
+  copy to a real account, the Automix recorded test, the phone's PR lane.
 
-- **Where:** `officialVideo` in `catalog/MusicVideos.kt`. Batch 5 picks the match whose length is closest to the song's. With no song length it takes YouTube's first match.
-- **Likely cause, not confirmed:** the song came from a Search row without a length (`ProviderHomeCard.song` then sets 0). It is also possible that the real video is missing from the results or fails `officialVideoMatches`. Look at the real search answer first.
-- **Idea, not written:** without a length, take the match with the most views (`facts.number`), and check that the video rows carry that count. Add the case to `MusicVideosTest`, whose last cover case currently expects the first match when the length is 0.
+## What is left
 
-### 2. Finish the build
-
-Full tests, commit, package, install, then look at batch 6 in the app.
-
-### 3. Fixes in the installed build that nobody has seen working there
-
-They passed their tests only:
-
-- **Reconnect** keeps the music playing.
-- Play counts read "3.6B", not "3.6bn", on Home, artist pages and "See all". Check the bars of an artist's Top songs too.
-- One **Undo** after removing a download.
-- The line just sung stays bright between two lines of lyrics.
-- A station opened from the player bar shows its listeners and room.
-- The queue's new heading, and its row spacing in a small window.
-- **Play** and **Open album** in Encore's close-up; jumping to V in the Library.
-
-### 4. Bring the papers up to date with the final build
-
-- `docs/release-notes-0.51.0.md`, **Checks**: still names `8ccde585`, the old size and hash, and 2,297 tests. Its "Not done" list still includes using the installed app.
-- `docs/desktop/sbom.md`, the 0.51.0 section: heading, image size, installer and `desktop.jar`.
-
-## Tests so far
-
-- **Full suite, 28 December:** 2,345 tests, 0 failed, 4 skipped. It ran before the last two changes of batch 5 (the station line and the queue rows); 339 focused tests passed after those.
-- **Library module (`:desktop-data:test`):** 146 tests, 0 failed, earlier in the night.
-- **Package of `40112ced`:** both audits passed.
-- **Not run:** Windows 10, installing over 0.50.0, the eight-hour sound run, a real Jellyfin server, saving a playlist copy to a real account, the Automix recorded test, the phone's PR lane.
-
-## Building and installing
-
-The helper scripts are in two temporary folders that a cleanup can empty: `gt.sh`, `forks.gradle`, `res.py` and `replace.ps1` in `C:\Users\DELL\AppData\Local\Temp\claude\s\855766785308\scratchpad`, and `pack.sh`, `place.sh`, `close.ps1` and `logged.cmd` in `C:\Users\DELL\AppData\Local\Temp\claude\s\010100701579\scratchpad`. Without them:
-
-1. Set `JAVA_HOME`, `GRADLE_USER_HOME` and `ANDROID_HOME` to `jdk-21.0.12.1+1`, `gradle-user-home` and `sdk` in `C:\Volume D\Riff\.toolchain`.
-2. **Tests:** `gradlew --offline -PriffDesktop=true :desktop:test :desktop-data:test`. With two test processes (`maxParallelForks = 2` from an init script) it takes about 11 minutes. This laptop does not have the memory for more.
-3. **Installer:** `gradlew --offline -PriffDesktop=true :desktop:packageRiffMsi -x :desktop:buildWindowsNative -x :desktop:buildWebView2Native`, then `python -I scripts/desktop/audit-phase1-package.py` and `python -I scripts/desktop/audit-package.py --report artifacts/desktop/package-audit.json`. The result is in `desktop/build/riff-installer/`; copy it to `artifacts/release/0.51.0/Riff-0.51.0.msi` and renew `SHA256SUMS.txt`.
-4. **Install:** close Riff, uninstall it, then install the new file. Windows refuses to install one 0.51.0 over another, because both have the same product code. The data in `%LOCALAPPDATA%\Riff\stable` stays.
-
-Things that cost time before: one Gradle build at a time; never `gradlew --stop`, because other sessions share the daemon; do not edit source while it compiles; `HostSnapshot` has as many fields as a constructor can take, so add none.
+- **Owner gates:** pushing, tagging, publishing and merging need the owner's yes each time; the owner said the GitHub
+  release comes after this round. Then: merge with `feature/riff-1.0` and into `main`, the phone's PR lane, README
+  links, one GitHub release together with Android 1.0. Installer must be named exactly `Riff-0.51.0.msi`, the release
+  must not be a prerelease. Never delete or rename the `models-1` release: Sing downloads its model from it.
+- **Open questions for the owner:** may Riff renew an ended YouTube sign-in quietly by itself? Should a refused song
+  from the user's own queue be passed over too?
+- **Already decided:** the current desktop design stays (no glass, no hover glow); Speed dial pages by its two buttons
+  only; Riff island is set aside.
+- **Another session's work:** the worktree `.claude/worktrees/riff-1.0` and its programs.
 
 ## State of the owner's PC
 
-- When work stopped, Riff was open and playing the "Yellow" cover, with the PC muted by the owner. At 06:56 it was still running.
-- Library was left in list view on Playlists (it was map view on All). "yellow coldplay" may be among the recent searches.
-- The night's plays are in the owner's real history, Speed dial and Encore.
-- Five accidental clicks, all undone: a like on "Aeroplane", **Always on top** with **Global shortcuts**, the sound mood Focus, **Save listening history** off for under a minute, and Repeat.
-- A copy of the Riff data from 00:20, without sign-in files, is in the second temporary folder above, under `data-before\stable`. Restoring it would undo everything since, so only on the owner's word.
+- Riff open, signed in, Home; the player paused on "Bindaas" (2:20/4:15) after the 09:56 relaunch.
+- **Downloads:** 1 song — "Sparks" (Coldplay, Parachutes, 3.6 MB).
+- **Local playlist "Encore top 25"** (made this session from Encore; 24 songs after one was removed).
+- **Recent searches** now include "lex fridman", "yellow coldplay", "coldplay", "hymn for the weekend",
+  "chinna chinna aasai".
+- Today's plays joined the night's in real history, Speed dial and Encore (Encore: 5h 17 min this week).
+- The night's five accidental clicks (all undone) and the data-before copy in the second temporary folder are as the
+  07:00 handoff describes (if those folders still exist).
 
-## Found, and left as they are
+## Found and left as they are
 
-- The YouTube sign-in ended twice, about every two hours. One click on **Reconnect** brought it back.
-- YouTube refused songs for part of the night ("confirm you're not a bot"; a VPN was on). It passed by about 03:30. Riff now says so in plain words; the check itself was not worked around.
-- A refused song that the user queued themself stops playback. Only Autoplay's own picks are passed over.
-- Small things: "Good evening" at 3 to 5 AM; Library's minutes this week include podcasts; clicking the current page in the rail does not scroll to the top; Search's Songs shelf under All includes videos.
-- Coloured blocks can still flash on Intel graphics, rarely.
+- The YouTube sign-in ended about every two hours (07:15, 09:56); Reconnect brought it back each time — the second time
+  through Google's password page, prefilled.
+- For a Search "All" row named "Coldplay – Yellow (Official Video)" (video id `yKNxeF4KMsY`, shown as a song),
+  **Watch video** finds no official match: its title has the artist in front and "(Official Video)" behind, which
+  `officialVideoMatches` does not accept when the row is a song. Picking that row as a song is the odd case; left.
+- The small things from 07:00 stand: "Good evening" at 3–5 AM; Library's minutes this week include podcasts; clicking
+  the current page in the rail does not scroll to the top; Search's Songs shelf under All includes videos; coloured
+  blocks can still flash on Intel graphics, rarely.
+- From the night: YouTube refused songs for part of the night ("confirm you're not a bot"; a VPN was on) and a refused
+  song the user queued themself stops playback; only Autoplay's own picks are passed over.
+- An unexplained one: after a few wheel scrolls on Home a row ("Putaapu Gang") started playing with no click; not
+  reproduced or explained.
 
-## Decisions that are the owner's
+## Building and installing (unchanged)
 
-- **Open question:** may Riff renew an ended YouTube sign-in quietly by itself? Not built.
-- **Open question:** should a refused song from the user's own queue be passed over too?
-- **Needs their yes each time:** pushing, tagging, publishing and merging (project rule), and downloading anything more.
-- **After that yes:** merge with `feature/riff-1.0` and into `main`, the phone's PR lane, README links, then one GitHub release together with Android 1.0. The installer must be named exactly `Riff-0.51.0.msi`, and the release must not be a prerelease, or the update check will not find it. Never delete or rename the `models-1` release: Sing downloads its model from it.
-- **Another session's work:** the worktree `.claude/worktrees/riff-1.0` and its programs.
-- **Already decided:** the current desktop design stays, with no glass and no hover glow; Speed dial pages by its two buttons only; Riff island is set aside.
+1. `JAVA_HOME`, `GRADLE_USER_HOME`, `ANDROID_HOME` → `jdk-21.0.12.1+1`, `gradle-user-home`, `sdk` in
+   `C:\Volume D\Riff\.toolchain`.
+2. **Tests:** `gradlew --offline -PriffDesktop=true :desktop:test :desktop-data:test` (with the two-fork init script:
+   about 10–11 minutes; this laptop has no memory for more).
+3. **Installer:** `gradlew --offline -PriffDesktop=true :desktop:packageRiffMsi -x :desktop:buildWindowsNative
+   -x :desktop:buildWebView2Native`, then `python -I scripts/desktop/audit-phase1-package.py` and
+   `python -I scripts/desktop/audit-package.py --report artifacts/desktop/package-audit.json`; the result is in
+   `desktop/build/riff-installer/`; copy to `artifacts/release/0.51.0/Riff-0.51.0.msi`, renew `SHA256SUMS.txt`.
+4. **Install:** close Riff, `msiexec /x {B50940DB-F2E7-39E7-A930-C9CAAA18033C} /passive /norestart`, then
+   `msiexec /i Riff-0.51.0.msi /passive /norestart`. Data in `%LOCALAPPDATA%\Riff\stable` stays.
+
+Things that cost time before: one Gradle build at a time; never `gradlew --stop`; do not edit source while it compiles;
+`HostSnapshot` has as many fields as a constructor can take, so add none. On this laptop the background test console
+takes the foreground when it starts: minimise it (or wait) before clicking in Riff; the computer's captures are 1280×720
+while the screen is 1536×864 (cursor = screenshot × 1.2).
