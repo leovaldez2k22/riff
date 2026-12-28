@@ -1,0 +1,5 @@
+# Watch, written by hand. The recorded profile in src/main lists Watch's code, but marks nearly all of it as only seen
+# after startup, and Android compiles only what is marked hot. So the first crossings and pages ran unprepared and
+# dropped pictures on a phone (owner, 29 December 2026). These two lines mark all of it.
+HPLcom/musicglass/personal/watch/**->**(**)**
+Lcom/musicglass/personal/watch/**;
