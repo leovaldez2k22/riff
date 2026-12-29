@@ -1,6 +1,6 @@
 # Documentation
 
-Updated 29 December 2026. Latest published release: 0.50.1 (17 December 2026). 1.0.0 (Riff and Riff Lite, code 41, with Riff for Windows 0.51.0) is prepared as a draft on GitHub and becomes public when the owner publishes it. Anything not listed under "Current" is a historical record, kept as written and marked as such at its top.
+Updated 29 December 2026. Latest published release: 1.0.0 (29 December 2026; Riff and Riff Lite, code 41, with Riff for Windows 0.51.0). Anything not listed under "Current" is a historical record, kept as written and marked as such at its top.
 
 ## Current
 

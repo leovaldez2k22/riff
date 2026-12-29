@@ -2,7 +2,7 @@
 
 Newest first. Release candidates before 0.9.0-rc16 were recorded only in the README; their text is kept here unchanged. Detailed implementation and verification records are in `docs/`.
 
-## Riff 1.0.0 and Riff Lite 1.0.0 (code 41) — December 2026
+## Riff 1.0.0 and Riff Lite 1.0.0 (code 41) — 29 December 2026
 
 Release notes: `docs/release-notes-1.0.0.md`. Android 11 or later. Riff+ is now called Riff, and the small Riff is Riff Lite; package, certificate and file names (`riff-plus-…`, `riff-…`) stay, so both update 0.50.1 in place.
 
@@ -10,6 +10,7 @@ Release notes: `docs/release-notes-1.0.0.md`. Android 11 or later. Riff+ is now 
 - Riff's download is smaller: Sing fetches its model on first use.
 - Both: the song asked for stands on top in Search, a lighter look for phones with 4 GB of memory or less, and no stall after jumping far ahead in something long.
 - The last round before the release (28 December): a Short's title opens YouTube's title page, the history names its channels, tagged channels open, Home has named rows with switches, and the crossing between Listen and Watch keeps its own pace.
+- The last morning (29 December): a freeze of the chooser between Listen and Watch, found on a phone before the release, is mended, the whole switch keeps up with a 120 Hz screen, and the backup on the phone goes on when Android refuses a file's name (`docs/rc1-1.0.0.md`).
 - Build: GitHub's Linux machines can check `aapt2` again; its missing checksum had stopped every run on 28 December.
 
 ## Riff for Windows 0.51.0 — December 2026
