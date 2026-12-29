@@ -78,7 +78,7 @@ Part of the [1.0.0 release](release-notes-1.0.0.md), December 2026. Windows 10 (
 
 ## Checks
 
-Built on 29 December 2026 from `e4ce8478`, the same commit as Riff 1.0.0 for Android. It replaces the candidates of 27 and 28 December.
+Built on 29 December 2026 from `e4ce8478`. Only Watch's crossing on Android changed after it. It replaces the candidates of 27 and 28 December.
 
 | File | Size | SHA-256 |
 |---|---:|---|
