@@ -262,6 +262,27 @@ Release signing credentials stay outside Git ([release signing](docs/release-sig
 
 </details>
 
+## 💜 Support Riff
+
+<table>
+  <tr>
+    <td width="30%" align="center">
+      <img src="docs/images/readme/support-upi.webp" alt="UPI QR code to support Riff" width="220" />
+    </td>
+    <td valign="top">
+      <h3>Riff is free, and it stays free</h3>
+      <p>Every feature is there for everyone, and the code is open. If you enjoy Riff and would like to support the work on it, you can send any amount by UPI.</p>
+      <ul>
+        <li>Scan the code with any UPI app.</li>
+        <li>It is entirely up to you. Paying unlocks nothing, and nothing is held back if you don't.</li>
+      </ul>
+      <sub>No UPI? A star on GitHub or a good bug report helps too. Thank you.</sub>
+    </td>
+  </tr>
+</table>
+
+<br />
+
 ## 📚 Documentation & License
 
 - **[Interactive Website](https://leovaldez2k22.github.io/riff/)** · [1.0.0 Release Notes](docs/release-notes-1.0.0.md) · [Features](docs/features.md) · [Privacy &amp; Permissions](docs/privacy.md) · [Security Policy](SECURITY.md)

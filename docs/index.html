@@ -171,6 +171,11 @@
     .watch-mode .screen-pill.active { background: rgba(56, 160, 248, 0.22); border-color: #4aa8f5; }
     .watch-mode .explorer-bullets li::before { background: #4aa8f5; box-shadow: 0 0 12px #4aa8f5; }
     .watch-mode .explorer-info .tag-chip { background: rgba(56, 160, 248, 0.16); color: #a9d8ff; border-color: rgba(74, 168, 245, 0.4); }
+    .support-panel { display: grid; grid-template-columns: 240px 1fr; gap: 40px; align-items: center; padding: 36px; border: 1px solid var(--border); border-radius: 28px; background: rgba(20, 12, 28, 0.62); }
+    .support-panel img { display: block; width: 100%; height: auto; border-radius: 22px; }
+    .support-panel h2 { margin: 8px 0 14px; }
+    .support-panel p { color: var(--muted); margin-bottom: 12px; }
+    .support-panel p a { color: #fff; }
     /* Stats Strip */
     .metrics-strip {
       margin-top: 72px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px;
@@ -367,6 +372,8 @@
       .nav-links { display: none; }
     }
     @media (max-width: 760px) {
+      .support-panel { grid-template-columns: 1fr; padding: 24px; gap: 24px; }
+      .support-panel img { max-width: 240px; margin: 0 auto; }
       .trio .side-listen, .trio .side-watch { display: none; }
       .trio .middle { width: min(272px, 74vw); }
       .explorer-panel, .motion-grid { padding: 18px; }
@@ -689,6 +696,21 @@
         </div>
       </div>
     </section>
+
+    <!-- SUPPORT -->
+    <section id="support">
+      <div class="container">
+        <div class="support-panel reveal">
+          <img src="images/readme/support-upi.webp" width="640" height="640" loading="lazy" alt="UPI QR code to support Riff" />
+          <div>
+            <div class="sec-kicker">Support Riff</div>
+            <h2>Riff is free, and it stays free.</h2>
+            <p>Every feature is there for everyone, and the code is open. If you enjoy Riff and would like to support the work on it, you can send any amount by UPI: scan the code with any UPI app.</p>
+            <p>It is entirely up to you. Paying unlocks nothing, and nothing is held back if you don't. No UPI? A star on <a href="https://github.com/leovaldez2k22/riff">GitHub</a> or a good bug report helps too.</p>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer>
@@ -699,6 +721,7 @@
         <a href="https://github.com/leovaldez2k22/riff/blob/main/docs/release-notes-1.0.0.md">Release Notes</a>
         <a href="https://github.com/leovaldez2k22/riff/blob/main/CHANGELOG.md">Changelog</a>
         <a href="https://github.com/leovaldez2k22/riff/blob/main/docs/privacy.md">Privacy</a>
+        <a href="#support">Support Riff</a>
         <a href="https://github.com/leovaldez2k22/riff/issues/new/choose">Report a Bug</a>
         <a href="https://github.com/leovaldez2k22/riff/blob/main/LICENSE">GPL v3 License</a>
       </div>
