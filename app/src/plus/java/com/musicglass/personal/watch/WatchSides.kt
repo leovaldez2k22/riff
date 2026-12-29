@@ -151,7 +151,7 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
                 crossing = null; if (chosen) { shown = side; repeat(2) { withFrameNanos {} }; covered = false; return@LaunchedEffect }; if (!policy.reduced) seen.animateTo(0f, GlassMotion.timed(GlassMotion.selectionMs, policy)); shown = side
                 seen.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, policy)); return@LaunchedEffect
             }
-            if (chosen) { delay(METEOR_COMES_MS.toLong()); covered = true }
+            if (chosen) { asking?.motion?.under = true; delay(METEOR_COMES_MS.toLong()); covered = true }
             shown = side; repeat(2) { withFrameNanos {} }; shower.built = true; calms(SETTLES_MS, SETTLES_MOST_MS); shower.land(pieces()); shower.over.await()
         } finally { crossing = null; quietly = false; swiftly = false; veil = null }
     }

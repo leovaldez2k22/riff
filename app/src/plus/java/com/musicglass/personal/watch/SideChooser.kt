@@ -120,7 +120,9 @@ internal fun chooserHalf(at: Offset, w: Float, h: Float): AppSide { val x = at.x
     /** How evenly the cut went: its frames, and the longest wait between two of them. */
     private var frames = 0; private var longest = 0f; private var worst = 0f
     fun cutFrame(dt: Float) { if (intro in Intro.CUT..<Intro.DONE) { frames++; if (dt > longest) { longest = dt; worst = intro - Intro.CUT } } else if (intro >= Intro.DONE && frames > 0) { android.util.Log.i("RiffLights", "intro cut: $frames frames, longest ${(longest * 1000).toInt()} ms at ${(worst * 1000).toInt()} ms"); frames = 0 } }
-    @Volatile var time = 3f; @Volatile var flash = 0f; 
+    @Volatile var time = 3f; @Volatile var flash = 0f
+    /** The meteors come over it: its light holds its last picture, as both share the graphics chip (measured on the owner's phone, 29 December 2026: 5 to 9 late pictures while both drew, none after). */
+    @Volatile var under = false
     /** The drawing thread's first picture is up. */
     var fresh by mutableStateOf(false)
     /** It has stopped, or never could. */
@@ -210,8 +212,8 @@ private class ChooserPainter(window: Surface, private val release: () -> Unit, w
         val tint = tintFromBlue(WatchLook.accent)
         var fine = 1f; var held = 0; var last = System.nanoTime(); var slow = 0; var drawn = false
         while (!stopped) {
-            // Behind the film it stands ready with one picture, and costs nothing.
-            if (drawn && motion.intro < Intro.CUT - WAKES_S) { sleep(RESTS_MS); last = System.nanoTime(); continue }
+            // Behind the film it stands ready with one picture, and under the meteors with its last one, and costs nothing.
+            if (drawn && (motion.under || motion.intro < Intro.CUT - WAKES_S)) { sleep(RESTS_MS); last = System.nanoTime(); continue }
             val now = System.nanoTime(); if (now - last > SLOW_NS && motion.intro >= Intro.DONE) { if (++slow == 8 && fine > .4f) { fine *= .75f; slow = 0 } }; last = now
             // While the halves of the film still fly over it, it is drawn coarser: everything moves, and both share the graphics chip.
             val share = if (motion.intro < Intro.LANDED) min(fine, FLIES) else fine; val w = (width * share).toInt().coerceAtLeast(1); val h = (height * share).toInt().coerceAtLeast(1)
