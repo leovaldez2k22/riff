@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.Crossfade
 import com.musicglass.personal.tintFromBlue
 import android.opengl.GLES20
+import android.util.Log
 import android.view.Surface
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Easing
@@ -123,6 +124,10 @@ internal fun chooserHalf(at: Offset, w: Float, h: Float): AppSide { val x = at.x
     @Volatile var time = 3f; @Volatile var flash = 0f
     /** The meteors come over it: its light holds its last picture, as both share the graphics chip (measured on the owner's phone, 29 December 2026: 5 to 9 late pictures while both drew, none after). */
     @Volatile var under = false
+    /** Pictures a second the screen shows. */
+    @Volatile var rate = 60f
+    /** Nothing of the page behind it can be seen. */
+    val covers get() = open == 1f && left == 1f && (intro < Intro.LANDED || fresh || dark)
     /** The drawing thread's first picture is up. */
     var fresh by mutableStateOf(false)
     /** It has stopped, or never could. */
@@ -170,7 +175,7 @@ internal fun chooserHalf(at: Offset, w: Float, h: Float): AppSide { val x = at.x
     } }) {
         // Under the light, and all there is on a phone that cannot draw it.
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (motion.dark && !motion.fresh) motion.open else 0f }.drawBehind { drawRect(Brush.linearGradient(.5f to WatchLook.chooseListen, .5f to WatchLook.chooseWatch, start = Offset(size.width * .67f, 0f), end = Offset(size.width * .33f, size.height))) })
-        AndroidView({ LightView(it, if (light) LIGHTS_FEW else LIGHTS_CHOOSER, first = { motion.fresh = true }) { window, release, w, h -> ChooserPainter(window, release, w, h, motion) } }, Modifier.fillMaxSize().graphicsLayer { alpha = if (motion.fresh && motion.intro < Intro.CUT) 0f else 1f })
+        AndroidView({ motion.rate = screenRate(it); LightView(it, if (light) LIGHTS_FEW else LIGHTS_CHOOSER, first = { motion.fresh = true }) { window, release, w, h -> ChooserPainter(window, release, w, h, motion) } }, Modifier.fillMaxSize().graphicsLayer { alpha = if (motion.fresh && motion.intro < Intro.CUT) 0f else 1f })
         for (side in AppSide.entries) Column(Modifier.align(Alignment.Center).graphicsLayer { val at = motion.places(motion.tall).of(side); val half = motion.half
             translationX = at[0] * half; translationY = -(at[1] - at[2] * .93f) * half + size.height / 2; val grown = 1 + .08f * if (side == AppSide.Listen) motion.heatListen else motion.heatWatch; scaleX = grown; scaleY = grown
             alpha = (motion.open * 2 - 1).coerceIn(0f, 1f) * if (motion.won == null) 1f else 1 - MeteorShow.seg(motion.fill, 0f, .45f); alpha *= Intro.names(motion.intro) }
@@ -203,6 +208,9 @@ private const val OPENS_MS = 620; private const val CLOSES_MS = 420; private con
 /** Every dot of the chooser is worked out many times over, so it is drawn a little coarser than the meteors. */
 private const val LIGHTS_CHOOSER = 720
 
+/** The share of its dots the chooser is drawn with, where a whole picture takes [whole] billionths of a second: the page and the words need the other half of the time. */
+internal fun chooserFine(whole: Float, rate: Float): Float = kotlin.math.sqrt(1e9f / rate.coerceIn(60f, 120f) * .5f / whole.coerceAtLeast(1f)).coerceIn(.4f, 1f)
+
 private class ChooserPainter(window: Surface, private val release: () -> Unit, width: Int, height: Int, private val motion: ChooserMotion) : LightThread("riff-chooser", window, width, height) {
     override fun ended() { motion.dark = true; release() }
     override fun paint() {
@@ -210,13 +218,15 @@ private class ChooserPainter(window: Surface, private val release: () -> Unit, w
         val spots = listOf("R", "N", "H", "T", "O", "sh", "F", "A", "B", "W").associateWith { GLES20.glGetUniformLocation(halves, it) }; val tall = height.toFloat() / width; val page = texture(); val frame = IntArray(1); GLES20.glGenFramebuffers(1, frame, 0)
         // One look at the colour is enough: it is chosen on another page.
         val tint = tintFromBlue(WatchLook.accent)
-        var fine = 1f; var held = 0; var last = System.nanoTime(); var slow = 0; var drawn = false
+        if (known == 0f) known = finest(halves, spots, tall, page, frame[0], tint)
+        var fine = known; var held = 0; var last = System.nanoTime(); var slow = 0; var drawn = false
         while (!stopped) {
             // Behind the film it stands ready with one picture, and under the meteors with its last one, and costs nothing.
             if (drawn && (motion.under || motion.intro < Intro.CUT - WAKES_S)) { sleep(RESTS_MS); last = System.nanoTime(); continue }
             val now = System.nanoTime(); if (now - last > SLOW_NS && motion.intro >= Intro.DONE) { if (++slow == 8 && fine > .4f) { fine *= .75f; slow = 0 } }; last = now
             // While the halves of the film still fly over it, it is drawn coarser: everything moves, and both share the graphics chip.
-            val share = if (motion.intro < Intro.LANDED) min(fine, FLIES) else fine; val w = (width * share).toInt().coerceAtLeast(1); val h = (height * share).toInt().coerceAtLeast(1)
+            // The chosen icon grows over the screen, and with it what each picture costs.
+            val share = if (motion.intro < Intro.LANDED) min(fine, FLIES) else if (motion.won != null) fine * GROWS else fine; val w = (width * share).toInt().coerceAtLeast(1); val h = (height * share).toInt().coerceAtLeast(1)
             if (share < 1f && held != w) { held = w; GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, page); GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
                 GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, frame[0]); GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, page, 0) }
             val into = if (share < 1f) frame[0] else 0; val flash = max(motion.flash, Intro.flash(motion.intro)); val places = motion.places(tall)
@@ -226,5 +236,16 @@ private class ChooserPainter(window: Surface, private val release: () -> Unit, w
             if (!swap()) break; drawn = true
         }
     }
-    private companion object { const val FLIES = .6f; const val WAKES_S = .15f; const val RESTS_MS = 15L; const val COPY = "precision highp float;uniform vec2 R;uniform sampler2D S;void main(){gl_FragColor=texture2D(S,gl_FragCoord.xy/R);}" }
+    /** How finely this phone can draw it in time: found once, from a small picture nobody sees. The icons cost most, and phones differ by ten times. */
+    private fun finest(halves: Int, spots: Map<String, Int>, tall: Float, page: Int, frame: Int, tint: FloatArray): Float {
+        val w = (width * TRIES).toInt().coerceAtLeast(1); val h = (height * TRIES).toInt().coerceAtLeast(1); val places = chooserPlaces(tall, 1f, 0f, null, 0f, 0f)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, page); GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, frame); GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, page, 0); GLES20.glDisable(GLES20.GL_BLEND)
+        var least = Long.MAX_VALUE
+        repeat(TRIALS) { n -> val from = System.nanoTime(); full(halves, w, h) { GLES20.glUniform2f(spots.getValue("R"), w.toFloat(), h.toFloat()); GLES20.glUniform2f(spots.getValue("N"), places.nx, places.ny); GLES20.glUniform2f(spots.getValue("H"), 0f, 0f); GLES20.glUniform1f(spots.getValue("T"), 3f + n); GLES20.glUniform1f(spots.getValue("O"), 1f)
+            GLES20.glUniform1f(spots.getValue("sh"), places.shift); GLES20.glUniform1f(spots.getValue("F"), 0f); GLES20.glUniform3fv(spots.getValue("A"), 1, places.listen, 0); GLES20.glUniform3fv(spots.getValue("B"), 1, places.watch, 0); GLES20.glUniformMatrix3fv(spots.getValue("W"), 1, false, tint, 0) }
+            GLES20.glFinish(); least = min(least, System.nanoTime() - from) }
+        return chooserFine(least / (TRIES * TRIES), motion.rate).also { Log.i("RiffLights", "chooser costs ${(least / (TRIES * TRIES) / 1e5f).toInt()} fine=${(it * 100).toInt()}") }
+    }
+    private companion object { @Volatile var known = 0f; const val TRIES = .3f; const val TRIALS = 4; const val GROWS = .65f; const val FLIES = .6f; const val WAKES_S = .15f; const val RESTS_MS = 15L; const val COPY = "precision highp float;uniform vec2 R;uniform sampler2D S;void main(){gl_FragColor=texture2D(S,gl_FragCoord.xy/R);}" }
 }

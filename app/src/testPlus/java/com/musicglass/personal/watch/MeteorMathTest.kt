@@ -44,4 +44,14 @@ class MeteorMathTest {
         val calm = Calm(); var at = 1L; fun after(ms: Int): Boolean { at += ms * 1_000_000L; return calm.even(at) }
         assertEquals(false, calm.even(at)); assertEquals(List(5) { false } + true, List(6) { after(16) }); assertEquals("One long wait begins it anew", false, after(300)); assertEquals(false, after(8)); repeat(4) { after(8) }; assertEquals(true, after(8))
     }
+    /** The owner's screen shows 120 a second and the crossing gave it 60, which looked like a stumble (29 December 2026). */
+    @Test fun everyPictureOfTheScreenGetsOneOfItsOwn() {
+        assertEquals(8_333_333L, FramePace.stepOf(120f)); assertEquals(16_666_666L, FramePace.stepOf(60f)); assertEquals(11_111_111L, FramePace.stepOf(90f)); assertEquals(13_888_888L, FramePace.stepOf(144f))
+        val pace = FramePace(8_333_333L); val first = pace.next(0L); assertEquals(8_333_333L, pace.next(first - 4_000_000L) - first)
+        pace.slower(); val second = first + 8_333_333L; assertEquals(16_666_666L, pace.next(second - 4_000_000L) - second); assertEquals(0, pace.missed)
+    }
+    /** A slow graphics chip draws the chooser coarser, never below what still looks right, and a fast one draws all of it. */
+    @Test fun theChooserIsAsFineAsThePhoneCanDrawInTime() {
+        assertEquals(1f, chooserFine(3_000_000f, 120f), 0f); assertEquals(.5f, chooserFine(16_666_667f, 120f), .01f); assertEquals(.71f, chooserFine(16_666_667f, 60f), .01f); assertEquals(.4f, chooserFine(90_000_000f, 120f), 0f)
+    }
 }

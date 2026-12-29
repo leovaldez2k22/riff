@@ -120,7 +120,7 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     val begins = remember { side }; var built by remember { mutableStateOf(false) }
     val held by remember { derivedStateOf { asking?.let { it.cross == null && it.intro && !built && shown == begins } == true } }
     // The same for a crossing: what only warms up for later can wait until the new page has landed.
-    val calm = held || crossing != null; DisposableEffect(calm) { QuietStart.hold(calm); onDispose { QuietStart.hold(false) } }
+    val calm = held || crossing != null; DisposableEffect(Unit) { onDispose { QuietStart.hold(false) } }; LaunchedEffect(calm) { if (!calm) delay(LANDED_RESTS_MS); QuietStart.hold(calm) }
     /** One tap on the icon: there at once, with the page that is left going off to its own side. */
     var swiftly by remember { mutableStateOf(false) }; var note by rememberSaveable { mutableStateOf(false) }
     fun go(to: AppSide) { if (to == AppSide.Listen && KidsMode.on(context)) { SharedLinkInbox.pending.value = null; SharedLinkInbox.shortcut.value = null; SharedLinkInbox.syncPair.value = null; return }; if (to != side) door.leaves?.invoke(); side = to; if (choices.onlySide.let { it == null || it == to }) saveSide(context, to); if (quietly && to == AppSide.Listen) SharedLinkInbox.shortcut.value = AppShortcut.Settings }
@@ -163,7 +163,7 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     }
     LaunchedEffect(Unit) { WatchInbox.collect { if (it != null && side == AppSide.Listen) go(AppSide.Watch) } }
     Box(Modifier.fillMaxSize().background(Ink).onSizeChanged { window = it }) {
-        Box(Modifier.fillMaxSize().graphicsLayer { val behind = asking?.motion?.takeIf { it.won == null }?.open ?: 0f; alpha = seen.value * (1 - .55f * behind); val far = if (policy.reduced) 0f else 1 - seen.value; val near = 1 - PLAIN_SHRINKS * far; scaleX = (1 - .16f * behind) * near; scaleY = scaleX; translationX = size.width * PLAIN_MOVES * far * (if (shown == AppSide.Watch) 1 else -1) }.drawWithContent { if (asking?.motion?.let { it.intro < Intro.LANDED && it.open == 1f } == true) return@drawWithContent; if (taking) { page.record { this@drawWithContent.drawContent() }; val part = (LIGHTS_FULL / size.width).coerceAtMost(1f); lesser.record(size = IntSize((size.width * part).toInt().coerceAtLeast(1), (size.height * part).toInt().coerceAtLeast(1))) { scale(part, part, Offset.Zero) { drawLayer(page) } }; drawLayer(page) } else drawContent() }) {
+        Box(Modifier.fillMaxSize().graphicsLayer { val behind = asking?.motion?.takeIf { it.won == null }?.open ?: 0f; alpha = seen.value * (1 - .55f * behind); val far = if (policy.reduced) 0f else 1 - seen.value; val near = 1 - PLAIN_SHRINKS * far; scaleX = (1 - .16f * behind) * near; scaleY = scaleX; translationX = size.width * PLAIN_MOVES * far * (if (shown == AppSide.Watch) 1 else -1) }.drawWithContent { if (!taking && asking?.let { it.motion.covers && (it.motion.intro < Intro.LANDED || it.motion.won == null || it.cross != null) } == true) return@drawWithContent; if (taking) { page.record { this@drawWithContent.drawContent() }; val part = (LIGHTS_FULL / size.width).coerceAtMost(1f); lesser.record(size = IntSize((size.width * part).toInt().coerceAtLeast(1), (size.height * part).toInt().coerceAtLeast(1))) { scale(part, part, Offset.Zero) { drawLayer(page) } }; drawLayer(page) } else drawContent() }) {
             CompositionLocalProvider(LocalSideDoor provides door, LocalStartCovered provides (asking != null || crossing != null)) { if (!held) kept.SaveableStateProvider(shown.name) {
                 if (shown == AppSide.Listen) CompositionLocalProvider(LocalOtherSide provides if (choices.onlySide == AppSide.Listen) null else OtherSide(ask, swift, atOnce) { go(AppSide.Watch) }) { listen() } else CompositionLocalProvider(LocalOtherSide provides OtherSide(ask, swift, atOnce) { go(AppSide.Listen) }, LocalIntro provides intro, LocalQuietly provides quiet) { watch { go(AppSide.Listen) } }
             } }
@@ -187,6 +187,8 @@ private const val BEGINS_COVERED_MS = 2_500L
 private const val SETTLES_MS = 320L
 /** Where it needs longer, the sky or the page that is left waits so long at most: landing on a page that is still being built is what stumbled (owner, 28 December). */
 private const val SETTLES_MOST_MS = 750L
+/** The first moments on the new page belong to the finger and the eye; what waited for the crossing begins after them. */
+private const val LANDED_RESTS_MS = 900L
 /** One tap is to be felt at once, so the new page gets less. */
 private const val SWIFT_SETTLES_MS = 120L; private const val SWIFT_MOST_MS = 320L
 /** Waits [least] and then until the screen is drawn in time again, [most] in all. */

@@ -38,7 +38,8 @@ internal class MeteorView(context: Context, private val crossing: MeteorCrossing
         // The sky is soft and the pages are moving: fewer dots than the screen has cost nothing to see.
         val wide = if (crossing.light) LIGHTS_FEW else LIGHTS_FULL
         if (width > wide && !sized) { sized = true; holder.setFixedSize(wide, height * wide / width); return }
-        painter = MeteorPainter(holder.surface, width, height, crossing).also { it.start() }
+        val step = FramePace.stepOf(screenRate(context)); runCatching { holder.surface.setFrameRate(1e9f / step, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT) }
+        painter = MeteorPainter(holder.surface, width, height, crossing, step).also { it.start() }
     }
     private var sized = false
     /** The surface goes with this call, so the thread must have let go of it first. */
@@ -46,15 +47,19 @@ internal class MeteorView(context: Context, private val crossing: MeteorCrossing
     private companion object { const val LETS_GO_MS = 500L }
 }
 
+/** A step below this belongs to a screen faster than 60 pictures a second. */
+private const val FAST_NS = 12_000_000L
+
 /** How long the shower takes to cover the chooser. */
 internal const val METEOR_COMES_MS = 380f
 
-private class MeteorPainter(surface: Surface, width: Int, height: Int, private val crossing: MeteorCrossing) : LightThread("riff-meteors", surface, width, height) {
+private class MeteorPainter(surface: Surface, width: Int, height: Int, private val crossing: MeteorCrossing, private val step: Long) : LightThread("riff-meteors", surface, width, height) {
     private val high = 360f * height / width; private val show = MeteorShow(crossing.back, high, crossing.light)
     private val old = show.pieces(); private val new = show.pieces(); private val lights = MeteorLights().also { it.high = high }
     private val planet = FloatArray(3)
     private val corners = floats(4 * 8)
-    private companion object { val PIECE_SPOTS = arrayOf("z", "r", "o", "h"); /** So many pictures too late in one crossing, and the next ones are drawn with less in them. */ const val MISSES = 6; @Volatile var spares = false }
+    private companion object { val PIECE_SPOTS = arrayOf("z", "r", "o", "h"); /** So many pictures too late in one crossing, and the next ones are drawn with less in them. */ const val MISSES = 6; @Volatile var spares = false
+        /** So many too late at the speed of a fast screen, and it goes on at half of it, also the next time. */ const val STUMBLES = 3; @Volatile var halves = false }
     /** How sharp the sky's soft light is. It never changes on the way: that was seen as a stumble of its own (owner, 29 December). */
     private val fine = if (spares) .18f else .22f
 
@@ -66,11 +71,11 @@ private class MeteorPainter(surface: Surface, width: Int, height: Int, private v
         val piece = program(MeteorShaders.PIECE_VERTEX, MeteorShaders.PIECE, "a", "u", "l"); val glow = GlowPainter()
         var released: Float? = null; val before = crossing.old?.let(::picture) ?: 0; var after = 0
         val sky = texture(); val frame = IntArray(1); GLES20.glGenFramebuffers(1, frame, 0); var skyWide = 0; var skyHigh = 0
-        val pace = FramePace(); var started = 0L; var frames = 0; var worst = 0L; show.few = show.few || spares
+        val pace = FramePace(if (halves && step < FAST_NS) step * 2 else step); var started = 0L; var frames = 0; var worst = 0L; show.few = show.few || spares
         while (!stopped) {
             pace.rests(System.nanoTime()).let { if (it > 0) sleep(it / 1_000_000, (it % 1_000_000).toInt()) }
             // Everything stands where it belongs at the moment it will be seen, not at the one it is drawn.
-            val begun = System.nanoTime(); val now = pace.next(begun); if (started == 0L) started = now
+            val begun = System.nanoTime(); if (pace.step < FAST_NS && pace.missed >= STUMBLES) { halves = true; pace.slower() }; val now = pace.next(begun); if (started == 0L) started = now
             if (after == 0) crossing.new?.let { after = picture(it) }
             val from = if (before == 0) (METEOR_HOLD - .05f) * crossing.lengthMs else 0f; val passed = (now - started) / 1e6f
             if (released == null && meteorReleased(passed + from, crossing.ready, crossing.built, crossing.lengthMs)) released = passed + from
@@ -95,7 +100,7 @@ private class MeteorPainter(surface: Surface, width: Int, height: Int, private v
             frames++; if (frames > 1) worst = maxOf(worst, System.nanoTime() - begun)
             if (!swapFor(now)) break; if (crossing.begun.complete(true)) Log.i("RiffLights", "meteors began after ${(System.nanoTime() - born) / 1_000_000} ms")
         }
-        Log.i("RiffLights", "meteors frames=$frames missed=${pace.missed} worst=${worst / 1_000_000}ms fewer=${show.few}"); if (pace.missed >= MISSES) spares = true
+        Log.i("RiffLights", "meteors frames=$frames missed=${pace.missed} worst=${worst / 1_000_000}ms fewer=${show.few} step=${pace.step / 100_000}"); if (pace.missed >= MISSES) spares = true
     }
 
     private fun sky(program: Int, w: Int, h: Int, moment: MeteorMoment) {

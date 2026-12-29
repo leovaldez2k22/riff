@@ -3,6 +3,7 @@ package com.musicglass.personal.watch
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
+import android.hardware.display.DisplayManager
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
@@ -12,6 +13,7 @@ import android.opengl.EGLSurface
 import android.opengl.GLES20
 import android.opengl.GLUtils
 import android.util.Log
+import android.view.Display
 import android.view.Surface
 import android.view.TextureView
 import java.nio.ByteBuffer
@@ -89,8 +91,11 @@ internal abstract class LightThread(name: String, private val window: Surface, p
  * Gives every picture its own moment, always the same step after the one before: a picture that was done a little sooner or later
  * than another is then still seen in time, and what moves goes evenly also on a screen that shows 120 a second.
  */
-internal class FramePace(private val step: Long = STEP_NS) {
+internal class FramePace(step: Long = STEP_NS) {
+    var step = step; private set
     private var last = 0L
+    /** From here on every other picture: evenly slower is smoother than now and then late. */
+    fun slower() { step *= 2 }
     /** Pictures that came too late for their moment. */
     var missed = 0; private set
     /** The moment of the next picture, which is begun at [now]. */
@@ -98,9 +103,14 @@ internal class FramePace(private val step: Long = STEP_NS) {
         val soonest = now + LEAST_NS; var at = last + step; if (at < soonest) { val behind = (soonest - at + step - 1) / step; missed++; at += behind * step }
         last = at; return at }
     /** How long the drawing for the moment after this one rests at [now], so that it is not done too far ahead. */
-    fun rests(now: Long): Long = (last + step - now - AHEAD_NS).coerceAtLeast(0L)
-    companion object { const val STEP_NS = 16_666_667L; private const val LEAST_NS = 4_000_000L; /** Nearly three pictures lie ready: so long the drawing can be held up without anyone seeing it. */ private const val AHEAD_NS = 46_000_000L }
+    fun rests(now: Long): Long = (last + step - now - step * 11 / 4).coerceAtLeast(0L)
+    companion object { const val STEP_NS = 16_666_667L; private const val LEAST_NS = 4_000_000L;
+        /** The step of a screen that shows [rate] pictures a second: every one of them up to 120, and every second or third where it shows more. */
+        fun stepOf(rate: Float): Long { val one = (1e9 / rate.coerceIn(30f, 240f)).toLong(); var step = one; while (step < 8_000_000L) step += one; return step } }
 }
+
+/** How many pictures a second the screen shows. */
+internal fun screenRate(context: Context): Float = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)?.refreshRate?.takeIf { it >= 30f } ?: 60f
 
 /** Shows what [thread] draws, at most [wide] dots across: moving light needs no more. [first] says that a picture stands on the screen. */
 internal class LightView(context: Context, private val wide: Int, private val first: () -> Unit = {}, private val thread: (Surface, () -> Unit, Int, Int) -> LightThread) : TextureView(context), TextureView.SurfaceTextureListener {
