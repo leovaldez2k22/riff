@@ -1,6 +1,14 @@
 package com.musicglass.personal
 
+import android.content.ContentProvider
+import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
+import android.database.MatrixCursor
+import android.database.sqlite.SQLiteConstraintException
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -10,6 +18,7 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
@@ -294,5 +303,66 @@ class LocalBackupTest {
         assertEquals(BackupOutcome.Failed(1), backup.backUp(force = true))
         assertTrue("last good backup file must not be deleted on failed export", File(documents, accountBFile).exists())
         assertEquals(original, File(documents, accountBFile).readText())
+    }
+
+    /** Android's media store as far as the backup uses it. A name in [blocked] is refused as by an entry that belongs to nobody. */
+    class MediaEntries : ContentProvider() {
+        val names = LinkedHashMap<Long, String>(); val blocked = mutableSetOf<String>(); val lost = mutableSetOf<String>(); private var next = 1L
+        fun file(id: Long) = File(context!!.cacheDir, "media-entry-$id")
+        fun text(name: String) = file(names.entries.single { it.value == name }.key).readText()
+        override fun onCreate() = true
+        override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, sort: String?) =
+            MatrixCursor(arrayOf("_id", "_display_name")).apply { names.forEach { (id, name) -> addRow(arrayOf<Any>(id, name)) } }
+        override fun insert(uri: Uri, values: ContentValues?): Uri {
+            val name = values!!.getAsString("_display_name")
+            if (name in blocked) throw SQLiteConstraintException("UNIQUE constraint failed: files._data")
+            names[next] = name; file(next).writeText("")
+            return ContentUris.withAppendedId(uri, next++)
+        }
+        override fun delete(uri: Uri, selection: String?, args: Array<String>?) = ContentUris.parseId(uri).let { file(it).delete(); if (names.remove(it) == null) 0 else 1 }
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            val id = ContentUris.parseId(uri); if (names[id] in lost) throw SecurityException("no access")
+            return ParcelFileDescriptor.open(file(id), ParcelFileDescriptor.parseMode(mode))
+        }
+        override fun getType(uri: Uri) = null
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<String>?) = 0
+    }
+    private fun media() = Robolectric.buildContentProvider(MediaEntries::class.java).create(MediaStore.AUTHORITY).get()
+
+    /** 29 December 2026: an entry Android left behind for a removed file refused the name, and with it every backup after it. */
+    @Test fun aNameAndroidRefusesIsWrittenUnderANumber() = runBlocking {
+        val media = media(); val install = Install(); install.play(accountA, 1)
+        val backup = LocalBackup(context, install.transfer, Dispatchers.Unconfined, clock::wallTimeMillis, picked = { null },
+            shared = { MediaStoreBackupFolder(context.contentResolver, "Riff Backup") }, pendingDir = File(context.filesDir, "backup-pending-test"))
+        assertEquals(BackupOutcome.Done(2), backup.backUp(force = true))
+        // The staged copy's name first, then the file's own name as well.
+        media.blocked += "riff-backup-phone.next.jsonl"
+        assertEquals(BackupOutcome.Done(2), backup.backUp(force = true))
+        assertEquals(2, media.names.size)
+        media.names.entries.removeIf { it.value == "riff-backup-phone.jsonl" }; media.blocked += "riff-backup-phone.jsonl"
+        assertEquals(BackupOutcome.Done(2), backup.backUp(force = true))
+        assertTrue(media.text("riff-backup-phone (101).jsonl").trimEnd().lines().last().contains("\"end\""))
+        // The name is free again: the next backups go on, and no copy is left beside the files.
+        media.blocked.clear()
+        assertEquals(BackupOutcome.Done(2), backup.backUp(force = true))
+        assertEquals(2, media.names.size)
+        assertEquals(2, backup.turnBackup(false)); assertTrue(media.names.isEmpty())
+    }
+
+    /** Riff may no longer write a file it made: a fresh one takes its place, and the old content is never read as the new. */
+    @Test fun aFileRiffLostIsReplacedAndNothingEscapesWhenEveryNameIsRefused() = runBlocking {
+        val media = media(); val folder = MediaStoreBackupFolder(context.contentResolver, "Riff Backup"); val name = "riff-backup-phone.jsonl"
+        folder.output(name).use { it.write("old".toByteArray()) }
+        media.lost += name
+        folder.output(name).use { it.write("new".toByteArray()) }
+        assertEquals("new", folder.list().values.single()().use { it.readBytes().decodeToString() })
+
+        val install = Install(); install.play(DEVICE_LOCAL_SCOPE_KEY, 1); media.names.clear(); media.lost.clear()
+        val backup = LocalBackup(context, install.transfer, Dispatchers.Unconfined, clock::wallTimeMillis, picked = { null }, shared = { folder },
+            pendingDir = File(context.filesDir, "backup-pending-test"))
+        media.blocked += name; (101..104).forEach { media.blocked += "riff-backup-phone ($it).jsonl" }
+        // The staged copy goes well, the file itself does not: a failed backup, not a crash, and the staged copy stays.
+        assertEquals(BackupOutcome.Failed(1), backup.backUp(force = true))
+        assertEquals(listOf("riff-backup-phone.next.jsonl"), media.names.values.toList())
     }
 }

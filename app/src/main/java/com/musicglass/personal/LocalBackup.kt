@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -114,7 +115,7 @@ internal class LocalBackup(context: Context, private val transfer: LocalDataTran
                 ?: throw IOException("staged copy missing")
             folder.output(name).use { out -> open().use { it.copyTo(out, 1 shl 16) } }
             true
-        } catch (_: IOException) { false } catch (_: SecurityException) { false }
+        } catch (error: CancellationException) { throw error } catch (_: Exception) { false }
         // A failed rewrite keeps the complete staged copy, which a restore uses in place of the cut-short [name].
         if (copied) try { folder.delete(staged) } catch (_: IOException) {} catch (_: SecurityException) {}
         return copied
@@ -243,6 +244,8 @@ internal const val BACKUP_GAP_MS = 10 * 60_000L
 internal const val BACKUP_SUFFIX = ".jsonl"
 private const val BACKUP_PREFIX = "riff-backup-"
 private const val BACKUP_MIME = "application/octet-stream"
+/** Numbers Riff gives a name Android refuses, far from the (1), (2) Android gives itself. */
+private val REFUSED_NUMBERS = 101..104
 
 /** riff-backup-phone, riff-backup-signed-out, riff-backup-account-<16 hex of the account's opaque key>. */
 internal fun backupFileName(kind: OwnerKind, accountDigest: String?): String = BACKUP_PREFIX + when (kind) {
@@ -252,7 +255,7 @@ internal fun backupFileName(kind: OwnerKind, accountDigest: String?): String = B
 } + BACKUP_SUFFIX
 
 /** The name without the " (1)" Android adds when it cannot reuse one. */
-internal fun backupUnnumberedName(name: String): String = name.replace(Regex(""" \(\d+\)(?=\.jsonl$)"""), "")
+internal fun backupUnnumberedName(name: String): String = name.replace(Regex("""( \(\d+\))+(?=\.jsonl$)"""), "")
 
 /** Where an owner's new copy is written whole before it replaces [name] (see LocalBackup.writeGeneration). */
 internal fun backupStagingName(name: String): String = name.removeSuffix(BACKUP_SUFFIX) + BACKUP_STAGING_MARK + BACKUP_SUFFIX
@@ -292,12 +295,31 @@ internal class MediaStoreBackupFolder(private val resolver: ContentResolver, fol
     /** Riff's own file for [name], also when Android had to number it because an earlier install's file has the name. */
     // Only Android's numbering is ignored here, never the staging mark: [name]'s staged copy is a different file.
     private fun own(name: String) = uris().let { all -> all[name] ?: all.entries.firstOrNull { backupUnnumberedName(it.key) == name }?.value }
+    /**
+     * Android looks at a file again just after it was written. When Riff removes the file at that moment, Android can keep
+     * an entry for it that belongs to nobody: the name is then refused, with a database error, until Android next goes
+     * through the whole storage (measured on Android 12, 29 December 2026). A refused name is written under a number instead.
+     */
     override fun output(name: String): OutputStream {
-        val uri = own(name) ?: resolver.insert(collection, ContentValues().apply {
+        var refused: Exception? = null
+        own(name)?.let { uri ->
+            try { return write(uri) } catch (error: Exception) { refused = error }
+            // Left in the list, its old content could be taken for the new copy.
+            runCatching { resolver.delete(uri, null, null) }
+            if (own(name) != null) throw IOException("unavailable", refused)
+        }
+        for (number in listOf(null) + REFUSED_NUMBERS)
+            try { return create(if (number == null) name else name.removeSuffix(BACKUP_SUFFIX) + " ($number)" + BACKUP_SUFFIX) }
+            catch (error: Exception) { refused = error }
+        throw IOException("not created", refused)
+    }
+    private fun write(uri: Uri) = resolver.openOutputStream(uri, "wt") ?: throw IOException("unavailable")
+    private fun create(name: String): OutputStream {
+        val uri = resolver.insert(collection, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name); put(MediaStore.MediaColumns.MIME_TYPE, BACKUP_MIME)
             put(MediaStore.MediaColumns.RELATIVE_PATH, path)
         }) ?: throw IOException("not created")
-        return resolver.openOutputStream(uri, "wt") ?: throw IOException("unavailable")
+        return try { write(uri) } catch (error: Exception) { runCatching { resolver.delete(uri, null, null) }; throw error }
     }
     override fun delete(name: String) { own(name)?.let { resolver.delete(it, null, null) } }
 }
