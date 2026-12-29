@@ -42,8 +42,9 @@ class WatchSectionsTest : WatchOnScreen() {
 
     private fun open(prefs: android.content.SharedPreferences.Editor.() -> Unit = {}) = show(signedIn = true, prefs = prefs) { call -> if (call.endpoint == "browse" && call.field("browseId") == "FEwhat_to_watch") ProviderWorld.Reply(whole) else null }
     private fun reach(tag: String) = compose.onNodeWithTag("watch_home").performScrollToNode(hasTestTag(tag))
+    // Without Shorts: their row comes in later, above these, and would push them out of sight between two looks.
     @Test fun eachRowStandsUnderItsName() {
-        open(); waitFor("watch_card:*"); reach("watch_home_row:News:all"); compose.onNodeWithTag("watch_home_row:News:all").assertTextContains("Aktuelles").assertHasClickAction(); reach("watch_home_row:Other"); compose.onNodeWithTag("watch_home_row:Other").assertTextContains("Boats today")
+        open { putBoolean("shorts", false) }; waitFor("watch_card:*"); reach("watch_home_row:News:all"); compose.onNodeWithTag("watch_home_row:News:all").assertTextContains("Aktuelles").assertHasClickAction(); reach("watch_home_row:Other"); compose.onNodeWithTag("watch_home_row:Other").assertTextContains("Boats today")
     }
     @Test fun aRowThatIsSwitchedOffIsGoneFromTheScreen() { open { putBoolean("home_news", false) }; waitFor("watch_card:*"); reach("watch_home_row:Other"); assertEquals(0, count("watch_home_row:News*")); assertEquals(0, count("watch_continue:${id(11)}")) }
 }
