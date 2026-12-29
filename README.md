@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://leovaldez2k22.github.io/riff/"><img src="docs/images/readme/hero.svg" alt="Riff 0.50.1: your music, alive on Android and Windows" width="100%" /></a>
+<a href="https://leovaldez2k22.github.io/riff/"><img src="docs/images/readme/hero.svg" alt="Riff 1.0.0: your music and YouTube, alive on Android and Windows" width="100%" /></a>
 
 <br />
 
@@ -9,25 +9,25 @@
 [![Downloads](https://img.shields.io/github/downloads/leovaldez2k22/riff/total?style=for-the-badge&color=8b5cf6&labelColor=140610)](https://github.com/leovaldez2k22/riff/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/leovaldez2k22/riff/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white&labelColor=140610)](https://github.com/leovaldez2k22/riff/actions/workflows/ci.yml)
 [![Android](https://img.shields.io/badge/Android-11%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=140610)](#-install)
-[![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=for-the-badge&logo=windows11&logoColor=white&labelColor=140610)](#%EF%B8%8F-riff-for-windows-0500)
+[![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=for-the-badge&logo=windows11&logoColor=white&labelColor=140610)](#%EF%B8%8F-riff-for-windows-0510)
 [![License](https://img.shields.io/badge/license-GPL--3.0-ffb86b?style=for-the-badge&labelColor=140610)](LICENSE)
 
 <br />
 
-**A living, liquid-glass music player for Android and Windows** — built around YouTube Music browsing,<br />
+**A living, liquid-glass music player for Android and Windows, now with all of YouTube on Android** — built around YouTube Music browsing,<br />
 animated album covers, word-synced lyrics, DJ-style Automix blends, interactive listening physics, and encrypted Wi-Fi sync.
 
 <br />
 
-<a href="https://github.com/leovaldez2k22/riff/releases/download/v0.50.1/riff-0.50.1.apk"><img src="https://img.shields.io/badge/Riff-APK%20·%2012.8%20MB-ff5eac?style=for-the-badge&logo=android&logoColor=white" alt="Download Riff 0.50.1 APK" height="42" /></a>
+<a href="https://github.com/leovaldez2k22/riff/releases/download/v1.0.0/riff-1.0.0.apk"><img src="https://img.shields.io/badge/Riff%20Lite-APK%20·%2014.2%20MB-ff5eac?style=for-the-badge&logo=android&logoColor=white" alt="Download Riff Lite 1.0.0 APK" height="42" /></a>
 &nbsp;
-<a href="https://github.com/leovaldez2k22/riff/releases/download/v0.50.1/riff-plus-0.50.1.apk"><img src="https://img.shields.io/badge/Riff+-APK%20·%20130.8%20MB-8b5cf6?style=for-the-badge&logo=android&logoColor=white" alt="Download Riff+ 0.50.1 APK" height="42" /></a>
+<a href="https://github.com/leovaldez2k22/riff/releases/download/v1.0.0/riff-plus-1.0.0.apk"><img src="https://img.shields.io/badge/Riff-APK%20·%2078.7%20MB-8b5cf6?style=for-the-badge&logo=android&logoColor=white" alt="Download Riff 1.0.0 APK" height="42" /></a>
 &nbsp;
-<a href="https://github.com/leovaldez2k22/riff/releases/download/v0.50.1/Riff-0.50.0.msi"><img src="https://img.shields.io/badge/Windows-MSI%20·%20171%20MB-0078D4?style=for-the-badge&logo=windows11&logoColor=white" alt="Download Riff for Windows 0.50.0 MSI" height="42" /></a>
+<a href="https://github.com/leovaldez2k22/riff/releases/download/v1.0.0/Riff-0.51.0.msi"><img src="https://img.shields.io/badge/Windows-MSI%20·%20115.7%20MB-0078D4?style=for-the-badge&logo=windows11&logoColor=white" alt="Download Riff for Windows 0.51.0 MSI" height="42" /></a>
 &nbsp;
 <a href="https://leovaldez2k22.github.io/riff/"><img src="https://img.shields.io/badge/Explore-Interactive%20Site%20↗-1f1326?style=for-the-badge&logoColor=white" alt="Open interactive website" height="42" /></a>
 
-<sub>Free &amp; open source (GPLv3) · <a href="docs/release-notes-0.50.1.md">0.50.1 release notes</a> · <a href="CHANGELOG.md">changelog</a> · <a href="https://leovaldez2k22.github.io/riff/">interactive showcase</a></sub>
+<sub>Free &amp; open source (GPLv3) · <a href="docs/release-notes-1.0.0.md">1.0.0 release notes</a> · <a href="CHANGELOG.md">changelog</a> · <a href="https://leovaldez2k22.github.io/riff/">interactive showcase</a></sub>
 
 <br /><br />
 
@@ -37,15 +37,22 @@ animated album covers, word-synced lyrics, DJ-style Automix blends, interactive 
 
 <br />
 
-## ✨ What's New in Riff 0.50.1
+## ✨ What's New in Riff 1.0.0
 
-<sub><b>0.50.1</b> is a focused Android patch (stream attestation and the white-cover player backdrop); Riff for Windows remains at 0.50.0. The highlights below cover the full 0.50 feature set.</sub>
+- **Watch:** all of YouTube beside your music, in the same app. Switch between **Listen** and **Watch** at any time: Home, Shorts, Subscriptions, search, comments, live chat, captions, chapters, downloads and picture-in-picture.
+- **Your own music server:** connect Jellyfin and play its library next to everything else.
+- **New names:** the full edition, until now Riff+, is simply **Riff**. The small one is **Riff Lite**. Each updates in place from the edition you have.
+- **Riff for Windows 0.51.0** comes in the same release.
+
+Everything is in the [1.0.0 release notes](docs/release-notes-1.0.0.md).
+
+### What 0.50 brought
 
 <table>
   <tr>
     <td width="33%" valign="top">
       <h3>🎬 Animated Covers &amp; Living Backdrop</h3>
-      Official looping album covers from Apple Music and TIDAL (cookie-free, silent, 150 MB daily-pruned cache) dissolve straight into a real-time <b>Living player background</b> — pulsing subtly to post-EQ bass in Riff+, with borderless optical pause zoom (<code>1.05× → 1.00×</code>).
+      Official looping album covers from Apple Music and TIDAL (cookie-free, silent, 150 MB daily-pruned cache) dissolve straight into a real-time <b>Living player background</b> — pulsing subtly to post-EQ bass in Riff, with borderless optical pause zoom (<code>1.05× → 1.00×</code>).
     </td>
     <td width="33%" valign="top">
       <h3>🫧 Morphing Liquid Glass &amp; SF Pro</h3>
@@ -66,8 +73,8 @@ animated album covers, word-synced lyrics, DJ-style Automix blends, interactive 
       Explore <b>Library</b> and <b>See all</b> as a pannable 2D cover field or fast list. <b>Artist pages</b> gain smooth gradient top-song bars and a flipping Record Shelf; <b>Queue</b> steps cover sizes progressively with real-time start times.
     </td>
     <td valign="top">
-      <h3>🖥️ Riff for Windows 0.50.0</h3>
-      Full 0.50.0 visual parity with a spinning <b>Turntable</b>, Windows Media Foundation animated covers, WASAPI output detection, taskbar icon sync, zero-stutter Direct3D12 Full Player transitions, AppCDS fast startup, and a ProGuard-shrunk <b>171 MB MSI</b>.
+      <h3>🖥️ Riff for Windows</h3>
+      Visual parity with the phone with a spinning <b>Turntable</b>, Windows Media Foundation animated covers, WASAPI output detection, taskbar icon sync, zero-stutter Direct3D12 Full Player transitions, AppCDS fast startup, and a ProGuard-shrunk <b>115.7 MB MSI</b>.
     </td>
   </tr>
 </table>
@@ -89,14 +96,14 @@ animated album covers, word-synced lyrics, DJ-style Automix blends, interactive 
         <li><b>Continuous pagination:</b> Home and Mood feeds automatically stream more shelves as you scroll.</li>
         <li><b>Configurable:</b> toggle anytime in <b>Settings → Look &amp; feel → Collapse bar on scroll</b>.</li>
       </ul>
-      <sub>Recorded live on Android 16 running Riff+ 0.50.1 (account name blurred).</sub>
+      <sub>Recorded live on Android 16 running Riff 0.50.1 (account name blurred).</sub>
     </td>
   </tr>
 </table>
 
 <br />
 
-## 📱 Android 0.50.1 Gallery
+## 📱 Android Gallery
 
 <div align="center">
 <table>
@@ -117,7 +124,7 @@ animated album covers, word-synced lyrics, DJ-style Automix blends, interactive 
 
 <br />
 
-## 🖥️ Riff for Windows 0.50.0
+## 🖥️ Riff for Windows 0.51.0
 
 <div align="center">
   <img src="docs/images/readme/windows-player.webp" alt="Riff for Windows 0.50.0 Full Player with spinning turntable, song section pills, word-synced lyrics, and Up Next peek" width="100%" />
@@ -149,19 +156,20 @@ animated album covers, word-synced lyrics, DJ-style Automix blends, interactive 
   </tr>
 </table>
 
-- **Platform:** Windows 10 (22H2) or Windows 11, x64 (`Riff-0.50.0.msi`, `170.83 MiB` — 55 MB smaller than 0.45.0 via audio-only FFmpeg 8.1, AppCDS & ProGuard 7.8.0).
+- **Platform:** Windows 10 (22H2) or Windows 11, x64 (`Riff-0.51.0.msi`, `110.3 MiB`).
 - **Isolated Float32 audio worker:** FFmpeg decode + WASAPI shared output (`riff-audio/2.27`) with Night mode, Vocal clarity, Spatial audio, AutoEq, and encrypted Wi-Fi sync with your phone.
 - **Data & install:** per-user install keeping library, downloads, and settings in `%LOCALAPPDATA%\Riff\stable\` across in-place upgrades.
 - <sub>The Windows installer is unsigned, so Windows SmartScreen shows <b>Windows protected your PC</b>: click <b>More info → Run anyway</b>.</sub>
 
 <br />
 
-## 🧩 Riff vs Riff+ vs Windows
+## 🧩 Riff vs Riff Lite vs Windows
 
-Both Android editions are free and share one package ID, version, and signing certificate — installing one replaces the other in place, and **Settings → About** lets you switch editions directly inside the app. **Riff for Windows** bundles every Riff+ feature in a single desktop installer (excluding Toybox/Wrapped).
+Both Android editions are free and share one package ID, version, and signing certificate — installing one replaces the other in place, and **Settings → About** lets you switch editions directly inside the app. **Riff for Windows** has Riff's music features in a single desktop installer (without Watch and Toybox).
 
-| Feature | **Riff** <sub>Android · 12.8 MB</sub> | **Riff+** <sub>Android · 130.8 MB</sub> | **Windows** <sub>MSI · 171 MB</sub> |
+| Feature | **Riff Lite** <sub>Android · 14.2 MB</sub> | **Riff** <sub>Android · 78.7 MB</sub> | **Windows** <sub>MSI · 115.7 MB</sub> |
 |---|:---:|:---:|:---:|
+| **Watch:** YouTube with Shorts, Subscriptions, comments, captions &amp; downloads | | ✅ | |
 | YouTube Music browsing, word-synced lyrics, downloads &amp; progressive Queue | ✅ | ✅ | ✅ |
 | Animated covers, Living backdrop, Radio Building &amp; Podcasts Film Stage (1080p) | ✅ | ✅ | ✅ |
 | Encore physics heap, 24-hour clock, Toybox (Android) &amp; eight colour widgets | ✅ | ✅ | ✅ <sub>(no Toybox)</sub> |
@@ -177,7 +185,7 @@ Both Android editions are free and share one package ID, version, and signing ce
 ## 📦 Install & Verify
 
 ### Android (11 / API 30 or later, ARM64)
-Download either APK from the **[v0.50.1 release](https://github.com/leovaldez2k22/riff/releases/tag/v0.50.1)**. Both are signed with the same certificate as 0.20.0–0.50.0 and **update in place** while preserving downloads, queue, history, pins, and widgets:
+Download either APK from the **[v1.0.0 release](https://github.com/leovaldez2k22/riff/releases/tag/v1.0.0)**. Both are signed with the same certificate as 0.20.0–0.50.1 and **update in place** while preserving downloads, queue, history, pins, and widgets:
 
 ```text
 Pinned APK certificate SHA-256:
@@ -185,20 +193,19 @@ e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798
 ```
 
 ### Windows (10 22H2 / 11, x64)
-Download **[Riff-0.50.0.msi](https://github.com/leovaldez2k22/riff/releases/download/v0.50.1/Riff-0.50.0.msi)** (the unchanged Windows 0.50.0 installer) and run it to install or upgrade in place.
+Download **[Riff-0.51.0.msi](https://github.com/leovaldez2k22/riff/releases/download/v1.0.0/Riff-0.51.0.msi)** and run it to install or upgrade in place.
 
 <details>
-<summary><b>0.50.1 SHA-256 checksums &amp; earlier releases</b></summary>
+<summary><b>1.0.0 SHA-256 checksums &amp; earlier releases</b></summary>
 <br />
 
 ```text
-df80ff93e1bee6b7be61ae8b4ed661ef61e154d333dc172d0e0d1a86388286e3  riff-0.50.1.apk
-7e2213766702a2d7b43851024e0ed1fd4ccee5c368bb6c21e41c02d6326e9939  riff-plus-0.50.1.apk
-5c17fb2eacab8ba63ba89486c9e2e86af54a710f79c815bf6591587b156822ec  Riff-0.50.0.msi
-beddc9f00389a9315395ca6a74df53d9c72819395924def9c37d448f76602493  riff-0.50.1-source.zip
+dab2d3c46a9870ca80a4573aebb88c1761fe59edff97755dbddffd23192e1eea  riff-1.0.0.apk
+50ff8dce7ddde8ae6d55f730a9f732c78af0e9f374a99d6943e7205d2851950c  riff-plus-1.0.0.apk
+4f99afa62d82ab2ba7507fea67357eb4017ebdd5e9ba1e50778264e84141eb74  Riff-0.51.0.msi
 ```
 
-Earlier releases: [0.50.0](docs/release-notes-0.50.0.md) · [0.45.0](docs/release-notes-0.45.0.md) · [0.40.0](docs/release-notes-0.40.0.md) · [0.30.0](docs/release-notes-0.30.0.md) · [0.21.0](docs/release-notes-0.21.0.md) · [0.20.0](docs/release-notes-0.20.0.md) · [0.10.0](docs/release-notes-0.10.0.md).
+Earlier releases: [0.50.1](docs/release-notes-0.50.1.md) · [0.50.0](docs/release-notes-0.50.0.md) · [0.45.0](docs/release-notes-0.45.0.md) · [0.40.0](docs/release-notes-0.40.0.md) · [0.30.0](docs/release-notes-0.30.0.md) · [0.21.0](docs/release-notes-0.21.0.md) · [0.20.0](docs/release-notes-0.20.0.md) · [0.10.0](docs/release-notes-0.10.0.md).
 
 </details>
 
@@ -221,9 +228,9 @@ Earlier releases: [0.50.0](docs/release-notes-0.50.0.md) · [0.45.0](docs/releas
 <summary><b>Blends &amp; Sound</b> — Crossfade, Smart, Automix, Equalizer &amp; Sing</summary>
 <br />
 
-- **Crossfade** and **Smart** blends in both editions. **Automix** (Riff+ &amp; Windows) detects beats and downbeats on-device with Beat This! ONNX for key-aware blends, bass swap, and echo-out with zero cloud upload.
-- **Equalizer (Riff+ &amp; Windows):** Dynamic tone pad or 7-band EQ, 8,827 AutoEq headphone profiles, Night mode, Vocal clarity, 3D sound, Running mode, Key shift (±6 semitones), and real-time Visualizer.
-- **Sing (Riff+ &amp; Windows):** on-device vocal removal powered by Spleeter.
+- **Crossfade** and **Smart** blends in both editions. **Automix** (Riff &amp; Windows) detects beats and downbeats on-device with Beat This! ONNX for key-aware blends, bass swap, and echo-out with zero cloud upload.
+- **Equalizer (Riff &amp; Windows):** Dynamic tone pad or 7-band EQ, 8,827 AutoEq headphone profiles, Night mode, Vocal clarity, 3D sound, Running mode, Key shift (±6 semitones), and real-time Visualizer.
+- **Sing (Riff &amp; Windows):** on-device vocal removal powered by Spleeter.
 
 </details>
 
@@ -255,7 +262,7 @@ Requirements: **JDK 21**, **Android SDK platform 37.2**, **build-tools 36.0.0**,
 ```powershell
 $env:JAVA_HOME = 'C:\path\to\jdk-21'
 $env:ANDROID_HOME = 'C:\path\to\Android\Sdk'
-# Android (Riff & Riff+)
+# Android (Riff Lite & Riff)
 .\gradlew.bat :app:testRiffDebugUnitTest :app:testPlusDebugUnitTest :app:lintRiffRelease :app:lintPlusRelease :app:assembleRiffDebug :app:assemblePlusDebug
 # Windows Desktop
 .\gradlew.bat -PriffDesktop=true :desktop:test :desktop:packageRiffMsi
@@ -265,7 +272,7 @@ Verification lanes (Python 3.10+):
 
 | Lane | Command | Scope |
 |---|---|---|
-| Pull request | `python scripts/quality/verify.py --lane pr` | Static checks, script tests, unit tests, lint, release APKs &amp; content checks across Riff &amp; Riff+ |
+| Pull request | `python scripts/quality/verify.py --lane pr` | Static checks, script tests, unit tests, lint, release APKs &amp; content checks across Riff Lite &amp; Riff |
 | Desktop | `python scripts/quality/verify.py --lane desktop` | Windows app compile, full unit suite (`:desktop`, `:desktop-data`, `:riff-sync`) &amp; provider graph check |
 | Emulator | `python scripts/quality/verify.py --lane emulator --allow-install` | Offline instrumentation tests on Android emulator |
 | Device / Benchmark | `python scripts/quality/verify.py --lane benchmark --allow-install --serial <id> --tier R\|L` | Physical phone verification &amp; Baseline Profile benchmarks |
@@ -276,7 +283,7 @@ Release signing credentials stay outside Git ([release signing](docs/release-sig
 
 ## 📚 Documentation & License
 
-- **[Interactive Website](https://leovaldez2k22.github.io/riff/)** · [0.50.1 Release Notes](docs/release-notes-0.50.1.md) · [Features](docs/features.md) · [Privacy &amp; Permissions](docs/privacy.md) · [Security Policy](SECURITY.md)
+- **[Interactive Website](https://leovaldez2k22.github.io/riff/)** · [1.0.0 Release Notes](docs/release-notes-1.0.0.md) · [Features](docs/features.md) · [Privacy &amp; Permissions](docs/privacy.md) · [Security Policy](SECURITY.md)
 - **Quality:** [Architecture](docs/quality/architecture.md) · [Testing](docs/quality/testing.md) · [Security Review](docs/quality/security-review.md) · [Performance](docs/quality/performance.md) · [Docs Index](docs/README.md)
 - **Support:** [Report a bug](https://github.com/leovaldez2k22/riff/issues/new/choose) with app version, OS/device, steps to reproduce, and a diagnostics report from **Settings → About → Diagnostics**.
 - **License:** Licensed under the **[GNU GPL v3](LICENSE)**. See [NOTICE.md](NOTICE.md), [dependency license inventory](docs/dependency-license-inventory.md), and [asset provenance](licenses/placeholder-art.md).
