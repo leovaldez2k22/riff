@@ -51,8 +51,8 @@ Riff and Riff Lite carry the same signing certificate as every release since 0.2
 
 | File | SHA-256 |
 |---|---|
-| `riff-plus-1.0.0.apk` | `613e60df32ebafe9ef4ff1fbc0c33d7f62ea85ad50eb219597919ad7c43d25e3` |
-| `riff-1.0.0.apk` | `09aa259e9fd311150ceeef6ac1647880e2d2259b10d6e59c64fb5855a92eb922` |
+| `riff-plus-1.0.0.apk` | `50ff8dce7ddde8ae6d55f730a9f732c78af0e9f374a99d6943e7205d2851950c` |
+| `riff-1.0.0.apk` | `dab2d3c46a9870ca80a4573aebb88c1761fe59edff97755dbddffd23192e1eea` |
 | `Riff-0.51.0.msi` | `4f99afa62d82ab2ba7507fea67357eb4017ebdd5e9ba1e50778264e84141eb74` |
 
 `SHA256SUMS.txt` has these and the one of the source archive.
