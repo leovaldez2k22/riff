@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Riff 1.0.0 — Your music and YouTube, alive on Android and Windows</title>
-  <meta name="description" content="Riff is a free, open-source, liquid-glass music player for Android and Windows with animated album covers, Living backdrops, word-synced lyrics, DJ-style Automix, Encore physics stats, and encrypted Wi-Fi sync." />
-  <meta property="og:title" content="Riff 1.0.0 — Your music and YouTube, alive on Android and Windows" />
-  <meta property="og:description" content="Liquid-glass music player for Android & Windows: animated covers, Living backdrop, Radio Building, Podcasts 35 mm film stage, Encore physics heap, and zero-stutter desktop playback." />
-  <meta property="og:image" content="images/readme/showcase.webp" />
+  <title>Riff 1.0.0 — Listen and watch in one app</title>
+  <meta name="description" content="Riff is a free, open-source app for music and YouTube. Listen and Watch in one app on Android, and Riff for Windows for your PC." />
+  <meta property="og:title" content="Riff 1.0.0 — Listen and watch in one app" />
+  <meta property="og:description" content="Music, podcasts, radio and all of YouTube in one app on Android, with a music player for Windows. Free and open source." />
+  <meta property="og:image" content="https://leovaldez2k22.github.io/riff/images/readme/showcase.webp" />
   <meta name="theme-color" content="#09060e" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23140610'/%3E%3Cpath fill='%23ff5eac' d='M24,48 C35,57 42,40 50,32 C61,22 72,28 79,40 C66,32 61,42 52,51 C42,61 32,60 24,48 Z M27,65 C39,75 46,60 55,52 C66,40 77,46 82,57 C68,49 64,64 55,72 C44,82 34,78 27,65 Z'/%3E%3C/svg%3E" />
   <style>
@@ -34,7 +34,7 @@
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; background: var(--bg); color: var(--text); font-family: var(--font); -webkit-font-smoothing: antialiased; }
-    body { min-height: 100vh; overflow-x: hidden; background: var(--bg); line-height: 1.55; }
+    body { min-height: 100vh; overflow-x: hidden; line-height: 1.55; }
     a { color: inherit; text-decoration: none; }
     button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
 
@@ -64,7 +64,7 @@
       mask-image: radial-gradient(ellipse 80% 60% at 50% 18%, black 10%, transparent 78%);
     }
 
-    /* Floating Liquid-Glass Nav (collapses slightly on scroll like Riff 0.50.1) */
+    /* Floating Liquid-Glass Nav (collapses slightly on scroll like Riff's bar) */
     .nav-wrap {
       position: fixed; top: 18px; left: 0; right: 0; z-index: 100;
       display: flex; justify-content: center; padding: 0 16px; pointer-events: none;
@@ -120,7 +120,7 @@
       font-size: clamp(2.8rem, 6.8vw, 5.4rem); font-weight: 800; letter-spacing: -0.045em; line-height: 1.02;
       background: linear-gradient(180deg, #ffffff 15%, #ffd2ea 100%);
       -webkit-background-clip: text; background-clip: text; color: transparent;
-      max-width: 900px; margin: 0 auto 20px;
+      max-width: 1000px; margin: 0 auto 20px; text-wrap: balance;
     }
     .hero p.lead {
       font-size: clamp(1.06rem, 2vw, 1.3rem); color: var(--muted); max-width: 700px; margin: 0 auto 34px;
@@ -151,23 +151,26 @@
       position: relative; display: flex; align-items: flex-end; justify-content: center;
       transform-style: preserve-3d; transition: transform 0.18s ease-out;
     }
-    .desktop-frame {
-      width: 84%; border-radius: 22px; overflow: hidden;
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      background: #100b15;
-      box-shadow: 0 36px 90px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.06);
-      transform: translateX(-5%);
-    }
-    .desktop-frame img { display: block; width: 100%; height: auto; }
-    .phone-float {
-      position: absolute; right: 2%; bottom: -26px; width: 23.5%; min-width: 170px; max-width: 244px;
-      border-radius: 34px; padding: 6px;
-      background: linear-gradient(145deg, rgba(255,255,255,0.28), rgba(255,255,255,0.06));
-      box-shadow: 0 32px 72px rgba(0, 0, 0, 0.78), 0 0 40px rgba(255, 94, 172, 0.22);
-      transform: translateZ(48px);
-    }
-    .phone-float img { display: block; width: 100%; border-radius: 28px; }
 
+    /* Three phones: Listen, the switch, Watch */
+    .trio { display: flex; align-items: center; justify-content: center; gap: 26px; }
+    .trio .shell {
+      width: 252px; border-radius: 40px; padding: 7px; flex-shrink: 0;
+      background: linear-gradient(145deg, rgba(255,255,255,0.3), rgba(255,255,255,0.06));
+      box-shadow: 0 32px 72px rgba(0, 0, 0, 0.72);
+    }
+    .trio .shell img, .trio .shell video { display: block; width: 100%; height: auto; aspect-ratio: 9 / 20; object-fit: cover; border-radius: 34px; background: #0b0710; }
+    .trio .side-listen { transform: translateX(16px) rotate(-5deg) scale(0.92); }
+    .trio .side-watch { transform: translateX(-16px) rotate(5deg) scale(0.92); }
+    .trio .middle { width: 286px; z-index: 2; box-shadow: 0 36px 90px rgba(0,0,0,0.78), 0 0 70px rgba(168, 85, 247, 0.34); }
+    /* The switch played inside the tour's phone */
+    .device-bezel-phone { position: relative; }
+    .crossing { position: absolute; inset: 7px; width: calc(100% - 14px); height: calc(100% - 14px); object-fit: cover; border-radius: 30px; opacity: 0; pointer-events: none; transition: opacity 0.22s ease; }
+    .crossing.on { opacity: 1; }
+    .device-bezel-win .crossing { display: none; }
+    .watch-mode .screen-pill.active { background: rgba(56, 160, 248, 0.22); border-color: #4aa8f5; }
+    .watch-mode .explorer-bullets li::before { background: #4aa8f5; box-shadow: 0 0 12px #4aa8f5; }
+    .watch-mode .explorer-info .tag-chip { background: rgba(56, 160, 248, 0.16); color: #a9d8ff; border-color: rgba(74, 168, 245, 0.4); }
     /* Stats Strip */
     .metrics-strip {
       margin-top: 72px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px;
@@ -269,7 +272,7 @@
       background: linear-gradient(150deg, rgba(255,255,255,0.28), rgba(255,255,255,0.07));
       box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
     }
-    .motion-phone img { display: block; width: 100%; border-radius: 30px; }
+    .motion-phone img { display: block; width: 100%; height: auto; border-radius: 30px; }
     .perf-pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 22px; }
     .perf-pill {
       padding: 11px 12px; border-radius: 14px; background: rgba(0,0,0,0.34); border: 1px solid rgba(255,255,255,0.12);
@@ -360,10 +363,17 @@
       .explorer-body, .explorer-body.windows-mode, .motion-grid { grid-template-columns: 1fr; }
       .bento, .editions { grid-template-columns: 1fr; }
       .card.span-2 { grid-column: auto; }
-      .desktop-frame { width: 100%; transform: none; }
-      .phone-float { position: relative; right: auto; bottom: auto; width: 220px; margin: -48px auto 0; }
       .stage-rig { flex-direction: column; align-items: center; }
       .nav-links { display: none; }
+    }
+    @media (max-width: 760px) {
+      .trio .side-listen, .trio .side-watch { display: none; }
+      .trio .middle { width: min(272px, 74vw); }
+      .explorer-panel, .motion-grid { padding: 18px; }
+      .screen-pills { flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; }
+      .screen-pill { flex-shrink: 0; }
+      .platform-switch { width: 100%; } .platform-btn { flex: 1; padding: 9px 8px; }
+      .explorer-body.windows-mode .device-stage { min-height: 0; }
     }
     @media (prefers-reduced-motion: reduce) {
       .orb, .reveal { animation: none !important; transition: none !important; opacity: 1 !important; transform: none !important; }
@@ -408,10 +418,10 @@
           <span class="eyebrow-badge">v1.0.0</span>
           <span>Android 11+ &amp; Windows 10/11 · Free &amp; Open Source</span>
         </div>
-        <h1>Your music, alive on phone and PC.</h1>
+        <h1>Listen and watch, in one app.</h1>
         <p class="lead">
-          A liquid-glass music player crafted with SF Pro Display, animated album covers, real-time Living backdrops,
-          on-device Automix blends, interactive listening physics, and encrypted Wi-Fi sync — with no tracking server.
+          Your music, podcasts and radio on one side. All of YouTube on the other. One button takes you across.
+          Free, open source, and nothing you play passes through a server of ours.
         </p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="https://github.com/leovaldez2k22/riff/releases/download/v1.0.0/riff-plus-1.0.0.apk">
@@ -431,32 +441,19 @@
 
         <div class="hero-stage" id="heroStage">
           <div class="stage-rig" id="stageRig">
-            <div class="desktop-frame">
-              <img src="images/readme/windows-player.webp" alt="Riff for Windows 0.50.0 Full Player with spinning turntable, Verse/Chorus/Bridge pills, and word-synced lyrics" />
-            </div>
-            <div class="phone-float">
-              <img src="images/readme/phone-encore.webp" alt="Riff 0.50.1 Android Encore 14-body physics cover heap with liquid glass bottom bar" />
+            <div class="trio">
+              <div class="shell side-listen"><img src="images/readme/phone-player.webp" width="540" height="1200" alt="Listen: the song's cover fills the player" /></div>
+              <div class="shell middle"><video class="clip" src="images/readme/switch.mp4" poster="images/readme/phone-switch.webp" autoplay muted loop playsinline aria-label="Recording from a phone: choosing Watch, a meteor shower crosses the screen and YouTube's Home lands"></video></div>
+              <div class="shell side-watch"><img src="images/readme/phone-watch-video.webp" width="540" height="1200" alt="Watch: a video's page, coloured by the picture that is playing" /></div>
             </div>
           </div>
         </div>
 
         <div class="metrics-strip reveal">
-          <div class="metric-card">
-            <div class="metric-val">14.2 <span>MB</span></div>
-            <div class="metric-lbl">Riff Lite Android APK · 78.7 MB Riff with on-device ONNX &amp; Spleeter</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-val">115.7 <span>MB</span></div>
-            <div class="metric-lbl">ProGuard-shrunk Windows MSI with audio-only FFmpeg 8.1 &amp; AppCDS</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-val">1080<span>p</span></div>
-            <div class="metric-lbl">Shared Podcasts &amp; Radio video player with pinch-to-zoom full-screen lock</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-val">0 <span>cloud</span></div>
-            <div class="metric-lbl">Peer-to-peer encrypted Wi-Fi sync, on-device Encore stats &amp; Automix</div>
-          </div>
+          <div class="metric-card"><div class="metric-val">2 <span>in 1</span></div><div class="metric-lbl">Listen for music, podcasts and radio. Watch for all of YouTube</div></div>
+          <div class="metric-card"><div class="metric-val">4<span>K</span></div><div class="metric-lbl">Videos up to 4K, with captions, chapters and downloads</div></div>
+          <div class="metric-card"><div class="metric-val">120 <span>/ s</span></div><div class="metric-lbl">Pictures a second in the switch, measured on a 120 Hz phone</div></div>
+          <div class="metric-card"><div class="metric-val">78.7 <span>MB</span></div><div class="metric-lbl">Riff with everything in it. Riff+ 0.50.1 was 130.8 MB. Riff Lite is 14.2 MB</div></div>
         </div>
       </div>
     </section>
@@ -467,14 +464,15 @@
         <div class="sec-head reveal">
           <div class="sec-kicker">Interactive Tour</div>
           <h2>Every surface of Riff</h2>
-          <p>Switch between Android and Windows and step through the new screens — watch the Living Backdrop shift its palette to match each view.</p>
+          <p>Real screens from Riff 1.0.0 on a phone. Go from <b>Listen</b> to <b>Watch</b> and the phone below crosses over the way the app does.</p>
         </div>
 
         <div class="explorer-panel reveal">
           <div class="explorer-top">
             <div class="platform-switch" role="tablist" aria-label="Platform">
-              <button class="platform-btn active" role="tab" aria-selected="true" data-platform="android">Android 0.50.1</button>
-              <button class="platform-btn" role="tab" aria-selected="false" data-platform="windows">Windows 0.50.0</button>
+              <button class="platform-btn active" role="tab" aria-selected="true" data-platform="listen">Listen</button>
+              <button class="platform-btn" role="tab" aria-selected="false" data-platform="watch">Watch</button>
+              <button class="platform-btn" role="tab" aria-selected="false" data-platform="windows">Windows</button>
             </div>
             <div class="screen-pills" id="screenPills" role="tablist" aria-label="Screens"></div>
           </div>
@@ -483,11 +481,12 @@
             <div class="device-stage" id="deviceStage">
               <div class="device-bezel-phone" id="deviceBezel">
                 <img id="explorerImg" src="images/readme/phone-home.webp" alt="Riff screen preview" />
+                <video class="crossing" id="crossing" src="images/readme/switch.mp4" muted playsinline preload="metadata" aria-hidden="true"></video>
               </div>
             </div>
             <div class="explorer-info">
-              <span class="tag-chip" id="explorerTag">Android 0.50.1</span>
-              <h3 id="explorerTitle">Home · Dark Glow</h3>
+              <span class="tag-chip" id="explorerTag">Listen</span>
+              <h3 id="explorerTitle">Home</h3>
               <p id="explorerDesc"></p>
               <ul class="explorer-bullets" id="explorerBullets"></ul>
               <div class="kbd-hint">Tip: press <kbd>←</kbd> <kbd>→</kbd> to step through screens</div>
@@ -502,24 +501,24 @@
       <div class="container">
         <div class="motion-grid reveal">
           <div class="motion-phone">
-            <img src="images/readme/scroll-bar-collapse.webp" alt="Live recording of Riff 0.50.1 scroll-collapsing bottom navigation bar and docked mini-player on Android" />
+            <img src="images/readme/phone-switch.webp" width="540" height="1200" alt="The chooser: neon headphones for Listen above, a neon screen for Watch below, split by a line of light" />
           </div>
           <div>
-            <div class="sec-kicker">Fluidity &amp; Craft</div>
+            <div class="sec-kicker">The switch</div>
             <h2 style="font-size:clamp(1.85rem,3.6vw,2.6rem);font-weight:800;letter-spacing:-0.035em;line-height:1.08;margin-bottom:14px;">
-              Built to feel weightless at 60–120 fps.
+              A meteor shower between your music and your videos.
             </h2>
             <p style="color:var(--muted);margin-bottom:16px;">
-              On Android, scrolling collapses the floating liquid-glass bar into a single active-destination pill while docking the mini-player inline beside Search — keeping refraction scoped to what sits directly beneath each glass surface.
+              Tap the arrows on Home and the screen splits into two halves of light. Choose one, and meteors carry you past a planet and set down the page you asked for, piece by piece.
             </p>
             <p style="color:var(--muted);">
-              On Windows, unified <code>RGBA_8888</code> Media Foundation video frames, immutable prewarmed turntable rasters, zero-FBO SkSL cover corners, and a persistent off-window Full Player eliminate Direct3D12 shader stutter completely.
+              It is drawn live on your phone, not played as a video. Riff measures once how finely your phone can draw it in time, to keep it smooth. If Android is set to remove animations, Riff leaves it out.
             </p>
             <div class="perf-pills">
-              <div class="perf-pill"><strong>20–49 ms</strong><span>Windows open flight</span></div>
-              <div class="perf-pill"><strong>38 ms max</strong><span>Windows player close</span></div>
-              <div class="perf-pill"><strong>12 ms #0</strong><span>Windows instant reopen</span></div>
-              <div class="perf-pill"><strong>16 MiB</strong><span>Lean Android buffer</span></div>
+              <div class="perf-pill"><strong>117–121 / s</strong><span>from tap to landing</span></div>
+              <div class="perf-pill"><strong>8 ms</strong><span>a typical picture</span></div>
+              <div class="perf-pill"><strong>120 Hz</strong><span>the phone it ran on</span></div>
+              <div class="perf-pill"><strong>Android 16</strong><span>measured 29 December 2026</span></div>
             </div>
           </div>
         </div>
@@ -531,16 +530,37 @@
       <div class="container">
         <div class="sec-head reveal">
           <div class="sec-kicker">Under the Hood</div>
-          <h2>Everything a music player should be.</h2>
-          <p>Thoughtful visual craft paired with real audio engineering — all running directly on your own devices.</p>
+          <h2>What is in it.</h2>
+          <p>Everything below runs on your own phone or PC.</p>
         </div>
 
         <div class="bento">
           <article class="card span-2 reveal">
-            <div class="card-icon">🎬</div>
-            <h3>Animated Covers &amp; Living Player Background</h3>
+            <div class="card-icon">▶️</div>
+            <h3>Watch: all of YouTube</h3>
             <p>
-              Cookie-free looping artwork from Apple Music and TIDAL plays silently inside a 150 MB daily-pruned cache and dissolves into a custom SkSL Living backdrop. In Riff and Windows, post-EQ bass gently pulses the ambient colours — with zero microphone access — and pausing smoothly zooms cover art and video from 1.05× to 1.00×.
+              Home, Shorts, subscriptions, search, comments, live chat, channels, playlists and history, with your account or without one. Videos up to 4K, captions in two languages, chapters, a small window and sound with the screen off. Sponsors and other marked parts are skipped as you choose for each kind.
+            </p>
+          </article>
+          <article class="card reveal">
+            <div class="card-icon">🔒</div>
+            <h3>A YouTube you can shape</h3>
+            <p>
+              Hide Shorts, live streams, endless mixes or single channels. Private mode keeps nothing. Kids mode, time limits and a lock are there if you want them.
+            </p>
+          </article>
+          <article class="card reveal">
+            <div class="card-icon">🗄️</div>
+            <h3>Your own Jellyfin server</h3>
+            <p>
+              Its music is in Listen. Its films, shows and live TV are in Watch. Riff for Windows plays its music.
+            </p>
+          </article>
+          <article class="card span-2 reveal">
+            <div class="card-icon">🎬</div>
+            <h3>Animated covers &amp; living background</h3>
+            <p>
+              Moving covers from Apple Music and TIDAL play without sound and melt into a background made of the cover's own colours. In Riff and Riff for Windows the bass moves it gently.
             </p>
           </article>
           <article class="card reveal">
@@ -606,7 +626,7 @@
             </div>
             <p class="edition-desc">Fast, ultra-light everyday player for Android 11+ (ARM64).</p>
             <ul class="edition-list">
-              <li><span class="chk">✓</span><span>Animated covers, Living backdrop &amp; SF Pro UI</span></li>
+              <li><span class="chk">✓</span><span>Animated covers &amp; living background</span></li>
               <li><span class="chk">✓</span><span>Radio Building, Podcasts 1080p &amp; Encore Heap</span></li>
               <li><span class="chk">✓</span><span>Word-synced lyrics, downloads &amp; Toybox</span></li>
               <li><span class="chk">✓</span><span>Wi-Fi sync, QR pairing &amp; Most replayed</span></li>
@@ -691,174 +711,213 @@
   <div class="toast" id="toast" role="status" aria-live="polite">Copied to clipboard</div>
 
   <script>
+    // Phone pictures: Riff 1.0.0 on Android 16, 29 December 2026, status bar and account name removed. Windows: rendered from the 0.51.0 app with made-up songs.
     const SCREENS = {
-      android: [
+      listen: [
         {
-          id: 'home', label: 'Home', tag: 'Android 0.50.1 · Dark Glow',
-          title: 'Home, quiet until the music starts',
-          desc: 'Built on the new Dark glow canvas with SF Pro Display typography, pinned Speed dial, continuous scrolling shelves, and the floating two-tone liquid-glass dock.',
+          id: 'home', label: 'Home', tag: 'Listen · Android',
+          title: 'Home, made from what you play',
+          desc: 'Nine songs, albums or shows you pinned stand on top. Below them are mixes made from your own listening, and more shelves for as long as you scroll.',
           bullets: [
-            'Continuous pagination automatically loads more Home and Mood shelves as you scroll',
-            'Immediate-backdrop liquid glass refracts mix covers cleanly beneath the mini-player',
-            'Pinned Speed dial syncs instantaneously with Riff for Windows over local Wi-Fi'
+            'The arrows beside your picture lead to Watch',
+            'Pins go to Riff for Windows over your own Wi-Fi',
+            'Moods change what Home offers'
           ],
           img: 'images/readme/phone-home.webp',
-          glow: ['rgba(255,94,172,0.34)', 'rgba(139,92,246,0.30)', 'rgba(255,184,107,0.16)']
+          glow: ['rgba(56,132,150,0.36)', 'rgba(120,60,110,0.32)', 'rgba(255,94,172,0.16)']
         },
         {
-          id: 'player', label: 'Now Playing', tag: 'Android 0.50.1 · Living Backdrop',
-          title: 'Full-bleed artwork & Living backdrop',
-          desc: 'Looping animated covers from Apple Music and TIDAL melt directly into a real-time four-colour shader with crisp two-tone Lyrics, Output, and Queue controls.',
+          id: 'player', label: 'Now Playing', tag: 'Listen · Android',
+          title: 'The cover fills the screen',
+          desc: 'The picture runs into a background of its own colours. Lyrics, sound output and queue are one tap away.',
           bullets: [
-            'Borderless optical pause zoom (1.05× playing → 1.00× paused) on covers and video',
-            'Post-EQ bass pulse moves the ambient backdrop with the beat in Riff',
-            'Sideways landscape mode matches Riff for Windows with a split full-bleed cover'
+            'Moving covers where an album has one',
+            'Lyrics that follow each word',
+            'Loudness, equalizer and vocal removal (Sing) in Riff'
           ],
           img: 'images/readme/phone-player.webp',
-          glow: ['rgba(96,145,198,0.38)', 'rgba(56,92,140,0.32)', 'rgba(255,94,172,0.14)']
+          glow: ['rgba(150,84,230,0.42)', 'rgba(92,60,190,0.36)', 'rgba(255,130,210,0.18)']
         },
         {
-          id: 'encore', label: 'Encore Heap', tag: 'Android 0.50.1 · Physics Engine',
-          title: 'Your listening, as a physical heap',
-          desc: 'Every album you played tumbles into a 14-body physics pile sized by listening time. Pick covers up, toss them, tilt your phone, and watch the liquid glass bend over them.',
+          id: 'encore', label: 'Encore', tag: 'Listen · Android',
+          title: 'Your listening, as a heap of covers',
+          desc: 'Every album you played falls into a pile, and the bigger the cover, the longer you listened. Pick them up, throw them, tilt the phone.',
           bullets: [
-            'Pure Kotlin rigid-body solver settles to 0% CPU at rest',
-            'Day, Week, Month, Year & All-time periods with comparative pace indicators',
-            'Includes 24-hour listening dial, fact cards, cover calendar & milestone coins'
+            'Day, week, month, year or everything',
+            'Your 2026 shows the whole year as a story',
+            'Counted on your phone, sent nowhere'
           ],
           img: 'images/readme/phone-encore.webp',
-          glow: ['rgba(138,196,42,0.34)', 'rgba(255,94,172,0.28)', 'rgba(250,204,21,0.18)']
+          glow: ['rgba(30,110,130,0.40)', 'rgba(255,94,120,0.26)', 'rgba(250,150,40,0.18)']
         },
         {
-          id: 'radio', label: 'Radio Building', tag: 'Android 0.50.1 · Live Stations',
-          title: 'A building of lit stations on air',
-          desc: 'Browse 70+ live streams as glowing apartment windows under a starry night sky, grouped by floor with your saved rooms pinned at the top.',
+          id: 'radio', label: 'Radio', tag: 'Listen · Android',
+          title: 'A house full of live stations',
+          desc: 'Each lit window is a station on air, floor by floor: lofi, jazz, classical and more. The sky outside follows the time of day.',
           bullets: [
-            'Opens with ~2 MB of data instead of 11 MB and defaults to efficient audio-only',
-            'Starts straight at the live edge with a deep-pink LIVE badge & Go live catch-up',
-            'Draggable liquid-glass Listen / Watch pill inside every Radio Room'
+            'Tap a window to walk in',
+            'Listen, or watch the live picture',
+            'Go live brings you back to now'
           ],
           img: 'images/readme/phone-radio.webp',
-          glow: ['rgba(99,102,241,0.36)', 'rgba(255,94,172,0.24)', 'rgba(253,224,71,0.18)']
+          glow: ['rgba(70,110,170,0.40)', 'rgba(255,170,90,0.22)', 'rgba(139,92,246,0.22)']
         },
         {
-          id: 'podcasts', label: 'Podcasts', tag: 'Android 0.50.1 · Film Stage',
-          title: 'Storyboard scrubbing & 1080p Watch',
-          desc: 'Podcasts get their own 35 mm film-strip stage with chapter ticks, saved episode positions, and a shared landscape video player.',
+          id: 'podcasts', label: 'Podcasts', tag: 'Listen · Android',
+          title: 'Look through an episode before you play it',
+          desc: 'Drag the film strip to see pictures and chapters, then start exactly there, to listen or to watch.',
           bullets: [
-            'Drag along the pink film-strip timeline with chapter frames and haptic ticks',
-            'Defaults to 1080p video with pinch-to-zoom full-screen lock & hold-to-unlock bar',
-            'Remembers where you stopped in every episode and carries into Carry on'
+            'Every episode remembers where you stopped',
+            'Carry on brings back what you left',
+            'Up to 1080p when you watch'
           ],
           img: 'images/readme/phone-podcasts.webp',
-          glow: ['rgba(56,189,248,0.30)', 'rgba(255,94,172,0.28)', 'rgba(139,92,246,0.22)']
+          glow: ['rgba(120,50,50,0.40)', 'rgba(255,94,172,0.24)', 'rgba(200,150,60,0.18)']
         },
         {
-          id: 'queue', label: 'Queue', tag: 'Android 0.50.1 · Progressive Layout',
-          title: 'Up next, sized by closeness',
-          desc: 'The active track and next three songs step down smoothly in visual weight with real-time start times, swipe-to-remove with Undo, and a floating glass footer.',
+          id: 'queue', label: 'Queue', tag: 'Listen · Android',
+          title: 'What comes next, by size',
+          desc: 'The next song is the biggest, and the ones after it get smaller. Autoplay goes on in the direction you choose.',
           bullets: [
-            'Shows remaining time and Autoplay status inside a frosted bottom bar',
-            'Hold anywhere on a row or handle to reorder smoothly',
-            'Matched two-tone shuffle, repeat, and Automix controls'
+            'Familiar, discover, popular and more',
+            'Hold a row to move it, swipe to remove it',
+            'Time left always in view'
           ],
           img: 'images/readme/phone-queue.webp',
-          glow: ['rgba(120,136,160,0.34)', 'rgba(139,92,246,0.26)', 'rgba(255,94,172,0.16)']
+          glow: ['rgba(86,72,180,0.42)', 'rgba(60,50,140,0.36)', 'rgba(255,94,172,0.16)']
         },
         {
-          id: 'toybox', label: 'Toybox 2026', tag: 'Android 0.50.1 · Wrapped Story',
-          title: 'Toybox: the story of your year',
-          desc: 'From December through January, your real local listening turns into 212 interactive 3D scenes with crossfaded soundtrack playback — computed entirely on-device.',
+          id: 'library', label: 'Library', tag: 'Listen · Android',
+          title: 'Your library as a field of covers',
+          desc: 'Drag through your albums, artists and playlists in every direction, or switch to a plain list.',
           bullets: [
-            'Holds one soundtrack across 3–4 scenes with 2-second dual-player crossfades',
-            'Cues songs at their loudest Automix segment and pauses smoothly on hold',
-            'Also shows the collapsed bottom nav circle + inline docked mini-player'
+            'Downloads, music on the phone and Encore on top',
+            'Smart playlists fill themselves by your rules',
+            'Copy a YouTube playlist from its link'
           ],
-          img: 'images/readme/phone-toybox.webp',
-          glow: ['rgba(255,79,145,0.38)', 'rgba(138,196,42,0.26)', 'rgba(139,92,246,0.26)']
+          img: 'images/readme/phone-library.webp',
+          glow: ['rgba(110,90,60,0.36)', 'rgba(90,50,90,0.32)', 'rgba(30,90,90,0.22)']
+        }
+      ],
+      watch: [
+        {
+          id: 'w-home', label: 'Home', tag: 'Watch · Android',
+          title: 'YouTube, on true black',
+          desc: 'The Home your account has, or subjects you pick when you are signed out. Videos start silently as you scroll by.',
+          bullets: [
+            'Hide Shorts, live streams, mixes or single channels',
+            'Your own named rows',
+            'The glass bar moves away while you scroll down'
+          ],
+          img: 'images/readme/phone-watch-home.webp',
+          glow: ['rgba(40,140,190,0.38)', 'rgba(230,190,60,0.20)', 'rgba(60,120,220,0.28)']
         },
         {
-          id: 'search', label: 'Search', tag: 'Android 0.50.1 · Thumb-First',
-          title: 'Fast search right under your thumb',
-          desc: 'Search sits on Dark glow with a compact bottom bar, category jump pills that scroll straight to matching shelves, rich recent-find cards, and clickable artist links everywhere.',
+          id: 'w-video', label: 'Video', tag: 'Watch · Android',
+          title: 'The page takes the colour of the picture',
+          desc: 'Description, comments, chapters and what comes next, under a video that lights its own page. Pull it down and it plays on in a corner.',
           bullets: [
-            'Tapping Songs, Albums, Artists, Playlists or Podcasts jumps straight to that shelf',
-            'Growing Best Match hero card with full-art recent searches stored per account',
-            'Compact lazy rows keep scrolling crisp even on huge result sets'
+            'Play in Listen sends a music video to the music side',
+            'Likes and dislikes, comments with replies',
+            'Works with your account or without one'
           ],
-          img: 'images/readme/phone-search.webp',
-          glow: ['rgba(168,85,247,0.34)', 'rgba(255,94,172,0.26)', 'rgba(244,63,94,0.18)']
+          img: 'images/readme/phone-watch-video.webp',
+          glow: ['rgba(220,110,150,0.40)', 'rgba(190,90,110,0.32)', 'rgba(240,170,90,0.20)']
+        },
+        {
+          id: 'w-player', label: 'Player', tag: 'Watch · Android',
+          title: 'Everything in reach',
+          desc: 'Skip, speed, quality, captions, casting and download, right on the picture. Turn the phone for full screen.',
+          bullets: [
+            'Up to 4K',
+            'Captions in two languages and a transcript you can search',
+            'Marked parts are skipped as you choose for each kind'
+          ],
+          img: 'images/readme/phone-watch-controls.webp',
+          glow: ['rgba(190,130,60,0.38)', 'rgba(120,80,40,0.32)', 'rgba(74,168,245,0.18)']
+        },
+        {
+          id: 'w-shorts', label: 'Shorts', tag: 'Watch · Android',
+          title: 'Shorts, or none at all',
+          desc: 'Swipe through them full screen, with likes, comments and save at hand. Clear hides everything but the picture.',
+          bullets: [
+            'Switch Shorts off and the tab goes too',
+            'Or hide them only in Home, Subscriptions or Search',
+            'Clear leaves only the picture'
+          ],
+          img: 'images/readme/phone-watch-shorts.webp',
+          glow: ['rgba(200,130,60,0.38)', 'rgba(120,180,240,0.24)', 'rgba(120,70,30,0.30)']
         }
       ],
       windows: [
         {
-          id: 'win-player', label: 'Full Player & Turntable', tag: 'Windows 0.50.0 · Direct3D12',
-          title: 'Spinning turntable & zero-stutter flight',
-          desc: 'A 9:7 split canvas with a spinning vinyl turntable showing live Verse, Chorus & Bridge song sections, swept word-synced lyrics, and Up Next peek.',
+          id: 'win-player', label: 'Full Player', tag: 'Riff for Windows 0.51.0',
+          title: 'A turntable on your desk',
+          desc: 'The cover on one side, a spinning record on the other, with the line being sung below it.',
           bullets: [
-            'Open flight runs at 20–49 ms/frame; close max 38 ms; reopen frame #0 at 12 ms',
-            'RGBA_8888 Windows Media Foundation animated covers + zero-FBO SkSL cover corners',
-            'Isolated Float32 FFmpeg + WASAPI audio worker (riff-audio/2.27)'
+            'Moving covers',
+            'Volume, output device and queue at hand',
+            'Your phone can hand the music over'
           ],
           img: 'images/readme/windows-player.webp',
           glow: ['rgba(217,145,42,0.36)', 'rgba(255,94,172,0.22)', 'rgba(163,230,53,0.16)']
         },
         {
-          id: 'win-home', label: 'Home', tag: 'Windows 0.50.0 · Desktop Shell',
-          title: 'Dark glow desktop, tuned for wide screens',
-          desc: 'Frameless Windows 11 chrome, floating left navigation rail, Speed dial, Mixed for you cards, Quick picks with play counts, and B&W Archive mix.',
+          id: 'win-home', label: 'Home', tag: 'Riff for Windows 0.51.0',
+          title: 'Home, wide',
+          desc: 'Speed dial, your mixes and quick picks, made for a big window.',
           bullets: [
-            'AppCDS (riff-app.jsa) + pre-extracted sqlitejdbc.dll & jnidispatch.dll for fast launch',
-            'ProGuard-shrunk 171 MB MSI installer — 55 MB smaller than 0.45.0',
-            'Windows taskbar & shortcut icon automatically syncs when you change icon style'
+            'Ctrl+K finds songs, pages and actions',
+            'Undo brings back a queue you replaced',
+            'Tells you when there is a new version'
           ],
           img: 'images/readme/windows-home.webp',
           glow: ['rgba(255,94,172,0.34)', 'rgba(139,92,246,0.32)', 'rgba(56,189,248,0.18)']
         },
         {
-          id: 'win-library', label: 'Library Drift Field', tag: 'Windows 0.50.0 · 2D Field',
-          title: 'Wander your entire library in 2D',
-          desc: 'Drag with the mouse, scroll-wheel zoom, or arrow-key across your albums, artists, playlists, and podcasts — or flip to the 50,000-row virtualized table in one click.',
+          id: 'win-library', label: 'Library', tag: 'Riff for Windows 0.51.0',
+          title: 'Wander through your library',
+          desc: 'Drag, scroll or use the arrow keys to move through your covers, or switch to a list.',
           bullets: [
-            'Instant Downloads, On this PC & Encore summary cards pinned at the top',
-            'Zero-lag switching across kept sidebar routes with deferred GPU shader warming',
-            'Full keyboard navigation and accessible list view'
+            'Search and sort in place',
+            'Smart playlists by artist, years and mood',
+            'Music from this PC and from your Jellyfin server'
           ],
           img: 'images/readme/windows-library.webp',
           glow: ['rgba(56,189,248,0.32)', 'rgba(255,94,172,0.28)', 'rgba(139,92,246,0.28)']
         },
         {
-          id: 'win-radio', label: 'Radio Building', tag: 'Windows 0.50.0 · Live Rooms',
-          title: 'Dusk skyline & live studio windows',
-          desc: 'Every live station glows in its own apartment window across genre floors, with Your rooms saved in SQLite and live-edge playback with Go live catch-up.',
+          id: 'win-lyrics', label: 'Lyrics', tag: 'Riff for Windows 0.51.0',
+          title: 'Lyrics that fill the room',
+          desc: 'Big lines that light up word by word, with translation, timing and a card to share.',
           bullets: [
-            'Listen or Watch in the full-screen Theater player with keyboard shortcuts',
-            'Instant floor jump pills across Lofi, Jazz, Classical, Ambient & Electronic',
-            'Live listener counts and automatic live-edge seek'
+            'Follows your phone’s music, too',
+            'Other sources when the words are wrong',
+            'Move the timing in small steps'
+          ],
+          img: 'images/readme/windows-lyrics.webp',
+          glow: ['rgba(217,145,42,0.38)', 'rgba(150,90,30,0.30)', 'rgba(163,230,53,0.14)']
+        },
+        {
+          id: 'win-radio', label: 'Radio', tag: 'Riff for Windows 0.51.0',
+          title: 'The same house, across the street',
+          desc: 'Live stations as lit windows, your own rooms on top, and stations from around the world.',
+          bullets: [
+            'Pick a floor by its kind of music',
+            'Listen or watch',
+            'Go live brings you back to now'
           ],
           img: 'images/readme/windows-radio.webp',
           glow: ['rgba(168,85,247,0.36)', 'rgba(249,115,22,0.26)', 'rgba(253,224,71,0.18)']
         },
         {
-          id: 'win-podcasts', label: 'Podcasts Stage', tag: 'Windows 0.50.0 · Film Strip',
-          title: '35 mm film-strip episode discovery',
-          desc: 'Hover and scrub across episode storyboard frames with chapter markers, pick Listen or Watch, and resume right where you left off in Carry on.',
+          id: 'win-encore', label: 'Encore', tag: 'Riff for Windows 0.51.0',
+          title: 'Your listening, piled up',
+          desc: 'The heap of covers on a big screen, with your hours, days and streaks.',
           bullets: [
-            'Episode progress checkpoints saved automatically in SQLite & portable backups',
-            'Shared desktop Theater video player with 1080p quality & chapter ticks',
-            'Keyboard-driven -15s / +30s skips and playback speed controls'
-          ],
-          img: 'images/readme/windows-podcasts.webp',
-          glow: ['rgba(56,189,248,0.34)', 'rgba(139,92,246,0.28)', 'rgba(255,94,172,0.22)']
-        },
-        {
-          id: 'win-encore', label: 'Encore Heap', tag: 'Windows 0.50.0 · Interactive Stats',
-          title: 'Pick up and toss your listening history',
-          desc: 'The same 14-body physics cover heap, 24-hour listening dial, streaks, and milestone coins — synced cleanly with your phone over local Wi-Fi.',
-          bullets: [
-            'Click, drag, and toss covers with realistic collisions and 0% idle CPU',
-            'Compare against last week with live weekly listening goal progress',
-            '100% local SQLite analytics — nothing ever uploaded'
+            'Pick covers up and throw them',
+            'Compare with the week before',
+            'Syncs with your phone over Wi-Fi'
           ],
           img: 'images/readme/windows-encore.webp',
           glow: ['rgba(217,145,42,0.34)', 'rgba(255,94,172,0.26)', 'rgba(163,230,53,0.20)']
@@ -866,12 +925,15 @@
       ]
     };
 
-    let currentPlatform = 'android';
+    let currentPlatform = 'listen';
     let currentIndex = 0;
 
     const pillsEl = document.getElementById('screenPills');
     const bodyEl = document.getElementById('explorerBody');
     const bezelEl = document.getElementById('deviceBezel');
+    const panelEl = document.querySelector('.explorer-panel');
+    const crossEl = document.getElementById('crossing');
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
     const imgEl = document.getElementById('explorerImg');
     const tagEl = document.getElementById('explorerTag');
     const titleEl = document.getElementById('explorerTitle');
@@ -899,11 +961,23 @@
       });
     }
 
+    // Listen to Watch plays the recording of the real switch; anything else ends it at once.
+    function endCrossing() { crossEl.classList.remove('on'); crossEl.pause(); }
+    crossEl.addEventListener('ended', endCrossing);
+    crossEl.addEventListener('error', endCrossing);
+    function cross() {
+      if (calm.matches) return;
+      crossEl.currentTime = 0;
+      crossEl.play().then(() => crossEl.classList.add('on')).catch(endCrossing);
+    }
+
     function selectScreen(idx) {
+      endCrossing();
       const list = SCREENS[currentPlatform];
       currentIndex = (idx + list.length) % list.length;
       const item = list[currentIndex];
       bodyEl.classList.toggle('windows-mode', currentPlatform === 'windows');
+      panelEl.classList.toggle('watch-mode', currentPlatform === 'watch');
       bezelEl.className = currentPlatform === 'windows' ? 'device-bezel-win' : 'device-bezel-phone';
       imgEl.style.opacity = '0.25';
       const nextImg = new Image();
@@ -929,8 +1003,10 @@
         });
         btn.classList.add('active');
         btn.setAttribute('aria-selected', 'true');
+        const from = currentPlatform;
         currentPlatform = btn.dataset.platform;
         selectScreen(0);
+        if (from === 'listen' && currentPlatform === 'watch') cross();
       });
     });
 
@@ -942,7 +1018,10 @@
 
     selectScreen(0);
 
-    // Floating nav scroll morph (mirrors Riff 0.50.1's collapsing bar)
+    // Someone who asked for less motion gets the still picture and a play button.
+    if (calm.matches) document.querySelectorAll('.clip').forEach(v => { v.removeAttribute('autoplay'); v.pause(); v.controls = true; });
+
+    // Floating nav scroll morph (mirrors Riff's collapsing bar)
     const nav = document.getElementById('floatingNav');
     window.addEventListener('scroll', () => {
       nav.classList.toggle('compact', window.scrollY > 80);
