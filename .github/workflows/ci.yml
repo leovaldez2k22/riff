@@ -57,11 +57,6 @@ jobs:
           key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
           restore-keys: robolectric-
 
-      # 29 December 2026: on a fresh machine the very first test process was aborted (exit 134) after 15 tests, with either
-      # edition, while the second one passed all of its tests. A small run goes first; the lane runs these tests again.
-      - name: Warm up the test runtime
-        run: ./gradlew :app:testRiffDebugUnitTest --tests '*Accessibility*' || true
-
       # Every required gate of the lane is in lane-summary.json; a gate that did not run is BLOCKED and fails the job.
       - name: Pull-request lane
         run: python3 scripts/quality/verify.py --lane pr --evidence-dir artifacts/quality/lanes/pr
