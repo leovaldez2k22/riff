@@ -11,7 +11,6 @@ import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.opengl.GLES20
 import android.opengl.GLUtils
-import android.os.Process
 import android.util.Log
 import android.view.Surface
 import android.view.TextureView
@@ -31,8 +30,6 @@ internal abstract class LightThread(name: String, private val window: Surface, p
     protected open fun ended() = Unit
 
     final override fun run() {
-        // While the other side is built, many threads want to run: this one goes before all that are not seen.
-        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY) }
         try { begin(window); paint() } catch (error: RuntimeException) { Log.w("RiffLights", "$name not drawn: ${error.message}") }
         finally { end(); ended() }
     }
@@ -63,15 +60,10 @@ internal abstract class LightThread(name: String, private val window: Surface, p
         val configs = arrayOfNulls<EGLConfig>(1); val found = IntArray(1)
         EGL14.eglChooseConfig(display, intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_NONE), 0, configs, 0, 1, found, 0)
         val config = checkNotNull(configs[0].takeIf { found[0] > 0 }) { "no config" }
-        context = context(config); target = EGL14.eglCreateWindowSurface(display, config, window, intArrayOf(EGL14.EGL_NONE), 0)
+        // Never ask for EGL_CONTEXT_PRIORITY_HIGH here: the chooser's light then kept the chip from everyone else, and the owner's whole phone froze (29 December 2026).
+        context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0); target = EGL14.eglCreateWindowSurface(display, config, window, intArrayOf(EGL14.EGL_NONE), 0)
         check(EGL14.eglMakeCurrent(display, target, target, context)) { "no context" }; EGL14.eglSwapInterval(display, 1)
     }
-    /** Goes first on the graphics chip where the phone allows it: while a page is built, the app's own drawing would otherwise hold it up. */
-    private fun context(config: EGLConfig): EGLContext { val plain = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
-        if (EGL14.eglQueryString(display, EGL14.EGL_EXTENSIONS).orEmpty().contains("EGL_IMG_context_priority")) {
-            val first = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, PRIORITY_LEVEL, PRIORITY_HIGH, EGL14.EGL_NONE), 0)
-            if (first != null && first != EGL14.EGL_NO_CONTEXT) return first; EGL14.eglGetError() }
-        return EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, plain, 0) }
     private fun end() {
         if (display == EGL14.EGL_NO_DISPLAY) return
         EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
@@ -90,7 +82,7 @@ internal abstract class LightThread(name: String, private val window: Surface, p
         }
     }
 
-    protected companion object { private const val PRIORITY_LEVEL = 0x3100; private const val PRIORITY_HIGH = 0x3101; const val SLOW_NS = 30_000_000L; private const val COMET_WIDE = 64; private const val COMET_HIGH = 256 }
+    protected companion object { const val SLOW_NS = 30_000_000L; private const val COMET_WIDE = 64; private const val COMET_HIGH = 256 }
 }
 
 /**
